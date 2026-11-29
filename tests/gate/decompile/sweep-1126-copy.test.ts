@@ -1,6 +1,9 @@
 // Sweep 3 (2026-11-26, `:copy` clusters of the static sweep, docs/SWEEP-2026-11-26.md):
 // each fixture must print expected.txt under Hermes AND leave no NEVER-WRITTEN /
 // READ-BEFORE-WRITE finding from tools/sweep/static.ts on the decompiled text.
+//   504 (sweep 2026-11-29): a generator spills a scope's environment handle
+//       (`CreateTopLevelEnvironment r9; StoreToEnvironment r1, 1, r9`); the
+//       create wrote nothing, so the spill read an unwritten r9 (v98/v99).
 //   502 in-paramless-catch: try-shape drops the catch binding when the
 //       exception is dead, but the `Catch rX` lowering still printed
 //       `catch { rX = __exc; }`, a copy of the never-written `__exc`.
@@ -14,7 +17,7 @@ import { findHermesVm, runHermes } from "../../../src/harness/hermes-vm.ts";
 import { staticFindings } from "../../../tools/sweep/static.ts";
 import { repoRoot } from "../../support/paths.ts";
 
-const FIXTURES = ["502-paramless-catch-dead-exc-copy"];
+const FIXTURES = ["502-paramless-catch-dead-exc-copy", "504-generator-env-spill"];
 
 for (const fixture of FIXTURES) {
   const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);

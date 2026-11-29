@@ -440,6 +440,26 @@ function readsGlobalObject(f: FunctionEmitter, plan: BlockPlan, index: number, r
   return seen;
 }
 
+const STORE_ENV_VALUE: ReadonlySet<string> = new Set(["StoreToEnvironment", "StoreToEnvironmentL", "StoreNPToEnvironment", "StoreNPToEnvironmentL"]);
+const envHandleMovedCache = new WeakMap<readonly Instruction[], ReadonlySet<number>>();
+/** Registers an environment-create writes that some instruction of the function
+ *  reads as a *value*: the stored operand of a Store*ToEnvironment or the source
+ *  of a Mov. Flow-insensitive on purpose: writing the handle's `undefined` at a
+ *  create whose register is never read as a value is still correct, just noise. */
+function envHandleMovedAsValue(ins: readonly Instruction[]): ReadonlySet<number> {
+  let s = envHandleMovedCache.get(ins);
+  if (s !== undefined) return s;
+  const created = new Set<number>();
+  for (const x of ins) if (isEnvCreate(x.name)) created.add(x.operands[0]!.value);
+  const moved = new Set<number>();
+  for (const x of ins) {
+    const src = STORE_ENV_VALUE.has(x.name) ? x.operands[2] : x.name === "Mov" || x.name === "MovLong" ? x.operands[1] : undefined;
+    if (src !== undefined && src.role === "reg" && created.has(src.value)) moved.add(src.value);
+  }
+  envHandleMovedCache.set(ins, (s = moved));
+  return s;
+}
+
 export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: number, plan: BlockPlan, out: Stmt[]): void {
   const name = insn.name;
   if (plan.consumed.has(index)) return;
@@ -456,6 +476,14 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     // instead of 0,1,2.
     const slots = f.loopLocalSlotsAt(insn.offset);
     if (slots !== undefined && slots.length > 0) out.push({ k: "decl", kind: "let", names: [...slots] });
+    // Sweep 2026-11-29 (`:copy` env spill, fixture 504): a generator body spills
+    // a scope's environment handle into its state environment
+    // (`CreateTopLevelEnvironment r9, 2; StoreToEnvironment r1, 1, r9`). The
+    // handle has no runtime value (every access through it, including after the
+    // reload, is resolved statically), but leaving the register unwritten made
+    // the spill read an unwritten `r9`. Written `undefined`, as GetEnvironment's
+    // handle is, and only where the handle is moved or stored as a value.
+    if (envHandleMovedAsValue(f.fn.instructions).has(V(insn, 0))) out.push(assign(R(V(insn, 0)), UNDEF));
     // S6: an environment created over a closure-environment view keeps the
     // view for the per-site copies that read the environments above it.
     const vp = f.envViewOp(insn);
