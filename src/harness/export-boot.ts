@@ -236,6 +236,17 @@ function manifestVersion(exportDir: string): number | undefined {
   }
 }
 
+/** Spec 36 (#37603): EXPORT.json's \`source.bundleKind\` is "webpack" for a
+ *  webpack/Re.Pack export; the original side then probes the runtime's
+ *  factory calls (it has no \`__d\`). */
+export function manifestIsWebpack(exportDir: string): boolean {
+  try {
+    return (JSON.parse(readFileSync(join(exportDir, "EXPORT.json"), "utf8")) as { source?: { bundleKind?: string } }).source?.bundleKind === "webpack";
+  } catch {
+    return false;
+  }
+}
+
 function defaultRepoRoot(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 }
@@ -294,7 +305,7 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   const originalSource = acquireBootSource(original, { lenientEnv: true }).source;
   const natives = deriveNativeManifest(originalSource, overrideFor(original));
   progress(`booting the original under the stub host (${vm ?? "discovered VM"}, source mode)`);
-  const a = bootTrace(originalSource, { ...traceOpts, natives, wrapFactories: true, ...(run !== undefined ? { run } : {}) });
+  const a = bootTrace(originalSource, { ...traceOpts, natives, wrapFactories: true, ...(manifestIsWebpack(exportDir) ? { webpack: true } : {}), ...(run !== undefined ? { run } : {}) });
   const ra = observeRun(a.trace);
   const pa = projectBootTrace(a.trace, projOpts(mask));
   const maskedCount = projectBootTrace(a.trace).filter((e) => e.startsWith("enter ")).length - enters(pa);

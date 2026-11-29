@@ -71,6 +71,11 @@ export interface BootTraceOptions {
    *  false: there `__d` carries Metro's re-bundle ids, and the export's own
    *  registry calls the probe with original ids instead (§4(b)). */
   readonly wrapFactories?: boolean;
+  /** Spec 36 (#37603): the original is a webpack/Re.Pack bundle with no
+   *  \`__d\`; observe its runtime's \`factory.call(module.exports, module,
+   *  module.exports, __webpack_require__)\` instead and report the factory
+   *  under \`module.id\`. Off for Metro runs (their traces never change). */
+  readonly webpack?: boolean;
   /** Spec 33 §1 (L2): compile prelude+bundle with this `hermesc` and run the
    *  result with `hermes -b` instead of source mode. Compiling *after*
    *  concatenation is how the prelude reaches the bytecode path (the no-
@@ -152,7 +157,7 @@ function excerpt(s: string): string {
  *  cannot collide with a top-level `var` the bundle itself declares; only the
  *  specific global names spec §4.1 lists, plus the two boot-orchestration
  *  hooks `__hbcBootEnd`/`__hbcBootErr`, are left on `globalThis`. */
-function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null): string {
+function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false): string {
   return `
 (function () {
   "use strict";
@@ -213,6 +218,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   var __hbcNativeLimited = false;
   var __hbcRealPrint = globalThis.print;
   var __hbcWrapFactories = ${JSON.stringify(wrapFactories)};
+  var __hbcWebpack = ${JSON.stringify(webpack)};
   // Debug aid (HBC2JS_BOOT_STACK=1): a factory throw's record carries the
   // error's stack too, to locate the throwing source line. Off by default so
   // traces stay byte-identical across runs.
@@ -680,6 +686,40 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
     };
   }
 
+  // Spec 36 (#37603): a webpack runtime calls each factory as
+  // \`__webpack_modules__[id].call(module.exports, module, module.exports,
+  // __webpack_require__)\`. Recognised by shape only: \`this\` is the
+  // function stored at \`req.m[mod.id]\` of the third argument. Every call
+  // is forwarded unchanged through Reflect.apply.
+  if (__hbcWebpack && __hbcWrapFactories) {
+    var __hbcWpCall = function call(thisArg) {
+      var f = this;
+      var mod = arguments[1], req = arguments[3];
+      var args = Array.prototype.slice.apply(arguments, [1]);
+      var isFactory = false;
+      try {
+        isFactory = typeof f === "function" && typeof req === "function" && req.m !== null && typeof req.m === "object" &&
+          mod !== null && typeof mod === "object" && mod.id !== undefined && req.m[mod.id] === f;
+      } catch (e) {
+        isFactory = false;
+      }
+      if (!isFactory) return Reflect.apply(f, thisArg, args);
+      var id = probeId(mod.id);
+      var probe = globalThis.__HBC_BOOT_PROBE__;
+      probe("enter", id);
+      var ret;
+      try {
+        ret = Reflect.apply(f, thisArg, args);
+      } catch (e) {
+        probe("throw", id, e);
+        throw e;
+      }
+      probe("exit", id, mod.exports);
+      return ret;
+    };
+    Object.defineProperty(Function.prototype, "call", { configurable: true, writable: true, enumerable: false, value: __hbcWpCall });
+  }
+
   // String module ids (a custom createModuleIdFactory; corpus a10): the
   // static scan (src/deps/dscan.ts numberRegistrations) numbers them by first
   // registration among string-id registrations; number them the same way, in
@@ -834,9 +874,9 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
 `;
 }
 
-function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null): string {
+function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false): string {
   const drive = run !== null ? "__hbcRunApp();\n" : "";
-  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives)}\ntry {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack)}\ntry {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
 }
 
 const NO_VM_MESSAGE = NO_VM_HELP;
@@ -947,7 +987,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
   let raw: HermesRunResult;
   try {
     const file = join(dir, "boot.js");
-    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null));
+    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null, opts.webpack ?? false));
     if (opts.hermesc !== undefined) {
       const hbc = join(dir, "boot.hbc");
       const c = spawnSync(opts.hermesc, ["-w", "-emit-binary", `-out=${hbc}`, file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: Math.max(timeout, 120000) });

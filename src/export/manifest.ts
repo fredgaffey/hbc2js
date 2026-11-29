@@ -47,6 +47,9 @@ export interface BuildExportManifestOptions {
   readonly hbcVersion: number;
   readonly moduleCount: number;
   readonly entryModule: number | null;
+  /** Spec 36: "webpack" for a webpack/Re.Pack bundle (equiv --boot then
+   *  probes the original's factories through its runtime, #37603). */
+  readonly bundleKind?: string;
   readonly appName: string;
   readonly appNameSource: string;
   readonly reactNative: { readonly version: string | null; readonly source: string; readonly consistentWithHbc: boolean | null; readonly expectedRange: string | null; readonly note?: string };
@@ -118,6 +121,7 @@ export function buildExportManifest(opts: BuildExportManifestOptions): Record<st
       hbcVersion: opts.hbcVersion,
       moduleCount: opts.moduleCount,
       entryModule: opts.entryModule,
+      ...(opts.bundleKind === undefined ? {} : { bundleKind: opts.bundleKind }),
     },
     app: { name: opts.appName, nameSource: opts.appNameSource },
     reactNative: opts.reactNative,

@@ -438,6 +438,8 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
     // partition `moduleCount`" (spec §6).
     moduleCount: segregated.modules.length,
     entryModule: splitResult.entryModuleId,
+    // Only a webpack kind is recorded: a Metro EXPORT.json stays as it was.
+    ...(splitResult.bundleKind === "webpack" ? { bundleKind: "webpack" } : {}),
     appName: appName.name,
     appNameSource: appName.source,
     reactNative: { version: rn.version, source: rn.source, consistentWithHbc: rn.consistentWithHbc, expectedRange: rn.expectedRange, ...(rn.note === undefined ? {} : { note: rn.note }) },

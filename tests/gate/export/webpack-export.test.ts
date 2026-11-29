@@ -137,6 +137,8 @@ test("spec 36: the exported webpack tree runs like the original under the Hermes
     for (const tier of ["flat", "passes"] as const) {
       const r = await exportProject(hbc, { substitute: "none", workers: 1, tier });
       assert.ok(!(r.manifest.unresolved as { kind: string }[]).some((u) => u.kind === "no-metro-modules"), tier);
+      // #37603: equiv --boot reads this to probe the original's webpack factories.
+      assert.equal((r.manifest.source as { bundleKind?: string }).bundleKind, "webpack", tier);
       const js = join(dir, `run-${tier}.js`);
       writeFileSync(js, linkTree(r.files));
       assert.equal(execFileSync(vm.path, [js], { encoding: "utf8" }), expected, `tier ${tier}`);
