@@ -101,7 +101,13 @@ The loop processes one seed at a time, so there is only ever one export.
 loop's code copy), the decompiled output is compared with what the bytecode
 computes in the VM. When Node and Hermes disagree, the case is recorded as
 `hermes-vs-node` (low severity, never a decompiler bug). The first one found
-was `finallyReturn` on HBC 96 with Metro minify. Without a VM the row is
+was `finallyReturn` on HBC 96 with Metro minify: terser renamed the catch
+parameter to the function's own first parameter (legal, the catch body never
+read it), and Hermes 96 resolves that name to the catch binding inside the copy
+of the `finally` it inlines after the catch's `return` (v98, v99 and Node read
+the parameter). The template now reads the parameter inside the catch body, so
+terser can no longer give the two the same name; a gate test pins that.
+Without a VM the row is
 marked `node-unverified`, and `--verify-repros` re-checks the kept repros on
 a machine that has one.
 

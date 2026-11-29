@@ -75,3 +75,22 @@ test("app-fuzz loop: export-crash signature masks numbers and the trailing locat
   assert.equal(crashSig(log), 'E_INTERNAL: CFG-N: block N (offset N) is unreachable in an era:"opcode" generator body');
   assert.equal(crashSig("nothing"), "no-error-code");
 });
+
+// findings cluster app-fuzz:hermes-vs-node:finallyReturn (40 rows, hbc96):
+// terser renamed the catch parameter to the function's own (mangled) first
+// parameter, and Hermes 96 resolves that name to the CATCH binding inside the
+// copy of the `finally` it inlines after the catch's `return` (v98/v99 and
+// Node do not). An engine quirk in the original program, not a decompiler
+// bug, so the template keeps the parameter live inside the catch body: terser
+// can then never give the two the same name.
+test("app-fuzz gen: finallyReturn's catch parameter never shadows the function parameter after terser", async () => {
+  const { minify } = await import("terser");
+  for (let i = 0; i < 40; i++) {
+    const { pre } = renderFunction("probeLedger_1", [{ t: "finallyReturn", k: `shapes:fr:${i}:1:0` }]);
+    const keep = `${pre}\nglobalThis.f = ${/function (\w+)/.exec(pre)![1]};`; // keep it alive
+    const out = (await minify(keep, { mangle: true, compress: true, module: true })).code!;
+    const m = /function\s*\w*\((\w+),\w+\)\{.*catch\((\w+)\)/.exec(out);
+    assert.ok(m, out);
+    assert.notEqual(m[2], m[1], `catch param shadows the parameter: ${out}`);
+  }
+});

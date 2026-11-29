@@ -220,7 +220,7 @@ export const TEMPLATES = {
     if (a % 3 === 0) throw new Fail(a);
     log.push(a);
   } catch (e) {
-    log.push(-e.v);
+    log.push(-e.v, a & 7); // \`a\` live here: terser must not rename \`e\` to a's name (Hermes 96 quirk)
     return e.v + ${r.int(9)};
   } finally {
     log.push(${r.int(50)});
