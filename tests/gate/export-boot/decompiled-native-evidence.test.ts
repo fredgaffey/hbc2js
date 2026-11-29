@@ -311,3 +311,30 @@ test("corpus a08: the stub host stands in a manifest JSI global, and its methods
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
   assert.ok(JSON.stringify(r.trace).includes("__reanimatedModuleProxy.installCoreFunctions"), "the call is recorded");
 });
+
+// a02 (Re.Pack's NativeScriptManager, webpack factory 95462): the default
+// getter is a named function declaration (`function _fn6551() { return
+// _e2980_2; }`) passed by register (`get: r3`), and the factory ends
+// `_e2980_2 = r1; return r0;` after a TurboModuleRegistry.get("X"). Without
+// it the original throws "repack react-native module was not found.".
+const REPACK_SPEC = `function _fn6548(a1, a2, a3) {
+  let r0, r1, r3, r4;
+  let _e2980_2;
+  function _fn6551() {
+    // fn#6551 "get default"
+    return _e2980_2;
+  }
+  r3 = _fn6551;
+  Object.defineProperty(a2, "default", {get: r3, enumerable: true, configurable: true});
+  r1 = a3(91585);
+  r4 = r1.TurboModuleRegistry;
+  r1 = r4.get("ScriptManager");
+  _e2980_2 = r1;
+  return r0;
+}`;
+
+test("corpus a02: a webpack spec module whose default getter is a named function is present", () => {
+  assert.ok(bundleEvidence(REPACK_SPEC).spec.has("ScriptManager"));
+  // A named function returning something else is not the getter.
+  assert.ok(!bundleEvidence(REPACK_SPEC.replace("return _e2980_2;", "return other;")).spec.has("ScriptManager"));
+});

@@ -193,7 +193,10 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
     const live = /^\s*;\s*([\w$]+)\s*=\s*[\w$]+\s*;\s*return\b[^;{}()]*;?\s*\}/.exec(tail);
     if (!inTry && live !== null && !/(?:\|\||&&|\?\?|!=|==)\s*[^,;=]*$/.test(before)) {
       const e = live[1]!.replace(/\$/g, "\\$");
-      if (new RegExp(`get:\\s*function[\\w$\\s]*\\(\\)\\s*\\{[^{}]*?return\\s+${e}\\s*;\\s*\\}`).test(source.slice(Math.max(0, m.index - 1500), m.index))) spec.add(name);
+      // …or a webpack factory's getter declared as a named function and
+      // passed by register (\`function _fn6551() { return _e2980_2; }\` …
+      // \`{get: r3, …}\`, Re.Pack's NativeScriptManager, corpus a02).
+      if (new RegExp(`(?:get:\\s*function[\\w$\\s]*|function\\s+[\\w$]+\\s*)\\(\\)\\s*\\{[^{}]*?return\\s+${e}\\s*;\\s*\\}`).test(source.slice(Math.max(0, m.index - 3000), m.index))) spec.add(name);
     }
     if (!inTry && /^\s*;\s*return\b[^;{}()]*\}\s*,\s*-?\d+\s*,\s*\[/.test(tail) && !/(?:\|\||&&|\?\?|!=|==)\s*[^,;=]*$/.test(before)) spec.add(name);
     if (!inTry && /^\s*\}\s*(?:,\s*\d+\s*,\s*\[|\)|$)/.test(after) && !/(?:\|\||&&|\?\?|!=|==)\s*[^,;=]*$/.test(before)) spec.add(name);
