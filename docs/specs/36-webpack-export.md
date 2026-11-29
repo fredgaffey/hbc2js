@@ -49,10 +49,13 @@ IIFE's environment, which a standalone file cannot recreate.
 - Re.Pack's runtime state (`__webpack_require__.repack`, `self.__repack__`
   and `ScriptManager.init()` on module 58667-style startup exports) is not
   recreated beyond an empty `repack.shared` object.
-- `equiv --boot` observes the original through a wrapped `__d`; a webpack
-  original has none, so the original side records no factories. The probe
-  needs an original-side hook on the runtime's `factory.call(...)`.
-- Measured on the Re.Pack-built corpus app (release-0.1.2 corpus): the
-  original itself throws `repack react-native module was not found.` under
-  spec 31's stub host (Re.Pack's native ScriptManager module is not stubbed),
-  so `equiv --boot` is INCONCLUSIVE before either gap above is reached.
+- `equiv --boot` on a webpack export: EXPORT.json records
+  `source.bundleKind: "webpack"`, and the original side then probes the
+  runtime's `factory.call(module.exports, module, module.exports, req)`
+  (a call whose `this` is `req.m[module.id]`) as that module's
+  enter/exit/throw (#37603). Metro runs are unchanged.
+- The Re.Pack-built corpus app's original threw `repack react-native module
+  was not found.` because the native manifest missed `ScriptManager`
+  (exported through a named-function default getter); now counted as a
+  library spec module (#37605). Its boot verdict after both fixes is pending
+  a re-export.
