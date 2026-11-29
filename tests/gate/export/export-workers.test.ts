@@ -126,6 +126,14 @@ test("render pool live budget: credits the main heap released since the plan (pe
   assert.equal(liveBudget(7 * GB, 6 * GB, 2 * GB), 11 * GB);
   assert.equal(liveBudget(7 * GB, 6 * GB, 6.5 * GB), 7 * GB);
   assert.equal(liveBudget(7 * GB, undefined, 2 * GB), 7 * GB);
+  // Most of what that main thread returns is not V8 heap (its heap was
+  // 1.85 GB at plan against 8.3 GB RSS), so the process RSS falling below
+  // where it stood when the pool started also counts -- the workers only
+  // add to RSS, so the drop is main's alone -- and the larger credit wins
+  // (the two overlap; they never add).
+  assert.equal(liveBudget(7 * GB, 6 * GB, 5 * GB, 4 * GB), 11 * GB);
+  assert.equal(liveBudget(7 * GB, 6 * GB, 2 * GB, 1 * GB), 11 * GB);
+  assert.equal(liveBudget(7 * GB, undefined, 2 * GB, 3 * GB), 10 * GB);
   const saved = process.env.HBC2JS_WORKERS;
   delete process.env.HBC2JS_WORKERS;
   try {

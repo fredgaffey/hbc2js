@@ -132,11 +132,18 @@ export function mainHeld(): number {
  *  RSS at plan time, but on the largest bundles the main thread keeps
  *  returning the split phase's heap for minutes after (deb, the largest
  *  corpus bundle: 8.3 GB at plan, 1.8 GB by the end), so a budget fixed at
- *  the plan held the pool to 2-3 workers. What the main isolate has given
- *  back since the plan is credited; a main thread that grew is not debited
- *  (the reported worker heaps and RSS growth already see it). */
-export function liveBudget(budget: number, heldAtPlan: number | undefined, heldNow: number): number {
-  return heldAtPlan === undefined ? budget : budget + Math.max(0, heldAtPlan - heldNow);
+ *  the plan held the pool to 2-3 workers. Two lower bounds on what it has
+ *  given back are credited, the larger (they overlap, never add): its own
+ *  isolate's heap released since the plan, and `rssReleased`, how far the
+ *  process RSS has fallen below where it stood when the pool started --
+ *  the workers only add to RSS, so that drop is the main thread's alone.
+ *  Most of the release is the latter (deb: main heap 1.85 GB at plan
+ *  against 8.3 GB RSS, RSS 3.9 GB under the pool's start with four
+ *  workers live). A main thread that grew is not debited (the reported
+ *  worker heaps and RSS growth already see it). */
+export function liveBudget(budget: number, heldAtPlan: number | undefined, heldNow: number, rssReleased = 0): number {
+  const heap = heldAtPlan === undefined ? 0 : heldAtPlan - heldNow;
+  return budget + Math.max(0, heap, rssReleased);
 }
 
 /** One worker's expected footprint before any has reported. */
@@ -260,6 +267,7 @@ export async function renderModulesInPool(
   // decided by the footprint the workers really have (`poolFootprint`).
   const maxLive = plan.max;
   const rssAtStart = process.memoryUsage().rss;
+  let rssLow = rssAtStart;
   const count = Math.min(startCount, maxLive);
   const workers: Worker[] = [];
   let live = 0;
@@ -338,15 +346,21 @@ export async function renderModulesInPool(
           heapOf.set(w, msg.heap.total);
           if (plan.budget !== null && !settled) {
             const held = mainHeld();
-            const budget = liveBudget(plan.budget, plan.mainHeld, held);
+            const rssNow = process.memoryUsage().rss;
+            rssLow = Math.min(rssLow, rssNow);
+            const budget = liveBudget(plan.budget, plan.mainHeld, held, rssAtStart - rssLow);
             // The pool's footprint now: each live worker's last report (one
             // not yet reported counts as the largest seen), plus native.
             let reported = 0;
             for (const x of workers) if (!retired.has(x)) reported += (heapOf.get(x) ?? stats.peakWorkerHeap) + WORKER_NATIVE_BYTES;
-            const footprint = poolFootprint(reported, process.memoryUsage().rss - rssAtStart);
+            // The RSS growth gets the credit added back: what main released
+            // already lowered it, so without that the growth test would
+            // count the release twice (it reduces to: process RSS plus one
+            // more worker within the plan's whole-export share).
+            const footprint = poolFootprint(reported, rssNow - rssAtStart + (budget - plan.budget));
             // Retiring goes by the reports alone: RSS is a high-water mark
             // that a retired worker's exit does not promptly lower.
-            if (POOL_TRACE) process.stderr.write(`hbc2js pool-trace: live ${live} reported ${mb(reported)} MB rss-growth ${mb(process.memoryUsage().rss - rssAtStart)} MB budget ${mb(budget)} MB (plan ${mb(plan.budget)}, main held ${mb(held)}) queue ${queue.length}\n`);
+            if (POOL_TRACE) process.stderr.write(`hbc2js pool-trace: live ${live} reported ${mb(reported)} MB rss-growth ${mb(rssNow - rssAtStart)} MB budget ${mb(budget)} MB (plan ${mb(plan.budget)}, main held ${mb(held)}, rss released ${mb(rssAtStart - rssLow)}) queue ${queue.length}\n`);
             if (reported > budget && live > 1 && queue.length > 0) {
               // Over budget: retire this (now idle) worker; the rest carry on.
               retired.add(w);
