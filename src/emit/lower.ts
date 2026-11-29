@@ -442,19 +442,26 @@ function readsGlobalObject(f: FunctionEmitter, plan: BlockPlan, index: number, r
 
 const STORE_ENV_VALUE: ReadonlySet<string> = new Set(["StoreToEnvironment", "StoreToEnvironmentL", "StoreNPToEnvironment", "StoreNPToEnvironmentL"]);
 const envHandleMovedCache = new WeakMap<readonly Instruction[], ReadonlySet<number>>();
-/** Registers an environment-create writes that some instruction of the function
- *  reads as a *value*: the stored operand of a Store*ToEnvironment or the source
- *  of a Mov. Flow-insensitive on purpose: writing the handle's `undefined` at a
- *  create whose register is never read as a value is still correct, just noise. */
+/** Offsets of environment creates whose handle register is read as a *value*
+ *  (the stored operand of a Store*ToEnvironment, or the source of a Mov) before
+ *  anything else writes that register, scanning forward in instruction order.
+ *  The generator spill sits right after its create; a register merely reused
+ *  later for ordinary values does not qualify. */
 function envHandleMovedAsValue(ins: readonly Instruction[]): ReadonlySet<number> {
   let s = envHandleMovedCache.get(ins);
   if (s !== undefined) return s;
-  const created = new Set<number>();
-  for (const x of ins) if (isEnvCreate(x.name)) created.add(x.operands[0]!.value);
   const moved = new Set<number>();
-  for (const x of ins) {
-    const src = STORE_ENV_VALUE.has(x.name) ? x.operands[2] : x.name === "Mov" || x.name === "MovLong" ? x.operands[1] : undefined;
-    if (src !== undefined && src.role === "reg" && created.has(src.value)) moved.add(src.value);
+  for (let i = 0; i < ins.length; i++) {
+    const c = ins[i]!;
+    if (!isEnvCreate(c.name)) continue;
+    const r = c.operands[0]?.value;
+    if (r === undefined) continue;
+    for (let j = i + 1; j < ins.length; j++) {
+      const x = ins[j]!;
+      const src = STORE_ENV_VALUE.has(x.name) ? x.operands[2] : x.name === "Mov" || x.name === "MovLong" ? x.operands[1] : undefined;
+      if (src !== undefined && src.role === "reg" && src.value === r) { moved.add(c.offset); break; }
+      if (writtenRegisters(x).includes(r)) break;
+    }
   }
   envHandleMovedCache.set(ins, (s = moved));
   return s;
@@ -483,7 +490,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     // reload, is resolved statically), but leaving the register unwritten made
     // the spill read an unwritten `r9`. Written `undefined`, as GetEnvironment's
     // handle is, and only where the handle is moved or stored as a value.
-    if (envHandleMovedAsValue(f.fn.instructions).has(V(insn, 0))) out.push(assign(R(V(insn, 0)), UNDEF));
+    if (envHandleMovedAsValue(f.fn.instructions).has(insn.offset)) out.push(assign(R(V(insn, 0)), UNDEF));
     // S6: an environment created over a closure-environment view keeps the
     // view for the per-site copies that read the environments above it.
     const vp = f.envViewOp(insn);
