@@ -52,3 +52,7 @@ IIFE's environment, which a standalone file cannot recreate.
 - `equiv --boot` observes the original through a wrapped `__d`; a webpack
   original has none, so the original side records no factories. The probe
   needs an original-side hook on the runtime's `factory.call(...)`.
+- Measured on the Re.Pack-built corpus app (release-0.1.2 corpus): the
+  original itself throws `repack react-native module was not found.` under
+  spec 31's stub host (Re.Pack's native ScriptManager module is not stubbed),
+  so `equiv --boot` is INCONCLUSIVE before either gap above is reached.

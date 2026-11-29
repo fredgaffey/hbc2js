@@ -119,7 +119,7 @@ host. Run on the Linux box (32 cores), release-0.1.2 code.
 | app | licence | Expo/bare | bytecode | functions | export | parses | install | bundle | boot (register) |
 |---|---|---|---|---|---|---|---|---|---|
 | Standard Notes | AGPL-3.0 | bare | 96 | 16,532 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | n/a: built with Re.Pack, not Metro (`no-metro-modules`) |
+| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host |
 | Breathly | MPL-2.0 | Expo | 98 | 8,591 | 22 s | ✓ | ✓ | ✓ | EQUIVALENT (run phase too) |
 | LessPass | GPL-3.0 | bare | 96 | 10,971 | 14 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Colota | AGPL-3.0 | bare | 98 | 18,758 | 73 s | ✓ | ✓ | ✓ | EQUIVALENT |
@@ -129,8 +129,16 @@ host. Run on the Linux box (32 cores), release-0.1.2 code.
 | SyncUp | MPL-2.0 | Expo | 98 | 11,026 | 37 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Spix | AGPL-3.0 | Expo | 96 | 34,742 | 106 s | ✓ | ✓ | ✓ | EQUIVALENT |
 
-9 of 10 boot EQUIVALENT; none DIVERGENT; the tenth (Notesnook) is not a
-Metro bundle. Bangumi needed the pre-0.70 Metro line and `@babel/runtime` in the
+9 of 10 boot EQUIVALENT; none DIVERGENT; the tenth (Notesnook) is a
+Re.Pack/rspack bundle. Since spec 36 (`repack-1129`) export splits it: 3,718
+webpack factories, 18 startup ids from the runtime, 0 files that fail to
+parse, `npm install` and the offline Metro bundle both succeed. `equiv --boot`
+is INCONCLUSIVE because the **original** throws `repack react-native module
+was not found.` under the stub host (Re.Pack's native ScriptManager module is
+not stubbed), so 0 factories are observed on either side. Two more gaps stand
+between it and EQUIVALENT (spec 36 "Open"): the boot probe has no hook for a
+webpack original's `factory.call(...)`, and rspack's inlined entry-module body
+is reduced to its require calls. Bangumi needed the pre-0.70 Metro line and `@babel/runtime` in the
 export's toolchain, a stand-in for reanimated 2's startup JSI global, and an
 offline bundle that uses RN 0.66's own transformer and polyfills (resolved rows
 in `docs/BUGS.md`).
