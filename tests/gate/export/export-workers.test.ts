@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { CLI, cleanup, walk } from "./support.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, heapLimitFor } from "../../../src/util/heap-reexec.ts";
-import { initialWorkerEstimate, planRenderWorkers } from "../../../src/export/render-pool.ts";
+import { initialWorkerEstimate, liveBudget, planRenderWorkers } from "../../../src/export/render-pool.ts";
 
 const BUNDLE = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc");
 
@@ -109,6 +109,28 @@ test("render worker plan: defaults fit half of RAM less the main thread; explici
     assert.equal(planRenderWorkers(undefined, 5000, 1e6, { total: 16 * GB, mainRss: GB, cpus: 10 }).count, 1);
     const explicit = planRenderWorkers(5, 99_000, 45.6e6, { total: 16 * GB, mainRss: 6 * GB, cpus: 10 });
     assert.deepEqual(explicit, { count: 5, limitedBy: null, budget: null, max: 5 });
+  } finally {
+    if (saved !== undefined) process.env.HBC2JS_WORKERS = saved;
+  }
+});
+
+// perf-1129: the budget was fixed at plan time, but the main thread of the
+// largest corpus bundle keeps shedding the split phase's heap while the pool
+// renders (deb: rss-growth went to -3.9 GB, main ended at 1.8 GB against
+// 8.3 GB at plan), so the pool sat at 2-3 workers under a 7.3 GB budget.
+// The live budget credits what the main isolate has given back since the
+// plan, never debits a main thread that grew, and is inert without a plan
+// baseline.
+test("render pool live budget: credits the main heap released since the plan (perf-1129)", () => {
+  const GB = 2 ** 30;
+  assert.equal(liveBudget(7 * GB, 6 * GB, 2 * GB), 11 * GB);
+  assert.equal(liveBudget(7 * GB, 6 * GB, 6.5 * GB), 7 * GB);
+  assert.equal(liveBudget(7 * GB, undefined, 2 * GB), 7 * GB);
+  const saved = process.env.HBC2JS_WORKERS;
+  delete process.env.HBC2JS_WORKERS;
+  try {
+    const plan = planRenderWorkers(undefined, 99_000, 45.6e6, { total: 31 * GB, mainRss: 8.6 * GB, cpus: 32, mainHeld: 5 * GB });
+    assert.equal(plan.mainHeld, 5 * GB);
   } finally {
     if (saved !== undefined) process.env.HBC2JS_WORKERS = saved;
   }

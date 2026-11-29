@@ -115,6 +115,28 @@ export interface RenderWorkerPlan {
   readonly budget: number | null;
   /** Never more workers than this, however much memory there is. */
   readonly max: number;
+  /** The main isolate's heap (`mainHeld()`) when `budget` was set, so the
+   *  pool can credit what the main thread releases while it renders
+   *  (`liveBudget`); absent for a plan without a budget. */
+  readonly mainHeld?: number;
+}
+
+/** What the main isolate itself holds (V8 heap plus external memory); the
+ *  workers' isolates are not counted, unlike the process-wide RSS. */
+export function mainHeld(): number {
+  const m = process.memoryUsage();
+  return m.heapTotal + m.external;
+}
+
+/** The pool's budget now. The plan's budget subtracted the main thread's
+ *  RSS at plan time, but on the largest bundles the main thread keeps
+ *  returning the split phase's heap for minutes after (deb, the largest
+ *  corpus bundle: 8.3 GB at plan, 1.8 GB by the end), so a budget fixed at
+ *  the plan held the pool to 2-3 workers. What the main isolate has given
+ *  back since the plan is credited; a main thread that grew is not debited
+ *  (the reported worker heaps and RSS growth already see it). */
+export function liveBudget(budget: number, heldAtPlan: number | undefined, heldNow: number): number {
+  return heldAtPlan === undefined ? budget : budget + Math.max(0, heldAtPlan - heldNow);
 }
 
 /** One worker's expected footprint before any has reported. */
@@ -133,7 +155,7 @@ export function planRenderWorkers(
   explicit: number | undefined,
   functionCount: number,
   bundleBytes: number,
-  mem: { readonly total: number; readonly mainRss: number; readonly cpus: number } = { total: totalmem(), mainRss: process.memoryUsage().rss, cpus: cpus().length },
+  mem: { readonly total: number; readonly mainRss: number; readonly cpus: number; readonly mainHeld?: number } = { total: totalmem(), mainRss: process.memoryUsage().rss, cpus: cpus().length, mainHeld: mainHeld() },
 ): RenderWorkerPlan {
   const env = process.env.HBC2JS_WORKERS;
   if (explicit !== undefined || (env !== undefined && env.trim().length > 0)) {
@@ -146,7 +168,8 @@ export function planRenderWorkers(
   if (functionCount < POOL_MIN_FUNCTIONS) return { count: 1, limitedBy: "small-bundle", budget: null, max: 1 };
   const budget = Math.max(0, mem.total * MEMORY_SHARE - mem.mainRss);
   const byMemory = Math.max(1, Math.floor(budget / initialWorkerEstimate(bundleBytes)));
-  return byMemory < wanted ? { count: byMemory, limitedBy: "memory", budget, max: wanted } : { count: wanted, limitedBy: null, budget, max: wanted };
+  const held = mem.mainHeld === undefined ? {} : { mainHeld: mem.mainHeld };
+  return byMemory < wanted ? { count: byMemory, limitedBy: "memory", budget, max: wanted, ...held } : { count: wanted, limitedBy: null, budget, max: wanted, ...held };
 }
 
 export interface PoolStats {
@@ -211,7 +234,7 @@ const BATCH = 4;
 export async function renderModulesInPool(
   data: RenderWorkerData,
   jobs: readonly RenderJob[],
-  plan: Pick<RenderWorkerPlan, "count" | "budget" | "max">,
+  plan: Pick<RenderWorkerPlan, "count" | "budget" | "max" | "mainHeld">,
   onProgress?: (done: number) => void,
   stats: PoolStats = { peakWorkers: 0, peakWorkerHeap: 0 },
   /** Modules rendered across workers at function granularity: their
@@ -314,6 +337,8 @@ export async function renderModulesInPool(
           stats.peakWorkerHeap = Math.max(stats.peakWorkerHeap, msg.heap.total);
           heapOf.set(w, msg.heap.total);
           if (plan.budget !== null && !settled) {
+            const held = mainHeld();
+            const budget = liveBudget(plan.budget, plan.mainHeld, held);
             // The pool's footprint now: each live worker's last report (one
             // not yet reported counts as the largest seen), plus native.
             let reported = 0;
@@ -321,8 +346,8 @@ export async function renderModulesInPool(
             const footprint = poolFootprint(reported, process.memoryUsage().rss - rssAtStart);
             // Retiring goes by the reports alone: RSS is a high-water mark
             // that a retired worker's exit does not promptly lower.
-            if (POOL_TRACE) process.stderr.write(`hbc2js pool-trace: live ${live} reported ${mb(reported)} MB rss-growth ${mb(process.memoryUsage().rss - rssAtStart)} MB budget ${mb(plan.budget)} MB queue ${queue.length}\n`);
-            if (reported > plan.budget && live > 1 && queue.length > 0) {
+            if (POOL_TRACE) process.stderr.write(`hbc2js pool-trace: live ${live} reported ${mb(reported)} MB rss-growth ${mb(process.memoryUsage().rss - rssAtStart)} MB budget ${mb(budget)} MB (plan ${mb(plan.budget)}, main held ${mb(held)}) queue ${queue.length}\n`);
+            if (reported > budget && live > 1 && queue.length > 0) {
               // Over budget: retire this (now idle) worker; the rest carry on.
               retired.add(w);
               live--;
@@ -332,7 +357,7 @@ export async function renderModulesInPool(
             }
             const left = queue.length;
             const perWorker = Math.max(stats.peakWorkerHeap + WORKER_NATIVE_BYTES, footprint / live);
-            if (live < maxLive && footprint + perWorker <= plan.budget && left > live * BATCH * 4) feed(spawn());
+            if (live < maxLive && footprint + perWorker <= budget && left > live * BATCH * 4) feed(spawn());
           }
           feed(w);
         });
