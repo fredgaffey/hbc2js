@@ -81,10 +81,6 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     tailBefore--;
     tailAfter--;
   }
-  if (tailAfter !== head + 1) return { ok: false, reason: "destructure did not replace the run with exactly one statement" };
-  const written = after[head]!;
-  if (written.k !== "expr" || written.expr.k !== "destructure") return { ok: false, reason: "the replacement statement is not a destructure assignment" };
-
   // Re-derive the site independently from `before` alone (never trust the
   // driver's captured match data) by re-running the real matcher anchored
   // at the same position — every §4 precondition is re-checked inline by
@@ -97,6 +93,16 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // sublist (`at.offset === 0`) with the same shape.
   if (rescan === null || rescan.at.offset !== 0) return { ok: false, reason: "no destructure site recomputed from before" };
   const site: DestructureSite = rescan.data;
+  // The run becomes one destructure statement, preceded only by the
+  // recomputed sentinel restores (`u = undefined`, still read after the run).
+  const restore = site.kind === "array" ? site.restore : [];
+  if (tailAfter !== head + 1 + restore.length) return { ok: false, reason: "destructure did not replace the run with exactly one statement" };
+  for (const [k, name] of restore.entries()) {
+    const r = after[head + k]!;
+    if (r.k !== "expr" || r.expr.k !== "assign" || r.expr.target.k !== "ident" || r.expr.target.name !== name || r.expr.value.k !== "lit" || r.expr.value.text !== "undefined") return { ok: false, reason: "destructure wrote something other than the sentinel restores before the pattern" };
+  }
+  const written = after[head + restore.length]!;
+  if (written.k !== "expr" || written.expr.k !== "destructure") return { ok: false, reason: "the replacement statement is not a destructure assignment" };
   const consumedLen = site.endIndex - site.startIndex;
   if (tailBefore - head !== consumedLen) return { ok: false, reason: "destructure consumed the wrong number of statements" };
 

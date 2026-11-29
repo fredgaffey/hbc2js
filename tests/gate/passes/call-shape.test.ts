@@ -400,8 +400,11 @@ test("v99 shape: 33-class-inheritance-super — an ordinary two-argument Reflect
   // (correctly) declined to fold; skipping it keeps this assertion about
   // call-shape's own property, unchanged, on the shape call-shape sees.
   const code = decompile(new Uint8Array(readFileSync(fixturePath("33-class-inheritance-super", 99, ""))), { moduleName: "x", passes: { skip: ["var-naming", "super-call"] } }).code;
-  assert.match(code, /new r7(?:_\d+)?\(r12(?:_\d+)?, r11(?:_\d+)?\)/);
-  assert.match(code, /Reflect\.construct\(r2(?:_\d+)?, \[r4(?:_\d+)?\], r3(?:_\d+)?\)/, "super() forwards a distinct new.target — must not become `new r2(r4)`");
+  // Since sweep 2026-11-29 the `new`'s dead this-slot copy no longer prints,
+  // so expr-rebuild inlines the argument loads into the `new` (and the
+  // parameter into the `Reflect.construct`).
+  assert.match(code, /new r7(?:_\d+)?\((?:r12(?:_\d+)?|"Tiny"), (?:r11(?:_\d+)?|"Poodle")\)/);
+  assert.match(code, /Reflect\.construct\(r2(?:_\d+)?, \[(?:r4(?:_\d+)?|a1)\], r3(?:_\d+)?\)/, "super() forwards a distinct new.target — must not become `new r2(r4)`");
 });
 
 // docs/specs/passes/14-template-literal.md §7: `call-shape` and

@@ -432,10 +432,11 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     const to = range?.to ?? aug.block.instructions.length;
     if (from === 0 && tryPlan.needsPc) out.push(assign(id(PC_VAR), num(blockId)));
     if (from === 0 && input.provenanceComments && aug.block.start >= 0) out.push({ k: "comment", text: `@0x${aug.block.start.toString(16)}` });
-    const plan = planBlock(aug.block, fn.instructions);
+    const plan = planBlock(aug.block, fn.instructions, f.argBase);
     const folded = finallySkips.get(blockId);
+    const deadClose = deadIterCloses.get(blockId);
     for (const [i, insn] of aug.block.instructions.entries()) {
-      if (i < from || i >= to || range?.skip?.has(i) === true || folded?.has(i) === true) continue;
+      if (i < from || i >= to || range?.skip?.has(i) === true || folded?.has(i) === true || deadClose?.has(i) === true) continue;
       const before = out.length;
       lowerInstruction(f, insn, i, plan, out);
       // §16: every statement this instruction produced points back at it.
@@ -522,6 +523,14 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
    *  last (`IteratorBegin r4,r6 ; LoadConstUInt8 r5,30`), so a `trims` range
    *  cannot express it without swallowing the constant load beside it. */
   const dropInsns = new Map<BlockId, Set<number>>();
+  /** Sweep 2026-11-29 `:copy` iter: a native `for...of` folds its
+   *  `IteratorBegin`/`IteratorNext`, so when those are the only writes of the
+   *  iteration-state register, every other `IteratorClose` on it (the one
+   *  before an early `return`) prints `__hbc_iterClose(rN)` of a never-written
+   *  register: a no-op, as the native loop closes the iterator itself. Those
+   *  closes, and the dead `Mov`s that alias the state for them, print nowhere.
+   *  Consulted by every lowered block, `return`/`throw` leaves included. */
+  const deadIterCloses = new Map<BlockId, Set<number>>();
   /** spec 21 for-of, merge-point cleanup shape (docs/BUGS.md
    *  `for-of-break-handler-shape`): `IterForm.mergeLabel` — the `labeled`
    *  wrapper both synthesized `try`s `break` to instead of naming the cleanup
@@ -679,6 +688,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
       if (handlerBlock !== undefined) dropTryHandlers.add(handlerBlock);
       for (const c of form.close.slice(0, -1)) trims.set(c, 0);
       if (form.mergeLabel !== undefined) dropLabels.add(form.mergeLabel);
+      if (handlerBlock !== undefined) markDeadIterCloses(form, handlerBlock);
     }
 
     // The Ramsey structurer sinks the loop's *exit* continuation inside it
@@ -767,6 +777,58 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
       return at < 0 ? null : at;
     }
     return insns.length >= 2 && insns[insns.length - 2]!.name === "GetPNameList" ? insns.length - 2 : null;
+  };
+
+  const markDeadIterCloses = (form: IterForm, handlerBlock: BlockId): void => {
+    const insnsOf = (b: BlockId): readonly Instruction[] => structured.graph.blocks[b]?.block?.instructions ?? [];
+    const isMov = (x: Instruction): boolean => x.name === "Mov" || x.name === "MovLong";
+    // The close's operand, resolved through the block's own leading `Mov`s
+    // (v99 spells it `Mov r0, state ; IteratorClose r0, 0`).
+    const stateOf = (insns: readonly Instruction[], ci: number): { reg: number; movs: number[] } => {
+      const alias = new Map<number, { reg: number; movs: number[] }>();
+      for (const [i, x] of insns.slice(0, ci).entries()) {
+        if (!isMov(x)) continue;
+        const d = x.operands[0]!.value;
+        const src = x.operands[1]!.value;
+        const via = alias.get(src);
+        alias.set(d, via === undefined ? { reg: src, movs: [i] } : { reg: via.reg, movs: [...via.movs, i] });
+      }
+      const raw = insns[ci]!.operands[0]!.value;
+      return alias.get(raw) ?? { reg: raw, movs: [] };
+    };
+    const hi = insnsOf(handlerBlock);
+    const hci = hi.findIndex((x) => x.name === "IteratorClose");
+    if (hci < 0) return;
+    const state = stateOf(hi, hci).reg;
+    const folded = new Set([...insnsOf(form.setup), ...insnsOf(form.cond)].filter((x) => x.name === "IteratorBegin" || x.name === "IteratorNext"));
+    if (fn.instructions.some((x) => writtenRegisters(x).includes(state) && !folded.has(x))) return;
+    for (const [bid, aug] of structured.graph.blocks.entries()) {
+      const insns = aug?.block?.instructions;
+      if (insns === undefined || bid === handlerBlock) continue;
+      for (const [ci, x] of insns.entries()) {
+        if (x.name !== "IteratorClose" || x.operands[1]?.value !== 0) continue;
+        const r = stateOf(insns, ci);
+        if (r.reg !== state) continue;
+        const skip = deadIterCloses.get(bid) ?? new Set<number>();
+        skip.add(ci);
+        // A `Mov` aliasing the state for this close goes too when its
+        // destination is dead: overwritten, or the frame ends, before any read.
+        for (const m of r.movs) {
+          const d = insns[m]!.operands[0]!.value;
+          let dead = false;
+          for (let j = m + 1; j < insns.length; j++) {
+            const y = insns[j]!;
+            if (j === ci) continue;
+            if (y.operands.some((o, k) => o.role === "reg" && o.value === d && (k > 0 || !writtenRegisters(y).includes(d)))) break;
+            if (writtenRegisters(y).includes(d) && (isMov(y) || /^LoadConst/.test(y.name))) { dead = true; break; }
+            if (y.name === "Ret" || y.name === "Throw") { dead = true; break; }
+            if (!isMov(y) && !/^LoadConst/.test(y.name)) break;
+          }
+          if (dead) skip.add(m);
+        }
+        deadIterCloses.set(bid, skip);
+      }
+    }
   };
 
   const lowerTree = (node: IrStmt, out: Stmt[]): void => {

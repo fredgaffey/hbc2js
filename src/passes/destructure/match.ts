@@ -117,6 +117,11 @@ export interface ArrayPatternSite {
   readonly elements: readonly ArrayElement[];
   readonly rIter: string;
   readonly rNextFn: string;
+  /** Sweep 2026-11-29 `:copy` sentinel: undefined-sentinel registers whose
+   *  only write (hermesc's `LoadConstUndefined`, hoisted into the run) the
+   *  rewrite deletes although code outside the run still reads them. The
+   *  writer re-emits `u = undefined` for each, just before the pattern. */
+  readonly restore: readonly string[];
 }
 
 /** Consumes the shared "iterNext -> value, new-iterator -> done" tail that
@@ -542,6 +547,22 @@ function isUndefinedSentinel(u: Expr, fnBody: readonly Stmt[]): boolean {
   return identUses(fnBody, u.name).nested === 0;
 }
 
+/** The sentinel registers the run writes and code outside the run reads
+ *  (any read in the function beyond the run's own): deleting the run would
+ *  leave those reads on a never-written register. */
+function liveSentinels(run: readonly Stmt[], us: readonly Expr[], fnBody: readonly Stmt[]): readonly string[] {
+  const out: string[] = [];
+  const inRun = defUse(run);
+  const all = defUse(fnBody);
+  for (const u of us) {
+    if (!isIdent(u) || out.includes(u.name)) continue;
+    const own = inRun.get(u.name);
+    if (own === undefined || own.defs.length === 0) continue;
+    if ((all.get(u.name)?.reads.length ?? 0) > own.reads.length) out.push(u.name);
+  }
+  return out;
+}
+
 function noPcOrTry(body: readonly Stmt[]): boolean {
   for (const s of body) {
     if (s.k === "try") return false;
@@ -570,6 +591,7 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
   let prevDone = pro.doneSet;
   let prevStage = pro.rawTarget;
   let prevInit = proInit;
+  const sentinels: Expr[] = [pro.u];
   let idx = startIndex + 1;
   const rIter = pro.rIter;
   const rNextFn = pro.rNextFn;
@@ -584,6 +606,7 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
       el = { ...del, resolvedPrevTarget: null };
     }
     if (!isUndefinedSentinel(el.u, fnBody)) break; // not-undefined-guard
+    sentinels.push(el.u);
     // Resolve the previous position now that we know whether this block's
     // own head committed it, is a hole, or is a direct-commit target
     // (`resolvePending`, BUGS.md 2026-09-02).
@@ -623,7 +646,7 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
     if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
   }
-  return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn };
+  return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore: liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody) };
 }
 
 // ---------------------------------------------------------------------------
@@ -852,5 +875,6 @@ export function buildPattern(site: DestructureSite): Pattern {
 export function rewriteList(list: readonly Stmt[], site: DestructureSite): readonly Stmt[] {
   const pattern = buildPattern(site);
   const stmt: Stmt = { k: "expr", expr: { k: "destructure", pattern, source: site.source } };
-  return [...list.slice(0, site.startIndex), stmt, ...list.slice(site.endIndex)];
+  const restores: Stmt[] = (site.kind === "array" ? site.restore : []).map((name) => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name }, value: { k: "lit", text: "undefined" } } }) as Stmt);
+  return [...list.slice(0, site.startIndex), ...restores, stmt, ...list.slice(site.endIndex)];
 }

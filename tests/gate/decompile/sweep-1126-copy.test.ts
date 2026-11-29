@@ -1,6 +1,11 @@
 // Sweep 3 (2026-11-26, `:copy` clusters of the static sweep, docs/SWEEP-2026-11-26.md):
 // each fixture must print expected.txt under Hermes AND leave no NEVER-WRITTEN /
 // READ-BEFORE-WRITE finding from tools/sweep/static.ts on the decompiled text.
+//   505 (sweep 2026-11-29, :copy remainder): a `new`'s this-slot copy of the
+//       folded CreateThisForNew register, `__hbc_iterClose` of a native
+//       for...of's folded state before an early return, and the destructure
+//       pass deleting the write of an `undefined` sentinel still read after
+//       it. Stricter: no WARN:DEAD-COPY either.
 //   504 (sweep 2026-11-29): a generator spills a scope's environment handle
 //       (`CreateTopLevelEnvironment r9; StoreToEnvironment r1, 1, r9`); the
 //       create wrote nothing, so the spill read an unwritten r9 (v98/v99).
@@ -17,7 +22,8 @@ import { findHermesVm, runHermes } from "../../../src/harness/hermes-vm.ts";
 import { staticFindings } from "../../../tools/sweep/static.ts";
 import { repoRoot } from "../../support/paths.ts";
 
-const FIXTURES = ["502-paramless-catch-dead-exc-copy", "504-generator-env-spill"];
+const FIXTURES = ["502-paramless-catch-dead-exc-copy", "504-generator-env-spill", "505-folded-iter-this-sentinel-copies"];
+const STRICT = new Set(["505-folded-iter-this-sentinel-copies"]);
 
 for (const fixture of FIXTURES) {
   const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);
@@ -27,7 +33,7 @@ for (const fixture of FIXTURES) {
         const hbc = join(dir, `v${v}.hbc`);
         if (!existsSync(hbc)) return t.skip(`v${v} does not compile this fixture (versions.txt)`);
         const r = decompile(new Uint8Array(readFileSync(hbc)), { resolveV98Ambiguity: true, passes: mode === "none" ? { none: true } : {} });
-        const bad = staticFindings(r.code, fixture, v).filter((f) => f.check === "NEVER-WRITTEN" || f.check === "READ-BEFORE-WRITE");
+        const bad = staticFindings(r.code, fixture, v).filter((f) => f.check === "NEVER-WRITTEN" || f.check === "READ-BEFORE-WRITE" || (STRICT.has(fixture) && f.sig.startsWith("WARN:DEAD-COPY")));
         assert.deepEqual(bad.map((f) => `${f.sig} ${f.detail}`), []);
         const vm = findHermesVm(96);
         if (vm === null) return t.skip("no Hermes VM (tools/hermes-vm)");

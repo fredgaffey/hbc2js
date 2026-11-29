@@ -137,6 +137,12 @@ export interface BlockPlan {
   /** The block's own instructions, so a lowering can look back within the
    *  block (`isLiteralUndefinedReg`). */
   readonly instructions: readonly Instruction[];
+  /** Index of a `Mov <this-slot>, rT` whose `rT` is a folded `CreateThis*`
+   *  of a `new` site in this block -> that site's `Construct` index. The `new`
+   *  expression stands for the slot, so the copy (of a never-written `rT`)
+   *  prints nowhere when the slot is dead after the `Construct`. */
+  readonly thisSlotMovs: ReadonlyMap<number, number>;
+  readonly blockId: number;
 }
 
 const CREATE_THIS = new Set(["CreateThis", "CreateThisForNew", "CreateThisForSuper"]);
@@ -163,8 +169,9 @@ const FRESH_OBJECT_INIT = /^(PutOwnBySlotIdx\w*|PutNewOwnById\w*|PutNewOwnNEById
  * `SelectObject` have no JS expression form on their own, so §4's
  * one-instruction-one-statement model does not apply to them.
  */
-export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[]): BlockPlan {
+export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase?: number): BlockPlan {
   const consumed = new Set<number>();
+  const thisSlotMovs = new Map<number, number>();
   const newSites = new Map<number, NewSite>();
   const selectObjects = new Map<number, number>();
   const methodCalls = new Map<number, { objReg: number; name: string }>();
@@ -241,6 +248,18 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
     // to a move, because `new` always yields an object.
     if (localConstruct !== undefined) newSites.set(localConstruct, { at: localConstruct, dst, calleeReg, argCount: V(construct, construct.operands.length - 1), newTargetReg });
     if (localSelect !== undefined) selectObjects.set(localSelect, V(construct, 0));
+    // Sweep 2026-11-29 `:copy` this: the last write of the this-slot before
+    // the `Construct`, when it is `Mov <slot>, thisReg` in the same block and
+    // nothing else reads the slot in between.
+    if (argBase !== undefined && localConstruct !== undefined && V(construct, construct.operands.length - 1) > 0) {
+      for (let j = localConstruct - 1; j >= 0; j--) {
+        const c = ins[j]!;
+        if (c.operands.some((o, k) => o.role === "reg" && o.value === argBase && (k > 0 || !writtenRegisters(c).includes(argBase)))) break;
+        if (!writtenRegisters(c).includes(argBase)) continue;
+        if ((c.name === "Mov" || c.name === "MovLong") && V(c, 1) === thisReg && fnIndexOf.get(c.offset)! > createIdx) thisSlotMovs.set(j, localConstruct);
+        break;
+      }
+    }
   }
 
   // §7.4 — `GetById rF, rO, …, "m"` followed by `CallN rD, rF, rO, …` is
@@ -335,10 +354,42 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
   }
 
   void fnIndexOf;
-  return { consumed, newSites, methodCalls, unfusedReads, selectObjects, instructions: ins };
+  return { consumed, newSites, methodCalls, unfusedReads, selectObjects, instructions: ins, thisSlotMovs, blockId: block.id };
 }
 
 /** Registers holding the arguments of a frame-based call, `arg[0]` = `this`. */
+/** Forward liveness of register `r` from instruction `from` of block `b`,
+ *  conservative (unknown -> live): a read before a write on some path, where
+ *  a `Call`/`Construct` reads its `argc` frame slots, `CallN` only its own
+ *  operands, and any other call opcode counts as reading every register. */
+function slotLiveAfter(f: FunctionEmitter, b: number, from: number, r: number): boolean {
+  const seen = new Set<string>();
+  const walk = (blk: number, at: number): boolean => {
+    const key = `${blk}:${at}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const bb = f.cfg.blocks[blk];
+    if (bb === undefined) return true;
+    for (let i = at; i < bb.instructions.length; i++) {
+      const insn = bb.instructions[i]!;
+      if (CALL_N.has(insn.name)) {
+        // explicit operands only; falls through to the operand scan below
+      } else if (insn.name === "Call" || insn.name === "CallLong" || CONSTRUCT.has(insn.name)) {
+        const argc = V(insn, insn.operands.length - 1);
+        if (r <= f.argBase && r > f.argBase - argc) return true;
+      } else if (/^(Call|Construct)/.test(insn.name)) {
+        return true;
+      }
+      const w = writtenRegisters(insn);
+      if (insn.operands.some((o, k) => o.role === "reg" && o.value === r && (k > 0 || !w.includes(r)))) return true;
+      if (w.includes(r)) return false;
+    }
+    const succs = [...bb.succs.map((e) => e.to), ...(f.cfg.exceptionSuccs.get(blk) ?? [])];
+    return succs.some((s2) => walk(s2, 0));
+  };
+  return walk(b, from);
+}
+
 export function frameArgs(f: FunctionEmitter, argCount: number): Expr[] {
   const out: Expr[] = [];
   for (let i = 0; i < argCount; i++) out.push(R(f.argBase - i));
@@ -548,8 +599,11 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       f.useHelper("__hbc_empty");
       return set(V(insn, 0), id("__hbc_empty"));
     case "Mov":
-    case "MovLong":
+    case "MovLong": {
+      const at = plan.thisSlotMovs.get(index);
+      if (at !== undefined && !slotLiveAfter(f, plan.blockId, at + 1, V(insn, 0))) return;
       return set(V(insn, 0), RG(insn, 1));
+    }
   }
 
   // --- arithmetic, comparison, logic ---------------------------------------
