@@ -366,7 +366,7 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
     });
   }
 
-  files.set("src/_hbc/registry.js", buildRegistryJs(plan.boundaryPackage, opts.instrument === "modules"));
+  files.set("src/_hbc/registry.js", buildRegistryJs(plan.boundaryPackage, opts.instrument === "modules", splitResult.bundleKind));
   files.set("src/_hbc/helpers.js", buildHelpersJs([...helpersUsedAll]));
 
   progress("rendering done; recovering app name and writing the manifest");

@@ -17,6 +17,8 @@ import { helperPrelude } from "../runtime/helpers.ts";
 import { resolveStartupModuleIds, type StringModuleIds } from "./entry.ts";
 import { scanBundleRegistrations, stringModuleIdMap } from "../deps/dscan.ts";
 import { decodeFunction } from "../disasm/decode.ts";
+import { webpackStartupIds } from "../deps/wscan.ts";
+import type { BundleKind } from "../deps/wscan.ts";
 import { rewriteFactoryBody } from "./rewrite.ts";
 
 /**
@@ -134,6 +136,11 @@ export interface SplitResult {
    *  `__r(<id>)`, in order (run-before-main modules, then the entry), limited
    *  to ids this split knows. The entry is the last one. */
   readonly startupModuleIds: readonly number[];
+  /** Which module system the bundle uses (spec 32/36): `metro` (`__d`),
+   *  `webpack` (a Re.Pack/webpack runtime's module object; the export
+   *  registry then calls factories as `(module, exports, require)`), or
+   *  `none`. */
+  readonly bundleKind: BundleKind;
   readonly diagnostics: readonly string[];
   /** P2.1 §2.7: fnIndex -> the `{file, lines:[start,end]}` it actually
    *  printed at. Only covers functions this split pass rendered as a
@@ -525,7 +532,13 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
   const globalFn = bodies.get(module.header.globalCodeIndex);
   const sids = stringModuleIdMap(scanBundleRegistrations(module, decodeFunction));
   const stringIds: StringModuleIds | undefined = sids.size > 0 ? { ids: sids, stringOf: (i) => module.strings.get(i) } : undefined;
-  const startupIds = isFuncStmt(globalFn) ? resolveStartupModuleIds(globalFn.body, analysis.cfg(module.header.globalCodeIndex), stringIds) : [];
+  const bundleKind: BundleKind = inventory.bundleKind ?? "none";
+  const startupIds =
+    bundleKind === "webpack"
+      ? webpackStartupIds(module, decodeFunction, known, new Set(inventory.modules.map((m) => m.factoryFunctionIndex)))
+      : isFuncStmt(globalFn)
+        ? resolveStartupModuleIds(globalFn.body, analysis.cfg(module.header.globalCodeIndex), stringIds)
+        : [];
   const entryModuleId = startupIds.length > 0 ? startupIds[startupIds.length - 1]! : null;
   if (entryModuleId === null || !known.has(entryModuleId)) {
     diagnostics.push(`could not resolve an entry module id from the global function's __r() call`);
@@ -549,5 +562,5 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
   );
 
   const startupModuleIds = startupIds.filter((id) => known.has(id));
-  return { files, modules, entryModuleId: resolvedEntry, startupModuleIds, diagnostics, functionRanges, module, analysis, helpersUsed };
+  return { files, modules, entryModuleId: resolvedEntry, startupModuleIds, bundleKind, diagnostics, functionRanges, module, analysis, helpersUsed };
 }

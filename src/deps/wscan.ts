@@ -139,11 +139,52 @@ export function webpackFactoryDeps(fn: DecodedFunction): number[] {
   return deps;
 }
 
+/** The string table names a webpack runtime: a `webpackChunk` global
+ *  (spec 32), or (spec 36) the runtime's own `__webpack_require__` function
+ *  name or Re.Pack's `__repack__` global, which a single-bundle rspack build
+ *  without chunk loading still keeps. */
 function hasWebpackChunkGlobal(mod: HbcModule): boolean {
   for (let i = 0; i < mod.strings.count; i++) {
-    if (mod.strings.get(i).startsWith("webpackChunk")) return true;
+    const s = mod.strings.get(i);
+    if (s.startsWith("webpackChunk") || s === "__webpack_require__" || s === "__repack__") return true;
   }
   return false;
+}
+
+/** Spec 36 §3: the module ids a webpack runtime starts with. Numeric
+ *  constants passed as the first argument of plain (`this` undefined) calls
+ *  in the global function, the functions it creates directly, and the
+ *  non-factory closures those create, in instruction order (a nested
+ *  closure is visited where it is created), limited to `known` ids. */
+export function webpackStartupIds(mod: HbcModule, decode: (mod: HbcModule, index: number) => DecodedFunction, known: ReadonlySet<number>, factories: ReadonlySet<number>): number[] {
+  const out: number[] = [];
+  const visited = new Set<number>();
+  const walk = (idx: number, depth: number): void => {
+    if (visited.has(idx) || factories.has(idx) || idx >= mod.functions.length) return;
+    visited.add(idx);
+    const fn = decode(mod, idx);
+    const regs = new Map<number, number | "undef" | undefined>();
+    for (const insn of fn.instructions) {
+      const ops = insn.operands;
+      const dst = ops[0]?.role === "reg" ? ops[0].value : undefined;
+      if (CREATE_CLOSURE.has(insn.name) && depth < 2) {
+        const target = ops.find((o) => o.role === "function");
+        if (target !== undefined) walk(target.value, depth + 1);
+      }
+      if (CALL_WITH_ARG.has(insn.name) && ops.length >= 4) {
+        const thisArg = regs.get(ops[2]!.value);
+        const arg = regs.get(ops[3]!.value);
+        if (thisArg === "undef" && typeof arg === "number" && known.has(arg) && !out.includes(arg)) out.push(arg);
+      }
+      if (dst === undefined) continue;
+      if (NUMERIC_CONST.has(insn.name)) regs.set(dst, constValue(insn) ?? undefined);
+      else if (insn.name === "LoadConstUndefined") regs.set(dst, "undef");
+      else if (insn.name === "Mov" && ops[1]?.role === "reg") regs.set(dst, regs.get(ops[1].value));
+      else if (writesFirstOperand(insn.name)) regs.set(dst, undefined);
+    }
+  };
+  walk(0, 0);
+  return out;
 }
 
 /** Webpack module registrations: module objects in `global` and in the

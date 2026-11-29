@@ -8,7 +8,13 @@
 // own loader already proved it does.
 import { helperPrelude } from "../runtime/helpers.ts";
 
-export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new Map(), instrument: boolean = false): string {
+export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new Map(), instrument: boolean = false, bundleKind: "metro" | "webpack" | "none" = "metro"): string {
+  const webpack = bundleKind === "webpack";
+  // Spec 36 §4: a webpack factory is `(module, exports, __webpack_require__)`,
+  // called with `this` = exports; a Metro one gets Metro's seven arguments.
+  const callFactory = webpack
+    ? `factory.call(mod.exports, mod, mod.exports, __hbc_wpRequire)`
+    : `factory(globalThis, requireFn, importDefault, importAll, mod, mod.exports, entry.deps)`;
   const lines: string[] = [];
   lines.push(`// hbc2js export -- Metro-compatible module registry (docs/specs/29-export.md §4.4).`);
   lines.push(`// Same __d/__r shape as the --split tree's own loader (src/split/index.ts`);
@@ -65,7 +71,9 @@ export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new
   }
   lines.push(`function define(factory, id, deps) {`);
   lines.push(`  __hbc_registry.set(id, { factory: factory, deps: deps || [] });`);
+  if (webpack) lines.push(`  __hbc_wpRequire.m[id] = factory;`);
   lines.push(`}`);
+  if (webpack) lines.push(...webpackRequireLines());
   lines.push(``);
   lines.push(`function importDefault(id) {`);
   lines.push(`  var ns = r(id);`);
@@ -88,7 +96,8 @@ export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new
   lines.push(`  if (inst !== undefined) return inst.exports;`);
   lines.push(`  var entry = __hbc_registry.get(id);`);
   lines.push(`  if (entry === undefined) throw new Error("hbc2js export registry: module " + id + " is not registered");`);
-  lines.push(`  var mod = { id: id, exports: {} };`);
+  lines.push(webpack ? `  var mod = { id: id, loaded: false, exports: {} };` : `  var mod = { id: id, exports: {} };`);
+  if (webpack) lines.push(`  __hbc_wpRequire.c[id] = mod;`);
   lines.push(`  __hbc_instances.set(id, mod);`); // cache before running: tolerates circular deps
   lines.push(`  var requireFn = function (depId) { return r(depId); };`);
   lines.push(`  requireFn.importDefault = importDefault;`);
@@ -106,7 +115,7 @@ export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new
     lines.push(`  if (__hbc_probe !== null) __hbc_probe("enter", id);`);
     lines.push(`  var __hbc_t0 = __hbc_now();`);
     lines.push(`  try {`);
-    lines.push(`    factory(globalThis, requireFn, importDefault, importAll, mod, mod.exports, entry.deps);`);
+    lines.push(`    ${callFactory};`);
     lines.push(`  } catch (e) {`);
     lines.push(`    if (__hbc_probe !== null) __hbc_probe("throw", id, e);`);
     lines.push(`    throw e;`);
@@ -122,14 +131,73 @@ export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new
     lines.push(`    if (__hbc_ring.length >= __HBC_BOOT_RING_CAPACITY__) __hbc_flushBootTimings();`);
     lines.push(`  }`);
   } else {
-    lines.push(`  factory(globalThis, requireFn, importDefault, importAll, mod, mod.exports, entry.deps);`);
+    lines.push(`  ${callFactory};`);
   }
+  if (webpack) lines.push(`  mod.loaded = true;`);
   lines.push(`  return mod.exports;`);
   lines.push(`}`);
   lines.push(``);
   lines.push(`module.exports = { define: define, r: r, importDefault: importDefault, importAll: importAll };`);
   lines.push(``);
   return lines.join("\n");
+}
+
+/** Spec 36 §4: the `__webpack_require__` a webpack factory receives: `r(id)`
+ *  plus webpack's standard runtime helpers, written from webpack's documented
+ *  semantics (not copied from any runtime). Everything is in one bundle, so
+ *  chunk loading (`e`) resolves at once. */
+function webpackRequireLines(): string[] {
+  return [
+    ``,
+    `function __hbc_wpRequire(id) { return r(id); }`,
+    `__hbc_wpRequire.m = {};`,
+    `__hbc_wpRequire.c = {};`,
+    `__hbc_wpRequire.p = "";`,
+    `__hbc_wpRequire.g = globalThis;`,
+    `__hbc_wpRequire.amdO = {};`,
+    `__hbc_wpRequire.repack = { shared: { enqueuedResolvers: [] } };`,
+    `__hbc_wpRequire.o = function (obj, prop) { return Object.prototype.hasOwnProperty.call(obj, prop); };`,
+    `__hbc_wpRequire.d = function (exports, definition) {`,
+    `  for (var key in definition) {`,
+    `    if (__hbc_wpRequire.o(definition, key) && !__hbc_wpRequire.o(exports, key)) Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });`,
+    `  }`,
+    `};`,
+    `__hbc_wpRequire.r = function (exports) {`,
+    `  if (typeof Symbol !== "undefined" && Symbol.toStringTag) Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });`,
+    `  Object.defineProperty(exports, "__esModule", { value: true });`,
+    `};`,
+    `__hbc_wpRequire.n = function (module) {`,
+    `  var getter = module && module.__esModule ? function () { return module["default"]; } : function () { return module; };`,
+    `  __hbc_wpRequire.d(getter, { a: getter });`,
+    `  return getter;`,
+    `};`,
+    `__hbc_wpRequire.t = function (value, mode) {`,
+    `  if (mode & 1) value = __hbc_wpRequire(value);`,
+    `  if (mode & 8) return value;`,
+    `  if (typeof value === "object" && value) {`,
+    `    if ((mode & 4) && value.__esModule) return value;`,
+    `    if ((mode & 16) && typeof value.then === "function") return value;`,
+    `  }`,
+    `  var ns = Object.create(null);`,
+    `  __hbc_wpRequire.r(ns);`,
+    `  var def = {};`,
+    `  for (var cur = (mode & 2) && value; (typeof cur === "object" || typeof cur === "function") && cur !== null && cur !== Object.prototype; cur = Object.getPrototypeOf(cur)) {`,
+    `    Object.getOwnPropertyNames(cur).forEach(function (key) { if (!(key in def)) def[key] = function () { return value[key]; }; });`,
+    `  }`,
+    `  def["default"] = function () { return value; };`,
+    `  __hbc_wpRequire.d(ns, def);`,
+    `  return ns;`,
+    `};`,
+    `__hbc_wpRequire.e = function () { return Promise.resolve(); };`,
+    `__hbc_wpRequire.nmd = function (module) { module.paths = []; if (!module.children) module.children = []; return module; };`,
+    `__hbc_wpRequire.hmd = function (module) {`,
+    `  module = Object.create(module);`,
+    `  if (!module.children) module.children = [];`,
+    `  Object.defineProperty(module, "exports", { enumerable: true, set: function () { throw new Error("hbc2js export: an ES module may not assign module.exports (module " + module.id + ")"); } });`,
+    `  return module;`,
+    `};`,
+    ``,
+  ];
 }
 
 /** `src/_hbc/helpers.js` — the `__hbc_b_*` runtime helpers `helpersUsed`
