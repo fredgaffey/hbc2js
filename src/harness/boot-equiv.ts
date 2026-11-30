@@ -651,9 +651,67 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
     if (d !== undefined && typeof d.get === "function") Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true });
     else o[k] = v;
   }
+  function wrapRegister(o) {
+    var w = function (key) {
+      emit({ k: "call", fn: "registerComponent", args: [enc(key)], ret: undefined, throws: undefined });
+      __hbcKeys.push(String(key));
+      return o.apply(this, arguments);
+    };
+    w.__hbcBootWrapped = true;
+    return w;
+  }
+  function wrapRun(o) {
+    var w = function (key) {
+      emit({ k: "call", fn: "AppRegistry.runApplication", args: [enc(key)], ret: undefined, throws: undefined });
+      return o.apply(this, arguments);
+    };
+    w.__hbcBootWrapped = true;
+    return w;
+  }
+  // #37718: an AppRegistry whose members are NON-configurable live-binding
+  // getters (SWC's \`{ enumerable: true, get }\` exports, RN 0.82) cannot be
+  // patched in place. When a module exposes it through a configurable lazy
+  // getter (react-native's index), that getter is redefined to hand out one
+  // Proxy of the namespace whose registerComponent / runApplication reads
+  // return the recording wrappers. The original getter still runs only when
+  // the app reads it, so no require moves.
+  var __hbcRegProxies = [];
+  function lazyRegister(x) {
+    var d = Object.getOwnPropertyDescriptor(x, "AppRegistry");
+    if (d === undefined || typeof d.get !== "function" || d.configurable !== true || d.get.__hbcBootWrapped === true) return;
+    var og = d.get;
+    var ng = function () {
+      var v = og.apply(this, arguments);
+      try {
+        if (v === null || typeof v !== "object" || typeof Proxy !== "function") return v;
+        hookRegister(v);
+        var rd = Object.getOwnPropertyDescriptor(v, "registerComponent");
+        if (rd === undefined || typeof rd.get !== "function" || rd.configurable === true) return v;
+        for (var i = 0; i < __hbcRegProxies.length; i++) if (__hbcRegProxies[i][0] === v) return __hbcRegProxies[i][1];
+        var made = [];
+        var p = new Proxy(v, {
+          get: function (t, k, r) {
+            var val = Reflect.get(t, k, r);
+            if (typeof val !== "function" || (k !== "registerComponent" && k !== "runApplication")) return val;
+            for (var j = 0; j < made.length; j++) if (made[j][0] === val) return made[j][1];
+            var w = k === "registerComponent" ? wrapRegister(val) : wrapRun(val);
+            made.push([val, w]);
+            return w;
+          },
+        });
+        __hbcRegProxies.push([v, p]);
+        return p;
+      } catch (e) {
+        return v;
+      }
+    };
+    ng.__hbcBootWrapped = true;
+    Object.defineProperty(x, "AppRegistry", { get: ng, set: d.set, enumerable: d.enumerable, configurable: true });
+  }
   function hookRegister(x) {
     try {
       if (x === null || (typeof x !== "object" && typeof x !== "function")) return;
+      lazyRegister(x);
       // #37626: a webpack ES module (\`__webpack_require__.r\` tags it
       // "Module") exports through \`.d\` live-binding getters, which only
       // return a local of the finished module, so they are safe to read.
@@ -679,26 +737,11 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
         })(t);
         var orig = live("registerComponent");
         if (typeof orig !== "function" || orig.__hbcBootWrapped === true) continue;
-        var w = (function (o) {
-          return function (key) {
-            emit({ k: "call", fn: "registerComponent", args: [enc(key)], ret: undefined, throws: undefined });
-            __hbcKeys.push(String(key));
-            return o.apply(this, arguments);
-          };
-        })(orig);
-        w.__hbcBootWrapped = true;
-        put(t, "registerComponent", w);
+        put(t, "registerComponent", wrapRegister(orig));
         // B2: observe the host reaching runApplication (spec 33 §3).
         var origRun = live("runApplication");
         if (typeof origRun === "function" && origRun.__hbcBootWrapped !== true) {
-          var wr = (function (o) {
-            return function (key) {
-              emit({ k: "call", fn: "AppRegistry.runApplication", args: [enc(key)], ret: undefined, throws: undefined });
-              return o.apply(this, arguments);
-            };
-          })(origRun);
-          wr.__hbcBootWrapped = true;
-          put(t, "runApplication", wr);
+          put(t, "runApplication", wrapRun(origRun));
         }
       }
     } catch (e) {

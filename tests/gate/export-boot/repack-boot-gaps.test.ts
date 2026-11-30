@@ -165,5 +165,61 @@ test("#37626: an AppRegistry exported as a webpack ES-module live binding still 
   })();`;
   const r = bootTrace(src, { seed: 0, wrapFactories: true, webpack: true });
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
-  assert.deepEqual(r.trace.records.filter((x) => x.fn === "registerComponent").map((x) => x.args), [['"App"']]);
+  assert.deepEqual(r.trace.records.flatMap((x) => (x.k === "call" && x.fn === "registerComponent" ? [x.args] : [])), [['"App"']]);
+});
+
+test("#37718: an AppRegistry of non-configurable live-binding getters, reached through react-native's lazy index getter, has registerComponent observed", (t) => {
+  if (!vmOrSkip(t)) return;
+  // The Re.Pack corpus app (RN 0.82, SWC): AppRegistryImpl exports each
+  // member as `{ enumerable: true, get }` (non-configurable, so it cannot be
+  // redefined); AppRegistry.js re-exports that namespace the same way; and
+  // react-native's index reads it through a configurable lazy getter. The
+  // original reached the end of boot with no app key recorded.
+  const src = `(function () {
+    var mods = {
+      10: function (module, exports, req) {
+        Object.defineProperty(exports, "__esModule", { value: true });
+        var reg = function (k, f) { return k; };
+        var run = function (k) {};
+        Object.defineProperty(exports, "registerComponent", { enumerable: true, get: function () { return reg; } });
+        Object.defineProperty(exports, "runApplication", { enumerable: true, get: function () { return run; } });
+        Object.defineProperty(exports, "getAppKeys", { enumerable: true, get: function () { return function () { return []; }; } });
+      },
+      11: function (module, exports, req) {
+        Object.defineProperty(exports, "__esModule", { value: true });
+        var ns = req(10);
+        Object.defineProperty(exports, "AppRegistry", { enumerable: true, get: function () { return ns; } });
+        ns.registerComponent("LogBox", function () { return null; });
+        globalThis.RN$AppRegistry = ns;
+      },
+      12: function (module, exports, req) {
+        module.exports = {
+          get AppRegistry() { return req(11).AppRegistry; },
+          get Other() { throw new Error("lazy getter read at module exit"); },
+        };
+      },
+      2: function (module, exports, req) {
+        var rn = req(12);
+        var a = rn.AppRegistry;
+        if (a !== rn.AppRegistry) throw new Error("AppRegistry identity changed between reads");
+        if (Object.keys(a).join() !== "registerComponent,runApplication,getAppKeys") throw new Error("keys " + Object.keys(a).join());
+        a.registerComponent("App", function () { return null; });
+        rn.AppRegistry.registerComponent("Share", function () { return null; });
+      },
+    };
+    var cache = {};
+    function req(id) {
+      if (cache[id] !== undefined) return cache[id].exports;
+      var module = cache[id] = { id: id, loaded: false, exports: {} };
+      mods[id].call(module.exports, module, module.exports, req);
+      module.loaded = true;
+      return module.exports;
+    }
+    req(2);
+  })();`;
+  const r = bootTrace(src, { seed: 0, wrapFactories: true, webpack: true });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+  // LogBox registers inside AppRegistry.js itself, past any re-export hook:
+  // the same on both sides (a Metro export registers it there too).
+  assert.deepEqual(r.trace.records.flatMap((x) => (x.k === "call" && x.fn === "registerComponent" ? [x.args] : [])), [['"App"'], ['"Share"']]);
 });
