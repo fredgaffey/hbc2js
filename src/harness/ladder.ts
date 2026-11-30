@@ -399,6 +399,13 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
         // so a side that ran longer never counts as a difference.
         const vmTrusted = budgetHit && !hermesResult.stdout.endsWith("\n") ? Math.max(0, vmOut.length - 1) : vmOut.length;
         const cap = budgetHit ? Math.min(candidateOut.length, vmTrusted) : Math.max(candidateOut.length, vmOut.length);
+        // A second VM run, projected exactly like the first (t2-440 branch below).
+        let vmRerunOut: readonly string[] = [];
+        const rerunVmProjection = async (): Promise<readonly string[]> => {
+          const r = await runHermesAsync(opts.reference.vm!.path, hbcPath, { timeout: timeoutMs, bytecode: true });
+          const lines = hermesPrintProjection(r).map(normaliseEngineMessages).join("\n").split("\n");
+          return VM_RESOURCE_CEILING.test(r.stderr) && (lines[lines.length - 1] ?? "").startsWith("uncaught ") ? lines.slice(0, -1) : lines;
+        };
         const candidatePrint = candidateOut.slice(0, cap).join("\n");
         const hermesPrint = vmOut.slice(0, cap).join("\n");
         if (candidatePrint === hermesPrint && budgetHit) {
@@ -456,6 +463,20 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
             `${opts.fixture.name}: the candidate was cut off by the wall clock (${timeoutMs}ms) after ${candidateTrusted.length} line(s) identical to Hermes VM v${opts.reference.vm.hbcVersion}'s own trace, while the VM ran to completion (${vmOut.length} line(s)); a starved or slow candidate is a resource failure, not a divergence — INCONCLUSIVE, not DIVERGENT`,
           );
           cmp = { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `resource: candidate cut off by the wall clock (${timeoutMs}ms) after ${candidateTrusted.length} line(s) identical to the Hermes VM's completed trace; the rest was never observed`, evidence: cmp.evidence, records: cmp.records, divergence: null, context: null, maskedMatches: cmp.maskedMatches };
+        } else if (candidatePrint !== hermesPrint && !vmBudgetHit && (vmRerunOut = await rerunVmProjection()).join("\n") !== vmOut.join("\n")) {
+          // Unstable reference (docs/EQUIVALENCE.md §2.5, t2-440): on deb
+          // under full-gate load the source-built VM occasionally exits 0
+          // with an empty stdout for a fixture that prints every other time
+          // (captured: 440 at v99, 44-tagged-templates at v94). Before
+          // calling a disagreement DIVERGENT the VM is run once more on the
+          // same bytecode; a reference that disagrees with itself is no
+          // evidence against the candidate, so INCONCLUSIVE (never PASS)
+          // and `runTier` retries the ladder once. A VM that repeats its
+          // output falls through to DIVERGENT below.
+          caveats.push(
+            `${opts.fixture.name}: Hermes VM v${opts.reference.vm.hbcVersion} gave two different outputs for the same bytecode (${vmOut.length} vs ${vmRerunOut.length} line(s)); an unstable reference is not a divergence — INCONCLUSIVE, not DIVERGENT`,
+          );
+          cmp = { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `resource: Hermes VM reference unstable (two runs of the same bytecode differ: ${JSON.stringify(vmOut.slice(0, 3))} vs ${JSON.stringify(vmRerunOut.slice(0, 3))})`, evidence: cmp.evidence, records: cmp.records, divergence: null, context: null, maskedMatches: cmp.maskedMatches };
         } else if (candidatePrint !== hermesPrint) {
           // The candidate itself disagrees with the real Hermes VM's own
           // trace of the original bytecode: this is genuine evidence

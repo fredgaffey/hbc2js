@@ -53,6 +53,12 @@ function isBudgetTimeoutInconclusive(r: CheckResult): boolean {
 /** The ladder's starved-candidate INCONCLUSIVE (docs/EQUIVALENCE.md §2.5,
  *  t2flake-1130): the candidate was cut off by the wall clock after a prefix
  *  identical to a VM run that completed. Retried once with a longer clock. */
+/** The ladder's unstable-VM INCONCLUSIVE (docs/EQUIVALENCE.md §2.5, t2-440):
+ *  two VM runs of the same bytecode differed. Retried once. */
+function isVmUnstableInconclusive(r: CheckResult): boolean {
+  return r.verdict === VERDICT.INCONCLUSIVE && r.oracles.some((o) => o.oracle === "trace" && o.verdict === VERDICT.INCONCLUSIVE && o.detail?.includes("Hermes VM reference unstable") === true);
+}
+
 function isCandidateStarvedInconclusive(r: CheckResult): boolean {
   return r.verdict === VERDICT.INCONCLUSIVE && r.oracles.some((o) => o.oracle === "trace" && o.verdict === VERDICT.INCONCLUSIVE && o.detail?.includes("cut off by the wall clock") === true);
 }
@@ -530,6 +536,7 @@ export async function runTier(o: RunnerOptions): Promise<TierReport> {
       // t2flake-1130: a candidate starved past the wall clock on a loaded
       // host (identical prefix, VM finished) gets one retry at 3x the clock.
       if (isCandidateStarvedInconclusive(first)) return await runOracleLadder({ ...ladderOpts, timeoutMs: ladderOpts.timeoutMs * 3 });
+      if (isVmUnstableInconclusive(first)) return await runOracleLadder(ladderOpts);
       return first;
     } finally {
       rmSync(dir, { recursive: true, force: true });

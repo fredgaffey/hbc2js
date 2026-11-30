@@ -209,6 +209,17 @@ its record cap instead, stays DIVERGENT, and so does a candidate whose own
 can land first and a hang reads INCONCLUSIVE: weaker, never PASS)
 (`tests/gate/harness/ladder-candidate-starved.test.ts`).
 
+The reference side has its own failure under load (t2-440): on deb during a
+full gate the source-built VM occasionally exits 0, not timed out, with an
+**empty stdout** for a fixture that prints every other time (captured with a
+dump patch: 440 at v99 and 44-tagged-templates at v94; candidate and
+source.js both correct; the same bytecode printed correctly 400/400 times in
+isolation and at load ~100). So before a VM-vs-candidate disagreement is
+called DIVERGENT, the VM is run once more on the same bytecode: if the two VM
+outputs differ the reference is unstable and the check is **INCONCLUSIVE**
+(never PASS), and `runTier` retries the ladder once. A VM that repeats its
+output keeps the DIVERGENT verdict (`tests/gate/harness/ladder-vm-unstable.test.ts`).
+
 ### 2.6 Programs with no observable output
 
 Two empty programs trace identically. That is not evidence of anything, and a
