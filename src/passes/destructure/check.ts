@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, identUses, isRegisterName, parsesInContextOf, walk } from "../ast.ts";
+import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, isRegisterName, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -145,6 +145,39 @@ export function freeLabelRefs(list: readonly Stmt[]): ReadonlySet<string> {
   return free;
 }
 
+/** §8.7, re-derived without `match.ts`: every binding or write of `name`
+ *  in `fnBody` including nested closures (assign target, `init`, pattern
+ *  binding; a nested function/parameter/catch name of the same spelling
+ *  counts too, conservatively). Memoised per function body. */
+const writesMemo = new WeakMap<readonly Stmt[], Map<string, number>>();
+function writesAnywhere(fnBody: readonly Stmt[], name: string): number {
+  let m = writesMemo.get(fnBody);
+  if (m === undefined) {
+    const counts = new Map<string, number>();
+    const add = (n: string): void => void counts.set(n, (counts.get(n) ?? 0) + 1);
+    const bindings = (p: Pattern): void => {
+      if (p.k === "pid") return add(p.name);
+      const els = p.k === "parr" ? p.elements : p.props.map((x) => x.value);
+      for (const el of els) if (el.k !== "hole") bindings(el.target);
+    };
+    walk(fnBody, {
+      expr: (e) => {
+        if (e.k === "assign" && e.target.k === "ident") add(e.target.name);
+        if (e.k === "destructure") bindings(e.pattern);
+        if (e.k === "func") e.params.forEach((q) => add(q.name));
+      },
+      stmt: (st) => {
+        if (st.k === "init") add(st.name);
+        if (st.k === "func") [st.name, ...st.params.map((q) => q.name)].forEach(add);
+        if (st.k === "try" && st.param !== null) add(st.param);
+      },
+    });
+    m = counts;
+    writesMemo.set(fnBody, m);
+  }
+  return m.get(name) ?? 0;
+}
+
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   // §6 item 3: exactly one statement replaced a contiguous run.
   let head = 0;
@@ -243,7 +276,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     for (const [k, c] of copies.entries()) {
       const s = after[ah + restore.length + 1 + k]!;
       if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.target.name !== c.reg || s.expr.value.k !== "ident" || s.expr.value.name !== c.from || !isRegisterName(c.reg) || !bound.has(c.from)) return { ok: false, reason: "a stage copy after the pattern is not a register copy of a pattern binding" };
-      if (isRegisterName(c.from) || !fnBody.some((d) => d.k === "decl" && d.names.includes(c.from)) || identUses(fnBody, c.from).writes !== 1) return { ok: false, reason: `the stage copy source ${c.from} is not a once-written own binding` };
+      if (isRegisterName(c.from) || !fnBody.some((d) => d.k === "decl" && d.names.includes(c.from)) || writesAnywhere(fnBody, c.from) !== 1) return { ok: false, reason: `the stage copy source ${c.from} is not a once-written own binding` };
       let header = 0;
       walk(matchedRun, { expr: (e) => {
         if (e.k === "assign" && e.target.k === "ident" && e.target.name === c.from && e.value.k === "ident" && e.value.name === c.reg) header++;

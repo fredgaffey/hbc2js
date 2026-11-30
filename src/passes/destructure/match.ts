@@ -681,6 +681,46 @@ function headStage(stages: StageCopy[], prevStage: string, el: ArrayElement): Ar
   return el;
 }
 
+/** §8.7: how many times each non-register name is bound or written anywhere
+ *  in `fnBody`, nested closures included (assignment target, `init`,
+ *  destructure pattern binding, and -- conservatively, as if a write --
+ *  a nested function's name/parameter or a catch parameter that could
+ *  shadow it). `identUses` counts a nested-closure write only as `nested`,
+ *  which a read there also bumps, so it cannot prove "written once". One
+ *  walk per function body, memoised. */
+const slotWritesMemo = new WeakMap<readonly Stmt[], ReadonlyMap<string, number>>();
+function slotWrites(fnBody: readonly Stmt[]): ReadonlyMap<string, number> {
+  let m = slotWritesMemo.get(fnBody);
+  if (m !== undefined) return m;
+  const out = new Map<string, number>();
+  const bump = (name: string): void => {
+    if (!isRegisterName(name)) out.set(name, (out.get(name) ?? 0) + 1);
+  };
+  const pat = (p: Pattern): void => {
+    if (p.k === "pid") bump(p.name);
+    else if (p.k === "parr") {
+      for (const el of p.elements) if (el.k !== "hole") pat(el.target);
+    } else for (const pr of p.props) if (pr.value.k !== "hole") pat(pr.value.target);
+  };
+  walk(fnBody, {
+    expr: (e) => {
+      if (e.k === "assign" && e.target.k === "ident") bump(e.target.name);
+      else if (e.k === "destructure") pat(e.pattern);
+      else if (e.k === "func") for (const q of e.params) bump(q.name);
+    },
+    stmt: (st) => {
+      if (st.k === "init") bump(st.name);
+      else if (st.k === "func") {
+        bump(st.name);
+        for (const q of st.params) bump(q.name);
+      } else if (st.k === "try" && st.param !== null) bump(st.param);
+    },
+  });
+  m = out;
+  slotWritesMemo.set(fnBody, m);
+  return m;
+}
+
 /** A stage register that is also some element's own target (hermesc reuses
  *  `a`'s stage as `b`'s direct-commit register) is bound by the pattern. */
 function liveStages(stages: readonly StageCopy[], elements: readonly ArrayElement[]): StageCopy[] {
@@ -706,7 +746,7 @@ function stageCopies(stages: readonly StageCopy[], elements: readonly ArrayEleme
     if (!du.reads.some((r) => r <= firstDef)) continue;
     if (out.some((o) => o.reg === c.reg)) return null;
     if (isRegisterName(c.from) || !fnBody.some((s) => s.k === "decl" && s.names.includes(c.from))) return null;
-    if (identUses(fnBody, c.from).writes !== 1) return null;
+    if ((slotWrites(fnBody).get(c.from) ?? 0) !== 1) return null;
     const h = run.findIndex((u) => u.k === "labeled" && isCopyStmt(u.body[0], c.from, c.reg));
     if (h < 0 || (defUse(run.slice(h)).get(c.reg)?.defs.length ?? 0) > 0) return null;
     if (exceptionLiveRegisters(fnBody, rawList).has(c.reg)) return null;

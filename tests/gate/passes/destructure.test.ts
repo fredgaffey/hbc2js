@@ -645,7 +645,21 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
 // `reg = slot` copy after the pattern instead of refusing the whole pattern
 // (3a531a80 refused ~89 react-navigation sites). The VM equivalence of the
 // recovered output is pinned by sweep-1130-destructure-reread.test.ts.
-// v84/v94 still refuse (different shape, not yet diagnosed; see handoff).
+// v84/v94 never needed the copy: older hermesc destructures into plain
+// registers and commits them to the environment AFTER the iterator close
+// (`[r4, remember] = ...; _e2_0 = r4; _e2_1 = remember;`), so no stage
+// register is header-committed and the pattern was never refused there.
+for (const version of ["v84", "v94"]) {
+  test(`destructure: 630-destructure-captured-target-reread (${version}) — register targets, slot commits after the pattern`, () => {
+    const code = decompileFixture("630-destructure-captured-target-reread", version);
+    for (const fn of ["useToggle", "pair"]) {
+      const at = code.indexOf(`function ${fn}(`);
+      const body = code.slice(at, code.indexOf("\n    }", at));
+      assert.match(body, /\[\w+, \w+\] = [^;]+;/, fn);
+      assert.doesNotMatch(body, /__hbc_iterBegin\(/, fn);
+    }
+  });
+}
 for (const version of ["v96", "v98", "v99"]) {
   test(`destructure: 630-destructure-captured-target-reread (${version}) — the stage copy keeps the pattern`, () => {
     const code = decompileFixture("630-destructure-captured-target-reread", version);
@@ -654,4 +668,90 @@ for (const version of ["v96", "v98", "v99"]) {
     assert.match(body, /\[(_e\d+_\d+), (_e\d+_\d+)\] = [^;]+;\s*let (r\d+) = \1;/);
     assert.doesNotMatch(body, /__hbc_iterBegin\(/);
   });
+}
+
+// destrreg-1130 (spec 16 §8.7) negatives, on a hand-built copy of fixture
+// 630's v99 `useToggle` (destructure's input, `--no-pass destructure`): the
+// header `_e0_0 = r7` commits a stage register that `[r7, r6_2]` reads after
+// the run. The `r7 = _e0_0` restore is exact only under every §8.7
+// condition; each negative breaks exactly one and both the matcher and the
+// checker (which re-derives the site and re-verifies each copy) must refuse.
+{
+  const n = (name: string): Expr => id(name);
+  const ifBrk = (r: string, l: string): Stmt => ifBreak(n(r), l);
+  const at = (o: string, i: number): Expr => mem(n(o), i);
+  const eq = (a: string, b: string): Expr => ({ k: "bin", op: "===", left: n(a), right: n(b) });
+  const run = (): Stmt[] => [
+    labeled("L0", [
+      asg(n("r1"), UNDEF),
+      asg(n("__t"), call("__hbc_iterBegin", [call("makeState", [n("a1")])])),
+      asg(n("r5"), at("__t", 0)), asg(n("r8"), at("__t", 1)),
+      asg(n("__t"), call("__hbc_iterNext", [n("r5"), n("r8")])),
+      asg(n("r3"), at("__t", 0)), asg(n("r5"), at("__t", 1)),
+      asg(n("r6"), n("r5")), asg(n("r0"), eq("r6", "r1")),
+      asg(n("r7"), UNDEF), ifBrk("r0", "L0"), asg(n("r7"), n("r3")), brk("L0"),
+    ]),
+    labeled("L1", [
+      asg(n("_e0_0"), n("r7")), asg(n("r9"), UNDEF), ifBrk("r0", "L1"),
+      asg(n("__t"), call("__hbc_iterNext", [n("r5"), n("r8")])),
+      asg(n("r10"), at("__t", 0)), asg(n("r5"), at("__t", 1)),
+      asg(n("r2"), eq("r5", "r1")), asg(n("r9"), UNDEF), asg(n("r0"), n("r2")),
+      ifBrk("r2", "L1"), asg(n("r9"), n("r10")), asg(n("r0"), n("r2")), brk("L1"),
+    ]),
+    labeled("L2", [asg(n("_e0_1"), n("r9")), ifBrk("r0", "L2"), { k: "expr", expr: call("__hbc_iterClose", [n("r5"), lit("false")]) }, brk("L2")]),
+  ];
+  const decl: Stmt = { k: "decl", kind: "let", names: ["_e0_0", "_e0_1"] };
+  const tail = (): Stmt[] => [ret({ k: "array", elements: [n("r7"), n("r9")] } as Expr)];
+  const good = (): Stmt[] => [decl, ...run(), ...tail()];
+  const ok = (body: readonly Stmt[], list: readonly Stmt[] = body) => {
+    const m = match(list, { ...ctx, fnBody: body });
+    assert.notEqual(m, null);
+    const out = destructure.rewrite(m!, ctx);
+    return { out, res: check(list, out, { ...ctx, fnBody: body }) };
+  };
+
+  test("destructure: §8.7 a once-written own slot restores its stage register after the pattern", () => {
+    const { out, res } = ok(good());
+    assert.deepEqual(res, { ok: true });
+    assert.match(printProgram(out), /\[_e0_0, _e0_1\] = makeState\(a1\);\s*r7 = _e0_0;/);
+  });
+  const negatives: readonly { readonly name: string; readonly body: () => { body: Stmt[]; list?: Stmt[] } }[] = [
+    { name: "the slot is written twice (a later top-level write)", body: () => ({ body: [decl, ...run(), asg(n("_e0_0"), lit("1")), ...tail()] }) },
+    { name: "the slot is written again inside a nested closure", body: () => ({ body: [decl, ...run(), { k: "func", name: "g", params: [], body: [asg(n("_e0_0"), lit("1"))] } as Stmt, ...tail()] }) },
+    { name: "the slot is not declared by this function", body: () => ({ body: [...run(), ...tail()] }) },
+    { name: "the stage register is live into a handler", body: () => {
+      const list = [...run(), ...tail()];
+      return { body: [decl, { k: "try", block: list, param: "e", handler: [ret(n("r7"))] } as Stmt], list };
+    } },
+  ];
+  for (const neg of negatives) {
+    test(`destructure: §8.7 refuses when ${neg.name}`, () => {
+      const { body, list = body } = neg.body();
+      assert.equal(match(list, { ...ctx, fnBody: body }), null);
+      // The checker re-derives the site, so the good tree's rewrite (spliced
+      // into the negative tree) is rejected too.
+      const g = good();
+      const m = match(g, { ...ctx, fnBody: g });
+      const out = destructure.rewrite(m!, ctx);
+      const pattern = out.find((s) => s.k === "expr" && s.expr.k === "destructure")!;
+      const copy = out[out.indexOf(pattern) + 1]!;
+      const runLen = 3;
+      const start = list.findIndex((s) => s.k === "labeled" && s.label === "L0");
+      const tampered = [...list.slice(0, start), pattern, copy, ...list.slice(start + runLen)];
+      assert.equal(check(list, tampered, { ...ctx, fnBody: body }).ok, false);
+    });
+  }
+  for (const [what, mutate] of [
+    ["copies the wrong slot", (): Stmt => asg(n("r7"), n("_e0_1"))],
+    ["copies into the wrong register", (): Stmt => asg(n("r9"), n("_e0_0"))],
+    ["is dropped", null],
+  ] as const) {
+    test(`destructure: §8.7 checker rejects a tampered stage copy (${what})`, () => {
+      const g = good();
+      const { out } = ok(g);
+      const i = out.findIndex((s) => s.k === "expr" && s.expr.k === "destructure") + 1;
+      const bad = mutate === null ? [...out.slice(0, i), ...out.slice(i + 1)] : [...out.slice(0, i), mutate(), ...out.slice(i + 1)];
+      assert.equal(check(g, bad, { ...ctx, fnBody: g }).ok, false);
+    });
+  }
 }
