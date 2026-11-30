@@ -18,6 +18,7 @@ import { postOrder } from "./driver.ts";
 import { getBuiltinTable } from "../tables/registry.ts";
 import { argSlotBase } from "../emit/semantics.ts";
 import { babelAsyncSlots } from "../analysis/babel-async.ts";
+import { thisFreeSlots } from "../analysis/this-free.ts";
 import type { PassContext } from "./types.ts";
 
 export type { BlockId } from "../cfg/types.ts";
@@ -55,12 +56,21 @@ export interface ModuleView {
    * module (`src/analysis/babel-async.ts`).
    */
   babelAsyncSlot?(env: number, slot: number): boolean;
+  /**
+   * docs/specs/passes/04-call-shape.md section 4, R3j: `true` when every
+   * value ever stored into env slot (`env`, `slot`) is a closure whose
+   * bytecode never reads `this` (or `undefined`/empty), with every store
+   * visible. Computed on first call, once per module
+   * (`src/analysis/this-free.ts`).
+   */
+  thisFreeSlot?(env: number, slot: number): boolean;
 }
 
 /** Builds `ctx.module` from the same `ModuleAnalysis` the pass pipeline already has in hand. */
 export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   const mod = analysis.module;
   let babel: ReadonlySet<string> | undefined;
+  let thisFree: ReadonlySet<string> | undefined;
   return {
     functionCount: mod.functions.length,
     functionName(index: number): string {
@@ -79,6 +89,10 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
     babelAsyncSlot(env: number, slot: number): boolean {
       babel ??= babelAsyncSlots(analysis);
       return babel.has(`${env}:${slot}`);
+    },
+    thisFreeSlot(env: number, slot: number): boolean {
+      thisFree ??= thisFreeSlots(analysis);
+      return thisFree.has(`${env}:${slot}`);
     },
   };
 }

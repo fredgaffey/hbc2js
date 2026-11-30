@@ -158,15 +158,34 @@ name excluded. The original walk stays as the test oracle;
 both verdicts against it on every construct fixture (rn-template on the
 sweep tier) and bounds the walk's node visits linearly in the site count.
 
-**Not done — `this` is the literal `0`.** hermesc v98 passes `LoadConstZero`
-as `this` when it knows the callee closure and that it never reads `this`
-(react-navigation-example: 242 sites, all over env-slot or register
-callees). `F(a…)` would change that `this` from `0` to `undefined`, which is
-sound only when the callee provably ignores `this`, which needs a bytecode
-resolution of the callee closure through env-slot stores. And it would not
-round-trip anyway: recompiling the decompiled `F(a…)` gives
-`LoadConstUndefined`, because hermesc cannot see that the env-slot callee is
-constant. Left as `Reflect.apply(F, 0, […])`, which is exact.
+**R3j — a this-free env-slot callee** (2026-11-30). hermesc v98 passes a
+junk `this` (`LoadConstZero`) when it knows the callee closure never reads
+`this` (react-navigation-example: over a thousand sites, nearly all over an
+env-slot callee `_e<env>_<slot>`). `Reflect.apply(_eN_k, T, [a…])` folds to
+`_eN_k(a…)` when `T` is pure (a literal or a register) and the framework
+fact `ctx.module.thisFreeSlot(N, k)` holds (`src/analysis/this-free.ts`).
+The fact is a whole-module bytecode proof: (1) every store into slot `k` of
+env `N` is a resolved `Store*ToEnvironment` access, no unresolved store in
+the module names slot index `k`, `N` is not a closure-copy environment (a
+copy's stores are recorded against copy 0's chain only), and no function
+with more than one creation environment stores slot `k` into a captured
+environment; (2) at every such store, every instruction in the storing
+function that writes the stored register is `CreateClosure` of a this-free
+function or `LoadConstUndefined`/`LoadConstEmpty` (an unwritten register is
+`undefined` too); (3) a function is this-free when its bytecode has no
+`LoadParam 0` (the strict receiver), no `LoadThisNS`/`CoerceThisNS` and no
+`DirectEval` (an arrow's lexical `this` is its parent's `LoadParam 0`
+stored into an env, so the arrow itself never reads its own receiver).
+Soundness: `this` is observable inside the callee only through those
+opcodes, so `0` and `undefined` are indistinguishable to it; a slot holding
+`undefined`/empty throws the same `TypeError` from `Reflect.apply` and from
+a plain call, after the same evaluation of callee and arguments (`T` is
+pure, so dropping it drops no effect). Rejected alternative: resolving the
+callee from the decompiled text -- an env slot's stores are spread over
+other functions' bodies, which a stage-B pass never sees. Not exact under
+round trip: hermesc recompiles `_eN_k(a…)` with `LoadConstUndefined`.
+`check` re-derives through the same `classifyNode`, which queries the fact
+again.
 
 ## 5. Writer
 

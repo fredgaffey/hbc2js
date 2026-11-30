@@ -17,8 +17,9 @@ import type { Expr, Stmt } from "../ast.ts";
 import { identUses, isHelperCall, isPure, isRegisterName } from "../ast.ts";
 import { applyReplacement } from "./rewrite.ts";
 import type { Match, PassContext } from "../types.ts";
+import type { ModuleView } from "../tree.ts";
 
-export type CallShapeRule = "R3a" | "R3b" | "R3c" | "R3d" | "R3e" | "R3f";
+export type CallShapeRule = "R3a" | "R3b" | "R3c" | "R3d" | "R3e" | "R3f" | "R3j";
 
 export type RefuseReason = "dynamic-args" | "impure-callee" | "unproven-this" | "member-callee-with-undefined-this" | "explicit-new-target" | "duplicated-construct-callee" | "helper-arity" | "not-a-call-shape-site";
 
@@ -360,7 +361,7 @@ export function everyRegisterWriteReference(fnBody: readonly Stmt[], reg: string
 // §4 per-rule classification.
 // ---------------------------------------------------------------------------
 
-function classifyReflectApply(node: Expr & { readonly k: "call" }, fnBody: readonly Stmt[], at?: SiteAt): ClassifyResult {
+function classifyReflectApply(node: Expr & { readonly k: "call" }, fnBody: readonly Stmt[], at?: SiteAt, facts?: CallShapeFacts): ClassifyResult {
   const undefinedThis = (T: Expr): boolean => isProvenUndefinedThis(T, fnBody) || (at !== undefined && isLocallyUndefinedThis(T, at));
   const [F, T, arr] = node.args;
   if (node.args.length !== 3 || F === undefined || T === undefined || arr === undefined) return { ok: false, reason: "dynamic-args" };
@@ -381,8 +382,26 @@ function classifyReflectApply(node: Expr & { readonly k: "call" }, fnBody: reado
   }
 
   if (!isSimpleCalleeChain(F)) return { ok: false, reason: "impure-callee" };
-  if (!undefinedThis(T)) return { ok: false, reason: "unproven-this" };
-  return { ok: true, rule: "R3a", replacement: { k: "call", callee: F, args } };
+  if (undefinedThis(T)) return { ok: true, rule: "R3a", replacement: { k: "call", callee: F, args } };
+  if (isThisFreeSlotCall(F, T, facts)) return { ok: true, rule: "R3j", replacement: { k: "call", callee: F, args } };
+  return { ok: false, reason: "unproven-this" };
+}
+
+/** Module-level facts `classifyNode` may consult: `ctx.module` (src/passes/tree.ts). */
+export type CallShapeFacts = Pick<ModuleView, "thisFreeSlot">;
+
+const ENV_SLOT_NAME = /^_e(\d+)_(\d+)$/;
+
+/** R3j (spec 04 section 4): the callee is env slot `_eN_k`, the framework
+ *  proved every value ever stored there a closure that never reads `this`
+ *  (`ModuleView.thisFreeSlot`), and the receiver is pure (a literal or a
+ *  register), so dropping it drops no effect and `0` vs `undefined` is
+ *  unobservable to the callee. */
+function isThisFreeSlotCall(F: Expr, T: Expr, facts: CallShapeFacts | undefined): boolean {
+  if (F.k !== "ident" || facts?.thisFreeSlot === undefined) return false;
+  if (!(T.k === "lit" || (T.k === "ident" && isRegisterName(T.name)))) return false;
+  const m = ENV_SLOT_NAME.exec(F.name);
+  return m !== null && facts.thisFreeSlot(Number(m[1]), Number(m[2]));
 }
 
 function classifyReflectConstruct(node: Expr & { readonly k: "call" }): ClassifyResult {
@@ -437,13 +456,13 @@ export interface SiteAt {
   readonly stmtIndex: number;
 }
 
-export function classifyNode(node: Expr, fnBody: readonly Stmt[], at?: SiteAt): ClassifyResult {
+export function classifyNode(node: Expr, fnBody: readonly Stmt[], at?: SiteAt, facts?: CallShapeFacts): ClassifyResult {
   const variant = variantOf(node);
   if (variant === null) return { ok: false, reason: "not-a-call-shape-site" };
   const call = node as Expr & { readonly k: "call" };
   switch (variant) {
     case "apply":
-      return classifyReflectApply(call, fnBody, at);
+      return classifyReflectApply(call, fnBody, at, facts);
     case "construct":
       return classifyReflectConstruct(call);
     case "helper-call":
@@ -553,7 +572,7 @@ export function collectCandidates(list: readonly Stmt[]): readonly CandidateSite
 export function match(list: readonly Stmt[], ctx: PassContext): CallShapeMatch | null {
   const fnBody = ctx.fnBody ?? list;
   for (const c of collectCandidates(list)) {
-    const result = classifyNode(c.node, fnBody, { list, stmtIndex: c.stmtIndex });
+    const result = classifyNode(c.node, fnBody, { list, stmtIndex: c.stmtIndex }, ctx.module);
     if (result.ok) {
       return {
         root: list,

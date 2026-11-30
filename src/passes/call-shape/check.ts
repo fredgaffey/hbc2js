@@ -33,6 +33,7 @@ import type { Expr, Stmt } from "../ast.ts";
 import { effectSequence } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { classifyNode, collectCandidates, matchCondArg } from "./match.ts";
+import type { CallShapeFacts } from "./match.ts";
 import { applyReplacement } from "./rewrite.ts";
 
 function sameStmt(a: Stmt, b: Stmt): boolean {
@@ -50,10 +51,10 @@ interface FoundSite {
  *  picked (same enumeration, same classifier) — the "recompute; do not trust
  *  captured data" item §6 asks for, satisfied structurally: this function
  *  never receives `match`'s `Match.data` at all. */
-function recomputeSite(before: readonly Stmt[], fnBody: readonly Stmt[]): { readonly found: FoundSite | null; readonly firstReason: string | null } {
+function recomputeSite(before: readonly Stmt[], fnBody: readonly Stmt[], facts?: CallShapeFacts): { readonly found: FoundSite | null; readonly firstReason: string | null } {
   let firstReason: string | null = null;
   for (const c of collectCandidates(before)) {
-    const v = classifyNode(c.node, fnBody, { list: before, stmtIndex: c.stmtIndex });
+    const v = classifyNode(c.node, fnBody, { list: before, stmtIndex: c.stmtIndex }, facts);
     if (v.ok) return { found: { stmtIndex: c.stmtIndex, rule: v.rule, target: c.node, replacement: v.replacement }, firstReason };
     if (firstReason === null && v.reason !== "not-a-call-shape-site") firstReason = v.reason;
   }
@@ -61,7 +62,7 @@ function recomputeSite(before: readonly Stmt[], fnBody: readonly Stmt[]): { read
 }
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
-  const first = recomputeSite(before, ctx.fnBody ?? before);
+  const first = recomputeSite(before, ctx.fnBody ?? before, ctx.module);
   if (first.found === null) {
     // R3e (spec 04 section 9): recompute the site from `before` alone and
     // require `after` to be exactly that splice.
@@ -77,7 +78,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   }
 
   const fnBody = ctx.fnBody ?? before;
-  const { found, firstReason } = recomputeSite(before, fnBody);
+  const { found, firstReason } = recomputeSite(before, fnBody, ctx.module);
   if (found === null) return { ok: false, reason: firstReason ?? "no recognised call-shape site in before" };
 
   for (let k = 0; k < before.length; k++) {
