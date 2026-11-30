@@ -981,3 +981,23 @@ synthetic region split from the source `try`, a structurer job. Measured
 0/0 (`24`, `54`, `310`, `504` recover, EQUIVALENT); rn-template unchanged
 (0 R-Y4 before). Still refused: `534`'s `nested`, whose arm holds a `try` whose
 handler breaks to the shared outer handler (a control transfer).
+
+## 13. R-Y0, not R-Y2, for a body with no shim call — 2026-11-30 (shim-1130)
+
+`W_PASS_REFUSED yield-recovery shim-shape` was reported 385 times on
+rn-template and `yield-loop shim-shape` 380 times. Classified with a spy over
+`recover` (aggregate only): 380 were ordinary functions that declare exactly one
+nested function and then do anything other than return
+`__hbc_makeGenerator(<factory>, this, arguments)` -- none holds a shim call
+anywhere in its body. `group()` answered every body whose tail was not one or
+two statements with R-Y2 before checking that the shim call is present. They
+are now R-Y0 (silent), as async-recovery's R-A0 (section 9); a body that does
+call the shim and holds extra statements is still R-Y2. No rewrite changes.
+The other 5 are real generator groups whose resume prologue opens with an entry
+lead; `yield-recovery` refuses them and `yield-loop` recovers all 5, as section
+11 measured. Not regenerator-runtime: the bundle defines Facebook's
+`regeneratorRuntime` polyfill, but no module calls its `wrap`/`mark` (0 sites
+in the source bundle), so there is no Babel-regenerator state machine to
+recover there. Measured (rn-template v94, `tools/passes/refusal-census.ts`):
+yield-recovery shim-shape 385 -> 5, yield-loop shim-shape 380 -> 0; recovered
+groups unchanged (`yield-recovery.test.ts` "shim-1130: ...").

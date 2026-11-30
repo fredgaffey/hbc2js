@@ -582,6 +582,15 @@ function group(stub: FuncStmt): Group | Refused {
   } else if (tail.length === 1) {
     if (tail[0]!.k !== "return" || tail[0]!.arg === null || !shimCall(tail[0]!.arg, factory.name)) return no("no-generator-site", "the stub does not return __hbc_makeGenerator(<factory>, this, arguments)");
   } else {
+    // shim-1130: R-Y2 only when the shim call is actually here. An ordinary
+    // function that declares one nested function and does anything else with
+    // it (rn-template: 380 sites) holds no generator group at all -- R-Y0,
+    // silent, as async-recovery's R-A0 (spec 25 section 13).
+    const callsShim = tail.some((s) => {
+      const a = asAssign(s);
+      return (a !== null && shimCall(a.value, factory.name)) || (s.k === "return" && s.arg !== null && shimCall(s.arg, factory.name));
+    });
+    if (!callsShim) return no("no-generator-site", "the stub does not call __hbc_makeGenerator(<factory>, this, arguments)");
     return no("shim-shape", "the stub body holds statements that are not part of the generator group");
   }
   if (decls.length > 1) return no("shim-shape", "the stub declares more than one register list");

@@ -334,3 +334,38 @@ test("yield-recovery's checker rejects an `after` whose yield order differs from
   assert.equal(result.ok, false);
   assert.match(String(result.reason), /order|suspend|yield/i);
 });
+
+// ---------------------------------------------------------------------------
+// Regression: shim-1130 (rn-template `W_PASS_REFUSED yield-recovery
+// shim-shape` x385, `yield-loop shim-shape` x380). 380 of those sites were
+// ordinary functions that declare exactly one nested function and then do
+// anything but return `__hbc_makeGenerator(...)` -- `group()` answered every
+// such body with R-Y2 ("statements that are not part of the generator group")
+// before checking that a shim call is there at all. No generator shim is in
+// such a body, so it is R-Y0 (silent), exactly like async-recovery's R-A0.
+// A body that does hold the shim call plus extra statements is still R-Y2.
+// RED before (reason `shim-shape`), green after.
+// ---------------------------------------------------------------------------
+
+test("shim-1130: a function with one nested function and no __hbc_makeGenerator call is not a generator site (R-Y0, not R-Y2)", async () => {
+  const { recover } = (await import(["..", "..", "..", "src", "passes", "generator-shape.ts"].join("/"))) as Any;
+  const g = { k: "ident", name: "g" };
+  const inner = { k: "func", name: "g", params: [], body: [{ k: "return", arg: null }] };
+  const call = (callee: Any, args: Any[]): Any => ({ k: "call", callee, args });
+  const assign = (name: string, value: Any): Any => ({ k: "expr", expr: { k: "assign", op: "=", target: { k: "ident", name }, value } });
+  const stub = (body: Any[]): Any => ({ k: "func", name: "f", params: [], body });
+  const shim = call({ k: "ident", name: "__hbc_makeGenerator" }, [g, { k: "this" }, { k: "argumentsObject" }]);
+  const plain: Array<[string, Any]> = [
+    ["x = g(); y = 1; return x", stub([inner, assign("x", call(g, [])), assign("y", { k: "lit", text: "1" }), { k: "return", arg: { k: "ident", name: "x" } }])],
+    ["setTimeout(g, 0); return", stub([inner, { k: "expr", expr: call({ k: "ident", name: "setTimeout" }, [g, { k: "lit", text: "0" }]) }, { k: "return", arg: null }, { k: "return", arg: null }])],
+    ["g only", stub([inner])],
+  ];
+  for (const [label, s] of plain) {
+    const r = recover(s) as { ok: boolean; reason?: string };
+    assert.equal(r.ok, false, label);
+    assert.equal(r.reason, "no-generator-site", `${label}: got ${String(r.reason)}`);
+  }
+  const extra = stub([inner, assign("y", { k: "lit", text: "1" }), assign("r", shim), { k: "return", arg: { k: "ident", name: "r" } }]);
+  const r = recover(extra) as { ok: boolean; reason?: string };
+  assert.equal(r.reason, "shim-shape", "a stub that does call the shim but holds extra statements is still R-Y2");
+});
