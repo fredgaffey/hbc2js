@@ -1,0 +1,215 @@
+; hbc2js disassembly of 668-this-free-slot-register-callee/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=3 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg,overflowed  @0x00000164 size=70
+  0000  CreateFunctionEnvironment r3, 1
+  0003  CreateClosure        r4, r3, f1 "fmt"
+  0008  StoreToEnvironment   r3, 0, r4
+  000c  CreateClosure        r5, r3, f2 "inner"
+  0011  GetGlobalObject      r3
+  0013  TryGetById           r6, r3, #c0, s16 "print"
+  0019  LoadConstUInt8       r1, 3
+  001c  LoadConstString      r4, s7 "a b\nc"
+  0020  LoadConstZero        r0
+  0022  Call3                r4, r5, r0, r4, r1
+  0028  LoadConstUndefined   r2
+  002a  Call2                r4, r6, r2, r4
+  002f  TryGetById           r4, r3, #c0, s16 "print"
+  0035  LoadConstString      r3, s8 "aaaa\nbb\ncc"
+  0039  Call3                r3, r5, r0, r3, r0
+  003f  Call2                r3, r4, r2, r3
+  0044  Ret                  r2
+
+function #1 "fmt"  params=2 frame=23 env=0 flags=strict,dbg,overflowed  @0x000001aa size=125
+  0000  LoadParam            r10, 1
+  0003  GetByIdShort         r5, r10, #c0, s14 "length"
+  0008  LoadConstZero        r3
+  000a  Less                 r4, r3, r5
+  000e  LoadConstString      r6, s0 ""
+  0012  LoadConstUInt8       r2, 1
+  0015  LoadConstString      r9, s5 "_"
+  0019  LoadConstString      r7, s1 " "
+  001d  LoadConstZero        r0
+  001f  Mov                  r8, r6
+  0022  JmpFalse             L3, r4
+L1:
+  0025  GetByVal             r12, r10, r0
+  0029  Mov                  r1, r0
+  002c  Mov                  r11, r6
+  002f  Mov                  r5, r9
+  0032  JStrictEqual         L2, r12, r7
+  0036  GetByVal             r5, r10, r1
+L2:
+  003a  Add                  r6, r11, r5
+  003e  AddN                 r0, r1, r2
+  0042  GetByIdShort         r5, r10, #c0, s14 "length"
+  0047  Mov                  r8, r6
+  004a  JLess                L1, r0, r5
+L3:
+  004e  GetByIdShort         r5, r8, #c0, s14 "length"
+  0053  LoadConstUInt8       r0, 40
+  0056  JGreater             L4, r5, r0
+  005a  LoadConstString      r5, s2 "#"
+  005e  AddS                 r5, r5, r8
+  0062  Jmp                  L5
+L4:
+  0064  GetParentEnvironment r6, 0
+  0067  LoadFromEnvironment  r7, r6, 0
+  006b  GetByIdShort         r6, r8, #c1, s17 "slice"
+  0070  Call3                r6, r6, r8, r3, r0
+  0076  Call2                r5, r7, r3, r6
+L5:
+  007b  Ret                  r5
+
+function #2 "inner"  params=3 frame=35 env=0 flags=strict,dbg,overflowed  @0x00000227 size=515
+  0000  GetParentEnvironment r12, 0
+  0003  LoadParam            r16, 1
+  0006  LoadParam            r5, 2
+  0009  LoadConstZero        r4
+  000b  LoadConstUInt8       r2, 1
+  000e  LoadConstUInt8       r6, 40
+  0011  LoadConstString      r9, s2 "#"
+  0015  LoadConstString      r13, s0 ""
+  0019  LoadConstString      r18, s5 "_"
+  001d  LoadConstString      r17, s1 " "
+  0021  LoadConstZero        r3
+  0023  LoadConstZero        r10
+  0025  LoadConstZero        r11
+  0027  JNotLessNLong        L12, r4, r5
+L1:
+  002e  GetByIdShort         r15, r16, #c0, s15 "replace"
+  0033  CreateRegExp         r14, s4 "\\n", s11 "g", re0
+  0041  Call3                r21, r15, r16, r14, r17
+  0047  GetByIdShort         r14, r21, #c1, s14 "length"
+  004c  Less                 r8, r4, r14
+  0050  Mov                  r7, r3
+  0053  Mov                  r15, r10
+  0056  LoadConstZero        r0
+  0058  Mov                  r19, r13
+  005b  Mov                  r20, r19
+  005e  JmpFalse             L4, r8
+L2:
+  0061  GetByVal             r23, r21, r0
+  0065  Mov                  r1, r0
+  0068  Mov                  r22, r19
+  006b  Mov                  r14, r18
+  006e  JStrictEqual         L3, r23, r17
+  0072  GetByVal             r14, r21, r1
+L3:
+  0076  Add                  r19, r22, r14
+  007a  AddN                 r0, r1, r2
+  007e  GetByIdShort         r14, r21, #c1, s14 "length"
+  0083  Mov                  r20, r19
+  0086  JLess                L2, r0, r14
+L4:
+  008a  GetByIdShort         r14, r20, #c1, s14 "length"
+  008f  JGreater             L5, r14, r6
+  0093  AddS                 r14, r9, r20
+  0097  Jmp                  L11
+L5:
+  0099  GetByIdShort         r19, r20, #c2, s17 "slice"
+  009e  Call3                r21, r19, r20, r4, r6
+  00a4  GetByIdShort         r19, r21, #c1, s14 "length"
+  00a9  Less                 r8, r4, r19
+  00ad  LoadConstZero        r0
+  00af  Mov                  r20, r13
+  00b2  Mov                  r22, r20
+  00b5  JmpFalse             L8, r8
+L6:
+  00b8  GetByVal             r24, r21, r0
+  00bc  Mov                  r1, r0
+  00bf  Mov                  r23, r20
+  00c2  Mov                  r19, r18
+  00c5  JStrictEqual         L7, r24, r17
+  00c9  GetByVal             r19, r21, r1
+L7:
+  00cd  Add                  r20, r23, r19
+  00d1  AddN                 r0, r1, r2
+  00d5  GetByIdShort         r19, r21, #c1, s14 "length"
+  00da  Mov                  r22, r20
+  00dd  JLess                L6, r0, r19
+L8:
+  00e1  GetByIdShort         r19, r22, #c1, s14 "length"
+  00e6  JGreater             L9, r19, r6
+  00ea  AddS                 r19, r9, r22
+  00ee  Jmp                  L10
+L9:
+  00f0  LoadFromEnvironment  r21, r12, 0
+  00f4  GetByIdShort         r20, r22, #c2, s17 "slice"
+  00f9  Call3                r20, r20, r22, r4, r6
+  00ff  Call2                r19, r21, r4, r20
+L10:
+  0104  Mov                  r14, r19
+L11:
+  0107  GetByIdShort         r14, r14, #c1, s14 "length"
+  010c  Add                  r10, r15, r14
+  0110  AddN                 r3, r7, r2
+  0114  Mov                  r11, r10
+  0117  JLessNLong           L1, r3, r5
+L12:
+  011e  GetByIdShort         r15, r16, #c0, s15 "replace"
+  0123  LoadConstString      r14, s9 "b"
+  0127  CreateRegExp         r10, s6 "a", s11 "g", re1
+  0135  Call3                r16, r15, r16, r10, r14
+  013b  GetByIdShort         r10, r16, #c1, s14 "length"
+  0140  Less                 r8, r4, r10
+  0144  LoadConstZero        r3
+  0146  Mov                  r14, r13
+  0149  Mov                  r15, r14
+  014c  JmpFalse             L15, r8
+L13:
+  014f  GetByVal             r20, r16, r3
+  0153  Mov                  r5, r3
+  0156  Mov                  r19, r14
+  0159  Mov                  r10, r18
+  015c  JStrictEqual         L14, r20, r17
+  0160  GetByVal             r10, r16, r5
+L14:
+  0164  Add                  r14, r19, r10
+  0168  AddN                 r3, r5, r2
+  016c  GetByIdShort         r10, r16, #c1, s14 "length"
+  0171  Mov                  r15, r14
+  0174  JLess                L13, r3, r10
+L15:
+  0178  GetByIdShort         r10, r15, #c1, s14 "length"
+  017d  JGreater             L16, r10, r6
+  0181  AddS                 r10, r9, r15
+  0185  Jmp                  L22
+L16:
+  0187  GetByIdShort         r14, r15, #c2, s17 "slice"
+  018c  Call3                r16, r14, r15, r4, r6
+  0192  GetByIdShort         r14, r16, #c1, s14 "length"
+  0197  Less                 r8, r4, r14
+  019b  LoadConstZero        r3
+  019d  Mov                  r15, r13
+  01a0  Mov                  r14, r15
+  01a3  JmpFalse             L19, r8
+L17:
+  01a6  GetByVal             r20, r16, r3
+  01aa  Mov                  r5, r3
+  01ad  Mov                  r19, r15
+  01b0  Mov                  r13, r18
+  01b3  JStrictEqual         L18, r20, r17
+  01b7  GetByVal             r13, r16, r5
+L18:
+  01bb  Add                  r15, r19, r13
+  01bf  AddN                 r3, r5, r2
+  01c3  GetByIdShort         r13, r16, #c1, s14 "length"
+  01c8  Mov                  r14, r15
+  01cb  JLess                L17, r3, r13
+L19:
+  01cf  GetByIdShort         r13, r14, #c1, s14 "length"
+  01d4  JGreater             L20, r13, r6
+  01d8  AddS                 r9, r9, r14
+  01dc  Jmp                  L21
+L20:
+  01de  LoadFromEnvironment  r13, r12, 0
+  01e2  GetByIdShort         r12, r14, #c2, s17 "slice"
+  01e7  Call3                r12, r12, r14, r4, r6
+  01ed  Call2                r9, r13, r4, r12
+L21:
+  01f2  Mov                  r10, r9
+L22:
+  01f5  LoadConstString      r9, s3 ":"
+  01f9  Add                  r9, r11, r9
+  01fd  AddS                 r9, r9, r10
+  0201  Ret                  r9

@@ -1,0 +1,110 @@
+; hbc2js disassembly of 668-this-free-slot-register-callee/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=5 strings=19 globalCodeIndex=0
+function #0 "global"  params=1 frame=9 env=0 flags=dbg  @0x00000198 size=15
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r1, r0, f1 ""
+  0007  LoadConstUndefined   r0
+  0009  Call1                r1, r1, r0
+  000d  Ret                  r0
+
+function #1 ""  params=1 frame=15 env=0 flags=strict,dbg  @0x000001a7 size=69
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r2, r0, f2 "outer"
+  0007  LoadConstUndefined   r0
+  0009  LoadConstString      r1, s2 "#"
+  000d  Call2                r4, r2, r0, r1
+  0012  GetGlobalObject      r1
+  0014  TryGetById           r3, r1, #c1, s17 "print"
+  001a  LoadConstString      r5, s7 "a b\nc"
+  001e  LoadConstUInt8       r2, 3
+  0021  Call3                r2, r4, r0, r5, r2
+  0027  Call2                r2, r3, r0, r2
+  002c  TryGetById           r2, r1, #c1, s17 "print"
+  0032  LoadConstString      r3, s8 "aaaa\nbb\ncc"
+  0036  LoadConstZero        r1
+  0038  Call3                r1, r4, r0, r3, r1
+  003e  Call2                r1, r2, r0, r1
+  0043  Ret                  r0
+
+function #2 "outer"  params=2 frame=2 env=2 flags=strict  @0x000001ec size=26
+  0000  CreateEnvironment    r0
+  0002  LoadConstString      r1, s2 "#"
+  0006  StoreToEnvironment   r0, 1, r1
+  000a  CreateClosure        r1, r0, f3 "fmt"
+  000f  StoreToEnvironment   r0, 0, r1
+  0013  CreateClosure        r0, r0, f4 "inner"
+  0018  Ret                  r0
+
+function #3 "fmt"  params=2 frame=19 env=0 flags=strict,dbg  @0x00000206 size=121
+  0000  LoadParam            r8, 1
+  0003  LoadConstString      r2, s0 ""
+  0007  LoadConstZero        r5
+  0009  LoadConstString      r7, s1 " "
+  000d  LoadConstString      r6, s5 "_"
+  0011  LoadConstUInt8       r3, 1
+  0014  GetByIdShort         r0, r8, #c1, s15 "length"
+  0019  Mov                  r4, r2
+  001c  LoadConstZero        r1
+  001e  JNotLess             L3, r1, r0
+L1:
+  0022  GetByVal             r9, r8, r1
+  0026  Mov                  r0, r6
+  0029  JStrictEqual         L2, r9, r7
+  002d  GetByVal             r0, r8, r1
+L2:
+  0031  Add                  r2, r2, r0
+  0035  AddN                 r1, r1, r3
+  0039  GetByIdShort         r0, r8, #c1, s15 "length"
+  003e  Mov                  r4, r2
+  0041  JLess                L1, r1, r0
+L3:
+  0045  GetByIdShort         r0, r4, #c1, s15 "length"
+  004a  LoadConstUInt8       r2, 40
+  004d  JGreater             L4, r0, r2
+  0051  GetEnvironment       r0, 0
+  0054  LoadFromEnvironment  r0, r0, 1
+  0058  Add                  r0, r0, r4
+  005c  Jmp                  L5
+L4:
+  005e  GetEnvironment       r1, 0
+  0061  LoadFromEnvironment  r3, r1, 0
+  0065  GetByIdShort         r1, r4, #c2, s18 "slice"
+  006a  Call3                r2, r1, r4, r5, r2
+  0070  LoadConstUndefined   r1
+  0072  Call2                r0, r3, r1, r2
+L5:
+  0077  Ret                  r0
+
+function #4 "inner"  params=3 frame=21 env=0 flags=strict,dbg  @0x0000027f size=134
+  0000  LoadParam            r6, 1
+  0003  LoadParam            r8, 2
+  0006  LoadConstZero        r4
+  0008  LoadConstString      r7, s1 " "
+  000c  LoadConstUndefined   r3
+  000e  LoadConstUInt8       r5, 1
+  0011  GetEnvironment       r0, 0
+  0014  LoadConstZero        r1
+  0016  LoadConstZero        r2
+  0018  JNotLess             L2, r2, r8
+L1:
+  001c  LoadFromEnvironment  r10, r0, 0
+  0020  GetByIdShort         r11, r6, #c1, s16 "replace"
+  0025  CreateRegExp         r9, s4 "\\n", s11 "g", re0
+  0033  Call3                r9, r11, r6, r9, r7
+  0039  Call2                r9, r10, r3, r9
+  003e  GetByIdShort         r9, r9, #c2, s15 "length"
+  0043  Add                  r4, r4, r9
+  0047  AddN                 r1, r1, r5
+  004b  Mov                  r2, r4
+  004e  JLess                L1, r1, r8
+L2:
+  0052  LoadFromEnvironment  r1, r0, 0
+  0056  GetByIdShort         r5, r6, #c1, s16 "replace"
+  005b  CreateRegExp         r4, s6 "a", s11 "g", re1
+  0069  LoadConstString      r0, s9 "b"
+  006d  Call3                r0, r5, r6, r4, r0
+  0073  Call2                r1, r1, r3, r0
+  0078  LoadConstString      r0, s3 ":"
+  007c  Add                  r0, r2, r0
+  0080  Add                  r0, r0, r1
+  0084  Ret                  r0
