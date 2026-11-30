@@ -1,0 +1,385 @@
+; hbc2js disassembly of 540-switch-compare-chain/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=8 strings=48 globalCodeIndex=0
+function #0 "global"  params=1 frame=29 env=2 flags=exc,dbg  @0x000002e4 size=587
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L5 ; handler 1
+  .try T5..T6 -> L11 ; handler 2
+  0000  DeclareGlobalVar     s38 "sparse"
+  0005  DeclareGlobalVar     s44 "word"
+  000a  DeclareGlobalVar     s46 "next"
+  000f  DeclareGlobalVar     s37 "effects"
+  0014  DeclareGlobalVar     s42 "loop"
+  0019  DeclareGlobalVar     s40 "nested"
+  001e  CreateEnvironment    r10
+  0020  LoadConstUndefined   r7
+  0022  GetGlobalObject      r6
+  0024  LoadConstString      r11, s38 "sparse"
+  0028  LoadConstString      r13, s44 "word"
+  002c  LoadConstZero        r12
+  002e  LoadConstString      r9, s37 "effects"
+  0032  LoadConstUInt8       r8, 1
+  0035  LoadConstUInt8       r2, 4
+  0038  LoadConstString      r5, s40 "nested"
+  003c  LoadConstEmpty       r0
+  003e  StoreToEnvironment   r10, 0, r0
+  0042  StoreToEnvironment   r10, 1, r0
+  0046  Mov                  r3, r0
+  0049  Mov                  r4, r0
+  004c  CreateClosure        r0, r10, f1 "sparse"
+  0051  PutById              r6, r0, #c1, s38 "sparse"
+  0057  CreateClosure        r0, r10, f2 "word"
+  005c  PutById              r6, r0, #c2, s44 "word"
+  0062  CreateClosure        r0, r10, f3 "next"
+  0067  PutById              r6, r0, #c3, s46 "next"
+  006d  CreateClosure        r0, r10, f4 "effects"
+  0072  PutById              r6, r0, #c4, s37 "effects"
+  0078  CreateClosure        r0, r10, f5 "loop"
+  007d  PutById              r6, r0, #c5, s42 "loop"
+  0083  CreateClosure        r0, r10, f6 "nested"
+  0088  PutById              r6, r0, #c6, s40 "nested"
+  008e  LoadConstUndefined   r0
+  0090  StoreNPToEnvironment r10, 0, r12
+  0094  NewObject            r1
+  0096  CreateClosure        r15, r10, f7 "get k"
+  009b  LoadConstString      r14, s41 "k"
+  009f  PutOwnGetterSetterByVal r1, r14, r15, r7, 1
+  00a5  StoreToEnvironment   r10, 1, r1
+  00a9  NewArrayWithBuffer   r1, 5, 5, lit@0x0000
+  00b1  IteratorBegin        r10, r1
+L1:
+  00b4  IteratorNext         r17, r10, r1
+  00b8  Mov                  r14, r10
+  00bb  JStrictEqual         L3, r14, r7
+T1:
+  00bf  TryGetById           r16, r6, #c1, s43 "print"
+  00c5  ThrowIfEmpty         r15, r17
+  00c8  GetByIdShort         r14, r6, #c2, s38 "sparse"
+  00cd  Call2                r14, r14, r7, r17
+  00d2  Call4                r0, r16, r7, r11, r15, r14
+T2:
+  00d9  Jmp                  L1
+L2:
+  00db  Catch                r1
+  00dd  IteratorClose        r10, 1
+  00e0  Throw                r1
+L3:
+  00e2  NewArrayWithBuffer   r10, 5, 5, lit@0x0015
+  00ea  IteratorBegin        r11, r10
+L4:
+  00ed  IteratorNext         r17, r11, r10
+  00f1  Mov                  r14, r11
+  00f4  LoadConstZero        r1
+  00f6  JStrictEqual         L6, r14, r7
+T3:
+  00fa  TryGetById           r16, r6, #c1, s43 "print"
+  0100  ThrowIfEmpty         r15, r17
+  0103  GetByIdShort         r14, r6, #c3, s44 "word"
+  0108  Call2                r14, r14, r7, r17
+  010d  Call4                r0, r16, r7, r13, r15, r14
+T4:
+  0114  Jmp                  L4
+L5:
+  0116  Catch                r10
+  0118  IteratorClose        r11, 1
+  011b  Throw                r10
+L6:
+  011d  TryGetById           r11, r6, #c1, s43 "print"
+  0123  GetByIdShort         r10, r6, #c4, s37 "effects"
+  0128  Call1                r10, r10, r7
+  012c  Call3                r0, r11, r7, r9, r10
+  0132  AddN                 r1, r1, r8
+  0136  JLessN               L6, r1, r2
+  013a  TryGetById           r8, r6, #c1, s43 "print"
+  0140  GetByIdShort         r2, r6, #c5, s42 "loop"
+  0145  NewArrayWithBuffer   r1, 7, 7, lit@0x001b
+  014d  Call2                r2, r2, r7, r1
+  0152  LoadConstString      r1, s42 "loop"
+  0156  Call3                r0, r8, r7, r1, r2
+  015c  NewArray             r8, 8
+  0160  NewArrayWithBuffer   r1, 2, 2, lit@0x0038
+  0168  PutOwnByIndex        r8, r1, 0
+  016c  NewArrayWithBuffer   r1, 2, 2, lit@0x003f
+  0174  PutOwnByIndex        r8, r1, 1
+  0178  NewArrayWithBuffer   r1, 2, 2, lit@0x0046
+  0180  PutOwnByIndex        r8, r1, 2
+  0184  NewArrayWithBuffer   r1, 2, 2, lit@0x004d
+  018c  PutOwnByIndex        r8, r1, 3
+  0190  NewArrayWithBuffer   r1, 2, 2, lit@0x0054
+  0198  PutOwnByIndex        r8, r1, 4
+  019c  NewArrayWithBuffer   r1, 2, 2, lit@0x005b
+  01a4  PutOwnByIndex        r8, r1, 5
+  01a8  NewArrayWithBuffer   r1, 2, 2, lit@0x0062
+  01b0  PutOwnByIndex        r8, r1, 6
+  01b4  NewArrayWithBuffer   r1, 2, 2, lit@0x0069
+  01bc  PutOwnByIndex        r8, r1, 7
+  01c0  Mov                  r1, r8
+  01c3  IteratorBegin        r2, r1
+L7:
+  01c6  IteratorNext         r9, r2, r1
+  01ca  Mov                  r8, r2
+  01cd  JStrictEqual         L12, r8, r7
+T5:
+  01d1  Mov                  r11, r9
+  01d4  IteratorBegin        r8, r11
+  01d7  LoadConstUndefined   r9
+  01d9  LoadConstUndefined   r10
+  01db  IteratorNext         r12, r8, r11
+  01df  Mov                  r13, r8
+  01e2  StrictEq             r13, r13, r7
+  01e6  Mov                  r9, r13
+  01e9  JmpTrue              L8, r13
+  01ec  Mov                  r10, r12
+L8:
+  01ef  Mov                  r3, r10
+  01f2  LoadConstUndefined   r10
+  01f4  Mov                  r12, r9
+  01f7  JmpTrue              L9, r12
+  01fa  IteratorNext         r11, r8, r11
+  01fe  Mov                  r12, r8
+  0201  StrictEq             r12, r12, r7
+  0205  Mov                  r9, r12
+  0208  JmpTrue              L9, r12
+  020b  Mov                  r10, r11
+L9:
+  020e  Mov                  r4, r10
+  0211  JmpTrue              L10, r9
+  0214  IteratorClose        r8, 0
+L10:
+  0217  TryGetById           r11, r6, #c1, s43 "print"
+  021d  Mov                  r13, r3
+  0220  ThrowIfEmpty         r10, r13
+  0223  Mov                  r12, r4
+  0226  ThrowIfEmpty         r19, r12
+  0229  GetByIdShort         r8, r6, #c6, s40 "nested"
+  022e  Call3                r18, r8, r7, r13, r12
+  0234  LoadConstUndefined   r22
+  0236  Mov                  r21, r5
+  0239  Mov                  r20, r10
+  023c  Call                 r0, r11, 5
+T6:
+  0240  Jmp                  L7
+L11:
+  0242  Catch                r1
+  0244  IteratorClose        r2, 1
+  0247  Throw                r1
+L12:
+  0249  Ret                  r0
+
+function #1 "sparse"  params=2 frame=11 env=0 flags=dbg  @0x0000052f size=123
+  0000  LoadParam            r1, 1
+  0003  NewArray             r2, 0
+  0007  LoadConstUInt8       r0, 7
+  000a  JStrictEqual         L3, r0, r1
+  000e  LoadConstUInt8       r0, 70
+  0011  JStrictEqual         L4, r0, r1
+  0015  LoadConstInt         r0, 700
+  001b  JStrictEqual         L2, r0, r1
+  001f  LoadConstInt         r0, 7000
+  0025  JStrictEqual         L1, r0, r1
+  0029  GetByIdShort         r1, r2, #c1, s47 "push"
+  002e  LoadConstString      r0, s30 "dflt"
+  0032  Call2                r0, r1, r2, r0
+  0037  Jmp                  L2
+L1:
+  0039  LoadConstString      r0, s21 "big"
+  003d  Ret                  r0
+L2:
+  003f  GetByIdShort         r1, r2, #c1, s47 "push"
+  0044  LoadConstString      r0, s17 "seven-hundred"
+  0048  Call2                r0, r1, r2, r0
+  004d  Jmp                  L5
+L3:
+  004f  GetByIdShort         r1, r2, #c1, s47 "push"
+  0054  LoadConstString      r0, s16 "seven"
+  0058  Call2                r0, r1, r2, r0
+L4:
+  005d  GetByIdShort         r1, r2, #c1, s47 "push"
+  0062  LoadConstString      r0, s32 "seventy"
+  0066  Call2                r0, r1, r2, r0
+L5:
+  006b  GetByIdShort         r1, r2, #c2, s39 "join"
+  0070  LoadConstString      r0, s1 "+"
+  0074  Call2                r0, r1, r2, r0
+  0079  Ret                  r0
+
+function #2 "word"  params=2 frame=2 env=0 flags=none  @0x000005aa size=58
+  0000  LoadParam            r1, 1
+  0003  LoadConstString      r0, s8 "alpha"
+  0007  JStrictEqual         L3, r0, r1
+  000b  LoadConstString      r0, s12 "beta"
+  000f  JStrictEqual         L2, r0, r1
+  0013  LoadConstString      r0, s22 "gamma"
+  0017  JStrictEqual         L2, r0, r1
+  001b  LoadConstString      r0, s18 "delta"
+  001f  JStrictEqual         L1, r0, r1
+  0023  LoadConstInt         r0, -1
+  0029  Ret                  r0
+L1:
+  002b  LoadConstUInt8       r0, 4
+  002e  Ret                  r0
+L2:
+  0030  LoadConstUInt8       r0, 2
+  0033  Ret                  r0
+L3:
+  0035  LoadConstUInt8       r0, 1
+  0038  Ret                  r0
+
+function #3 "next"  params=1 frame=3 env=0 flags=dbg  @0x000005e4 size=33
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  ThrowIfEmpty         r1, r1
+  000a  ToNumber             r2, r1
+  000d  LoadConstUInt8       r1, 1
+  0010  AddN                 r1, r2, r1
+  0014  StoreNPToEnvironment r0, 0, r1
+  0018  LoadConstUInt8       r0, 3
+  001b  Mod                  r0, r1, r0
+  001f  Ret                  r0
+
+function #4 "effects"  params=1 frame=13 env=0 flags=dbg  @0x00000605 size=161
+  0000  LoadConstString      r0, s27 "z"
+  0004  LoadConstString      r1, s34 "o"
+  0008  LoadConstString      r2, s13 "t"
+  000c  LoadConstString      r3, s0 ""
+  0010  GetGlobalObject      r4
+  0012  GetByIdShort         r5, r4, #c1, s46 "next"
+  0017  LoadConstUndefined   r4
+  0019  Call1                r5, r5, r4
+  001d  LoadConstZero        r4
+  001f  JStrictEqual         L2, r4, r5
+  0023  LoadConstUInt8       r4, 1
+  0026  JStrictEqual         L1, r4, r5
+  002a  LoadConstUInt8       r4, 2
+  002d  JStrictNotEqual      L3, r4, r5
+  0031  Mov                  r3, r2
+  0034  Jmp                  L3
+L1:
+  0036  Mov                  r3, r1
+  0039  Jmp                  L3
+L2:
+  003b  Mov                  r3, r0
+L3:
+  003e  GetEnvironment       r0, 0
+  0041  LoadFromEnvironment  r1, r0, 1
+  0045  ThrowIfEmpty         r1, r1
+  0048  GetByIdShort         r2, r1, #c2, s41 "k"
+  004d  LoadConstString      r1, s9 "a"
+  0051  JStrictEqual         L6, r1, r2
+  0055  LoadConstString      r1, s11 "b"
+  0059  JStrictEqual         L4, r1, r2
+  005d  LoadConstString      r1, s29 "c"
+  0061  Mov                  r4, r3
+  0064  JStrictEqual         L5, r1, r2
+  0068  LoadConstString      r1, s6 "D"
+  006c  Add                  r2, r3, r1
+  0070  Jmp                  L7
+L4:
+  0072  LoadConstString      r1, s4 "B"
+  0076  Add                  r4, r3, r1
+L5:
+  007a  LoadConstString      r1, s5 "C"
+  007e  Add                  r2, r4, r1
+  0082  Jmp                  L7
+L6:
+  0084  LoadConstString      r1, s3 "A"
+  0088  Add                  r2, r3, r1
+L7:
+  008c  LoadFromEnvironment  r0, r0, 0
+  0090  ThrowIfEmpty         r1, r0
+  0093  LoadConstString      r0, s2 ":"
+  0097  Add                  r0, r2, r0
+  009b  Add                  r0, r0, r1
+  009f  Ret                  r0
+
+function #5 "loop"  params=2 frame=15 env=0 flags=dbg  @0x000006a6 size=113
+  0000  LoadParam            r11, 1
+  0003  LoadConstZero        r3
+  0005  LoadConstUInt8       r10, 1
+  0008  LoadConstUInt8       r9, 2
+  000b  LoadConstUInt8       r8, 100
+  000e  LoadConstInt         r7, 1000
+  0014  LoadConstUInt8       r6, 11
+  0017  LoadConstUInt8       r5, 9
+  001a  LoadConstUInt8       r4, 5
+  001d  GetByIdShort         r1, r11, #c1, s45 "length"
+  0022  LoadConstZero        r2
+  0024  LoadConstZero        r0
+  0026  JNotLess             L7, r0, r1
+L1:
+  002a  GetByVal             r1, r11, r2
+  002e  JStrictEqual         L4, r10, r1
+  0032  Mov                  r12, r3
+  0035  JStrictEqual         L6, r4, r1
+  0039  JStrictEqual         L2, r5, r1
+  003d  Mov                  r13, r3
+  0040  JStrictEqual         L3, r6, r1
+  0044  SubN                 r1, r3, r10
+  0048  Jmp                  L5
+L2:
+  004a  AddN                 r13, r3, r8
+L3:
+  004e  AddN                 r1, r13, r7
+  0052  Jmp                  L5
+L4:
+  0054  AddN                 r1, r3, r10
+L5:
+  0058  MulN                 r12, r1, r9
+L6:
+  005c  AddN                 r2, r2, r10
+  0060  GetByIdShort         r1, r11, #c1, s45 "length"
+  0065  Mov                  r3, r12
+  0068  Mov                  r0, r3
+  006b  JLess                L1, r2, r1
+L7:
+  006f  Ret                  r0
+
+function #6 "nested"  params=3 frame=3 env=0 flags=none  @0x00000717 size=107
+  0000  LoadParam            r2, 1
+  0003  LoadParam            r1, 2
+  0006  LoadConstUInt8       r0, 1
+  0009  JStrictEqual         L5, r0, r2
+  000d  LoadConstUInt8       r0, 2
+  0010  JStrictEqual         L4, r0, r2
+  0014  LoadConstUInt8       r0, 3
+  0017  JStrictEqual         L1, r0, r2
+  001b  LoadConstString      r0, s28 "a?"
+  001f  Ret                  r0
+L1:
+  0021  LoadConstString      r0, s15 "x"
+  0025  JStrictEqual         L3, r0, r1
+  0029  LoadConstString      r0, s27 "z"
+  002d  JStrictEqual         L2, r0, r1
+  0031  LoadConstString      r0, s24 "a3?"
+  0035  Ret                  r0
+L2:
+  0037  LoadConstString      r0, s26 "a3z"
+  003b  Ret                  r0
+L3:
+  003d  LoadConstString      r0, s25 "a3x"
+  0041  Ret                  r0
+L4:
+  0043  LoadConstString      r0, s23 "a2"
+  0047  Ret                  r0
+L5:
+  0049  LoadConstString      r0, s15 "x"
+  004d  JStrictEqual         L7, r0, r1
+  0051  LoadConstString      r0, s20 "y"
+  0055  JStrictEqual         L6, r0, r1
+  0059  LoadConstString      r0, s10 "a1?"
+  005d  Ret                  r0
+L6:
+  005f  LoadConstString      r0, s19 "a1y"
+  0063  Ret                  r0
+L7:
+  0065  LoadConstString      r0, s14 "a1x"
+  0069  Ret                  r0
+
+function #7 "get k"  params=1 frame=3 env=0 flags=dbg  @0x00000782 size=27
+  0000  GetEnvironment       r1, 0
+  0003  LoadFromEnvironment  r0, r1, 0
+  0007  ThrowIfEmpty         r2, r0
+  000a  LoadConstUInt8       r0, 10
+  000d  Add                  r0, r2, r0
+  0011  StoreToEnvironment   r1, 0, r0
+  0015  LoadConstString      r0, s11 "b"
+  0019  Ret                  r0
