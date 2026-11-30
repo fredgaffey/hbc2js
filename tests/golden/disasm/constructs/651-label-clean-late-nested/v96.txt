@@ -1,0 +1,141 @@
+; hbc2js disassembly of 651-label-clean-late-nested/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=5 strings=16 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000160 size=277
+  0000  DeclareGlobalVar     s11 "owns"
+  0005  DeclareGlobalVar     s8 "pick"
+  000a  CreateEnvironment    r5
+  000c  CreateClosure        r1, r5, f1 "owns"
+  0011  GetGlobalObject      r0
+  0013  PutById              r0, r1, #c1, s11 "owns"
+  0019  CreateClosure        r1, r5, f2 "pick"
+  001e  PutById              r0, r1, #c2, s8 "pick"
+  0024  GetByIdShort         r4, r0, #c1, s11 "owns"
+  0029  NewObject            r3
+  002b  NewObject            r1
+  002d  CreateClosure        r2, r5, f3 "has"
+  0032  PutNewOwnByIdShort   r1, r2, s10 "has"
+  0036  PutNewOwnByIdShort   r3, r1, s9 "h"
+  003a  LoadConstUndefined   r2
+  003c  LoadConstString      r1, s3 "a"
+  0040  Call3                r1, r4, r2, r3, r1
+  0046  GetByIdShort         r4, r0, #c1, s11 "owns"
+  004b  NewObject            r3
+  004d  NewObject            r1
+  004f  CreateClosure        r5, r5, f4 "has"
+  0054  PutNewOwnByIdShort   r1, r5, s10 "has"
+  0058  PutNewOwnByIdShort   r3, r1, s9 "h"
+  005c  LoadConstString      r1, s4 "b"
+  0060  Call3                r1, r4, r2, r3, r1
+  0066  GetByIdShort         r4, r0, #c1, s11 "owns"
+  006b  NewObject            r3
+  006d  LoadConstString      r1, s5 "c"
+  0071  Call3                r1, r4, r2, r3, r1
+  0077  GetByIdShort         r4, r0, #c1, s11 "owns"
+  007c  NewObject            r3
+  007e  LoadConstString      r1, s6 "default"
+  0082  Call3                r1, r4, r2, r3, r1
+  0088  TryGetById           r3, r0, #c2, s12 "print"
+  008e  GetByIdShort         r4, r0, #c3, s8 "pick"
+  0093  NewObject            r1
+  0095  NewObject            r5
+  0097  LoadConstUInt8       r6, 1
+  009a  PutNewOwnByIdShort   r5, r6, s14 "y"
+  009e  PutNewOwnByIdShort   r1, r5, s13 "w"
+  00a2  LoadConstUInt8       r5, 9
+  00a5  PutNewOwnByIdShort   r1, r5, s15 "z"
+  00a9  LoadConstTrue        r5
+  00ab  Call3                r1, r4, r2, r1, r5
+  00b1  Call2                r1, r3, r2, r1
+  00b6  TryGetById           r3, r0, #c2, s12 "print"
+  00bc  GetByIdShort         r4, r0, #c3, s8 "pick"
+  00c1  NewObject            r1
+  00c3  NewObject            r6
+  00c5  LoadConstZero        r7
+  00c7  PutNewOwnByIdShort   r6, r7, s14 "y"
+  00cb  PutNewOwnByIdShort   r1, r6, s13 "w"
+  00cf  Call3                r1, r4, r2, r1, r5
+  00d5  Call2                r1, r3, r2, r1
+  00da  TryGetById           r3, r0, #c2, s12 "print"
+  00e0  GetByIdShort         r4, r0, #c3, s8 "pick"
+  00e5  NewObject            r1
+  00e7  LoadConstUInt8       r6, 2
+  00ea  PutNewOwnByIdShort   r1, r6, s15 "z"
+  00ee  Call3                r1, r4, r2, r1, r5
+  00f4  Call2                r1, r3, r2, r1
+  00f9  TryGetById           r1, r0, #c2, s12 "print"
+  00ff  GetByIdShort         r4, r0, #c3, s8 "pick"
+  0104  LoadConstNull        r3
+  0106  LoadConstFalse       r0
+  0108  Call3                r0, r4, r2, r3, r0
+  010e  Call2                r0, r1, r2, r0
+  0113  Ret                  r0
+
+function #1 "owns"  params=3 frame=13 env=0 flags=dbg  @0x00000275 size=83
+  0000  LoadParam            r2, 2
+  0003  LoadConstString      r0, s6 "default"
+  0007  StrictEq             r0, r2, r0
+  000b  JmpTrue              L2, r0
+  000e  LoadParam            r1, 1
+  0011  GetByIdShort         r4, r1, #c1, s9 "h"
+  0016  LoadConstNull        r1
+  0018  Eq                   r3, r4, r1
+  001c  LoadConstUndefined   r1
+  001e  JmpTrue              L1, r3
+  0021  GetByIdShort         r3, r4, #c2, s10 "has"
+  0026  Call2                r1, r3, r4, r2
+L1:
+  002b  Mov                  r0, r1
+L2:
+  002e  GetGlobalObject      r1
+  0030  TryGetById           r3, r1, #c3, s12 "print"
+  0036  LoadConstString      r1, s7 "skip "
+  003a  Add                  r2, r1, r2
+  003e  LoadConstString      r1, s1 "="
+  0042  Add                  r1, r2, r1
+  0046  Add                  r2, r1, r0
+  004a  LoadConstUndefined   r1
+  004c  Call2                r1, r3, r1, r2
+  0051  Ret                  r0
+
+function #2 "pick"  params=3 frame=13 env=0 flags=dbg  @0x000002c8 size=85
+  0000  LoadParam            r1, 1
+  0003  LoadParam            r0, 2
+  0006  JmpFalse             L2, r0
+  0009  GetByIdShort         r3, r1, #c1, s13 "w"
+  000e  LoadConstNull        r2
+  0010  Eq                   r4, r3, r2
+  0014  LoadConstUndefined   r2
+  0016  JmpTrue              L1, r4
+  0019  GetByIdShort         r2, r3, #c2, s14 "y"
+L1:
+  001e  Mov                  r0, r2
+L2:
+  0021  JmpTrue              L3, r0
+  0024  LoadConstInt         r0, -1
+  002a  Ret                  r0
+L3:
+  002c  LoadConstNull        r0
+  002e  Eq                   r2, r1, r0
+  0032  LoadConstUndefined   r3
+  0034  LoadConstUndefined   r0
+  0036  JmpTrue              L4, r2
+  0039  GetByIdShort         r0, r1, #c3, s15 "z"
+L4:
+  003e  GetGlobalObject      r1
+  0040  TryGetById           r2, r1, #c4, s12 "print"
+  0046  LoadConstString      r1, s0 "u="
+  004a  Add                  r1, r1, r0
+  004e  Call2                r1, r2, r3, r1
+  0053  Ret                  r0
+
+function #3 "has"  params=2 frame=2 env=0 flags=none  @0x0000031d size=13
+  0000  LoadParam            r1, 1
+  0003  LoadConstString      r0, s3 "a"
+  0007  StrictEq             r0, r1, r0
+  000b  Ret                  r0
+
+function #4 "has"  params=2 frame=2 env=0 flags=none  @0x0000031d size=13
+  0000  LoadParam            r1, 1
+  0003  LoadConstString      r0, s3 "a"
+  0007  StrictEq             r0, r1, r0
+  000b  Ret                  r0

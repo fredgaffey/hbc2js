@@ -7,8 +7,11 @@
 //      statements removed (re-walked here: last statement, through `if` arms);
 //   3. no `break L` / `continue L` survives in the run;
 //   4. the body declares no block-scoped binding at its top level;
-//   5. `after` parses and references no free name `before` did not.
-import { freeNames, parses } from "../ast.ts";
+//   5. `after` parses — in the label/loop context `before` itself needs
+//      (`parsesInContextOf`: the driver hands over inner lists that hold a
+//      `break` to a label outside them) — and references no free name
+//      `before` did not.
+import { freeNames, parsesInContextOf } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 
@@ -50,7 +53,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
   for (const t of s.body) {
     if (((t.k === "decl" || t.k === "init") && t.kind !== "var") || t.k === "classdecl" || t.k === "func") return { ok: false, reason: "unwrapping widens a block-scoped binding" };
   }
-  if (!parses(after)) return { ok: false, reason: "label-clean-late result does not parse" };
+  if (!parsesInContextOf(before, after)) return { ok: false, reason: "label-clean-late result does not parse" };
   const freeBefore = freeNames(before);
   for (const n of freeNames(after)) if (!freeBefore.has(n)) return { ok: false, reason: `label-clean-late introduced a new free name: ${n}` };
   return { ok: true };

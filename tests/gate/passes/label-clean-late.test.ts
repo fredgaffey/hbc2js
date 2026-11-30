@@ -17,6 +17,10 @@ import { rewrite } from "../../../src/passes/label-clean-late/rewrite.ts";
 import { check } from "../../../src/passes/label-clean-late/check.ts";
 
 const FIX = "650-label-clean-late";
+// A label nested inside a block whose own label is still needed: the list
+// handed to the checker holds a `break` to that outer label (found
+// 2026-11-30 classifying react-navigation's 1034 survivors: 883 were this).
+const NESTED = "651-label-clean-late-nested";
 const ctx = { functionIndex: 0, hbcVersion: 94, applied: [], diagnostic: () => {} } as unknown as PassContext;
 const id = (name: string) => ({ k: "id", name }) as const;
 const ex = (name: string): Stmt => ({ k: "expr", expr: { k: "call", callee: id(name), args: [] } }) as unknown as Stmt;
@@ -41,18 +45,33 @@ function trivialLabels(code: string): string[] {
   return out;
 }
 
-test(`${FIX}: no unused or tail-only labelled block survives stage B (all versions)`, () => {
-  for (const v of [84, 94, 96, 98, 99]) {
-    const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests/fixtures/constructs", FIX, `v${v}.hbc`)));
-    const code = decompile(bytes, { moduleName: FIX }).code;
-    assert.deepEqual(trivialLabels(code), [], `v${v}:\n${code}`);
-  }
-});
+for (const fix of [FIX, NESTED]) {
+  test(`${fix}: no unused or tail-only labelled block survives stage B (all versions)`, () => {
+    for (const v of [84, 94, 96, 98, 99]) {
+      const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests/fixtures/constructs", fix, `v${v}.hbc`)));
+      const code = decompile(bytes, { moduleName: fix }).code;
+      assert.deepEqual(trivialLabels(code), [], `v${v}:\n${code}`);
+    }
+  });
 
-test(`${FIX}: PASS against the trace oracle`, async () => {
-  const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: [FIX] });
-  assert.deepEqual(report.results.filter((r) => r.verdict !== VERDICT.PASS).map((r) => r.fixture.name), []);
-  assert.ok(report.summary.pass >= 3);
+  test(`${fix}: PASS against the trace oracle`, async () => {
+    const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: [fix] });
+    assert.deepEqual(report.results.filter((r) => r.verdict !== VERDICT.PASS).map((r) => r.fixture.name), []);
+    assert.ok(report.summary.pass >= 3);
+  });
+}
+
+test("nested: the list holds a break to an enclosing label; the checker judges it in that context", () => {
+  const ifBrk: Stmt = { k: "if", test: id("t"), then: [brk("L0")], else: [] } as unknown as Stmt;
+  const list: readonly Stmt[] = [ifBrk, { k: "labeled", label: "L1", body: [ex("b")] }, ex("c")];
+  const m = match(list, ctx);
+  assert.equal(m?.data.rule, "L1");
+  const out = rewrite(m!, ctx);
+  assert.deepEqual(out, [ifBrk, ex("b"), ex("c")]);
+  assert.deepEqual(check(list, out, ctx), { ok: true });
+  // ... but a rewrite that leaves a break to a label it removed is still refused.
+  const own: readonly Stmt[] = [{ k: "labeled", label: "L1", body: [ex("b")] }];
+  assert.equal(check(own, [brk("L1")], ctx).ok, false);
 });
 
 test("L1: an unused label is unwrapped; the checker accepts it; fixed point", () => {

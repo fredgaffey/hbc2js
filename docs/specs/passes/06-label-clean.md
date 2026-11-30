@@ -181,3 +181,17 @@ minus tail breaks, no surviving use of the label, no widened binding,
 `parses`, no new free name. **Rejected:** making label-clean stage-agnostic —
 a `Pass` has exactly one `stage` and the two IRs share no node type, so one
 object cannot serve both drivers. Fixture `650-label-clean-late`.
+
+**Survivors (2026-11-30, second round).** The first cut left 1030 trivial
+labels on react-navigation (597 unused + 437 tail-only, by a text scan).
+None was a `scoped-declaration` refusal: 883 checker rejections were all
+"result does not parse", because the driver hands the rung inner lists
+(the body of an enclosing `L0: {…}` that still needs its label) holding a
+`break L0` that never parses standalone; the rejection then marked the
+whole list refused, hiding its other sites. The checker now judges `after`
+with `parsesInContextOf(before, after)` (the context `before` itself needs,
+derived from `before` only, so a dropped label's dangling `break` still
+fails). After: 3 by the same scan (text-scan artefacts of nested function
+bodies), labels 21430 → 20402; rn-template unchanged at 0. A bare `{}` kept
+for a widened `let`/`const` was not needed: no survivor declared one.
+Fixture `651-label-clean-late-nested`.
