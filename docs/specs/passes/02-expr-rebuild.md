@@ -299,9 +299,15 @@ the original program never performs that read. A program's own `Reflect`
 (`globalThis.Reflect`, or `global: true` after global-access) is still a
 member read. **Read-before-def.** The section-9 carry also covers a first def
 in the changed middle of both lists, when every read ahead of it, in `before`
-and in `after`, is in the unchanged prefix. Section 9's "rewritten first def
-stays refused" is lifted for carry frames. Derived-constructor frames keep the
-strict form. The brute-force reference mirrors the rule.
+and in `after`, is in the unchanged prefix. This is opt-in
+(`carryRewrittenFirstDef`): the check cannot tell `r3 = 1` from `r3 = 5`, so
+only expr-rebuild uses it, because its checker re-proves the folded value
+(`classifySite` plus the exact-shape re-derivation). Every other rung keeps
+the rt-fcall4 refusal. Derived-constructor frames keep the strict form. The
+brute-force reference mirrors the rule. A `rN = __hbc_b_apply(...)` spread
+staging store is never folded (refusal `spread-staging`). It is spread-rest
+S2's anchor, and without the callee read it would fold into the next call
+first (fixture 40).
 
 After: `effect-check-prefilter` 2,516 → 191 (rn-template), 4,490 → 1,502
 (react-navigation). `rN` mentions 79,261 → 78,516 and 251,339 → 249,091.

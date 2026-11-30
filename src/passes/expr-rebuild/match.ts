@@ -841,7 +841,7 @@ function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext): b
   const prior = rejectedCandidates.get(list[i]!);
   if (prior !== undefined && prior.length === window.length && prior.every((s, k) => s === window[k])) return false;
   const after = rewrite(site);
-  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx), dryRun: true }).ok) return true;
+  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx), dryRun: true, carryRewrittenFirstDef: true }).ok) return true;
   rejectedCandidates.set(list[i]!, window);
   return false;
 }
@@ -855,6 +855,14 @@ export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch
     const reg = s.expr.target.name;
     if (!isRegisterName(reg)) continue; // protocol-name: not our business
     const value = s.expr.value;
+    // A spread call's staging result (`rN = __hbc_b_apply(F, arr, undefined)`)
+    // is spread-rest's S2 anchor, which needs it as its own statement; once
+    // the emitter `Reflect.apply` callee stopped counting as a read
+    // (section 12) it would fold into the next call's arguments first.
+    if (value.k === "call" && value.callee.k === "ident" && value.callee.name === "__hbc_b_apply") {
+      ctx.refuse?.(s, "spread-staging");
+      continue;
+    }
     const verdict = classifySite(list, fnBody, i, reg, value);
     if (verdict.ok) {
       const site: ExprRebuildMatch = { root: list, nodes: [list], data: { rule: verdict.rule, i, j: verdict.j, reg, value }, at: { functionIndex: ctx.functionIndex, offset: i } };

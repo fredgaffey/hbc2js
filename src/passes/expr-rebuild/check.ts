@@ -110,7 +110,7 @@ function isDerivedCtorFrame(ctx: PassContext): boolean {
 }
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
-  const eff = expressionOnlyCheck(before, after, { carryLiveIn: !isDerivedCtorFrame(ctx) });
+  const eff = expressionOnlyCheck(before, after, { carryLiveIn: !isDerivedCtorFrame(ctx), carryRewrittenFirstDef: true });
   if (!eff.ok) return eff;
 
   if (after.length !== before.length && after.length !== before.length - 1) {

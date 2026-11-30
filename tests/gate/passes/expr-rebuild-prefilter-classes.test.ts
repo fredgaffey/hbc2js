@@ -82,5 +82,5 @@ test("expressionOnlyCheck: a rewritten first def that moves a mid-region read ah
   const before: readonly Stmt[] = [exprStmt(call(id("use0"), [id("r1")])), assign("r1", lit("1")), exprStmt(call(id("use"), [id("r1")]))];
   // `use(r1)` hoisted above the (rewritten) first def: it would now read the live-in value.
   const after: readonly Stmt[] = [before[0]!, exprStmt(call(id("use"), [id("r1")])), assign("r1", lit("2"))];
-  assert.equal(expressionOnlyCheck(before, after).ok, false);
+  assert.equal(expressionOnlyCheck(before, after, { carryRewrittenFirstDef: true }).ok, false);
 });

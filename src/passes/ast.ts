@@ -2209,11 +2209,11 @@ function namesTouching(list: readonly Stmt[]): ReadonlySet<string> {
  *  `before` (an R1a fold's in-between statements), so a discarded `after`
  *  would otherwise corrupt `before`'s cached positions for every later
  *  check. Every key written is restored, and `after` is not cached. */
-function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, dry = false): string | null {
-  if (!dry) return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, null);
+function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, dry = false, rewritten = false): string | null {
+  if (!dry) return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, null, rewritten);
   const saved: Array<readonly [Stmt, number | undefined]> = [];
   try {
-    return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, saved);
+    return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, saved, rewritten);
   } finally {
     const { posOf } = keyedDefUseCache.get(before)!;
     for (let k = saved.length - 1; k >= 0; k--) {
@@ -2224,7 +2224,7 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
   }
 }
 
-function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, saved: Array<readonly [Stmt, number | undefined]> | null): string | null {
+function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, saved: Array<readonly [Stmt, number | undefined]> | null, rewritten: boolean): string | null {
   const { du: duBefore, posOf, violating: violatingBefore } = keyedDefUseCache.get(before) ?? coldKeyedDefUse(before);
 
   // `aKey` is deliberately `posOf(before[head])` — the *old* mid region's
@@ -2254,7 +2254,7 @@ function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stm
   // case above.
   if ((head < before.length && aKey === undefined) || (tailAfter < after.length && bKey === undefined)) {
     if (saved === null) coldKeyedDefUse(after);
-    return readBeforeDefBruteForceReference(before, after, carry);
+    return readBeforeDefBruteForceReference(before, after, carry, rewritten);
   }
 
   let prev = aKey;
@@ -2273,7 +2273,7 @@ function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stm
     // lineage and pay one full recompute, same as a cold call for a fresh
     // list — always sound, just not `O(changed region)` this one time.
     if (saved === null) coldKeyedDefUse(after);
-    return readBeforeDefBruteForceReference(before, after, carry);
+    return readBeforeDefBruteForceReference(before, after, carry, rewritten);
   }
 
   const touched = new Set<string>(midDu.keys());
@@ -2338,13 +2338,14 @@ function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stm
       // is itself rewritten stays refused (rt-fcall4).
       const fa = Math.min(...aft.defs);
       if (aKey !== undefined && bKey !== undefined && fa >= bKey && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
-      // Rewritten first def (exprpre-1130, spec 02 section 12): the same
-      // argument with the first def in the changed middle, in both `before`
-      // and `after`. Every read ahead of it is an unchanged prefix read (no
-      // def precedes it in either list), so it sees the live-in value both
-      // times; a read the rewrite placed ahead of the new first def outside
-      // the prefix still refuses.
-      if (aKey !== undefined && fb >= aKey && fa >= aKey && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
+      // Rewritten first def (`carryRewrittenFirstDef`, exprpre-1130, spec 02
+      // section 12): the same argument with the first def in the changed
+      // middle, in both `before` and `after`. Every read ahead of it is an
+      // unchanged prefix read (no def precedes it in either list), so it
+      // sees the live-in value both times; a read the rewrite placed ahead
+      // of the new first def outside the prefix still refuses. Opt-in: the
+      // def's new VALUE is the caller's own checker's proof to make.
+      if (rewritten && aKey !== undefined && fb >= aKey && fa >= aKey && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
     }
     return name;
   }
@@ -2355,7 +2356,7 @@ function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stm
  *  not carried over from `before` (the same rule `incrementalReadBeforeDef`
  *  returns by: violating in `before` too, its first def the same statement
  *  object, in the unchanged prefix or suffix). */
-function readBeforeDefBruteForceReference(before: readonly Stmt[], after: readonly Stmt[], carry = true): string | null {
+function readBeforeDefBruteForceReference(before: readonly Stmt[], after: readonly Stmt[], carry = true, rewritten = false): string | null {
   let head = 0;
   const minLen = Math.min(before.length, after.length);
   while (head < minLen && before[head] === after[head]) head++;
@@ -2397,7 +2398,7 @@ function readBeforeDefBruteForceReference(before: readonly Stmt[], after: readon
       const prefixOnly = head < before.length && ta < after.length && firstDef >= tailA && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
       if (prefixOnly) continue;
       // Rewritten first def (mirrors `incrementalReadBeforeDef`).
-      const rewrittenFirst = fb >= headB && firstDef >= headB && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
+      const rewrittenFirst = rewritten && fb >= headB && firstDef >= headB && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
       if (rewrittenFirst) continue;
     }
     return name;
@@ -2428,6 +2429,13 @@ export interface ExpressionOnlyOptions {
   /** The candidate `after` will be discarded: leave the shared incremental
    *  def-use cache exactly as it was (spec 02 section 9's prefilter). */
   readonly dryRun?: boolean;
+  /** Also carry a live-in register whose first def is itself inside the
+   *  changed region of both lists, when every read ahead of it (before and
+   *  after) is in the unchanged prefix. Only for a rung whose own checker
+   *  independently proves the rewritten def computes the same value
+   *  (expr-rebuild's `classifySite` + exact-shape re-derivation): this
+   *  check alone cannot tell `r3 = 1` from `r3 = 5` (rt-fcall4). */
+  readonly carryRewrittenFirstDef?: boolean;
 }
 
 export function expressionOnlyCheck(before: readonly Stmt[], after: readonly Stmt[], opts: ExpressionOnlyOptions = {}): CheckResult {
@@ -2459,8 +2467,9 @@ export function expressionOnlyCheck(before: readonly Stmt[], after: readonly Stm
   const eb = JSON.stringify(effectSequence(before.slice(head, tailBefore)));
   const ea = JSON.stringify(effectSequence(after.slice(head, tailAfter)));
   if (eb !== ea) return { ok: false, reason: "the rewrite changed the observable effect sequence" };
-  const violation = incrementalReadBeforeDef(before, after, head, tailBefore, tailAfter, carry, opts.dryRun === true);
-  if (_expressionOnlyCheckDiffProbe !== null) _expressionOnlyCheckDiffProbe(before, after, readBeforeDefBruteForceReference(before, after, carry), violation);
+  const rewritten = carry && opts.carryRewrittenFirstDef === true;
+  const violation = incrementalReadBeforeDef(before, after, head, tailBefore, tailAfter, carry, opts.dryRun === true, rewritten);
+  if (_expressionOnlyCheckDiffProbe !== null) _expressionOnlyCheckDiffProbe(before, after, readBeforeDefBruteForceReference(before, after, carry, rewritten), violation);
   if (violation !== null) return { ok: false, reason: `${violation} is read before its first def in the rewrite` };
   return { ok: true };
 }
