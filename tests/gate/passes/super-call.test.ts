@@ -596,8 +596,10 @@ for (const version of ["v98", "v99"] as const) {
     assert.match(ctor, /Reflect\.getOwnPropertyDescriptor\(this,/);
     assert.match(ctor, /Object\.defineProperty\(this,/);
     assert.match(ctor, /\bthis\.y = /);
-    // The brand-check store is demoted to its bare call, never `this = f()`.
-    assert.match(ctor, /^\s+__hbc_b_throwTypeError\(/m);
+    // The brand-check store is demoted to its bare call (or, after reg-split
+    // gives the dead register its own web, a store into that fresh local),
+    // never `this = f()`.
+    assert.match(ctor, /^\s+(?:(?:let |const )?\w+ = )?__hbc_b_throwTypeError\(/m);
     assert.doesNotMatch(ctor, /this = /);
   });
 

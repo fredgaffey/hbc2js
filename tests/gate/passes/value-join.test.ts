@@ -100,7 +100,7 @@ for (const version of VERSIONS) {
     const hbc = join(FIXTURE, `v${version}.hbc`);
     if (!existsSync(hbc)) return;
     const code = decompiled(new Uint8Array(readFileSync(hbc)));
-    assert.ok(/ = r\d+ \|\| /.test(code), "orInElse's `||` is recovered");
-    assert.ok(/ = r\d+ && /.test(code), "andInElse's `&&` is recovered");
+    assert.ok(/ = \w+ \|\| /.test(code), "orInElse's `||` is recovered");
+    assert.ok(/ = \w+ && /.test(code), "andInElse's `&&` is recovered");
   });
 }
