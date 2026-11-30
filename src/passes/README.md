@@ -127,7 +127,10 @@ comment that export reports as `unresolved` kind `passes-skipped`.
 `src/passes/ast.ts` is stage B's `tree.ts`: `walk`/`mapExpr`/`mapStmts` (a
 read-only visitor and two rebuilding maps), `stmtLists`/`spliceList` (site
 enumeration and splice), `freeNames`/`parses`, `identUses`/`identUsesMany`/`registerUses` (one name; many names in one walk; every register, memoised per list — P-1), `defUse` (`rN`
-def/use by pre-order statement index), `isPure`/`isPureStmt`,
+def/use by pre-order statement index), `continuationAfter` (what runs in the
+same frame after a nested list ends: enclosing siblings, a whole loop for a loop
+body, a reconstructed IIFE's outer statements -- a nested list's own
+`slice(end)` is never the rest of the frame; #37634), `isPure`/`isPureStmt`,
 `isHelperCall`, `isSafeIdentifier`, `effectSequence`/
 `expressionOnlyCheck` — §4.3's ordered-effects comparison, the whole guard an
 expression-only rewrite (one that only changes *how* a value is computed,

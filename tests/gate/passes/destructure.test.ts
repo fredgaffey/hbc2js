@@ -584,3 +584,58 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     }
   });
 }
+
+// Sweep finding #37634 (iifehole-1130): a destructure run inside an
+// emitter-reconstructed IIFE (src/emit/iife-reconstruct.ts, spec 27) shares
+// the enclosing function's registers, so a register the run writes can be
+// read by the OUTER function after the `(function () { ... })();` statement
+// (react-navigation-example fn#7952: `return r3` after the IIFE). The matcher
+// and the independent checker must both look past the IIFE's own list, into
+// the enclosing function's continuation (`continuationAfter`, src/passes/ast.ts);
+// the same holds for any nested list (an `if` arm, a loop body re-entered at its
+// top). hermesc does not inline an IIFE containing a destructure (its
+// iterator-close try blocks inlining), so this pins the shape on a hand-built tree.
+{
+  const run = skipMiddleBody().slice(0, 4); // L0..L3: the whole matched run
+  // r8 is the undefined sentinel: a later read keeps it via a restore
+  // (`r8 = undefined;`), pinned separately below.
+  const internal = ["r1", "r2", "r5", "r6", "r7", "r9"];
+  const shapes: readonly { readonly name: string; readonly wrap: (inner: readonly Stmt[], reg: string) => { fnBody: readonly Stmt[]; inner: readonly Stmt[] } }[] = [
+    { name: "reconstructed IIFE, read after it", wrap: (inner, reg) => ({ fnBody: [{ k: "iife", body: inner }, ret(id(reg))], inner }) },
+    { name: "if arm, read after the if", wrap: (inner, reg) => ({ fnBody: [{ k: "if", test: id("a2"), then: inner, else: [] }, ret(id(reg))], inner }) },
+    { name: "loop body, read at the next iteration's top", wrap: (inner, reg) => {
+      const body = [asg(id("r0"), id(reg)), ...inner];
+      return { fnBody: [{ k: "while", label: null, test: id("a2"), body }, ret(lit("undefined"))], inner: body };
+    } },
+  ];
+  for (const shape of shapes) {
+    for (const reg of internal) {
+      test(`destructure: #37634 ${shape.name} — matcher refuses when the enclosing function reads ${reg}`, () => {
+        const { fnBody, inner } = shape.wrap(run, reg);
+        assert.equal(match(inner, { ...ctx, fnBody }), null);
+      });
+      test(`destructure: #37634 ${shape.name} — checker independently rejects dropping a write of ${reg}`, () => {
+        const { fnBody, inner } = shape.wrap(run, reg);
+        // The pre-fix matcher's view: the inner list alone, no continuation.
+        const blind = match(inner, { ...ctx, fnBody: inner });
+        assert.notEqual(blind, null);
+        const res = check(inner, destructure.rewrite(blind!, ctx), { ...ctx, fnBody });
+        assert.equal(res.ok, false, JSON.stringify(res));
+      });
+    }
+    test(`destructure: #37634 ${shape.name} — a read of a pattern binding (r3) after it is still fine`, () => {
+      const { fnBody, inner } = shape.wrap(run, "r3");
+      const m = match(inner, { ...ctx, fnBody });
+      assert.notEqual(m, null);
+      assert.deepEqual(check(inner, destructure.rewrite(m!, ctx), { ...ctx, fnBody }), { ok: true });
+    });
+    test(`destructure: #37634 ${shape.name} — a read of the undefined sentinel (r8) after it is restored`, () => {
+      const { fnBody, inner } = shape.wrap(run, "r8");
+      const m = match(inner, { ...ctx, fnBody });
+      assert.notEqual(m, null);
+      const out = destructure.rewrite(m!, ctx);
+      assert.match(printProgram(out), /r8 = undefined;/);
+      assert.deepEqual(check(inner, out, { ...ctx, fnBody }), { ok: true });
+    });
+  }
+}

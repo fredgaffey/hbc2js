@@ -766,6 +766,28 @@ patterns 351 -> 398; matched anchors 397 -> 444. Remaining refused anchors
 enclosing block's tail, and `__pc`-tracked runs. rn-template's 3 begins are
 for-of loops, not destructure sites.
 
+## 8.6 Nested lists see the enclosing continuation (iifehole-1130, #37634)
+
+Every "dead after the run" proof (the hole's stage register, `resolvePending`'s
+hole-by-deadness, the state-escapes sets, and the checker's "a write the
+replacement drops must not be read after the run") used to scan only
+`list.slice(end)`. A nested list is not the rest of the frame: the body of an
+emitter-reconstructed IIFE (spec 27) shares the enclosing function's registers,
+and fn#7952 of the react-navigation example read the hole's dropped stage
+register in the outer `return r3` after the `(function () { ... })();`. Both
+sides now append `continuationAfter(fnBody, list)` (`src/passes/ast.ts`: the
+siblings after each enclosing statement up to `fnBody`, a whole loop statement
+for a loop body, the `finally` before leaving a `try`, later case bodies for a
+`switch` case). The matcher additionally checks every register the run writes
+and the replacement neither binds nor restores (`runWriteEscapes`), not only the
+per-role sets, which missed a done-flag copy temp. hermesc does not inline an
+IIFE whose body destructures (the iterator-close `try` blocks inlining), so the
+regression is a hand-built tree (`destructure.test.ts`, "#37634": IIFE, `if`
+arm, loop body). Audited for the same blind spot: `reg-split` (frame-wide
+webs), `expr-rebuild` (`tryDA` treats the end of a list as not-dead, falling
+back to whole-function use counts) and `array-literal` (in-run reads only) are
+not affected.
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at

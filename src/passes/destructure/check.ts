@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { defUse, effectSequence, parsesInContextOf, walk } from "../ast.ts";
+import { continuationAfter, defUse, effectSequence, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -238,7 +238,10 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   };
   bindNames(written.expr.pattern);
   for (const [name, du] of defUse(after.slice(head, tailAfter))) if (du.defs.length > 0) kept.add(name);
-  const afterRun = defUse(before.slice(tailBefore));
+  // #37634: past the list's end too -- `before` may be a nested list (a
+  // reconstructed IIFE's body, an `if` arm, a loop body) whose registers the
+  // rest of the frame still reads (`continuationAfter`).
+  const afterRun = defUse([...before.slice(tailBefore), ...continuationAfter(fnBody, before)]);
   for (const [name, du] of defUse(matchedRun)) {
     if (du.defs.length === 0 || kept.has(name)) continue;
     const later = afterRun.get(name);

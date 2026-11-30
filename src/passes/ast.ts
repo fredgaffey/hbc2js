@@ -713,6 +713,84 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
 const NO_REGS: ReadonlySet<string> = new Set();
 const exceptionLiveMemo = new WeakMap<readonly Stmt[], Map<readonly Stmt[], ReadonlySet<string>>>();
 
+/**
+ * What can run, in the same frame, after `list` finishes normally: the
+ * statements after it in each enclosing list up to `fnBody`, where an
+ * enclosing loop contributes the whole loop statement (the next iteration
+ * re-enters its body at the top), a `try` block or handler first runs the
+ * `finalizer`, a `switch` case falls through into the later cases' bodies, and
+ * a `sameFrame` resume closure (`sameFrameBody`) is re-entered at its top.
+ * A list's own `list.slice(i)` is NOT the rest of the function when `list` is
+ * nested -- in particular the body of an emitter-reconstructed IIFE
+ * (`src/emit/iife-reconstruct.ts`, spec 27) shares the enclosing function's
+ * registers, so a register written inside it can be read after the
+ * `(function () { ... })();` statement (sweep finding #37634, fn#7952 of the
+ * react-navigation example: `return r3` after the IIFE). A "dead after the
+ * run" proof over a nested list must scan `[...list.slice(end), ...continuationAfter(fnBody, list)]`.
+ * Empty for `fnBody` itself and for a list not reachable from it (e.g. a
+ * `slice` copy). Exceptional edges are `exceptionLiveRegisters`' job.
+ * Memoised per `fnBody` object; each list's continuation is built on first use.
+ */
+export function continuationAfter(fnBody: readonly Stmt[], list: readonly Stmt[]): readonly Stmt[] {
+  if (list === fnBody) return NO_STMTS;
+  let m = continuationMemo.get(fnBody);
+  if (m === undefined) {
+    const lazy = new Map<readonly Stmt[], { value?: readonly Stmt[]; readonly make: () => readonly Stmt[] }>();
+    const visit = (l: readonly Stmt[], cont: () => readonly Stmt[]): void => {
+      l.forEach((s, i) => {
+        let restMemo: readonly Stmt[] | undefined;
+        const rest = (): readonly Stmt[] => (restMemo ??= [...l.slice(i + 1), ...cont()]);
+        const child = (c: readonly Stmt[], make: () => readonly Stmt[]): void => {
+          if (!lazy.has(c)) lazy.set(c, { make });
+          visit(c, make);
+        };
+        switch (s.k) {
+          case "return": {
+            const resume = sameFrameBody(s);
+            if (resume !== null) child(resume, () => resume);
+            break;
+          }
+          case "if":
+            child(s.then, rest);
+            child(s.else, rest);
+            break;
+          case "while":
+          case "do-while":
+          case "for":
+          case "for-in":
+          case "for-of":
+            child(s.body, () => [s, ...rest()]);
+            break;
+          case "labeled":
+          case "iife":
+            child(s.body, rest);
+            break;
+          case "try": {
+            const fin = s.finalizer ?? [];
+            child(s.block, () => [...fin, ...rest()]);
+            child(s.handler, () => [...fin, ...rest()]);
+            child(fin, rest);
+            break;
+          }
+          case "switch":
+            s.cases.forEach((c, k) => child(c.body, () => [...s.cases.slice(k + 1).flatMap((d) => d.body), ...rest()]));
+            break;
+          default:
+            break; // "func": another frame
+        }
+      });
+    };
+    visit(fnBody, () => NO_STMTS);
+    m = lazy;
+    continuationMemo.set(fnBody, m);
+  }
+  const e = m.get(list);
+  if (e === undefined) return NO_STMTS;
+  return (e.value ??= e.make());
+}
+const NO_STMTS: readonly Stmt[] = [];
+const continuationMemo = new WeakMap<readonly Stmt[], Map<readonly Stmt[], { value?: readonly Stmt[]; readonly make: () => readonly Stmt[] }>>();
+
 /** The body of the `sameFrame` resume closure when `s` is the emitter's
  *  `return function (__sent, __isReturn, __isThrow) { ... }` (v84/94/96
  *  generator and async lowering, `src/emit/function.ts`), else `null`. That

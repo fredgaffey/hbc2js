@@ -42,7 +42,7 @@
 // implemented — a nested object/array target is refused,
 // `non-register-target`) and the 3-argument rest form.
 import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
-import { defUse, identUses, isRegisterName, walk } from "../ast.ts";
+import { continuationAfter, defUse, identUses, isRegisterName, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
@@ -1097,6 +1097,12 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
     const b0 = list[startIndex] as Extract<Stmt, { k: "labeled" }>;
     list = list.map((s, k) => (k === startIndex ? { ...b0, body: b0.body.slice(b0.body.findIndex(isBeginStmt)) } : s));
   }
+  // #37634: every "dead after the run" proof below scans past `list`'s end
+  // into the enclosing function's continuation (a nested list -- a
+  // reconstructed IIFE's body, an `if` arm, a loop body -- is not the rest of
+  // the frame). Appended at the end, so `list` indices stay valid in `ext`.
+  const cont = continuationAfter(fnBody, rawList);
+  const ext = cont.length === 0 ? list : [...list, ...cont];
   // §8.1 R5: v84/v94/v96 hoist the rest loop's step constant (`rK = 1`) into
   // the prologue's leading loads; view it out, and only accept it back as
   // the rest unit's own step register (finishRest).
@@ -1131,7 +1137,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
       pro = dpro;
       proInit = dpro.init;
     } else {
-      const hpro = parseHolePrologueBlock(first.body, first.label, list.slice(startIndex + 1));
+      const hpro = parseHolePrologueBlock(first.body, first.label, ext.slice(startIndex + 1));
       if (hpro === null) return null;
       if (!isUndefinedSentinel(hpro.u0, fnBody)) return null; // not-undefined-guard
       sentinels.push(hpro.u0);
@@ -1162,12 +1168,12 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
     if (el === null) {
       const del = parseDefaultedElementBlock(s.body, s.label, rIter, rNextFn, prevDone);
       if (del === null) {
-        const hole = parseHoleBlock(s.body, s.label, rIter, rNextFn, prevDone, list.slice(idx + 1));
+        const hole = parseHoleBlock(s.body, s.label, rIter, rNextFn, prevDone, ext.slice(idx + 1));
         if (hole === null) break;
         if (!isUndefinedSentinel(hole.u, fnBody)) break; // not-undefined-guard
         sentinels.push(hole.u);
         if (prevStage !== null) {
-          const pending = resolvePending(list, idx, prevStage, null, prevInit);
+          const pending = resolvePending(ext, idx, prevStage, null, prevInit);
           if (pending === null) return null; // broken-threading
           elements.push(pending);
         }
@@ -1186,7 +1192,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
     // own head committed it, is a hole, or is a direct-commit target
     // (`resolvePending`, BUGS.md 2026-09-02).
     if (prevStage !== null) {
-      const pending = resolvePending(list, idx, prevStage, el.resolvedPrevTarget, prevInit);
+      const pending = resolvePending(ext, idx, prevStage, el.resolvedPrevTarget, prevInit);
       if (pending === null) return null; // broken-threading
       elements.push(headStage(stages, prevStage, pending));
     }
@@ -1202,13 +1208,13 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   const closeStmt = list[idx];
   if (closeStmt === undefined || closeStmt.k !== "labeled") return null; // close-shape
   const rest = parseRestBlock(closeStmt.body, closeStmt.label, rIter, rNextFn, prevDone, prevStage ?? "");
-  if (rest !== null) return finishRest(list, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted, stages);
+  if (rest !== null) return finishRest(list, ext, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted, stages);
   if (hoisted.length > 0) return null; // broken-threading: a constant load the pattern does not own
   const closeParse = parseCloseBlock(closeStmt.body, closeStmt.label, prevDone, prevStage ?? "", rIter);
   if (closeParse === null) return null; // close-shape
   if (!noPcOrTry(closeStmt.body)) return null;
   if (prevStage !== null) {
-    const finalPending = resolvePending(list, idx, prevStage, closeParse.resolvedPrevTarget, prevInit);
+    const finalPending = resolvePending(ext, idx, prevStage, closeParse.resolvedPrevTarget, prevInit);
     if (finalPending === null) return null; // broken-threading
     elements.push(headStage(stages, prevStage, finalPending));
   }
@@ -1221,7 +1227,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // own `r0 = r2 + ":" + r1; return r0;` reuses `r0`, the iterator
   // register, as a plain scratch immediately after), so only a read that
   // would observe the *matched run's* stale value is a real escape.
-  const after = list.slice(endIndex);
+  const after = ext.slice(endIndex);
   const afterDefUse = defUse(after);
   for (const reg of [rIter, rNextFn, ...prevDone, ...liveStages(stages, elements), ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
@@ -1229,18 +1235,20 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
     if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
   }
-  return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore: liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody) };
+  const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
+  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, restore)) return null; // state-escapes
+  return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore };
 }
 
 /** §8.1: completes an array site whose last unit is the rest block at
  *  `list[idx]` (no close block follows: the loop exhausts the iterator). */
-function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly string[]): ArrayPatternSite | null {
+function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly string[]): ArrayPatternSite | null {
   if (hoisted.some((h) => h !== rest.oneOutside)) return null; // broken-threading
   if (!isUndefinedSentinel(rest.u, fnBody)) return null; // not-undefined-guard
   const elements = [...elems];
   const stages = [...stages0];
   if (prevStage !== null) {
-    const pending = resolvePending(list, idx, prevStage, rest.resolvedPrevTarget, prevInit);
+    const pending = resolvePending(ext, idx, prevStage, rest.resolvedPrevTarget, prevInit);
     if (pending === null) return null; // broken-threading
     elements.push(headStage(stages, prevStage, pending));
   }
@@ -1260,14 +1268,36 @@ function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex:
     if (identUses(fnBody, rest.oneOutside).reads !== identUses(rawRun, rest.oneOutside).reads) return null; // state-escapes
   }
   const endIndex = idx + 1;
-  const afterDefUse = defUse(list.slice(endIndex));
+  const afterDefUse = defUse(ext.slice(endIndex));
   for (const reg of [rIter, rNextFn, ...rest.scratch, ...liveStages(stages, elements), ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
     if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
   }
-  return { kind: "array", startIndex, endIndex, source, elements, rIter, rNextFn, restore: liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody) };
+  const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
+  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, restore)) return null; // state-escapes
+  return { kind: "array", startIndex, endIndex, source, elements, rIter, rNextFn, restore };
+}
+
+/** #37634: the role-by-role state-escapes sets above miss a scratch register
+ *  outside every role (a done-flag copy temp, `r9` in `skipMiddle`). Any
+ *  register the run writes that the replacement neither binds (an element
+ *  target) nor restores (a sentinel) must be dead in `afterDefUse` (the
+ *  run's continuation, enclosing lists included) -- the same rule the
+ *  checker re-derives independently. `<=`: a same-statement read-then-def
+ *  is a real read (see `isDeadFrom`). */
+function runWriteEscapes(run: readonly Stmt[], afterDefUse: ReadonlyMap<string, { readonly defs: readonly number[]; readonly reads: readonly number[] }>, elements: readonly ArrayElement[], restore: readonly string[]): boolean {
+  const kept = new Set<string>(restore);
+  for (const e of elements) if (e.target !== undefined) kept.add(e.target);
+  for (const [reg, d] of defUse(run)) {
+    if (d.defs.length === 0 || kept.has(reg)) continue;
+    const du = afterDefUse.get(reg);
+    if (du === undefined) continue;
+    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
+    if (du.reads.some((r) => r <= firstDef)) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
