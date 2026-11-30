@@ -812,7 +812,13 @@ function elseIfSites(list) {
   return [annotated, printable];
 }
 
-export function measureIfChain(versions = ALL_VERSIONS) {
+/** `baseSkip` is skipped in BOTH runs. It defaults to `switch-chain`
+ *  (spec 10 §4a), the downstream rung that turns if-chain's flat guard runs
+ *  AND the un-flattened else-spines alike into `switch`: left on, it flattens
+ *  the skip-if-chain baseline's staircases itself, so the before/after pair
+ *  would no longer measure if-chain's own nesting change (v94 pinned mean
+ *  depth read 1.57 -> 1.60 on 2026-11-30 with it on in both runs). */
+export function measureIfChain(versions = ALL_VERSIONS, { baseSkip = ["switch-chain"] } = {}) {
   const dirs = readdirSync(CORPUS_DIR).sort();
   const perVersion = {};
   for (const version of versions) {
@@ -829,12 +835,12 @@ export function measureIfChain(versions = ALL_VERSIONS) {
       const file = join(CORPUS_DIR, dir, `v${version}.hbc`);
       if (!existsSync(file)) continue;
       const bytes = new Uint8Array(readFileSync(file));
-      const before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["if-chain"] } });
-      const after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true });
+      const before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["if-chain", ...baseSkip] } });
+      const after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: [...baseSkip] } });
       beforeElse += elseBraceOccurrences(before.code);
       afterElse += elseBraceOccurrences(after.code);
-      const beforeBodies = functionBodies(bytes, dir, { skip: ["if-chain"] }, true);
-      const afterBodies = functionBodies(bytes, dir, {}, true);
+      const beforeBodies = functionBodies(bytes, dir, { skip: ["if-chain", ...baseSkip] }, true);
+      const afterBodies = functionBodies(bytes, dir, { skip: [...baseSkip] }, true);
       // The two emit runs enumerate the same functions in the same order, so
       // depths pair up index-by-index (needed for the nested subset below).
       for (const [i, b] of beforeBodies.entries()) {
