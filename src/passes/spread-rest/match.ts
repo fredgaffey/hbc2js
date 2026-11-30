@@ -135,6 +135,31 @@ class Subst {
 }
 
 // ---------------------------------------------------------------------------
+// Nested spread chains (ladder-1130). With expr-rebuild folding more widely,
+// `rI = arraySpread(T, S1, i0); arraySpread(T, S2, rI)` arrives as one call
+// `arraySpread(T, S2, arraySpread(T, S1, i0))`. JS evaluates the outer
+// call's `T` and `S2` operands *before* the inner call, so the chain is only
+// flattened (inner sources first) when every outer `T`/`S` operand is a bare
+// identifier or literal — reading those has no effect the inner call could
+// observe or that could observe it. Returns the sources innermost-first and
+// the innermost index operand, or null if the shape is not such a chain.
+// ---------------------------------------------------------------------------
+
+function flattenSpreadChain(call: Extract<Expr, { readonly k: "call" }>, subst: Subst, targetName: string): { readonly sources: readonly Expr[]; readonly innerIdx: Expr } | null {
+  const sources: Expr[] = [];
+  let cur: Extract<Expr, { readonly k: "call" }> = call;
+  for (;;) {
+    if (cur.args.length !== 3) return null;
+    const [t, src, idx] = cur.args as readonly [Expr, Expr, Expr];
+    if (!subst.sameIdent(t, { k: "ident", name: targetName })) return null;
+    sources.unshift(src);
+    if (!isHelperCallExpr(idx, "__hbc_b_arraySpread")) return { sources, innerIdx: idx };
+    if (!(src.k === "ident" || src.k === "lit") || !(t.k === "ident" || t.k === "lit")) return null;
+    cur = idx;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // S1 — array literal with spread (H1a).
 // ---------------------------------------------------------------------------
 
@@ -192,9 +217,9 @@ function matchArray(list: readonly Stmt[], seedIndex: number): SpreadRestSite | 
     // at all).
     const call = assignTarget(s);
     if (call !== null && isHelperCallExpr(call.value, "__hbc_b_arraySpread")) {
-      const [t, src, idx] = call.value.args as readonly [Expr, Expr, Expr];
-      if (!subst.sameIdent(t, { k: "ident", name: targetName }) || !indexMatches(idx)) break runLoop;
-      elements.push({ kind: "spread", source: subst.final(src) });
+      const chain = flattenSpreadChain(call.value, subst, targetName);
+      if (chain === null || !indexMatches(chain.innerIdx)) break runLoop;
+      for (const src of chain.sources) elements.push({ kind: "spread", source: subst.final(src) });
       expected = { kind: "reg", name: call.name };
       j += 1;
       consumedUpTo = j;
@@ -205,9 +230,10 @@ function matchArray(list: readonly Stmt[], seedIndex: number): SpreadRestSite | 
     // becomes the index a plain element is stored at, in one statement.
     const store = memberStore(s);
     if (store !== null && store.computed && isHelperCallExpr(store.prop, "__hbc_b_arraySpread") && subst.sameIdent(store.obj, { k: "ident", name: targetName })) {
-      const [t, src, idx] = store.prop.args as readonly [Expr, Expr, Expr];
-      if (!subst.sameIdent(t, { k: "ident", name: targetName }) || !indexMatches(idx)) break runLoop;
-      elements.push({ kind: "spread", source: subst.final(src) }, { kind: "lit", expr: subst.final(store.value) });
+      const chain = flattenSpreadChain(store.prop, subst, targetName);
+      if (chain === null || !indexMatches(chain.innerIdx)) break runLoop;
+      for (const src of chain.sources) elements.push({ kind: "spread", source: subst.final(src) });
+      elements.push({ kind: "lit", expr: subst.final(store.value) });
       sawSpread = true;
       j++;
       consumedUpTo = j;
@@ -270,9 +296,9 @@ function matchCall(list: readonly Stmt[], seedIndex: number): SpreadRestSite | n
     const bareCall = s.k === "expr" && s.expr.k === "call" ? s.expr : null;
     const spreadCall = call !== null && isHelperCallExpr(call.value, "__hbc_b_arraySpread") ? call.value : bareCall !== null && isHelperCallExpr(bareCall, "__hbc_b_arraySpread") ? bareCall : null;
     if (spreadCall !== null) {
-      const [t, src] = spreadCall.args as readonly [Expr, Expr, Expr];
-      if (!subst.sameIdent(t, { k: "ident", name: targetName })) return null;
-      args.push({ kind: "spread", source: subst.final(src) });
+      const chain = flattenSpreadChain(spreadCall, subst, targetName);
+      if (chain === null) return null;
+      for (const src of chain.sources) args.push({ kind: "spread", source: subst.final(src) });
       j++;
       consumedUpTo = j;
       continue;
