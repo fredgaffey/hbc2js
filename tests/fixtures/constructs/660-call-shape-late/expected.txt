@@ -1,0 +1,6 @@
+g 2 2
+f 1
+g 0 0
+f [object Object]
+0
+object
