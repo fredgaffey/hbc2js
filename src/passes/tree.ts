@@ -48,7 +48,7 @@ export interface ModuleView {
    */
   depsVerdict(): readonly { readonly module: number; readonly package: string; readonly confidence: number }[] | null;
   /**
-   * docs/specs/passes/26-babel-async-helper.md: `true` when env slot
+   * docs/specs/passes/34-babel-async-helper.md: `true` when env slot
    * (`env`, `slot`) -- `_e<env>_<slot>` in emitted text -- is proved to hold
    * `interopRequireDefault(require(<Babel's asyncToGenerator module>))`, so
    * its `.default` is Babel's async driver. Computed on first call, once per

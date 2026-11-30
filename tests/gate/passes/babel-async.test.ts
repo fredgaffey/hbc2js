@@ -1,4 +1,4 @@
-// docs/specs/passes/26-babel-async-helper.md: the module-level proof that an
+// docs/specs/passes/34-babel-async-helper.md: the module-level proof that an
 // env slot holds Babel's asyncToGenerator, and the `babel-async` rung that
 // turns `(0, slot.default)(function* ...)` into an `async function`.
 // Rung-owned properties only (CONSOLIDATION section B item 7).
@@ -20,15 +20,15 @@ const js = (bytes: Uint8Array, skip: readonly string[] = []): string => decompil
 const count = (s: string, re: RegExp): number => (s.match(re) ?? []).length;
 const RNT = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc");
 
-test("spec 26 section 5 A1: the real @babel/runtime helper is proved at all five versions (580)", () => {
+test("spec 34 section 5 A1: the real @babel/runtime helper is proved at all five versions (580)", () => {
   for (const v of VERSIONS) assert.equal(slots(hbc("580-babel-async-helper", v)).length, 1, v);
 });
 
-test("spec 26 section 5 A2: a look-alike helper (throw->return, then(o, r)) is never proved (581)", () => {
+test("spec 34 section 5 A2: a look-alike helper (throw->return, then(o, r)) is never proved (581)", () => {
   for (const v of VERSIONS) assert.deepEqual(slots(hbc("581-babel-async-helper-lookalike", v)), [], v);
 });
 
-test("spec 26 section 5 A3: both Babel async functions of 580 become `async function` with awaits at v<=96", () => {
+test("spec 34 section 5 A3: both Babel async functions of 580 become `async function` with awaits at v<=96", () => {
   for (const v of ["v84", "v94", "v96"]) {
     const out = js(hbc("580-babel-async-helper", v));
     assert.equal(count(out, /= async function\b/g), 2, v);
@@ -39,11 +39,11 @@ test("spec 26 section 5 A3: both Babel async functions of 580 become `async func
   }
 });
 
-test("spec 26 section 5 A4: the look-alike's generators stay generators (581)", () => {
+test("spec 34 section 5 A4: the look-alike's generators stay generators (581)", () => {
   for (const v of VERSIONS) assert.equal(count(js(hbc("581-babel-async-helper-lookalike", v)), /= async function\b/g), 0, v);
 });
 
-test("spec 26 section 5 A5: rn-template's three helper slots are proved and its six async functions recovered", { skip: !existsSync(RNT) }, () => {
+test("spec 34 section 5 A5: rn-template's three helper slots are proved and its six async functions recovered", { skip: !existsSync(RNT) }, () => {
   const bytes = readFileSync(RNT);
   assert.equal(slots(bytes).length, 3);
   const out = js(bytes);

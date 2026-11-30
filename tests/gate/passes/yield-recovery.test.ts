@@ -268,7 +268,7 @@ test("yield-recovery recovers 23-generator-basic's acyclic `sequence` and leaves
   }
 });
 
-test("yield3-1130 (spec 25 section 11): 24-generator-return-throw's g1 recovers and keeps every finally copy", () => {
+test("yield3-1130 (spec 25 section 12): 24-generator-return-throw's g1 recovers and keeps every finally copy", () => {
   const on = js("24-generator-return-throw", "v94");
   assert.match(on, /function\* g1\(/, "g1 recovers into a function*");
   assert.equal(count(on, /g1 finally ran/g), 5, "no copy may be dropped");

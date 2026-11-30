@@ -1,4 +1,4 @@
-// spec 26 section 3.3 -- the wrapper call becomes the generator itself as an
+// spec 34 section 3.3 -- the wrapper call becomes the generator itself as an
 // `async function` expression, every one of its own `yield X` an `await X`.
 import type { Expr, Stmt } from "../ast.ts";
 import { mapExpr, mapStmts } from "../ast.ts";

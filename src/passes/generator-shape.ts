@@ -162,7 +162,7 @@ interface Prologue {
   readonly lead: readonly Stmt[];
   /** The `else` arm: the code that actually continues from this resume. */
   readonly cont: readonly Stmt[];
-  /** yield3-1130 (section 11): what the forced-return arm runs before its
+  /** yield3-1130 (spec 25 section 12): what the forced-return arm runs before its
    *  `__done = true; return [<sent>, __done];` -- an enclosing `finally` body
    *  or for-of iterator close Hermes duplicated into it -- preceded by the
    *  pure prologue lead. Empty when the arm is the empty completion. */
@@ -209,7 +209,7 @@ function isThisCoercion(e: Expr): boolean {
  *  `break`/`continue` ahead of it can skip: the statements after the list are
  *  then scanned as if `reg` were still undefined. Control that leaves the
  *  continuation altogether (a `return`/`throw`, or a jump past its end) is not
- *  followed, exactly as falling off its end is not (spec 25 section 9). */
+ *  followed, exactly as falling off its end is not (spec 25 section 10). */
 type RegScan = "def" | "bad" | "clean";
 function hasJump(s: Stmt): boolean {
   let j = false;
@@ -332,7 +332,7 @@ function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = fals
   // reaches the completion; the whole arm is the cleanup.
   const throws = n >= 1 && forced[n - 1]!.k === "throw";
   if (!ok && !throws) return no("forced-return-body", "a forced-return arm does not end in `__done = true; return [<sent>, __done];` (R-Y4)");
-  // yield3-1130 (section 11): a non-empty prefix is cleanup the source's
+  // yield3-1130 (spec 25 section 12): a non-empty prefix is cleanup the source's
   // `finally` / for-of close runs on a return completion at this suspend site.
   // It becomes a `finally` guarded to the return completion only (threadList),
   // which is sound when it cannot transfer control, never touches `<sentReg>`

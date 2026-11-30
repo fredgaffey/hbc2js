@@ -161,8 +161,8 @@ Useful things already in `tree.ts`: `usesOf`, `blocksOf`, `completesNormally`,
 `instructionsOf`, `sameShape`, `condInputs`, `valueAtLoopEntry`,
 `firstTestHolds`, `items`, `isBreakTo`, `isContinueTo`. `ctx.module` (a
 read-only whole-module view — function names, env slot accesses, the deps
-verdict when one exists) is available to every rung, stage A or B, by
-convention read only by the naming rungs and `jsx-recover`.
+verdict when one exists, and spec 34's lazily-computed `babelAsyncSlot` proof) is available to every rung, stage A or B, by
+convention read only by the naming rungs, `jsx-recover` and `babel-async`.
 
 ## The catalogue rule (PL-06)
 

@@ -7,7 +7,7 @@ import { rewrite } from "./rewrite.ts";
 
 /** Babel's `_asyncToGenerator(function* ...)` (through `@babel/runtime`)
  *  collapsed to the `async function` it was compiled from --
- *  docs/specs/passes/26-babel-async-helper.md. Catalogue row 19 is the
+ *  docs/specs/passes/34-babel-async-helper.md. Catalogue row 19 is the
  *  async-function idiom; this is its Babel-runtime spelling, which reaches
  *  the bytecode as an ordinary call, so no new Hermes lowering is involved.
  *  The proof that the callee is Babel's driver is module-level

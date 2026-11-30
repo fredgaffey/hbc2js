@@ -603,7 +603,7 @@ Each is a distinct counted `abandoned` reason.
 * **R-Y4 `forced-return-body`** — some forced-return arm is not exactly
   `__done = true; return [<sentReg>, __done];` modulo `__pc` stores (§1.3).
   Fixture `24-generator-return-throw`'s `g1`. Clears when `finally-dedup`
-  lands and a real `finalizer` exists. **Narrowed 2026-11-30 (section 11):** straight-line
+  lands and a real `finalizer` exists. **Narrowed 2026-11-30 (section 12):** straight-line
   cleanup recovers as a return-guarded `finally`; only cleanup that transfers
   control, or touches `<sent>`/`<retReg>`, still refuses.
 * **R-Y5 `cyclic-dispatch`** — the suspend graph is not a DAG (§1.4). Fixtures
@@ -899,7 +899,10 @@ short spec before it is built. Rejected alternative: matching the callee by
 its local name or by the `function*` argument alone, which would turn any
 user function taking a generator into an `async` one.
 
-## 9. R-Y9 through a leading labelled block — 2026-11-30 (yield-1130)
+**Update 2026-11-30:** built as its own rung and module-level analysis,
+spec [`34-babel-async-helper.md`](34-babel-async-helper.md).
+
+## 10. R-Y9 through a leading labelled block — 2026-11-30 (yield-1130)
 
 Measured over every construct fixture at v84/v94/v96 and the rn-template
 bundle (v94), the yield family's residual refusals were: entry lead ahead of
@@ -918,7 +921,7 @@ matcher, and buys nothing the measured shapes need. Acceptance: fixture
 `530-generator-resume-lead-and-block-redef` and `26`'s `fibonacci` recover
 with no protocol residue (`tests/gate/passes/yield-loop.test.ts`).
 
-## 10. Must-define R-Y9, yields in a branch, the `this` lead — 2026-11-30 (yield-1130)
+## 11. Must-define R-Y9, yields in a branch, the `this` lead — 2026-11-30 (yield-1130)
 
 Soundness first: the R-Y9 scan stopped at the first statement holding *any*
 write to `<retReg>`, so `if (c) r2 = 1; ... r2` was accepted although the path
@@ -946,7 +949,7 @@ lead (fixture `533`, rn-template's last site). Measured yield-family refusals
 `504` now get further and stop at a duplicated `finally`); rn-template
 yield-loop 5 -> 0 (every generator group recovers).
 
-## 11. R-Y4: a forced-return arm that runs cleanup — 2026-11-30 (yield3-1130)
+## 12. R-Y4: a forced-return arm that runs cleanup — 2026-11-30 (yield3-1130)
 
 Cause: `finally-dedup` is stage A and already runs before both yield rungs,
 but refuses every generator/async body (R-FD6), so the duplicated `finally`

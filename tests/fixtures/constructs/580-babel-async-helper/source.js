@@ -1,5 +1,5 @@
 // 580: Babel's async lowering through @babel/runtime, in a Metro-shaped
-// bundle (docs/specs/passes/26-babel-async-helper.md). Modules 0 and 1 are
+// bundle (docs/specs/passes/34-babel-async-helper.md). Modules 0 and 1 are
 // the verbatim bodies of @babel/runtime/helpers/interopRequireDefault.js and
 // asyncToGenerator.js (7.29.7, MIT, Copyright (c) 2014-present Sebastian
 // McKenzie and other contributors); module 2 is what

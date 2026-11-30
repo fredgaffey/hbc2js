@@ -149,7 +149,7 @@ export const REGISTRY: readonly Pass[] = [
   // idiom, straight after the acyclic rung and before `async-recovery`, whose
   // R-A4 asks whether the generator it wraps was recovered at all.
   yieldLoop as Pass,
-  // Spec 26: Babel's asyncToGenerator spelling of the async idiom, once the
+  // Spec 34: Babel's asyncToGenerator spelling of the async idiom, once the
   // generator it wraps is a `function*`, before the native-driver rung.
   babelAsync as Pass,
   asyncRecovery as Pass,

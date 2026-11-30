@@ -1,4 +1,4 @@
-// 581: a NEAR-MISS of fixture 580 (docs/specs/passes/26-babel-async-helper.md section 5):
+// 581: a NEAR-MISS of fixture 580 (docs/specs/passes/34-babel-async-helper.md section 5):
 // module 1 is asyncToGenerator with its `throw` step renamed `return` and
 // `then` handed (o, r), so the fingerprint must refuse and the generators stay
 // `function*`. Module 0 is the verbatim @babel/runtime 7.29.7 interop helper (MIT,

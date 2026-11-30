@@ -137,7 +137,7 @@ for (const version of VERSIONS) {
     for (const fixture of ["100-irreducible-try-retry", "24-generator-return-throw"]) {
       const withRung = run(fixture, version);
       assert.equal(withRung.code, run(fixture, version, ["finally-dedup"]).code, `${fixture} byte-identical to skipping the rung`);
-      // yield3-1130 (spec 25 section 11): the yield rungs' return-guarded
+      // yield3-1130 (spec 25 section 12): the yield rungs' return-guarded
       // `finally` around a `yield` is theirs, not this rung's.
       assert.equal(count(withRung.code, FINALLY) - count(withRung.code, /finally \{\n\s*if \(__returning\d+\)/g), 0);
     }

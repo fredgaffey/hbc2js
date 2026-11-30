@@ -1,6 +1,6 @@
 // src/analysis/babel-async.ts -- module-level proof that an environment slot
 // holds Babel's `@babel/runtime/helpers/asyncToGenerator` (through Babel's
-// `interopRequireDefault`), docs/specs/passes/26-babel-async-helper.md.
+// `interopRequireDefault`), docs/specs/passes/34-babel-async-helper.md.
 //
 // Bytecode-level and allocator-independent: every function of a candidate
 // helper module is run through a straight-line symbolic reading (registers
@@ -206,7 +206,7 @@ const GEN = 'F2.p1."apply"(F2.p1;F3.this;F3.arguments)';
  * returns, F4 the Promise executor, F5 `_next`, F6 `_throw`. Each entry lists
  * the accepted alternatives: at v>=98 hermesc inlines `_next(void 0)` into F4.
  * Measured on rn-template (v94, Metro `-O`) and construct 580 at all five
- * versions (spec 26 section 1).
+ * versions (spec 34 section 1).
  */
 export const ASYNC_TO_GENERATOR: readonly (readonly string[])[] = [
   [tail("F2")],
@@ -249,7 +249,7 @@ export type HelperKind = "asyncToGenerator" | "interopRequireDefault";
  * that owns them, `interopRequireDefault(require(asyncToGenerator))` -- so
  * that `slot.default` is Babel's `_asyncToGenerator`. Keyed `${env}:${slot}`.
  *
- * Proof obligations (spec 26 section 2): the slot's env is created by a
+ * Proof obligations (spec 34 section 2): the slot's env is created by a
  * Metro factory (`__d(factory, id, deps)`); the slot has exactly one store
  * anywhere in the bundle, in that factory; the stored value reads as
  * `F0.p2(undef;F0.p7[#j])(undef;F0.p2(undef;F0.p7[#k]))` -- `_$$_REQUIRE`
@@ -311,7 +311,7 @@ export function babelAsyncSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
     if (envs.length === 0) continue;
     // The reading is straight-line, so the proof only trusts a store that no
     // branch precedes: every register it reads then has exactly one reaching
-    // definition, the textually last one (spec 26 section 2, P-2).
+    // definition, the textually last one (spec 34 section 2, P-2).
     const firstBranch = fn.instructions.find((ins) => ins.kind !== "normal")?.offset ?? Number.POSITIVE_INFINITY;
     let reading: TreeReading | null | undefined;
     for (const env of envs) {

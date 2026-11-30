@@ -1,4 +1,4 @@
-// spec 26 section 3.4 -- independent re-derivation: `after` differs from
+// spec 34 section 3.4 -- independent re-derivation: `after` differs from
 // `before` in exactly one expression; that expression was a proved-helper
 // call on a generator in `before`, and is in `after` an async function whose
 // body is the generator's with each yield, in order, an await of the same
@@ -36,5 +36,5 @@ export function check(before: readonly Stmt[] | Stmt, after: readonly Stmt[] | S
     const expected = bt.slice(0, i) + asText({ ...parsed, async: true }) + bt.slice(i + callText.length);
     if (JSON.stringify(JSON.parse(expected)) === JSON.stringify(JSON.parse(at))) return { ok: true };
   }
-  return { ok: false, reason: "after is not before with one proved Babel-helper call on a generator replaced by that generator as an async function (spec 26 R-B1..R-B5)" };
+  return { ok: false, reason: "after is not before with one proved Babel-helper call on a generator replaced by that generator as an async function (spec 34 R-B1..R-B5)" };
 }

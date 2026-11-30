@@ -1,4 +1,4 @@
-// docs/specs/passes/26-babel-async-helper.md section 3.1 -- the site is the
+// docs/specs/passes/34-babel-async-helper.md section 3.1 -- the site is the
 // function body (F1) holding a call `(0, _eE_S.default)(function* ...)` whose
 // env slot the framework proved holds Babel's asyncToGenerator.
 import type { Expr, Stmt } from "../ast.ts";
@@ -16,7 +16,7 @@ export interface BabelAsyncSite {
 const SLOT = /^_e(\d+)_(\d+)$/;
 
 /** `_eE_S.default` / `_eE_S["default"]`, optionally as `(0, ...)`: the env
- *  slot it reads, or null. The helper never reads `this` (spec 26 section
+ *  slot it reads, or null. The helper never reads `this` (spec 34 section
  *  1.2, F2 has no `this` event), so the receiver form does not matter. */
 export function helperSlot(callee: Expr): { readonly env: number; readonly slot: number } | null {
   let m = callee;
