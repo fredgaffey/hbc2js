@@ -7,6 +7,7 @@ import { arrayLiteral } from "./array-literal/index.ts";
 import { valueJoin } from "./value-join/index.ts";
 import { asyncRecovery } from "./async-recovery/index.ts";
 import { switchChain } from "./switch-chain/index.ts";
+import { babelAsync } from "./babel-async/index.ts";
 import { literalForms } from "./literal-forms/index.ts";
 import { callShape } from "./call-shape/index.ts";
 import { classRecover } from "./class-recover/index.ts";
@@ -148,6 +149,9 @@ export const REGISTRY: readonly Pass[] = [
   // idiom, straight after the acyclic rung and before `async-recovery`, whose
   // R-A4 asks whether the generator it wraps was recovered at all.
   yieldLoop as Pass,
+  // Spec 26: Babel's asyncToGenerator spelling of the async idiom, once the
+  // generator it wraps is a `function*`, before the native-driver rung.
+  babelAsync as Pass,
   asyncRecovery as Pass,
   // S2 of docs/specs/passes/10-switch-raise.md (row 6): compare-chain
   // `switch` recovery on the AST, after the generator rungs and before

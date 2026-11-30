@@ -17,6 +17,7 @@ import type { LabelId, Stmt, StructuredFunction } from "../structure/ir.ts";
 import { postOrder } from "./driver.ts";
 import { getBuiltinTable } from "../tables/registry.ts";
 import { argSlotBase } from "../emit/semantics.ts";
+import { babelAsyncSlots } from "../analysis/babel-async.ts";
 import type { PassContext } from "./types.ts";
 
 export type { BlockId } from "../cfg/types.ts";
@@ -46,11 +47,20 @@ export interface ModuleView {
    * what every `ctx.module` is in batch 1.
    */
   depsVerdict(): readonly { readonly module: number; readonly package: string; readonly confidence: number }[] | null;
+  /**
+   * docs/specs/passes/26-babel-async-helper.md: `true` when env slot
+   * (`env`, `slot`) -- `_e<env>_<slot>` in emitted text -- is proved to hold
+   * `interopRequireDefault(require(<Babel's asyncToGenerator module>))`, so
+   * its `.default` is Babel's async driver. Computed on first call, once per
+   * module (`src/analysis/babel-async.ts`).
+   */
+  babelAsyncSlot?(env: number, slot: number): boolean;
 }
 
 /** Builds `ctx.module` from the same `ModuleAnalysis` the pass pipeline already has in hand. */
 export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   const mod = analysis.module;
+  let babel: ReadonlySet<string> | undefined;
   return {
     functionCount: mod.functions.length,
     functionName(index: number): string {
@@ -65,6 +75,10 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
     },
     depsVerdict(): null {
       return null;
+    },
+    babelAsyncSlot(env: number, slot: number): boolean {
+      babel ??= babelAsyncSlots(analysis);
+      return babel.has(`${env}:${slot}`);
     },
   };
 }

@@ -1,0 +1,3 @@
+sync end
+caught boom
+sum 6
