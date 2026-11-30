@@ -414,10 +414,24 @@ of a `.get`/`.getEnforcing("X")` call on a host or on any module whose
 `index/host-members.jsonl` (`{fn, host, sid, n}`; not a semantic file, so the
 artifact hash is unchanged; optional on read). When present, a `js-only` row
 needs a host-member row and cites `resolved:"points-to"`; an exact-name
-co-occurrence with a native module still links (`string-only`), because the
-walk cannot see a receiver through a captured local (`var NativeModules =
-_rn.NativeModules` used from a closure). Tested in
+co-occurrence with a native module still links (`string-only`), so a
+receiver the walk cannot prove never loses a link. Tested in
 `tests/gate/native/host-members.test.ts`.
+
+Second round (same day). (a) An environment slot whose every store is the
+same host value resolves to that host, the same way a slot resolves to one
+module, so `var NativeModules = _rn.NativeModules` read from a closure is a
+receiver. (b) `requireNativeComponent` follows the same rule: a host row
+`{host:"requireNativeComponent"}` records the literal of a call whose callee
+is `requireNativeComponent` read off a proven module or off the global object,
+and with the table present a `js-only` component needs one. Components
+reached through `codegenNativeComponent`, a `.default` import of RN's own
+module, or `UIManager` remain link-only (exact-name co-occurrence). (c) Webpack
+factories (spec 36, `(module, exports, __webpack_require__)`, `bundleKind:
+"webpack"`) are walked as well: `__webpack_require__(N)` with N among the
+factory's recovered deps is module N. Before this, a Re.Pack bundle had no
+factory with Metro's parameter count and produced no host rows at all.
+Tested in `tests/gate/native/host-receivers.test.ts`.
 
 ---
 
@@ -848,6 +862,15 @@ first-class gate input, not an exclusion.
   `PlatformLocalStorage`, ...); the residue is now the `requireNativeComponent`
   channel (up to 47 per app, untouched here) and one bundle whose points-to
   walk found no host at all (0 host rows), both open.
+
+  *Second round (captured slots, component receivers, webpack factories,
+  same 12 APKs):* `linked` and `native-only` unchanged, `js-only` 0-14 per
+  app (the worst two went from 55 and 34 to 14 each; the webpack bundle now
+  has 83 host rows). Every remaining name read is a real module or view name
+  whose implementation is absent from the DEX (Expo modules, iOS-only
+  modules, components of libraries shipped without their Android side).
+  The points-to pass on the react-navigation fixture costs no more than
+  before receiver tracking (about 0.55 s against 0.8 s on the Mac).
 
 ---
 
