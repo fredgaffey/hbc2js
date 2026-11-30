@@ -90,12 +90,13 @@ test("perf-register-writes: R3h/R3i write-walk node visits grow linearly with ca
 // per-register walk (kept as `REFERENCE_ORACLE`), on real stage-B trees.
 // ---------------------------------------------------------------------------
 
-/** Every function body as call-shape sees its sites (call-shape skipped, so
+/** Every function body as call-shape sees its sites (call-shape and its R3k
+ *  rerun call-shape-late skipped, so
  *  every `Reflect.apply` is still there). */
 function bodiesOf(file: string): (readonly Stmt[])[] {
   const { module } = parseForDecompile(new Uint8Array(readFileSync(file)), { resolveV98Ambiguity: true });
   const analysis = analyseModule(module, { strictEnv: true });
-  const opts = { skip: ["call-shape"] };
+  const opts = { skip: ["call-shape", "call-shape-late"] };
   const hook = astPassHook(analysis, opts);
   const bodies: (readonly Stmt[])[] = [];
   emitModule(analysis, {

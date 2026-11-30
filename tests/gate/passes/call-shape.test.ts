@@ -335,6 +335,8 @@ function reflectCount(code: string): number {
 // demonstrations are the specific-shape tests further down (`19-var-hoisting`,
 // `32-class-basic`, `33-class-inheritance-super`), on fixtures/registers this
 // gap does not happen to hit.
+// "Without the rung" skips call-shape-late too: it is the same R3 rules
+// rerun after reg-split (spec 04 section 4, R3k), not a separate rung.
 for (const target of callShape.targets) {
   for (const version of VERSIONS) {
     for (const variant of VARIANTS) {
@@ -342,7 +344,7 @@ for (const target of callShape.targets) {
       if (!existsSync(path)) continue;
       test(`safe: ${target} v${version}${variant} — call-shape never increases Reflect.apply/construct occurrences`, () => {
         const bytes = new Uint8Array(readFileSync(path));
-        const withoutRung = decompile(bytes, { moduleName: target, resolveV98Ambiguity: true, passes: { skip: ["call-shape"] } }).code;
+        const withoutRung = decompile(bytes, { moduleName: target, resolveV98Ambiguity: true, passes: { skip: ["call-shape", "call-shape-late"] } }).code;
         const withRung = decompile(bytes, { moduleName: target, resolveV98Ambiguity: true, passes: {} }).code;
         const before = reflectCount(withoutRung);
         const after = reflectCount(withRung);
@@ -360,7 +362,7 @@ test("red->green: 19-var-hoisting, 32-class-basic and 33-class-inheritance-super
       const path = fixturePath(target, version, "");
       if (!existsSync(path)) continue;
       const bytes = new Uint8Array(readFileSync(path));
-      const withoutRung = decompile(bytes, { moduleName: target, resolveV98Ambiguity: true, passes: { skip: ["call-shape"] } }).code;
+      const withoutRung = decompile(bytes, { moduleName: target, resolveV98Ambiguity: true, passes: { skip: ["call-shape", "call-shape-late"] } }).code;
       const withRung = decompile(bytes, { moduleName: target, resolveV98Ambiguity: true, passes: {} }).code;
       if (reflectCount(withRung) < reflectCount(withoutRung)) sawReduction = true;
     }
