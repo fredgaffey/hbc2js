@@ -33,6 +33,7 @@ import { hermesInternalDeadStore } from "./hermes-internal-dead-store/index.ts";
 import { closureInline } from "./closure-inline/index.ts";
 import { ifChain } from "./if-chain/index.ts";
 import { labelClean } from "./label-clean/index.ts";
+import { callShapeLate } from "./call-shape-late/index.ts";
 import { labelCleanLate } from "./label-clean-late/index.ts";
 import { loopCond } from "./loop-cond/index.ts";
 import { regSplit } from "./reg-split/index.ts";
@@ -210,6 +211,10 @@ export const REGISTRY: readonly Pass[] = [
   // function keeps its recovered name), before the register renaming rungs.
   closureInline as Pass,
   regSplit as Pass,
+  // docs/specs/passes/04-call-shape.md R3k: call-shape rerun once every
+  // register web has its own name, so the undefined-receiver census sees
+  // one live range per name.
+  callShapeLate as Pass,
   // R19 (docs/specs/passes/35-web-dead-store.md): once every register web has
   // its own name, an effect-free store to an unread one is dead outright.
   webDeadStore as Pass,
