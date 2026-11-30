@@ -126,14 +126,14 @@ function diagnose(orig: readonly Stmt[], functionIndex: number, fnBody?: readonl
       out.push({ reason: "ctor-no-install", detail: "constructor never installs the candidate on `this`", functionIndex });
       continue;
     }
-    let escapedMember: { readonly kind: string; readonly isStatic: boolean; readonly foreign: boolean } | null = null;
+    let escapedMember: { readonly kind: string; readonly isStatic: boolean; readonly foreign: boolean; readonly body: readonly Stmt[] } | null = null;
     for (const m of cls.members) {
       if (m.value === null || m.value.k !== "func") continue;
       const isCtorMember = m.kind === "method" && !m.static && m.key.k === "ident" && m.key.name === "constructor";
       if (isCtorMember) continue;
       const out2 = foldInBody(m.value.body, c.envName, c.displayName, false);
       if (out2 === null) {
-        escapedMember = { kind: m.kind, isStatic: m.static, foreign: installsOnForeignReceiver(m.value.body, c.envName) };
+        escapedMember = { kind: m.kind, isStatic: m.static, foreign: installsOnForeignReceiver(m.value.body, c.envName), body: m.value.body };
         break;
       }
     }
@@ -145,7 +145,10 @@ function diagnose(orig: readonly Stmt[], functionIndex: number, fnBody?: readonl
         : escapedMember.isStatic
           ? "static-member-other-escape"
           : "instance-member-other-escape";
-      out.push({ reason, detail: `${escapedMember.kind}${escapedMember.isStatic ? " (static)" : ""}`, functionIndex });
+      // Identifier-free enough for a report: the escaping member's own lines
+      // that mention the candidate's env slot (or a register copy of it).
+      const memberLines = printProgram(escapedMember.body).split("\n").map((l) => l.trim().slice(0, 160)).filter((l) => l.includes(c.envName) || /\b(_e\d+_\d+|r\d+(_\d+)?)\]/.test(l)).slice(0, 8);
+      out.push({ reason, detail: `${escapedMember.kind}${escapedMember.isStatic ? " (static)" : ""}${memberLines.length > 0 ? "\n    " + memberLines.join("\n    ") : ""}`, functionIndex });
       continue;
     }
     // R-PF1, the last gate `foldOne` applies: the defining frame itself still
@@ -343,7 +346,11 @@ async function main(argv: readonly string[]): Promise<void> {
     process.stdout.write(histogram(hotRows).replace("candidate(s) classified", "candidate(s) in a bucket module") + "\n");
     rowsForShow = hotRows;
   }
-  if (show !== undefined) process.stdout.write(samples(rowsForShow, show, 3) + "\n");
+  // `--show <reason>[:N]` -- N samples (default 3).
+  if (show !== undefined) {
+    const m = /^(.*):(\d+)$/.exec(show);
+    process.stdout.write(samples(rowsForShow, m !== null ? m[1]! : show, m !== null ? Number(m[2]) : 3) + "\n");
+  }
   if (inlineNewTable) {
     const esc = rowsForShow.filter((r) => r.inlineNew !== undefined);
     const byCode = new Map<string, Refusal[]>();
