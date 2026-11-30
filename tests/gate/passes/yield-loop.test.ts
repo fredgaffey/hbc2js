@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
-import type { Stmt } from "../../../src/passes/ast.ts";
+import type { Expr, Stmt } from "../../../src/passes/ast.ts";
+import { retRegPrivate } from "../../../src/passes/generator-shape.ts";
 import { restructureSegments } from "../../../src/passes/tree.ts";
 import { repoRoot } from "../../support/paths.ts";
 
@@ -116,6 +117,30 @@ for (const version of OPCODE_ERA) {
     }
   });
 }
+
+// yield-1130 soundness: R-Y9 must see a DEFINITION on every path, not any
+// write. `if (c) r2 = 1; return r2;` reads the deleted `__isReturn` value on
+// the path where the write did not run; the old scan stopped at the first
+// statement containing any write and accepted it.
+const asg = (name: string, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name }, value } });
+const id = (name: string): Expr => ({ k: "ident", name });
+const one: Expr = { k: "lit", text: "1" };
+const ret = (arg: Expr): Stmt => ({ k: "return", arg });
+test("yield-1130 R-Y9: a conditional write is not a definition", () => {
+  const cont: Stmt[] = [{ k: "if", test: id("a1"), then: [asg("r2", one)], else: [] }, ret(id("r2"))];
+  assert.equal(retRegPrivate(cont, "r2"), false);
+  assert.equal(retRegPrivate([{ k: "if", test: id("a1"), then: [asg("r2", one)], else: [] }, asg("r2", one), ret(id("r2"))], "r2"), true);
+});
+test("yield-1130 R-Y9: a sideways exit before the definition is refused; one after is fine", () => {
+  assert.equal(retRegPrivate([lbl("L1", [{ k: "if", test: id("a1"), then: [brk("L1")], else: [] }, asg("r2", one)]), ret(id("r2"))], "r2"), false);
+  assert.equal(retRegPrivate([lbl("L1", [asg("r2", one), { k: "if", test: id("a1"), then: [brk("L1")], else: [] }]), ret(id("r2"))], "r2"), true);
+});
+test("yield-1130 R-Y9: a try defines the register only if its handler does too", () => {
+  const tryOf = (handler: Stmt[]): Stmt => ({ k: "try", block: [asg("r3", id("a1")), asg("r2", one)], param: "e", handler });
+  assert.equal(retRegPrivate([tryOf([asg("r2", id("e"))]), ret(id("r2"))], "r2"), true);
+  assert.equal(retRegPrivate([tryOf([ret(id("r2"))])], "r2"), false);
+  assert.equal(retRegPrivate([tryOf([asg("r3", one)]), ret(id("r2"))], "r2"), false);
+});
 
 // ---------------------------------------------------------------------------
 // Section 5 item 5: `restructureSegments` (spec 25's F25-4) on its own.
