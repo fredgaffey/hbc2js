@@ -1,0 +1,74 @@
+; hbc2js disassembly of 570-literal-forms-labeled-break/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=2 strings=17 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x00000174 size=162
+  0000  DeclareGlobalVar     s14 "classify"
+  0005  GetGlobalObject      r3
+  0007  LoadConstUndefined   r1
+  0009  CreateClosure        r4, r1, f1 "classify"
+  000e  PutByIdLoose         r3, r4, #c0, s14 "classify"
+  0014  TryGetById           r5, r3, #c0, s15 "print"
+  001a  GetByIdShort         r4, r3, #c1, s14 "classify"
+  001f  LoadConstString      r6, s5 "ab"
+  0023  LoadConstUInt8       r0, 1
+  0026  Call3                r4, r4, r1, r0, r6
+  002c  Call2                r4, r5, r1, r4
+  0031  TryGetById           r5, r3, #c0, s15 "print"
+  0037  GetByIdShort         r4, r3, #c1, s14 "classify"
+  003c  LoadConstNull        r2
+  003e  Call3                r4, r4, r1, r2, r6
+  0044  Call2                r4, r5, r1, r4
+  0049  TryGetById           r5, r3, #c0, s15 "print"
+  004f  GetByIdShort         r7, r3, #c1, s14 "classify"
+  0054  LoadConstString      r6, s1 "12"
+  0058  NewObject            r4
+  005a  Call3                r4, r7, r1, r4, r6
+  0060  Call2                r4, r5, r1, r4
+  0065  TryGetById           r5, r3, #c0, s15 "print"
+  006b  GetByIdShort         r7, r3, #c1, s14 "classify"
+  0070  LoadConstString      r6, s10 "q"
+  0074  LoadConstString      r4, s12 "z"
+  0078  Call3                r4, r7, r1, r4, r6
+  007e  Call2                r4, r5, r1, r4
+  0083  TryGetById           r4, r3, #c0, s15 "print"
+  0089  GetByIdShort         r5, r3, #c1, s14 "classify"
+  008e  LoadConstString      r3, s6 "abcdef"
+  0092  LoadConstUInt8       r0, 2
+  0095  Call3                r3, r5, r1, r0, r3
+  009b  Call2                r3, r4, r1, r3
+  00a0  Ret                  r3
+
+function #1 "classify"  params=3 frame=17 env=0 flags=dbg,overflowed  @0x00000216 size=124
+  0000  LoadParam            r5, 2
+  0003  GetByIdShort         r2, r5, #c0, s13 "length"
+  0008  LoadConstUInt8       r0, 3
+  000b  Greater              r1, r2, r0
+  000f  LoadConstString      r7, s9 "none"
+  0013  Mov                  r2, r7
+  0016  JmpTrue              L5, r1
+  0019  CreateRegExp         r4, s4 "^[a-z]+$", s8 "i", re0
+  0027  GetByIdShort         r3, r4, #c1, s16 "test"
+  002c  Call2                r3, r3, r4, r5
+  0031  JmpFalse             L1, r3
+  0034  LoadConstString      r7, s11 "word"
+L1:
+  0038  LoadParam            r3, 1
+  003b  Mov                  r6, r7
+  003e  JmpTypeOfIs          L2, r3, 32
+  0046  LoadConstString      r4, s2 ":nonnum"
+  004a  AddS                 r6, r7, r4
+L2:
+  004e  LoadConstNull        r1
+  0050  JStrictEqual         L3, r3, r1
+  0054  Mov                  r4, r6
+  0057  JmpTypeOfIs          L4, r3, 253
+L3:
+  005f  LoadConstString      r3, s3 ":obj"
+  0063  AddS                 r4, r6, r3
+L4:
+  0067  LoadConstString      r3, s10 "q"
+  006b  Mov                  r2, r4
+  006e  JStrictEqual         L5, r5, r3
+  0072  LoadConstString      r3, s0 "!"
+  0076  AddS                 r2, r4, r3
+L5:
+  007a  Ret                  r2
