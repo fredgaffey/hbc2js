@@ -1,0 +1,7 @@
+swapped function
+sync end
+one 14
+two 6
+three 6
+four 80
+five 101

@@ -86,11 +86,34 @@ Equivalence (`tests/gate/decompile/equivalence.test.ts`) runs 580/581 against th
   helper differing only by swapped arms would pass. Exports objects are
   assumed not reassigned by other modules.
 * v98/99: the generators are spec 25 §8 shells (`yield*`), R-B3. rn-template:
-  1 site recovered; the other wrappers' generators are still
-  `__hbc_makeGenerator` (yield-recovery refusals), and one module reads the
-  helper through a register (`r7 = _e961_0["default"]; r7(function …)`), not
-  matched.
+  all 6 sites recovered since section 8.
 
 ## 7. Landed — 2026-11-30
 
 Rung, analysis, fixtures 580/581, tests as above.
+
+## 8. Register callee — 2026-11-30 (asyncres-1130)
+
+Measured on rn-template (v94): with spec 25 sections 10-12 on main every
+wrapped generator already reached this rung as a `function*` (no yield-family
+refusal left on it; `__hbc_makeGenerator` survives only as the emitted
+helper's definition), so 3 of 6 sites were recovered and the other 3 were R-B0:
+the callee was a copy, `R = _eE_S["default"]; R(function* …)` (2) or
+`R = _eE_S; (0, R["default"])(function* …)` (1). Choice: accept a callee `R`,
+`R.default` or `(0, R.default)` when the call is the whole value of its
+statement (`call;`, `T = call;`, `let R2 = call;`, `return call;`) and the
+nearest earlier statement *of the same list* that writes `R` is exactly the
+copy `R = X` (`X` the slot's `.default`, resp. the slot, possibly itself
+through one more such copy). Statements of one list run in order, so that copy
+ran and nothing rewrote `R` before the call. Registers are frame-local; a
+nested frame whose own passes already ran holds renamed locals (`let list =
+…`), which must additionally be written once in the whole frame and never
+mentioned by a closure. The call's frame is found among the nested function
+bodies, because the generator argument is only `function*` in the outer run.
+The checker re-derives the copy by a forward replay of the list. Rejected
+alternative: a whole-function single-def requirement — before `reg-split`
+every such register is reused (`r7 = r4["default"]` … `r7 = _fn4062`), so it
+recovers nothing. Fixture `582-babel-async-register-callee` (four register
+forms recovered, a conditionally rebound copy kept as `function*`;
+EQUIVALENT v84/94/96). rn-template: `async function` 3 -> 6, no helper call
+on a generator left.

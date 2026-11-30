@@ -50,3 +50,18 @@ test("spec 34 section 5 A5: rn-template's three helper slots are proved and its 
   assert.equal(count(out, /\(0, _e\d+_\d+\["default"\]\)\(function\*/g), 0);
   assert.ok(count(out, /async function\b/g) >= 1);
 });
+
+test("spec 34 section 3.1 register callee: all six rn-template wrappers recovered, none left behind a register", { skip: !existsSync(RNT) }, () => {
+  const out = js(readFileSync(RNT));
+  assert.equal(count(out, /\b(r\d+(_\d+)?|\["default"\]\)?)\(function\*/g), 0);
+  assert.equal(count(out, /= async function\b/g), 6);
+});
+
+test("spec 34 section 3.1 register callee (582): a single reaching copy of the slot or its .default is the helper; a redefined one is not", () => {
+  for (const v of ["v84", "v94", "v96"]) {
+    const out = js(hbc("582-babel-async-register-callee", v));
+    assert.equal(count(out, /= async function\b/g), 4, v);
+    assert.equal(count(out, /function\*/g), 1, v);
+    assert.equal(count(out, /\byield\b/g), 1, v);
+  }
+});
