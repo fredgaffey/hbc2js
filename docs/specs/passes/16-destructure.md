@@ -305,6 +305,9 @@ the region including its handler against the canonical abrupt-close
 expansion, after batch-4 `try-clean`), now with direct evidence instead of
 an inference from the top-level case alone.
 
+**Recovered (destr2-1130).** Function-body array rest after at least one
+element is now matched including its region — see §8.1 for the rules.
+
 ### 2.5 Object patterns
 
 Measured on `38`/`39` at v94 and v99:
@@ -589,9 +592,51 @@ reason, anything else investigated). Zero fixture verdict moves; PL-09 holds;
 **Estimated size:** ~350 lines across `match/rewrite/check`, ~120 lines F16
 (`ast.ts`/`print.ts`/`scope-check.ts`), ~300 lines of tests.
 
+## 8.1 Destructuring inside a pc-tracked region (answers §8 Q1, destr2-1130)
+
+**What the region is.** The emitter models Hermes's exception table with a
+cursor: every block inside a function that has any handler starts with
+`__pc = n`, and each `catch` opens with `if (!(__pc >= lo && __pc <= hi))
+throw e; __exc = e;`, so it acts only for throws from its own pc range.
+At pass time *every* block of such a function carries stores (try-clean
+deletes the unobserved ones later), which is why precondition 6 used to
+refuse whole functions, not just regions.
+
+**When it is the standard protocol.** JS `[…, ...t] = it` must
+`IteratorClose(it)` on abrupt completion while the iterator is not done.
+Hermes's array-rest lowering guards exactly one statement — the append
+`arr[i] = v` onto the fresh `new Array(0)` — with a handler that is
+exactly *rethrow foreign pcs; `__exc = e`; if not done,
+`__hbc_iterClose(it, true)`; rethrow*. That is the protocol, verbatim,
+and the guarded store cannot throw, so the recovered `[h, ...t] = xs` is
+exact either way.
+
+**Rules (all re-checked by `check` via the recomputed match).**
+R1 `__pc` stores in the run are *inert* — viewed out by the matcher and
+compared away in the effect diff — iff the run is not inside any try
+(block, handler or finalizer) and every try in the function opens with
+its own entry store (no handler can observe a store the run made).
+R2 the rest unit's try block is exactly `__pc = k; arr[i'] = v; __pc =
+k'; i = i' + one; continue;`. R3 its guard range is exactly `[k, k]`.
+R4 its handler is exactly the protocol above, the close argument the
+threaded iterator (or a copy), the done test a flag of the loop's own
+step. R5 the step `one` is literal `1`, or a register written `= 1` in the
+rest block, or (v84/v94/v96) hoisted into the prologue's leading loads,
+written only `= 1` in the run and read nowhere outside it. R6 anything
+else stays `pc-tracked-region`: top-level sites (member targets; each
+target store has its own region, nested to the end of the module body),
+regions guarding a default or a nested compound element, and `[...t] =
+xs` alone (no element block: hermesc inlines the loop exit into the
+function's tail). Fixture `521-destructure-pc-region`.
+
+Measured (whole-bundle printed output, before → after):
+react-navigation example `= __hbc_iterBegin(` 432 → 426, array patterns
+47 → 53; rn-template 3 → 3 (all top-level, R6).
+
 ## 8. Open questions
 
-1. **The `try`-wrapped variants.** The rest-element loop and every top-level
+1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
+   function-body scope is recovered; the cases listed in R6 remain.* The rest-element loop and every top-level
    site sit inside `__pc` exception regions; v1 refuses them
    (`pc-tracked-region`). The sound extension is to match the region
    *including* its `__hbc_iterClose(it, true)` handler and check it against
