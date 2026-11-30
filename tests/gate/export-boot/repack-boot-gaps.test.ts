@@ -144,7 +144,11 @@ test("#37626: an AppRegistry exported as a webpack ES-module live binding still 
       1: function (module, exports, req) {
         Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
         Object.defineProperty(exports, "__esModule", { value: true });
-        var AppRegistry = { registerComponent: function (k, f) { return k; } };
+        // RN 0.82's AppRegistry built by SWC: a namespace whose own
+        // members are live-binding getters too.
+        var reg = function (k, f) { return k; };
+        var AppRegistry = {};
+        Object.defineProperty(AppRegistry, "registerComponent", { enumerable: true, configurable: true, get: function () { return reg; } });
         Object.defineProperty(exports, "AppRegistry", { enumerable: true, get: function () { return AppRegistry; } });
       },
       2: function (module, exports, req) { req(1).AppRegistry.registerComponent("App", function () { return null; }); },

@@ -644,6 +644,13 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
     var d = Object.getOwnPropertyDescriptor(o, k);
     return d !== undefined && "value" in d ? d.value : undefined;
   }
+  // A live-binding getter (#37626) is replaced by a data property; a data
+  // property is assigned, as before.
+  function put(o, k, v) {
+    var d = Object.getOwnPropertyDescriptor(o, k);
+    if (d !== undefined && typeof d.get === "function") Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true });
+    else o[k] = v;
+  }
   function hookRegister(x) {
     try {
       if (x === null || (typeof x !== "object" && typeof x !== "function")) return;
@@ -660,7 +667,17 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
       for (var i = 0; i < targets.length; i++) {
         var t = targets[i];
         if (t === null || (typeof t !== "object" && typeof t !== "function")) continue;
-        var orig = ownData(t, "registerComponent");
+        // …and RN's AppRegistry so built is itself such a namespace: its
+        // members are configurable getters, redefined as data below.
+        var live = (function (o) {
+          return function (k) {
+            var v = ownData(o, k);
+            if (v !== undefined || !esm) return v;
+            var d = Object.getOwnPropertyDescriptor(o, k);
+            return d !== undefined && d.configurable === true && typeof d.get === "function" ? d.get() : undefined;
+          };
+        })(t);
+        var orig = live("registerComponent");
         if (typeof orig !== "function" || orig.__hbcBootWrapped === true) continue;
         var w = (function (o) {
           return function (key) {
@@ -670,9 +687,9 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
           };
         })(orig);
         w.__hbcBootWrapped = true;
-        t.registerComponent = w;
+        put(t, "registerComponent", w);
         // B2: observe the host reaching runApplication (spec 33 §3).
-        var origRun = ownData(t, "runApplication");
+        var origRun = live("runApplication");
         if (typeof origRun === "function" && origRun.__hbcBootWrapped !== true) {
           var wr = (function (o) {
             return function (key) {
@@ -681,7 +698,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
             };
           })(origRun);
           wr.__hbcBootWrapped = true;
-          t.runApplication = wr;
+          put(t, "runApplication", wr);
         }
       }
     } catch (e) {
