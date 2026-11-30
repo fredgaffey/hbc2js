@@ -250,7 +250,33 @@ function collectFacts(fnBody: readonly Stmt[]): Map<string, RegisterFacts> {
 // ---------------------------------------------------------------------------
 
 function isGlobalThisAlias(value: Expr): boolean {
-  return value.k === "ident" && (value.name === "globalThis" || value.global === true);
+  return value.k === "ident" && value.name === "globalThis";
+}
+
+/** varname-1130 rule 19 — `rN = Error` (an ident the emitter flags
+ *  `global: true`, i.e. a read of a named global-object property): the
+ *  register is a local alias of that global, so it takes the global's own
+ *  name behind a `_` (Babel's convention for a local alias of a global),
+ *  which can never shadow the global itself. `globalThis` stays refused. */
+function globalAliasBase(value: Expr): string | null {
+  if (value.k !== "ident" || value.global !== true || value.name === "globalThis") return null;
+  return `_${value.name}`;
+}
+
+function isGlobalObject(e: Expr, all: ReadonlyMap<string, RegisterFacts>): boolean {
+  if (e.k !== "ident") return false;
+  if (e.name === "globalThis") return true;
+  const f = isRegisterName(e.name) ? all.get(e.name) : undefined;
+  return f !== undefined && f.defValues.length === 1 && isGlobalThisAlias(f.defValues[0]!);
+}
+
+/** varname-1130 rule 21 — a verb-prefixed callee names its result by the
+ *  noun after the verb (`getUser()` → `user`, `a.createStore()` → `store`);
+ *  the callee's program-supplied name is still the only evidence. */
+const VERB_PREFIX_RE = /^_*(get|create|make|build|load|read|fetch|compute|find|resolve|require)([A-Z][A-Za-z0-9_$]*)$/;
+function nounOfCallee(name: string): string {
+  const m = VERB_PREFIX_RE.exec(name);
+  return m === null ? name : lowerCamel(m[2]!);
 }
 
 function isArrayCtor(value: Expr): boolean {
@@ -272,12 +298,19 @@ function lowerCamel(name: string): string {
  *  collision suffix (`base2`, `base3`, …) fires on its own. */
 function callResultBase(value: Expr): string | null {
   if (value.k === "call") {
-    if (value.callee.k === "ident") return value.callee.name;
-    if (value.callee.k === "member" && !value.callee.computed && value.callee.prop.k === "lit") return value.callee.prop.text;
+    // `(0, o.f)(…)` — the emitter's this-free call form: the callee is the
+    // sequence's last term (the leading terms are side-effect-free literals
+    // or have already run), so it names the result exactly as `o.f(…)` would.
+    const callee = value.callee.k === "seq" && value.callee.exprs.length > 0 ? value.callee.exprs[value.callee.exprs.length - 1]! : value.callee;
+    if (callee !== value.callee) return callResultBase({ ...value, callee });
+    if (value.callee.k === "ident") return nounOfCallee(value.callee.name);
+    if (value.callee.k === "member" && !value.callee.computed && value.callee.prop.k === "lit") return nounOfCallee(value.callee.prop.text);
     return null;
   }
   if (value.k === "new" && value.callee.k === "ident") {
-    return CTOR_ABBREV[value.callee.name] ?? lowerCamel(value.callee.name);
+    // Rule 19's `_Error` alias constructs exactly what `Error` would.
+    const ctor = value.callee.name.replace(/^_+(?=[A-Z])/, "");
+    return CTOR_ABBREV[ctor] ?? lowerCamel(ctor);
   }
   return null;
 }
@@ -377,11 +410,17 @@ function identAliasBase(value: Expr): string | null {
 // §4.3 — collision resolution.
 // ---------------------------------------------------------------------------
 
-function resolveBase(base: string, taken: ReadonlySet<string>): ClassifyResult {
+function resolveBase(rawBase: string, taken: ReadonlySet<string>): ClassifyResult {
+  // varname-1130 rule 20: a program-supplied base that is a reserved word
+  // (`x["default"]`) takes Babel's `_` prefix; one that only clashes with
+  // the emitter's `__…` class (`x.__esModule`) drops its leading underscores.
+  let base = rawBase;
+  if (/^__/.test(base) && /^_+[A-Za-z$]/.test(base)) base = base.replace(/^_+/, "");
+  if (IDENT_RE.test(base) && !isSafeIdentifier(base)) base = `_${base}`;
   let candidate = base;
   if (taken.has(candidate)) {
     let next: string | null = null;
-    for (let suffix = 2; suffix <= 9; suffix++) {
+    for (let suffix = 2; suffix <= 99; suffix++) {
       const attempt = `${base}${suffix}`;
       if (!taken.has(attempt)) {
         next = attempt;
@@ -407,7 +446,13 @@ function resolveInductionBase(taken: ReadonlySet<string>): ClassifyResult {
 // §4.1 reuse gate + §4.2 heuristic priority, for one register's facts.
 // ---------------------------------------------------------------------------
 
-function classifyRegister(name: string, f: RegisterFacts, taken: ReadonlySet<string>): ClassifyResult {
+/** A register every def of which is one `for` loop's induction init/update
+ *  (§4.2 #1's own evidence, reused by rule 22). */
+function isCounter(f: RegisterFacts | undefined): boolean {
+  return f !== undefined && f.defValues.length > 0 && f.defValues.every((v) => f.inductionDefs.has(v));
+}
+
+function classifyRegister(name: string, f: RegisterFacts, taken: ReadonlySet<string>, all: ReadonlyMap<string, RegisterFacts>): ClassifyResult {
   const defs = f.defValues;
   if (defs.length === 0) return { ok: false, reason: "no-heuristic" };
 
@@ -434,7 +479,19 @@ function classifyRegister(name: string, f: RegisterFacts, taken: ReadonlySet<str
     // which only looks at bare `member` values, so this is ordering-by-
     // specificity, not a real conflict).
     const propBase = propertyAliasBase(value);
+    // varname-1130 rule 19b: `rN = globalThis.foo` (or via a register
+    // holding globalThis) is a global-variable read, named like rule 19's
+    // global alias (`_foo`) so it never takes the name the global function
+    // `foo` itself is given by fn-naming in an enclosing frame.
+    if (propBase !== null && value.k === "member" && isGlobalObject(value.obj, all)) return resolveBase(`_${propBase}`, taken);
     if (propBase !== null) return resolveBase(propBase, taken);
+    // varname-1130 rules 16-18, 22: shapes whose value kind is the evidence.
+    if (value.k === "this") return resolveBase("self", taken);
+    if (value.k === "unary" && value.op === "typeof ") return resolveBase("type", taken);
+    if (value.k === "bin" && value.op === "+" && (isStringLit(value.left) || isStringLit(value.right))) return resolveBase("str", taken);
+    if (value.k === "member" && value.computed && value.prop.k === "ident" && isRegisterName(value.prop.name) && isCounter(all.get(value.prop.name))) return resolveBase("item", taken);
+    const globalBase = globalAliasBase(value);
+    if (globalBase !== null) return resolveBase(globalBase, taken);
     if (isBooleanish(value) && f.usedAsTest) return resolveBase("ok", taken);
     // §9 Q4 — a bare boolean literal used only as a test reads as a flag;
     // never fires for a literal that isn't also read as a test (§4.2 #6's
@@ -499,7 +556,7 @@ export function classifyAll(fnBody: readonly Stmt[]): readonly CandidateResult[]
   const taken = new Set<string>([...freeNames(fnBody), ...declaredNames(fnBody)]);
   const results: CandidateResult[] = [];
   for (const c of candidates) {
-    const result = classifyRegister(c.name, c.facts, taken);
+    const result = classifyRegister(c.name, c.facts, taken, facts);
     results.push({ name: c.name, result });
     if (result.ok) taken.add(result.to);
   }

@@ -420,3 +420,90 @@ test("red->green: 43-template-literals v94 — at least one single-def call-resu
   const withRung = decompile(bytes, { moduleName: "x", passes: { skip: ["template-literal"] } }).code;
   assert.ok(declaredRegisters(withRung) < declaredRegisters(without), "expected fewer rN variables with var-naming on");
 });
+
+// ---------------------------------------------------------------------------
+// varname-1130 — evidence widening measured on the RN template bundle
+// (spec 07 §4.2 rules 16-23). Each rule has a positive and, where the
+// evidence could be mistaken, a refusal.
+// ---------------------------------------------------------------------------
+
+const thisE: Expr = { k: "this" };
+const typeofE = (arg: Expr): Expr => ({ k: "unary", op: "typeof ", arg });
+const globalId = (name: string): Expr => ({ k: "ident", name, global: true });
+const computed = (obj: Expr, prop: Expr): Expr => ({ k: "member", obj, prop, computed: true });
+
+test("varname-1130 rule 16: `rN = this` becomes `self`", () => {
+  const before: readonly Stmt[] = [declStmt(["r0"]), set("r0", thisE), ret(member(id("r0"), "x"))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "self" });
+});
+
+test("varname-1130 rule 17: `rN = typeof x` becomes `type`", () => {
+  const before: readonly Stmt[] = [declStmt(["r0"]), set("r0", typeofE(id("a1"))), ret(id("r0"))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "type" });
+});
+
+test("varname-1130 rule 18: a `+` with a string-literal operand becomes `str`; a `+` of two unknowns stays no-heuristic", () => {
+  const before: readonly Stmt[] = [declStmt(["r0"]), set("r0", bin("+", lit('"id: "'), id("a1"))), ret(id("r0"))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "str" });
+  const unknown: readonly Stmt[] = [declStmt(["r0"]), set("r0", bin("+", id("a2"), id("a1"))), ret(id("r0"))];
+  assert.deepEqual(classifySite(unknown, "r0"), { ok: false, reason: "no-heuristic" });
+});
+
+test("varname-1130 rule 19: an alias of a named global (`rN = Error`) becomes `_Error`, and `new` of it then derives `err`; `globalThis` itself is still refused", () => {
+  const before: readonly Stmt[] = [declStmt(["r0", "r1"]), set("r0", globalId("Error")), set("r1", newE(id("r0"), [lit('"x"')])), { k: "throw", arg: id("r1") } as Stmt];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "_Error" });
+  const after: readonly Stmt[] = [declStmt(["_Error", "r1"]), set("_Error", globalId("Error")), set("r1", newE(id("_Error"), [lit('"x"')])), { k: "throw", arg: id("r1") } as Stmt];
+  assert.deepEqual(classifySite(after, "r1"), { ok: true, to: "err" });
+  const gt: readonly Stmt[] = [declStmt(["r0"]), set("r0", globalId("globalThis")), ret(id("r0"))];
+  assert.deepEqual(classifySite(gt, "r0"), { ok: false, reason: "globalthis-alias" });
+});
+
+test("varname-1130 rule 20: a reserved-word property base (`x[\"default\"]`) becomes `_default`; a `__`-prefixed base drops its underscores", () => {
+  const before: readonly Stmt[] = [declStmt(["r0"]), set("r0", computed(id("a1"), lit('"default"'))), ret(id("r0"))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "_default" });
+  const esm: readonly Stmt[] = [declStmt(["r0"]), set("r0", member(id("a1"), "__esModule")), ret(id("r0"))];
+  assert.deepEqual(classifySite(esm, "r0"), { ok: true, to: "esModule" });
+});
+
+test("varname-1130 rule 21: a `getX()`/`createX()` call result becomes `x`, not `getX2`", () => {
+  const before: readonly Stmt[] = [declStmt(["r0", "r1"]), set("r0", call(id("getUser"), [id("a1")])), set("r1", call(member(id("a1"), "createStore"))), ret(bin("+", id("r0"), id("r1")))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "user" });
+  assert.deepEqual(classifySite(before, "r1"), { ok: true, to: "store" });
+  const bare: readonly Stmt[] = [declStmt(["r0"]), set("r0", call(id("get"), [id("a1")])), ret(id("r0"))];
+  assert.deepEqual(classifySite(bare, "r0"), { ok: true, to: "get2" }, "a bare `get` has no noun to derive");
+});
+
+test("varname-1130 rule 22: a subscript read keyed by a loop counter becomes `item`; keyed by an arbitrary register it stays no-heuristic", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    forStmt(assignExpr(id("r0"), lit("0")), bin("<", id("r0"), member(id("a1"), "length")), assignExpr(id("r0"), bin("+", id("r0"), lit("1"))), [set("r1", computed(id("a1"), id("r0"))), printCall(id("r1"))]),
+  ];
+  assert.deepEqual(classifySite(before, "r1"), { ok: true, to: "item" });
+  const arbitrary: readonly Stmt[] = [declStmt(["r0", "r1"]), set("r0", call(id("a2"))), set("r1", computed(id("a1"), id("r0"))), ret(id("r1"))];
+  assert.deepEqual(classifySite(arbitrary, "r1"), { ok: false, reason: "no-heuristic" });
+});
+
+test("varname-1130 rule 23: collisions suffix past 9 before giving up", () => {
+  const taken = Array.from({ length: 12 }, (_, i) => (i === 0 ? "obj" : `obj${i + 1}`));
+  const before: readonly Stmt[] = [declStmt(["r0", ...taken]), set("r0", { k: "object", props: [] }), ret(id("r0"))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "obj13" });
+});
+
+for (const version of VERSIONS) {
+  test(`red->green: 700-var-naming-evidence v${version} — this/typeof/string-concat/global-alias/reserved-property/verb-call registers are named (varname-1130)`, () => {
+    const code = decompile(loadFixture("700-var-naming-evidence", version, ""), { moduleName: "x", resolveV98Ambiguity: true }).code;
+    assert.match(code, /\bself = this;/);
+    assert.match(code, /\bfunction getValue\(/, "a register reading globalThis.getValue must not take the global function's own name (rule 19b)");
+    assert.match(code, /\b_getValue = r\d+(_\d+)?\.getValue;/);
+    assert.match(code, /\b_Error = Error;/);
+    assert.match(code, /\berr = new _Error\(/);
+    assert.match(code, /\b_default = a1\["default"\];/);
+    assert.match(code, /\bvalue = _getValue\(_default\);/);
+  });
+}
+
+test("red->green: 700-var-naming-evidence — `typeof` and string-concat registers are named wherever reg-split leaves them single-def (varname-1130)", () => {
+  const codes = VERSIONS.map((v) => decompile(loadFixture("700-var-naming-evidence", v, ""), { moduleName: "x", resolveV98Ambiguity: true }).code);
+  assert.ok(codes.some((c) => /\btype = typeof self\.v;/.test(c)), "expected a `type = typeof …` binding at some version");
+  assert.ok(codes.every((c) => /\bstr\d* = "big " \+ /.test(c) || /new _Error\("big " \+ /.test(c)), "the error message concat is named `str` or folded");
+});
