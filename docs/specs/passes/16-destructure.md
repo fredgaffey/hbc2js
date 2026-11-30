@@ -661,6 +661,10 @@ scratch register for one step (`rX = rNext; __t = __hbc_iterNext(rIt,
 rX)`). The copy is a register move read only by that step; `rX` joins the
 state-escapes set (no read after the run before a redefinition).
 
+Measured (whole-bundle printed output, before → after): react-navigation
+example `= __hbc_iterBegin(` 426 → 393, `__hbc_iterNext(` 826 → 759, array
+patterns 53 → 86 (the alias alone: 426 → 425); rn-template 3/4/0 unchanged.
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
