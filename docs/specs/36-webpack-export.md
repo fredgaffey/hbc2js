@@ -74,14 +74,16 @@ IIFE's environment, which a standalone file cannot recreate.
   names the bundle reads off a global alias and never defines anywhere.
   (#37613) a fatal reported through `ErrorUtils.reportFatalError` before
   boot ends is rethrown (a release build crashes on it), so a loader that
-  swallows a factory throw can no longer hide it. That also surfaced fatals
-  Metro's own guarded entry require used to report silently: corpus a05
-  read an app module's build constant (`APP_LANGUAGE`) off a stub native
-  module, got a recording host function and threw at `.split`. A stub
-  module's SCREAMING_CASE property the manifest does not supply now reads
-  undefined (an absent constant; camelCase methods stay callable), and a05
-  boots EQUIVALENT again (a05reg-1130). `HBC2JS_BOOT_STACK=1` puts
-  the stack on the boot-level error record.
+  swallows a factory throw can no longer hide it. `HBC2JS_BOOT_STACK=1` puts
+  the stack on the boot-level error record. Two more closed after them:
+  (#37615) react-native-device-info's sync getters read `RNDeviceInfo`
+  constants (`appVersion`) and call string methods on them, so the manifest
+  now carries its Android constants; (#37616) nitro-modules names its module
+  in a register well before `getEnforcing(reg)`, which the manifest now folds
+  back to the literal. The original then runs about 1,300 factories and
+  stops at `JSON Parse error: Unexpected character: h` (module 84398; likely
+  a storage getter on an install-time JSI global returning a host stub rather
+  than an empty store's undefined, #37617). Verdict still INCONCLUSIVE.
 - rspack never assigns `__webpack_require__.m` when nothing reads it, so the
   probe also accepts the call's own shape: receiver and second argument are
   `exports` of an `{ id, loaded, exports }` module object (#37610).
