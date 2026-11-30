@@ -373,10 +373,14 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
         // while the VM kept going. Only when neither side was allowed to
         // finish is an equal prefix evidence-free.
         const budgetHit = candidateBudgetHit && vmBudgetHit;
-        // Wall-clock only (the starved-candidate branch below): the record
-        // cap is deterministic and the engine ceiling has its own rule.
+        // The parent's wall-clock kill only (the starved-candidate branch
+        // below): the record cap is deterministic and the engine ceiling has
+        // its own rule. A child's own `sync-timeout` is excluded too: it
+        // means the program's synchronous code really did run for
+        // `syncTimeout` ms (a hang, e.g. tiers.test.ts's mutant that drops a
+        // loop increment), not that the child was starved before it could.
         // A candidate with no print lines projects to `[""]`, an empty prefix.
-        const candidateWallClockHit = ta.timedOut === true || ta.records.some((r) => r.k === "limit" && (r.why === "timeout" || r.why === "sync-timeout"));
+        const candidateWallClockHit = ta.timedOut === true && !ta.records.some((r) => r.k === "limit" && r.why === "sync-timeout");
         const candidateTrusted = candidateOut.length === 1 && candidateOut[0] === "" ? [] : candidateOut;
         // Which trailing line is actually suspect (docs/BUGS.md 2026-09-05,
         // fuzz fix-wave 4). The old rule dropped one line off the *shared*

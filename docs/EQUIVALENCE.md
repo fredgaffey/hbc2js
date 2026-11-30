@@ -203,7 +203,10 @@ prefix was compared in full against the VM's complete output (t2flake-1130:
 on deb at load 70-110, T2 failed on a different random fixture every run).
 `runTier` retries that verdict once at three times the clock. A candidate that
 printed something else first, terminated short of the VM's output, or hit
-its record cap instead, stays DIVERGENT
+its record cap instead, stays DIVERGENT, and so does a candidate whose own
+`sync-timeout` fired (its synchronous code really ran that long: a hang)
+(that timeout is `timeoutMs - 500`, so on a starved host the parent's kill
+can land first and a hang reads INCONCLUSIVE: weaker, never PASS)
 (`tests/gate/harness/ladder-candidate-starved.test.ts`).
 
 ### 2.6 Programs with no observable output
