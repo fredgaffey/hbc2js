@@ -187,3 +187,42 @@ test("bootgaps-1130 a21: Expo storage modules carry app-sandbox directory consta
   assert.match(String(m.present.ExponentFileSystem?.documentDirectory), /^file:\/\/\/.*\/$/);
   assert.match(String(m.present.ExponentFileSystem?.cacheDirectory), /\/cache\/$/);
 });
+
+test("export-boot apps: react-native-device-info's sync constants are strings under the stub host (#37615)", (t) => {
+  // The Re.Pack corpus app's module eval ran
+  // `DeviceInfo.getVersion().includes("beta")`; getVersion reads the
+  // RNDeviceInfo constant `appVersion`, which the stub served as a function,
+  // so the original threw "undefined is not a function" (INCONCLUSIVE).
+  const m = deriveNativeManifest("var t=o.NativeModules.RNDeviceInfo;if(!t)throw new Error(\"RNDeviceInfo is null\");");
+  assert.equal(typeof m.present.RNDeviceInfo?.appVersion, "string");
+  if (!vmOrSkip(t)) return;
+  const src = `
+    var d = globalThis.nativeModuleProxy.RNDeviceInfo;
+    if (d.appVersion.includes("beta")) throw new Error("not a release build");
+    if (typeof d.buildNumber !== "string" || typeof d.isTablet !== "boolean") throw new Error("constants");
+  `;
+  const r = bootTrace(src, { seed: 0, natives: m });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError));
+});
+
+test("export-boot apps: getEnforcing on a register named well before the call is required (#37616)", () => {
+  // react-native-nitro-modules decompiled (the Re.Pack corpus app): the name
+  // register is also the export key, assigned before the lookup's try block;
+  // the module was not in the manifest, so getEnforcing threw "Failed to get
+  // NitroModules" in the original (INCONCLUSIVE).
+  const src = [
+    `r9 = "NitroModules";`,
+    `Object.defineProperty(obj, r9, {get: function () { return _e0; }, enumerable: true});`,
+    `r8 = "isRuntimeAlive";`,
+    `r7 = Reflect.apply(r10, r3, [91585]);`,
+    `try {`,
+    `  r8 = r7.TurboModuleRegistry;`,
+    `  r5 = r8.getEnforcing(r9);`,
+    `  r7 = r5.install();`,
+    `} catch (e) {}`,
+  ].join("\n");
+  assert.ok(bundleEvidence(src).required.has("NitroModules"));
+  // Reassigned to a non-literal in between: no evidence.
+  const re = src.replace(`r8 = "isRuntimeAlive";`, `r9 = pick(r8);`);
+  assert.ok(!bundleEvidence(re).required.has("NitroModules"));
+});

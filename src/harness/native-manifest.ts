@@ -134,6 +134,10 @@ const KNOWN_CONSTANTS: Readonly<Record<string, NativeConstants>> = {
   // expo-constants, bare workflow, no embedded manifest (the app.config is
   // only embedded by expo's build scripts; null is what a bare app reads).
   ExponentConstants: { executionEnvironment: "bare", appOwnership: null, isHeadless: false, statusBarHeight: 24, deviceName: "stub", systemFonts: [], sessionId: "00000000-0000-0000-0000-000000000000", manifest: null, platform: { android: {} } },
+  // react-native-device-info's Android getConstants() (#37615): its sync
+  // getters (getVersion, getBuildNumber, ...) read these and call string
+  // methods on them at module eval; unserved they were function stubs.
+  RNDeviceInfo: { appVersion: "1.0.0", buildNumber: "1", bundleId: "com.hbc2js.boot", appName: "app", systemName: "Android", systemVersion: "14", brand: "stub", model: "stub", deviceId: "stub", deviceType: "Handset", isTablet: false, isLowRamDevice: false, isDisplayZoomed: false },
 };
 
 /** The stand-in embedded app config (see deriveNativeManifest). */
@@ -180,6 +184,18 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
     .replace(REG_ARG_CALL, (m: string, call: string, reg: string, off: number, whole: string) => {
       const name = hoistedName(whole, off, reg);
       return name === null ? m : `${call}("${name}")`;
+    })
+    // …and a register named well before the call (#37616: nitro-modules'
+    // \`r9 = "NitroModules";\n Object.defineProperty(obj, r9, …); … r5 =
+    // r8.getEnforcing(r9);\`): the register's nearest earlier assignment,
+    // when it is a string literal.
+    .replace(REG_ENFORCING, (m: string, v: string, off: number, all: string) => {
+      const before = all.slice(Math.max(0, off - REG_LOOKBACK), off);
+      const e = v.replace(/\$/g, "\\$");
+      const assigns = [...before.matchAll(new RegExp(`(?<![\\w$.])${e}\\s*=(?!=)\\s*([^;\\n]*)`, "g"))];
+      const last = assigns[assigns.length - 1]?.[1]?.trim();
+      const lit = last === undefined ? null : /^"([A-Z][\w$]*)"$/.exec(last);
+      return lit === null ? m : `.getEnforcing("${lit[1]}")`;
     });
   // A legacy-bridge read (`NativeModules.X`, `(R=b.NativeModules).X`, or the
   // readable decompile's `NativeModules = a2(a7[0]).NativeModules; r1 =
@@ -308,6 +324,8 @@ const HOISTED_STMT = /(?<![\w$.])([\w$]+)\s*=\s*"([A-Z][\w$]*)"\s*;\s*([\w$]+\s*
 const REFLECT_CALL = /\bReflect\.apply\(\s*[\w$.()[\]]*?\.(getEnforcing|get|requireNativeModule|requireOptionalNativeModule)\s*,\s*[\w$]+\s*,\s*\[\s*("[A-Z][\w$]*")\s*\]\s*\)/g;
 const ALIASED_CALL = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.(requireNativeModule|requireOptionalNativeModule|getEnforcing)\s*;\s*([\w$]+)\s*=\s*\1\(\s*("[A-Z][\w$]*")\s*\)/g;
 const HOISTED_NAME = /(?<![\w$.])([\w$]+)="([A-Z][\w$]*)",([\w$]+=[\w$.()[\]]*\.(?:getEnforcing|get))\(\1\)/g;
+const REG_ENFORCING = /\.getEnforcing\(\s*([\w$]+)\s*\)/g;
+const REG_LOOKBACK = 4000;
 const UNGUARDED_BIND = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.NativeModules\.([A-Z][\w$]*)\s*[;,]/g;
 const NM_REG_PROP = /(?<![\w$.])([\w$]+)\s*=\s*([\w$.()[\]]*\.NativeModules)\s*;\s*([\w$]+)\s*=\s*\1\.([A-Z][\w$]*)\s*;/g;
 const NM_PROP = /((?:\.|(?<![\w$.]))NativeModules\)?)\.([A-Z][\w$]*)(?![\w$(])(?!\s*=[^=])/g;
