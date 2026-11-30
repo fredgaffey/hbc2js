@@ -109,3 +109,19 @@ test("#37620: an unguarded NativeModules bind in a webpack factory (no __d trail
   // Guarded within the factory: still not required.
   assert.ok(!bundleEvidence(factory.replace("_e6640_1 = r6;", "if (r6) { _e6640_1 = r6; }") + elsewhere).required.has("RNKeychainManager"));
 });
+
+test("#37621: a NativeModules bind that throws when loosely equal to null is required", () => {
+  const readable = `
+            r8 = r4.NativeModules.QuickSQLite;
+            if (r8 == r7) {
+              r2 = Error;
+              r0 = r2.prototype;
+              r12 = "Base quick-sqlite module not found. Maybe try rebuilding the app.";
+              throw r12;
+            }
+  `;
+  assert.ok(bundleEvidence(readable).required.has("QuickSQLite"));
+  assert.ok(bundleEvidence("__d(function(g,r,i,a,m,e,d){var n=r(d[0]).NativeModules.QSq;if(null==n)throw new Error('x');n.install()},1,[]);").required.has("QSq"));
+  // A null check that falls back instead of throwing stays optional.
+  assert.ok(!bundleEvidence(readable.replace("throw r12;", "r12 = 1;")).required.has("QuickSQLite"));
+});

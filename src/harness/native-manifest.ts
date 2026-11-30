@@ -323,7 +323,10 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
     // …or guarded only to throw when it is missing (`!t&&(…)throw new
     // Error("… is null")`, react-native-device-info).
     const throwsIfMissing = new RegExp(`!\\s*${e}(?![\\w$])[^;]{0,300}?\\bthrow\\b`).test(body);
-    if ((deref && !guard) || throwsIfMissing) required.add(m[2]!);
+    // …or loosely compared to null and throwing in that branch (#37621,
+    // react-native-quick-sqlite: \`if (r8 == r7) { … throw r12; }\`).
+    const nullThrows = (): boolean => guard && new RegExp(`(?:(?<![\\w$.])${e}\\s*==\\s*[\\w$]+|\\bnull\\s*==\\s*${e}(?![\\w$]))\\s*\\)\\s*(?:\\{[^{}]{0,600}?)?\\bthrow\\b`).test(body);
+    if ((deref && !guard) || throwsIfMissing || nullThrows()) required.add(m[2]!);
   }
   return { required, spec };
 }
