@@ -17,7 +17,7 @@ import { helperPrelude } from "../runtime/helpers.ts";
 import { resolveStartupModuleIds, type StringModuleIds } from "./entry.ts";
 import { scanBundleRegistrations, scanPreludePolyfills, stringModuleIdMap } from "../deps/dscan.ts";
 import { decodeFunction } from "../disasm/decode.ts";
-import { webpackStartupIds } from "../deps/wscan.ts";
+import { webpackEntryClosure, webpackStartupIds } from "../deps/wscan.ts";
 import type { BundleKind } from "../deps/wscan.ts";
 import { rewriteFactoryBody } from "./rewrite.ts";
 
@@ -146,6 +146,12 @@ export interface SplitResult {
    *  registry then calls factories as `(module, exports, require)`), or
    *  `none`. */
   readonly bundleKind: BundleKind;
+  /** #37607: rspack's entry module body inlined into the runtime IIFE,
+   *  rendered as one self-contained function `entry(__hbc_wpRequire)` (its
+   *  parent-environment reads bound to the require function or a fresh
+   *  object). `ids` are the startup ids it requires itself, so they are not
+   *  in `startupModuleIds`. Null for Metro and when no such closure exists. */
+  readonly entryClosure: { readonly fn: number; readonly text: string; readonly ids: readonly number[] } | null;
   readonly diagnostics: readonly string[];
   /** P2.1 §2.7: fnIndex -> the `{file, lines:[start,end]}` it actually
    *  printed at. Only covers functions this split pass rendered as a
@@ -545,6 +551,34 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
         ? resolveStartupModuleIds(globalFn.body, analysis.cfg(module.header.globalCodeIndex), stringIds)
         : [];
   const entryModuleId = startupIds.length > 0 ? startupIds[startupIds.length - 1]! : null;
+  const entryClosure = bundleKind === "webpack" ? renderEntryClosure() : null;
+  function renderEntryClosure(): SplitResult["entryClosure"] {
+    const ec = webpackEntryClosure(module, decodeFunction, known, new Set(inventory.modules.map((m) => m.factoryFunctionIndex)));
+    if (ec === null || entryModuleId === null || !ec.ids.includes(entryModuleId)) return null;
+    const f = bodies.get(ec.fn);
+    if (!isFuncStmt(f)) {
+      diagnostics.push(`webpack entry closure fn#${ec.fn} has no emitted body; only its startup ids run`);
+      return null;
+    }
+    const extra = pullReferencedFunctions(printProgram([{ ...f, name: "entry" }], printOpts), module.header.globalCodeIndex, (idx) => {
+      const g = bodies.get(idx);
+      return isFuncStmt(g) ? g : undefined;
+    }, (g) => printProgram([g], printOpts), () => {});
+    const text = printProgram([{ ...f, name: "entry", body: extra.length > 0 ? withExtraDeclarations(f.body, extra) : f.body }], printOpts);
+    // Its free parent-environment names (\`_e<env>_<slot>\`): the require
+    // slot is the registry's require, a slot the runtime stored a fresh
+    // object in is \`__webpack_exports__\`; anything else starts undefined.
+    const declared = new Set([...text.matchAll(/(?:\b(?:let|var|const|function)\s+|[(,]\s*)(_e\d+_\d+)\b/g)].map((x) => x[1]!));
+    const free = [...new Set([...text.matchAll(/(?<![\w$])_e\d+_(\d+)\b/g)].map((x) => x[0]))].filter((n) => !declared.has(n)).sort();
+    const binds = free.map((n) => {
+      const slot = Number(n.slice(n.lastIndexOf("_") + 1));
+      if (slot === ec.requireSlot) return `  var ${n} = __hbc_wpRequire;`;
+      if (ec.objectSlots.includes(slot)) return `  var ${n} = {};`;
+      diagnostics.push(`webpack entry closure fn#${ec.fn}: ${n} is not the require function or a fresh object; starts undefined`);
+      return `  var ${n};`;
+    });
+    return { fn: ec.fn, ids: ec.ids, text: [`function __hbc_wpEntry(__hbc_wpRequire) {`, ...binds, text, `  return entry();`, `}`].join("\n") };
+  }
   if (entryModuleId === null || !known.has(entryModuleId)) {
     diagnostics.push(`could not resolve an entry module id from the global function's __r() call`);
   }
@@ -566,7 +600,7 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
     ) + "\n",
   );
 
-  const startupModuleIds = startupIds.filter((id) => known.has(id));
+  const startupModuleIds = startupIds.filter((id) => known.has(id) && !(entryClosure?.ids.includes(id) ?? false));
   const preludePolyfills: { fn: number; code: string; helpers: string[] }[] = [];
   if (bundleKind !== "webpack") {
     for (const p of scanPreludePolyfills(module, decodeFunction)) {
@@ -587,5 +621,5 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
       preludePolyfills.push({ fn: p.fn, code, helpers });
     }
   }
-  return { files, modules, entryModuleId: resolvedEntry, startupModuleIds, preludePolyfills, bundleKind, diagnostics, functionRanges, module, analysis, helpersUsed };
+  return { files, modules, entryModuleId: resolvedEntry, startupModuleIds, preludePolyfills, bundleKind, entryClosure, diagnostics, functionRanges, module, analysis, helpersUsed };
 }

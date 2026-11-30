@@ -464,6 +464,7 @@ export function buildIndexJs(
   entryModuleId: number | null,
   entryPath: string | null,
   runBeforeMain: readonly { readonly id: number; readonly path: string }[] = [],
+  entryClosurePath: string | null = null,
 ): string {
   const lines: string[] = [
     `// hbc2js export -- React Native entry point.`,
@@ -485,7 +486,10 @@ export function buildIndexJs(
   for (const m of runBeforeMain) lines.push(`require("./${m.path}");`);
   if (entryModuleId !== null && entryPath !== null) lines.push(`require("./${entryPath}");`);
   for (const m of runBeforeMain) lines.push(`__hbc.r(${m.id});`);
-  if (entryModuleId !== null && entryPath !== null) lines.push(`__hbc.r(${entryModuleId});`);
+  // #37607: rspack's inlined entry body runs last and requires the entry
+  // module itself, in its own statement order.
+  if (entryClosurePath !== null) lines.push(`require("./${entryClosurePath}");`);
+  else if (entryModuleId !== null && entryPath !== null) lines.push(`__hbc.r(${entryModuleId});`);
   lines.push(``);
   return lines.join("\n");
 }

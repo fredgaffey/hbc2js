@@ -187,6 +187,70 @@ export function webpackStartupIds(mod: HbcModule, decode: (mod: HbcModule, index
   return out;
 }
 
+/** #37607: rspack inlines the entry module's body into the runtime as a
+ *  closure the runtime IIFE creates and calls; it reaches
+ *  `__webpack_require__` through the IIFE's environment, not a parameter.
+ *  Found as the last non-factory closure created by a function the global
+ *  function creates, whose plain call with a `known` numeric id goes through
+ *  a callee loaded from its parent's environment. `requireSlot` is that
+ *  environment slot; `objectSlots` are the parent's slots stored a fresh
+ *  object (`__webpack_exports__`). `ids` are the startup ids it requires. */
+export interface WebpackEntryClosure {
+  readonly fn: number;
+  readonly parentFn: number;
+  readonly requireSlot: number;
+  readonly objectSlots: readonly number[];
+  readonly ids: readonly number[];
+}
+
+export function webpackEntryClosure(mod: HbcModule, decode: (mod: HbcModule, index: number) => DecodedFunction, known: ReadonlySet<number>, factories: ReadonlySet<number>): WebpackEntryClosure | null {
+  if (mod.functions.length === 0) return null;
+  let found: WebpackEntryClosure | null = null;
+  const closureTargets = (fn: DecodedFunction): number[] =>
+    fn.instructions.filter((i) => CREATE_CLOSURE.has(i.name)).flatMap((i) => i.operands.filter((o) => o.role === "function").map((o) => o.value));
+  for (const parentFn of closureTargets(decode(mod, 0))) {
+    if (factories.has(parentFn) || parentFn >= mod.functions.length || parentFn === 0) continue;
+    const parent = decode(mod, parentFn);
+    const objectSlots = new Set<number>();
+    const objRegs = new Set<number>();
+    for (const insn of parent.instructions) {
+      const ops = insn.operands;
+      if (insn.name === "NewObject" || insn.name === "NewObjectWithBuffer") objRegs.add(ops[0]!.value);
+      else if ((insn.name === "StoreToEnvironment" || insn.name === "StoreNPToEnvironment") && objRegs.has(ops[2]!.value)) objectSlots.add(ops[1]!.value);
+      else if (ops[0]?.role === "reg" && writesFirstOperand(insn.name)) objRegs.delete(ops[0].value);
+    }
+    for (const child of closureTargets(parent)) {
+      if (factories.has(child) || child >= mod.functions.length || child === parentFn) continue;
+      const fn = decode(mod, child);
+      const parentEnv = new Set<number>();
+      const regs = new Map<number, { slot: number } | number | "undef" | undefined>();
+      const ids: number[] = [];
+      let requireSlot: number | null = null;
+      for (const insn of fn.instructions) {
+        const ops = insn.operands;
+        if (CALL_WITH_ARG.has(insn.name) && ops.length >= 4) {
+          const callee = regs.get(ops[1]!.value);
+          const arg = regs.get(ops[3]!.value);
+          if (regs.get(ops[2]!.value) === "undef" && typeof arg === "number" && known.has(arg) && typeof callee === "object" && callee !== null && (requireSlot === null || requireSlot === callee.slot)) {
+            requireSlot = callee.slot;
+            if (!ids.includes(arg)) ids.push(arg);
+          }
+        }
+        const dst = ops[0]?.role === "reg" ? ops[0].value : undefined;
+        if (dst === undefined) continue;
+        if (insn.name === "GetEnvironment" && ops.length === 2 && ops[1]!.value === 0) { parentEnv.add(dst); regs.set(dst, undefined); }
+        else if ((insn.name === "LoadFromEnvironment" || insn.name === "LoadFromEnvironmentL") && parentEnv.has(ops[1]!.value)) regs.set(dst, { slot: ops[2]!.value });
+        else if (NUMERIC_CONST.has(insn.name)) regs.set(dst, constValue(insn) ?? undefined);
+        else if (insn.name === "LoadConstUndefined") regs.set(dst, "undef");
+        else if (insn.name === "Mov" && ops[1]?.role === "reg") regs.set(dst, regs.get(ops[1].value));
+        else if (writesFirstOperand(insn.name)) { regs.set(dst, undefined); parentEnv.delete(dst); }
+      }
+      if (requireSlot !== null) found = { fn: child, parentFn, requireSlot, objectSlots: [...objectSlots].sort((a, b) => a - b), ids };
+    }
+  }
+  return found;
+}
+
 /** Webpack module registrations: module objects in `global` and in the
  *  functions it creates directly (the main runtime's IIFE). */
 export function scanWebpackRegistrations(mod: HbcModule, decode: (mod: HbcModule, index: number) => DecodedFunction): ModuleRegistration[] {

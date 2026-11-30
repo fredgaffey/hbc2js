@@ -64,11 +64,24 @@ const RUNTIME = `(function () {
 })();
 `;
 
+// #37607: rspack inlines the entry module's body into the runtime as a
+// closure reaching __webpack_require__ through the IIFE's environment
+// (\`arguments\` keeps hermesc -O from inlining it into the IIFE).
+const RUNTIME_INLINE_ENTRY = RUNTIME.replace("  __webpack_require__(10);\n", `  var __webpack_exports__ = {};
+  (function () {
+    "use strict";
+    print("entry-start:" + arguments.length);
+    __webpack_require__.r(__webpack_exports__);
+    var ten = __webpack_require__(10);
+    print("entry:" + (__webpack_exports__.__esModule === true) + ":" + typeof ten);
+  })();
+`);
+
 const VERSION = 96 as const;
 
-function compile(dir: string): string {
+function compile(dir: string, source: string = RUNTIME): string {
   const hermesc = findHermesc(VERSION)!;
-  writeFileSync(join(dir, "wp.js"), RUNTIME, "utf8");
+  writeFileSync(join(dir, "wp.js"), source, "utf8");
   const out = join(dir, "wp.hbc");
   const r = runHermesc(hermesc, ["-O", "-emit-binary", `-out=${out}`, "wp.js"], dir);
   assert.equal(r.status, 0, r.stderr);
@@ -145,3 +158,23 @@ test("spec 36: the exported webpack tree runs like the original under the Hermes
     }
   });
 });
+
+test("#37607: an inlined entry closure is exported as its own entry and runs last, like the original", { skip: skipReason ?? false }, async (t) => {
+  const vm = findHermesVm(VERSION);
+  if (vm === null) return t.skip("no Hermes VM (tools/hermes-vm)");
+  await withDir(async (dir) => {
+    const hbc = compile(dir, RUNTIME_INLINE_ENTRY);
+    const s = splitProject(new Uint8Array(readFileSync(hbc)));
+    assert.deepEqual(s.entryClosure?.ids, [10]);
+    assert.deepEqual(s.startupModuleIds, [13]);
+    const expected = execFileSync(vm.path, [join(dir, "wp.js")], { encoding: "utf8" });
+    assert.match(expected, /^thirteen:true:true\nentry-start:0\neleven:greet\ntwelve\nten:hi wp:cjs-twelve:true:true:10\nentry:true:object\n$/);
+    for (const tier of ["flat", "passes"] as const) {
+      const r = await exportProject(hbc, { substitute: "none", workers: 1, tier });
+      const js = join(dir, `run-${tier}.js`);
+      writeFileSync(js, linkTree(r.files));
+      assert.equal(execFileSync(vm.path, [js], { encoding: "utf8" }), expected, `tier ${tier}`);
+    }
+  });
+});
+

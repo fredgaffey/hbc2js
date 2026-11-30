@@ -137,7 +137,7 @@ export function buildRegistryJs(substitutions: ReadonlyMap<number, string> = new
   lines.push(`  return mod.exports;`);
   lines.push(`}`);
   lines.push(``);
-  lines.push(`module.exports = { define: define, r: r, importDefault: importDefault, importAll: importAll };`);
+  lines.push(`module.exports = { define: define, r: r, importDefault: importDefault, importAll: importAll${webpack ? ", wpRequire: __hbc_wpRequire" : ""} };`);
   lines.push(``);
   return lines.join("\n");
 }

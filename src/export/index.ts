@@ -409,7 +409,12 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
       const path = exportInfoById.get(id)?.path;
       return path !== undefined ? [{ id, path }] : [];
     });
-  files.set("index.js", buildIndexJs(splitResult.entryModuleId, entryPath, runBeforeMain));
+  // #37607: rspack's entry body, inlined into the runtime, as its own file.
+  const entryClosurePath = splitResult.entryClosure !== null && entryPath !== null ? "src/_hbc/entry.js" : null;
+  if (entryClosurePath !== null) {
+    files.set(entryClosurePath, `// hbc2js export -- the webpack runtime's inlined entry module body (source fn#${splitResult.entryClosure!.fn}).\nvar __hbc = require("./registry.js");\n${splitResult.entryClosure!.text}\n__hbc_wpEntry(__hbc.wpRequire);\n`);
+  }
+  files.set("index.js", buildIndexJs(splitResult.entryModuleId, entryPath, runBeforeMain, entryClosurePath));
   files.set(".gitignore", buildGitignore());
 
   const bundleSha256 = createHash("sha256").update(bytes).digest("hex");
