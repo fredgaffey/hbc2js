@@ -418,3 +418,18 @@ test("corpus a15: reanimated 3's native version global is the bundle's own jsVer
   const r = bootTrace(src, { seed: 0, natives: deriveNativeManifest(REANIMATED3_VERSION) });
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
 });
+
+// a21reg-1130 (corpus a21): the readable decompile now writes a call through
+// a computed callee as `Reflect.apply(callee, this, [args])`; Expo's
+// `requireNativeModule("ExpoLocalization")` came out as
+// `Reflect.apply(a2(a7[0]).requireNativeModule, r0, ["ExpoLocalization"])`,
+// the manifest missed it, and the boot threw `Cannot find native module`.
+test("corpus a21: a lookup written as Reflect.apply(<x>.requireNativeModule, this, [\"X\"]) is required", () => {
+  const src = `let apply = Reflect.apply(a2(a7[0]).requireNativeModule, r0, ["ExpoLocalization"]);\nlet t = Reflect.apply(r1.TurboModuleRegistry.getEnforcing, r2, ["RNTurbo"]);\nlet o = Reflect.apply(r3.requireOptionalNativeModule, r0, ["ExpoMaybe"]);`;
+  const ev = bundleEvidence(src);
+  assert.ok(ev.required.has("ExpoLocalization"), [...ev.required].join(","));
+  assert.ok(ev.required.has("RNTurbo"));
+  assert.ok(!ev.required.has("ExpoMaybe"), "an optional lookup is not required");
+  // A non-lookup method applied with a string stays out.
+  assert.ok(!bundleEvidence(`Reflect.apply(r1.requireNothing, r0, ["Foo"]);`).required.has("Foo"));
+});

@@ -168,6 +168,10 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
     .replace(HOISTED_STMT, (_m, _reg: string, name: string, call: string) => `${call}("${name}")`)
     // …and a call through a register alias of the lookup function
     // (\`r3 = a2(a7[0]).requireNativeModule;\n r1 = r3("ExpoFontLoader");\`).
+    // …and a call through a computed callee, which the readable decompile
+    // writes as \`Reflect.apply(a2(a7[0]).requireNativeModule, r0,
+    // ["ExpoLocalization"])\` (corpus a21).
+    .replace(REFLECT_CALL, (_m, kind: string, name: string) => `.${kind}(${name})`)
     .replace(ALIASED_CALL, (m, _reg: string, kind: string, lhs: string, name: string) => `${m.slice(0, m.indexOf(";") + 1)} ${lhs} = ${kind}(${name})`)
     // …and a name hoisted statements before the call, its register serving
     // other uses first (Expo's \`export const ExpoFetchModule =
@@ -301,6 +305,7 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
 }
 const ASSIGNED_ARG = /(\b(?:getEnforcing|get|requireNativeModule\)?|requireOptionalNativeModule\)?))\(\s*[\w$]+\s*=\s*("[A-Z][\w$]*")\s*\)/g;
 const HOISTED_STMT = /(?<![\w$.])([\w$]+)\s*=\s*"([A-Z][\w$]*)"\s*;\s*([\w$]+\s*=\s*[\w$.()[\]]*\.(?:getEnforcing|get))\(\s*\1\s*\)/g;
+const REFLECT_CALL = /\bReflect\.apply\(\s*[\w$.()[\]]*?\.(getEnforcing|get|requireNativeModule|requireOptionalNativeModule)\s*,\s*[\w$]+\s*,\s*\[\s*("[A-Z][\w$]*")\s*\]\s*\)/g;
 const ALIASED_CALL = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.(requireNativeModule|requireOptionalNativeModule|getEnforcing)\s*;\s*([\w$]+)\s*=\s*\1\(\s*("[A-Z][\w$]*")\s*\)/g;
 const HOISTED_NAME = /(?<![\w$.])([\w$]+)="([A-Z][\w$]*)",([\w$]+=[\w$.()[\]]*\.(?:getEnforcing|get))\(\1\)/g;
 const UNGUARDED_BIND = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.NativeModules\.([A-Z][\w$]*)\s*[;,]/g;
