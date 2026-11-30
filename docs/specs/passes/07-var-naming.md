@@ -219,7 +219,7 @@ are always taken — the emitter prints the first three as literal text that
 `freeNames` never sees, so `let Infinity = o.Infinity;` shadowed an earlier
 `-Infinity` and threw in its TDZ — and the checker refuses them
 independently (`shadows-implicit-global`). RN template: named
-bindings 12,202 → 16,896, unnamed `rN`/`rN_k` 25,547 → 20,853 (per-frame
+bindings 12,202 → 14,672, unnamed `rN`/`rN_k` 25,547 → 23,077 (per-frame
 declared bindings); var-naming CPU ~1.4 s → ~1.5 s of ~19 s.
 
 Measured impact: `tests/gate/passes/var-naming-metrics.test.ts`'s header
