@@ -275,15 +275,77 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.match(hoistableOn, /= \[(?:\w+, \w+\];|\w+, function \w+\(|function \w+\()/);
   });
 
-  test(`array-literal still refuses the fixture's register-reuse hazard at ${version}`, () => {
+  test(`array-literal absorbs the fixture's register-reuse reload at ${version}`, () => {
     const on = jsInterleaved(version);
-    // nonHoistable: the SAME reason as before this rung (F1's dominant real
-    // shape) — a reload reusing a register an earlier element already
-    // read is correctly refused, not hoisted. The run stays partial: the
-    // `new Array(4)` allocation and its first two stores survive, the
-    // reload and the last store stay separate statements.
+    // nonHoistable: the reload reuses a register an earlier element already
+    // read, so `canHoist` still refuses it — but the reload is dead right
+    // after its own store (the next statement is the `return`), so spec 31
+    // §4a absorbs it as the element itself and the whole run folds.
     const nonHoistableOn = on.match(/function nonHoistable[\s\S]*?\n {4}\}/)?.[0] ?? "";
-    assert.match(nonHoistableOn, /new Array\(4\)/);
-    assert.match(nonHoistableOn, /\[3\] = /);
+    assert.doesNotMatch(nonHoistableOn, /new Array\(4\)/);
+    assert.match(nonHoistableOn, /= \[\w+, \w+, a2, a3\];/);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Spec 31 §4a (element absorption, refusal census 2026-11-30): a scratch
+// register reused element after element (`a[0] = r0; r0 = E; a[1] = r0;`)
+// is dead after each store, so `E` itself becomes the element.
+// ---------------------------------------------------------------------------
+
+const objLit = (key: string): Expr => ({ k: "object", props: [{ key, value: lit("1") }] } as unknown as Expr);
+const assignReg = (reg: string, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target: id(reg), value } } as Stmt);
+function ctxWithRegions(regions: readonly unknown[]): PassContext {
+  const c = ctxFor();
+  return { ...c, cfg: { ...c.cfg, regions } as unknown as FunctionCfg };
+}
+
+test("array-literal absorbs a reused scratch register's definitions into the elements", () => {
+  const list = [def("r1", 3), store("r1", 0, id("r0")), assignReg("r0", objLit("a")), store("r1", 1, id("r0")), assignReg("r0", objLit("b")), store("r1", 2, id("r0")), assignReg("r0", lit("7")), { k: "return", arg: id("r1") } as Stmt];
+  const ctx = ctxWithRegions([]);
+  const m = match(list, ctx);
+  assert.ok(m !== null);
+  const after = rewrite(m);
+  assert.equal(check(list, after, ctx).ok, true);
+  assert.equal(after.length, 3);
+  const v = (after[0] as Extract<Stmt, { k: "expr" }>).expr as Extract<Expr, { k: "assign" }>;
+  assert.deepEqual(v.value, { k: "array", elements: [id("r0"), objLit("a"), objLit("b")] });
+});
+
+test("array-literal refuses to absorb a definition whose register is read after the run", () => {
+  const list = [def("r1", 2), store("r1", 0, id("r2")), assignReg("r0", objLit("a")), store("r1", 1, id("r0")), { k: "return", arg: id("r0") } as Stmt];
+  assert.equal(match(list, ctxWithRegions([])), null);
+});
+
+test("array-literal skips ahead past a call only in a handler-free function", () => {
+  const call = (): Stmt => ({ k: "expr", expr: { k: "call", callee: id("f"), args: [id("r1")] } } as Stmt);
+  const list = [def("r1", 2), store("r1", 0, id("r2")), assignReg("r0", objLit("a")), store("r1", 1, id("r0")), call(), { k: "return", arg: id("r1") } as Stmt];
+  assert.ok(match(list, ctxWithRegions([])) !== null);
+  assert.equal(match(list, ctxWithRegions([{}])), null);
+  assert.equal(match(list, ctxFor()), null);
+});
+
+test("array-literal check rejects an absorbed element that is not the definition's value", () => {
+  const list = [def("r1", 2), store("r1", 0, id("r2")), assignReg("r0", objLit("a")), store("r1", 1, id("r0")), { k: "return", arg: id("r1") } as Stmt];
+  const ctx = ctxWithRegions([]);
+  const m = match(list, ctx);
+  assert.ok(m !== null);
+  const after = rewrite({ ...m, data: { ...m.data, elements: [id("r2"), objLit("zz")] } });
+  assert.equal(check(list, after, ctx).ok, false);
+});
+
+const FIXTURE_ABSORB = join(repoRoot(), "tests", "fixtures", "constructs", "600-array-literal-absorb");
+
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`array-literal absorbs the fixture's reused element registers at ${version}`, () => {
+    const on = decompile(readFileSync(join(FIXTURE_ABSORB, `${version}.hbc`)), { resolveV98Ambiguity: true }).code;
+    const fn = (name: string): string => on.match(new RegExp(`function ${name}[\\s\\S]*?\\n {4}\\}`))?.[0] ?? "";
+    // describe: three object elements built in one reused register fold.
+    assert.doesNotMatch(fn("describe"), /new Array\(3\)/);
+    assert.match(fn("describe"), /\{key: "stop", value: \w+\}/);
+    // reload: the last element's parameter reload, then `return`.
+    assert.doesNotMatch(fn("reload"), /new Array\(4\)/);
+    // liveTemp: `x` is read after the literal — its definition survives.
+    assert.match(fn("liveTemp"), /^\s*let \w+ = \w+ \* 2;$/m);
   });
 }

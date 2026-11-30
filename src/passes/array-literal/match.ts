@@ -65,6 +65,14 @@ export interface ArrayLiteralSite {
    * original relative order. Always `[]` when `reg === null`.
    */
   readonly hoisted: readonly Stmt[];
+  /**
+   * docs/specs/passes/31-array-literal.md §4a (element absorption): indices,
+   * in the matched list, of `rX = E` statements sitting immediately before
+   * the store `rN[m] = rX` whose dead temporary they define — `E` itself
+   * became element `m`, and the statement is removed with the run. Always
+   * `[]` when `reg === null`.
+   */
+  readonly absorbed: readonly number[];
 }
 
 export type ArrayLiteralMatch = Match<readonly Stmt[], ArrayLiteralSite>;
@@ -334,9 +342,9 @@ function pureExprRegisterReads(e: Expr, out: string[]): void {
  *  3. `rX !== reg` — a candidate may not silently redefine the array being
  *     built.
  */
-export function canHoist(list: readonly Stmt[], j: number, reg: string, runNonHoisted: readonly Stmt[], candidate: { readonly reg: string; readonly value: Expr }): boolean {
+export function canHoist(list: readonly Stmt[], j: number, reg: string, runNonHoisted: readonly Stmt[], candidate: { readonly reg: string; readonly value: Expr }, start = 0): boolean {
   if (candidate.reg === reg) return false;
-  if (identUses(list.slice(0, j), candidate.reg).reads > 0) return false;
+  if (identUses(list.slice(start, j), candidate.reg).reads > 0) return false;
   const reads: string[] = [];
   pureExprRegisterReads(candidate.value, reads);
   for (const r of reads) {
@@ -345,12 +353,58 @@ export function canHoist(list: readonly Stmt[], j: number, reg: string, runNonHo
   return true;
 }
 
+/**
+ * §4a: `s` is `rX = E` with `rX` a register other than `reg` and `E` not
+ * mentioning `reg` (the element must not observe the half-built array).
+ */
+export function elementDefOf(s: Stmt, reg: string): { readonly reg: string; readonly value: Expr } | null {
+  if (s.k !== "expr" || s.expr.k !== "assign") return null;
+  const { target, value } = s.expr;
+  if (target.k !== "ident" || !isRegisterName(target.name) || target.name === reg) return null;
+  const u = identUses([{ k: "expr", expr: value }], reg);
+  if (u.reads + u.writes > 0) return null;
+  return { reg: target.name, value };
+}
+
+/**
+ * §4a: the value `rX` holds after `list[at - 1]` is provably never read.
+ * Walking forward from `list[at]`, the first statement that mentions `rX`
+ * must overwrite it without reading it (`rX = E'`, `E'` not mentioning
+ * `rX`); a `return`/`throw` reached first that does not mention `rX` ends
+ * the frame with the value unread. Statements skipped on the way must be
+ * plain `expr`/`init` statements (no nested control flow that could leave
+ * the list), and — because any of them could throw — skipping is only
+ * allowed when the function has no exception region at all
+ * (`noHandlers`): with a handler, only the very next statement counts.
+ */
+export function deadAfter(list: readonly Stmt[], at: number, rX: string, noHandlers: boolean): boolean {
+  for (let n = at; n < list.length; n++) {
+    const s = list[n]!;
+    const u = identUses([s], rX);
+    if (s.k === "return" || s.k === "throw") return u.reads + u.writes === 0 && (noHandlers || s.k === "return");
+    if (u.reads + u.writes > 0) {
+      if (s.k !== "expr" || s.expr.k !== "assign") return false;
+      const { target, value } = s.expr;
+      if (target.k !== "ident" || target.name !== rX) return false;
+      const v = identUses([{ k: "expr", expr: value }], rX);
+      return v.reads + v.writes === 0;
+    }
+    if (!noHandlers || (s.k !== "expr" && s.k !== "init")) return false;
+  }
+  return false;
+}
+
+/** §4a: the function has no exception region (an unknown CFG counts as having one). */
+export function hasNoHandlers(ctx: PassContext): boolean {
+  return Array.isArray(ctx.cfg?.regions) && ctx.cfg.regions.length === 0;
+}
+
 export function match(list: readonly Stmt[], ctx: PassContext): ArrayLiteralMatch | null {
   for (let i = 0; i < list.length; i++) {
     const def = defOf(list[i]!);
     if (def === null) {
       if (inlineEmptyOf(list[i]!) !== null) {
-        return { root: list, nodes: [list], data: { reg: null, defIndex: i, count: 0, elements: [], hoisted: [] }, at: { functionIndex: ctx.functionIndex, offset: originOf(list[i]!)?.start ?? 0 } };
+        return { root: list, nodes: [list], data: { reg: null, defIndex: i, count: 0, elements: [], hoisted: [], absorbed: [] }, at: { functionIndex: ctx.functionIndex, offset: originOf(list[i]!)?.start ?? 0 } };
       }
       if (looksLikeSourceNewArray(list[i]!)) ctx.refuse?.(list[i]!, "no-from-new-array-provenance");
       continue;
@@ -360,12 +414,13 @@ export function match(list: readonly Stmt[], ctx: PassContext): ArrayLiteralMatc
 
     // §4 precondition 5: `k = 0` with no stores folds to `[]` immediately.
     if (def.count === 0) {
-      return { root: list, nodes: [list], data: { reg: def.reg, defIndex: i, count: 0, elements: [], hoisted: [] }, at: { functionIndex: ctx.functionIndex, offset: originOf(list[i]!)?.start ?? 0 } };
+      return { root: list, nodes: [list], data: { reg: def.reg, defIndex: i, count: 0, elements: [], hoisted: [], absorbed: [] }, at: { functionIndex: ctx.functionIndex, offset: originOf(list[i]!)?.start ?? 0 } };
     }
 
     const elements: Expr[] = [];
     let next = 0;
     const hoisted: Stmt[] = [];
+    const absorbed: number[] = [];
     // Everything the run has consumed so far that is NOT a hoisted
     // candidate — the definition plus every store already folded — used by
     // `canHoist`'s precondition 2, exactly like `object-literal`'s own
@@ -408,9 +463,29 @@ export function match(list: readonly Stmt[], ctx: PassContext): ArrayLiteralMatc
       // a read, across a statement whose reordering is not proven safe, so
       // the run ends there instead.
       const fresh = freshRegisterDef(list[j]!);
-      if (fresh !== null && canHoist(list, j, def.reg, consumed, fresh)) {
+      if (fresh !== null && canHoist(list, j, def.reg, consumed, fresh, i)) {
         hoisted.push(list[j]!);
         continue;
+      }
+      // §4a element absorption: `rX = E; rN[next] = rX;` with the
+      // temporary `rX` dead right after the store — `E` is evaluated at
+      // exactly the same point either way, so it becomes the element and
+      // the register write disappears. This is the register-reuse shape
+      // (`rN[0] = r0; r0 = {…}; rN[1] = r0; r0 = {…}; …`) `canHoist` must
+      // refuse.
+      const ed = elementDefOf(list[j]!, def.reg);
+      const nextSt = list[j + 1];
+      if (ed !== null && nextSt !== undefined) {
+        const op2 = opcodeOf(nextSt, ctx);
+        const st2 = op2 !== null && OWN_INDEX_DEFINE.has(op2) ? storeOf(nextSt, def.reg) : null;
+        if (st2 !== null && st2.index === next && st2.value.k === "ident" && st2.value.name === ed.reg && deadAfter(list, j + 2, ed.reg, hasNoHandlers(ctx))) {
+          elements.push(ed.value);
+          consumed.push(list[j]!, nextSt);
+          absorbed.push(j);
+          next++;
+          j++;
+          continue;
+        }
       }
       ctx.refuse?.(list[j]!, "non-own-index-store");
       break;
@@ -421,7 +496,7 @@ export function match(list: readonly Stmt[], ctx: PassContext): ArrayLiteralMatc
       ctx.refuse?.(list[i]!, "partial-run");
       continue;
     }
-    return { root: list, nodes: [list], data: { reg: def.reg, defIndex: i, count: def.count, elements, hoisted }, at: { functionIndex: ctx.functionIndex, offset: originOf(list[i]!)?.start ?? 0 } };
+    return { root: list, nodes: [list], data: { reg: def.reg, defIndex: i, count: def.count, elements, hoisted, absorbed }, at: { functionIndex: ctx.functionIndex, offset: originOf(list[i]!)?.start ?? 0 } };
   }
   return null;
 }

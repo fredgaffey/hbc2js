@@ -94,6 +94,25 @@ Same framework prerequisites as `object-literal`: `originOf`/`opcodeAt`
    bytecode is a *reference* copy needing no computation at all (an
    already-created nested closure's reference moved into a fresh scratch
    register nothing before it has touched — `hoistable` in the fixture).
+   **Element absorption (§4a, refusal census 2026-11-30).** When the
+   interleaved statement is `rX = E` (`E` not mentioning `rN`) and the very
+   next statement is the store `rN[next] = rX`, and `rX` is dead after that
+   store, `E` itself becomes the element and both statements leave the run.
+   `E` is evaluated at exactly the same point either way, so no effect
+   moves; only a dead register write disappears. "Dead": walking forward,
+   the first statement touching `rX` overwrites it without reading it, or a
+   `return` not touching it comes first; plain `expr`/`init` statements not
+   touching `rX` may be skipped (and a `throw` ends the walk) **only when
+   the function has no exception region** — otherwise any skipped
+   statement could throw into a handler that reads `rX`, so only the very
+   next statement may decide. This is the register-reuse shape
+   (`rN[0] = r0; r0 = {…}; rN[1] = r0; r0 = {…}; …`) `canHoist` must
+   refuse, and it was the measured majority of `partial-run` refusals
+   (rn-template 163 → 54). `canHoist`'s precondition 1 is also checked
+   over `list[i..j)` only: a read of `rX` before the definition is
+   unaffected by moving `rX`'s write to the definition. Fixture
+   `600-array-literal-absorb`; the checker re-derives the liveness rule
+   independently (`check.ts` `unreadAfter`).
 3. **Strictly ascending, no gap, no repeat.** The store at `list[i+1+m]`
    must be at index exactly `m`. A gap (`holedLiteral`, index sequence
    `0, 2`) ends the run at the gap.
@@ -186,7 +205,7 @@ and the checker-rejects-a-mutated-writer pattern.
 | case | shape | outcome |
 |---|---|---|
 | `hoistable` | a nested closure's reference copied into a fresh scratch register between the definition and the first element store | folds — the copy commutes above the whole run |
-| `nonHoistable` | a second arithmetic element's reload reuses a register an earlier element already read | refused, unchanged from before this extension (`non-own-index-store` then `partial-run`, F1's dominant real shape) |
+| `nonHoistable` | a second arithmetic element's reload reuses a register an earlier element already read | not hoistable, but since 2026-11-30 absorbed (§4a: the reload is dead after its store) — folds |
 
 Unit tests (`tests/gate/passes/array-literal.test.ts`) cover `canHoist` on
 hand-built ASTs directly, mirroring `object-literal`'s own precedent

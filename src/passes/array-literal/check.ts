@@ -14,6 +14,34 @@ function sameExpr(a: Expr, b: Expr): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
+/**
+ * Independent restatement of §4a's liveness rule: from `list[from]` on, the
+ * first statement touching `rX` is a non-reading overwrite, or a
+ * `return` (or, handler-free, a `throw`) not touching it comes first; with
+ * an exception region in the function only `list[from]` itself may decide.
+ */
+function unreadAfter(list: readonly Stmt[], from: number, rX: string, ctx: PassContext): boolean {
+  const regions = (ctx.cfg as { readonly regions?: readonly unknown[] } | undefined)?.regions;
+  const handlerFree = regions !== undefined && regions.length === 0;
+  let n = from;
+  while (n < list.length) {
+    const s = list[n]!;
+    const touched = identUses([s], rX);
+    const touches = touched.reads > 0 || touched.writes > 0;
+    if (s.k === "return") return !touches;
+    if (s.k === "throw") return !touches && handlerFree;
+    if (touches) {
+      if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.target.name !== rX) return false;
+      const v = identUses([{ k: "expr", expr: s.expr.value }], rX);
+      return v.reads === 0 && v.writes === 0;
+    }
+    if (!handlerFree) return false;
+    if (s.k !== "expr" && s.k !== "init") return false;
+    n++;
+  }
+  return false;
+}
+
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const rescan = match(before, ctx);
   if (rescan === null) return { ok: false, reason: "no array-literal site recomputed from before" };
@@ -32,7 +60,23 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     return { ok: true };
   }
 
-  if (after.length !== before.length - site.count) return { ok: false, reason: "array-literal did not remove exactly the folded stores" };
+  // §6 item 7 (§4a): every absorbed statement is, re-derived here from
+  // `before` alone, `rX = E` directly followed by the store `rN[m] = rX`,
+  // `E` is element `m`, and the next statement after that store either
+  // overwrites `rX` without reading it or returns without mentioning it.
+  for (const a of site.absorbed) {
+    const d = before[a];
+    const st = before[a + 1];
+    if (d?.k !== "expr" || d.expr.k !== "assign" || d.expr.target.k !== "ident") return { ok: false, reason: "array-literal absorbed statement is not a register definition" };
+    const rX = d.expr.target.name;
+    if (st?.k !== "expr" || st.expr.k !== "assign" || st.expr.target.k !== "member" || st.expr.target.obj.k !== "ident" || st.expr.target.obj.name !== site.reg || st.expr.value.k !== "ident" || st.expr.value.name !== rX) {
+      return { ok: false, reason: "array-literal absorbed definition is not directly consumed by the array's own store" };
+    }
+    const prop = st.expr.target.prop;
+    if (prop.k !== "lit" || !sameExpr(site.elements[Number(prop.text)]!, d.expr.value)) return { ok: false, reason: "array-literal absorbed value is not the element at its store's index" };
+    if (!unreadAfter(before, a + 2, rX, ctx)) return { ok: false, reason: "array-literal absorbed a temporary that is not dead after its store" };
+  }
+  if (after.length !== before.length - site.count - site.absorbed.length) return { ok: false, reason: "array-literal did not remove exactly the folded stores" };
   for (let i = 0; i < site.defIndex; i++) {
     if (before[i] !== after[i]) return { ok: false, reason: "array-literal changed a statement before the definition" };
   }
@@ -43,7 +87,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     if (after[site.defIndex + k] !== site.hoisted[k]) return { ok: false, reason: "array-literal did not hoist the interleaved statement verbatim, in order" };
   }
   const replIndex = site.defIndex + site.hoisted.length;
-  const span = site.count + site.hoisted.length;
+  const span = site.count + site.hoisted.length + site.absorbed.length;
   for (let i = replIndex + 1, origI = site.defIndex + 1 + span; i < after.length; i++, origI++) {
     if (after[i] !== before[origI]) return { ok: false, reason: "array-literal changed a statement after the folded run" };
   }

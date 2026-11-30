@@ -22,6 +22,6 @@ export function rewrite(m: ArrayLiteralMatch): readonly Stmt[] {
   // unmodified and in their original relative order, they are never deleted
   // the way a folded store is, only relocated (same pattern as
   // `object-literal`'s own writer).
-  const span = site.count + site.hoisted.length;
+  const span = site.count + site.hoisted.length + site.absorbed.length;
   return [...list.slice(0, site.defIndex), ...site.hoisted, repl, ...list.slice(site.defIndex + 1 + span)];
 }
