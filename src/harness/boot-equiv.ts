@@ -647,7 +647,16 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   function hookRegister(x) {
     try {
       if (x === null || (typeof x !== "object" && typeof x !== "function")) return;
+      // #37626: a webpack ES module (\`__webpack_require__.r\` tags it
+      // "Module") exports through \`.d\` live-binding getters, which only
+      // return a local of the finished module, so they are safe to read.
+      var esm = ownData(x, Symbol.toStringTag) === "Module";
+      var bound = function (o, k) {
+        var d = Object.getOwnPropertyDescriptor(o, k);
+        return d !== undefined && typeof d.get === "function" ? d.get() : undefined;
+      };
       var targets = [x, ownData(x, "default"), ownData(x, "AppRegistry")];
+      if (esm) targets.push(bound(x, "default"), bound(x, "AppRegistry"));
       for (var i = 0; i < targets.length; i++) {
         var t = targets[i];
         if (t === null || (typeof t !== "object" && typeof t !== "function")) continue;

@@ -136,3 +136,30 @@ test("#37622: a global read straight off the webpack global alias near install()
   `;
   assert.deepEqual(installGlobalEvidence(src), ["__QuickSQLiteProxy"]);
 });
+
+test("#37626: an AppRegistry exported as a webpack ES-module live binding still has registerComponent observed", (t) => {
+  if (!vmOrSkip(t)) return;
+  const src = `(function () {
+    var mods = {
+      1: function (module, exports, req) {
+        Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+        Object.defineProperty(exports, "__esModule", { value: true });
+        var AppRegistry = { registerComponent: function (k, f) { return k; } };
+        Object.defineProperty(exports, "AppRegistry", { enumerable: true, get: function () { return AppRegistry; } });
+      },
+      2: function (module, exports, req) { req(1).AppRegistry.registerComponent("App", function () { return null; }); },
+    };
+    var cache = {};
+    function req(id) {
+      if (cache[id] !== undefined) return cache[id].exports;
+      var module = cache[id] = { id: id, loaded: false, exports: {} };
+      mods[id].call(module.exports, module, module.exports, req);
+      module.loaded = true;
+      return module.exports;
+    }
+    req(2);
+  })();`;
+  const r = bootTrace(src, { seed: 0, wrapFactories: true, webpack: true });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+  assert.deepEqual(r.trace.records.filter((x) => x.fn === "registerComponent").map((x) => x.args), [['"App"']]);
+});
