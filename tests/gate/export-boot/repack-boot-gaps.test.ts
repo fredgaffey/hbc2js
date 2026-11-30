@@ -45,15 +45,12 @@ test("#37611: property tables are Node's own Unicode data, BMP ranges merged", (
   assert.deepEqual(t.Pat_Syn![0], [0x21, 0x2f]);
 });
 
-test("#37612: names a bridge install() defines on the global are install-global evidence", () => {
+test("#37612: names read off a global alias near a bridge install() are install-global evidence", () => {
   const src = `
+    function isLoaded() { let r1 = _e1_2["default"]; return typeof r1.getStringMMKV === "function"; }
     var installed = _e1_2.bridge.install();
-    let r3 = _e1_0["default"];
-    let getStringMMKV = r3.getStringMMKV(a1);
-    let r4 = r1.g; r4.setStringMMKV(a1, a2); r4.location; r4.defined();
-    obj.defined = function () {};
-    let r5 = _e1_0["default"]; r5.keyed; var o = { keyed: 1 };
-  `;
+    let r4 = r1.g; r4.setStringMMKV(a1, a2); r4.location; r4.assigned = 1;
+  ` + " ".repeat(4000) + "let r9 = r1.g; r9.IS_FAR_AWAY;";
   assert.deepEqual(installGlobalEvidence(src), ["getStringMMKV", "setStringMMKV"]);
   assert.deepEqual(installGlobalEvidence(src.replace(".install()", ".init()")), []);
 });
