@@ -57,5 +57,16 @@ IIFE's environment, which a standalone file cannot recreate.
 - The Re.Pack-built corpus app's original threw `repack react-native module
   was not found.` because the native manifest missed `ScriptManager`
   (exported through a named-function default getter); now counted as a
-  library spec module (#37605). Its boot verdict after both fixes is pending
-  a re-export.
+  library spec module (#37605). After both fixes it stops at
+  `Cannot read property 'BackgroundSync' of undefined` in the inlined entry
+  closure (fn 48671). That is not a native lookup: Re.Pack's
+  `guardedWebpackRequire` catches a factory throw, hands it to
+  `ErrorUtils.reportFatalError` and returns `undefined`, so a later read of the
+  module's exports fails. The swallowed throws are the v96 boot VM rejecting
+  `RegExp("[^\\p{Pat_Syn}\\p{Pat_WS}]", "u")` (`Invalid escape`; the v98/v99
+  VMs accept it) and MMKV's JSI check (`install()` on the stub TurboModule
+  defines no `getStringMMKV` binding). `HBC2JS_BOOT_STACK=1` now also puts the
+  stack on the boot-level error record.
+- rspack never assigns `__webpack_require__.m` when nothing reads it, so the
+  probe also accepts the call's own shape: receiver and second argument are
+  `exports` of an `{ id, loaded, exports }` module object (#37608).
