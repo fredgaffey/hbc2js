@@ -152,6 +152,42 @@ a web-streams polyfill that defines `ReadableStream`, and the export did not
 carry them. Since spec 29 §4.7 (branch `a11-1130`) the export writes them as
 decompiled `src/_hbc/polyfills/fn<N>.js` files listed in `metro.config.js`,
 and a11 boots EQUIVALENT: 1222/1222 factories, app keys `LogBox`, `main`.
+
+### Corpus extension (2026-11-30, main edf5703; a19-a23 on main 5251d88)
+
+Thirteen more F-Droid release APKs with Hermes bytecode (found by scanning the
+F-Droid index for apps whose build recipes use React Native tooling, then
+checking `assets/index.android.bundle` for the HBC magic), same pipeline,
+same stub host. Each source commit is the one F-Droid built from.
+
+| app | licence | Expo/bare | RN | bytecode | functions | export | parses | install | bundle | boot (register) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Paperless Native | GPL-3.0 | Expo | 0.81.5 | 96 | 16,866 | 39 s | ✓ | ✓ | ✓ | DIVERGENT at edf5703: 1,222 original factories vs 1,220 exported (EQUIVALENT after the polyfill fix above) |
+| Demodulate | GPL-3.0 | bare | 0.79.6 | 96 | 17,994 | 474 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Sidecoin | MIT | bare (monorepo) | 0.81.1 | 96 | 19,216 | 139 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Controlloid | GPL-3.0 | bare | 0.61.3 | 62 | n/a | n/a | n/a | n/a | n/a | FAIL at parse: bytecode version 62 has no layout (`E_LAYOUT_NO_CANDIDATE`) |
+| elfeed-cljsrn | Apache-2.0 | bare, ClojureScript | 0.71.11 | 90 | n/a | n/a | n/a | n/a | n/a | FAIL at parse: `E_SECTION_OVERRUN` in the debug-info section |
+| Folder Player | MIT | Expo | 0.86.3 | 98 | 6,953 | 34 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Drag Tree | MIT | Expo | 0.81.5 | 96 | 11,671 | 23 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Duetto | GPL-3.0 | bare | 0.76.5 | 96 | 10,071 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| VaultX | MIT | Expo | 0.85 (inferred) | 98 | 12,618 | 220 s | ✓ | ✗ ERESOLVE | n/a | INCONCLUSIVE: original needs native module `ExpoFetchModule` |
+| FocusBuddy | GPL-3.0 | Expo | 0.78 (inferred) | 96 | 25,076 | 308 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original boot killed by SIGTERM, no trace (loaded host) |
+| Fediplan | GPL-3.0 | Expo | 0.76 (inferred) | 96 | 19,744 | 84 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `Cannot read property 'map' of undefined` under the stub host |
+| Do The Thing | GPL-3.0 | Expo | 0.85 (inferred) | 98 | 12,171 | 66 s | ✓ | ✗ ERESOLVE | n/a | INCONCLUSIVE: original needs native module `ExpoFetchModule` |
+| SilverDict | GPL-3.0 | Expo | 0.72 (inferred) | 96 | 12,164 | 25 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `Cannot read property 'language' of undefined` under the stub host |
+
+The two parse failures and the a11 divergence are filed as findings (clusters
+`boot-divergent-missing-factories-a11`, `hbc62-unsupported-layout`,
+`hbc90-debuginfo-overrun`), as are the a19-a23 problems
+(`deps-peer-conflict-npm-install`: `@react-navigation/native@7.0.0` inferred
+against `stack@7.10.24`'s `^7.3.18` peer; `boot-stub-missing-expo-native-ExpoFetchModule`;
+`boot-original-killed-sigterm-no-trace`; two stub-host gaps). The INCONCLUSIVE
+rows say the stub host could not boot the original, not that the export is
+wrong. RN versions marked inferred are the exporter's dependency inference
+(its numbers can differ from the real one: Folder Player infers 0.85.3 for a
+true 0.86.3); the others come from the app's repo. Every row here exported
+and parsed; 6 of 13 booted EQUIVALENT, 1 is DIVERGENT (fixed since).
+
 Also EQUIVALENT outside the corpus: Ignite (MIT, Expo, both phases) and
 BlueWallet (MIT, bare RN 0.88, register phase). Every decompiler bug the
 corpus exposed on the way (about twenty) has a construct fixture and a gate
