@@ -639,3 +639,19 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     });
   }
 }
+
+// destrreg-1130 (spec 16 §8.7): a header-committed stage register read after
+// the run (fixture 630, hooks-style `[on, setOn]` deps) is restored by a
+// `reg = slot` copy after the pattern instead of refusing the whole pattern
+// (3a531a80 refused ~89 react-navigation sites). The VM equivalence of the
+// recovered output is pinned by sweep-1130-destructure-reread.test.ts.
+// v84/v94 still refuse (different shape, not yet diagnosed; see handoff).
+for (const version of ["v96", "v98", "v99"]) {
+  test(`destructure: 630-destructure-captured-target-reread (${version}) — the stage copy keeps the pattern`, () => {
+    const code = decompileFixture("630-destructure-captured-target-reread", version);
+    const at = code.indexOf("function useToggle(");
+    const body = code.slice(at, code.indexOf("\n    }", at));
+    assert.match(body, /\[(_e\d+_\d+), (_e\d+_\d+)\] = [^;]+;\s*let (r\d+) = \1;/);
+    assert.doesNotMatch(body, /__hbc_iterBegin\(/);
+  });
+}

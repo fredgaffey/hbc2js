@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, effectSequence, parsesInContextOf, walk } from "../ast.ts";
+import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, identUses, isRegisterName, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -188,7 +188,8 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     if (!sameJson(after.slice(head, head + lead.length), lead)) return { ok: false, reason: "the peeled lead was not re-emitted verbatim" };
   }
   const ah = head + lead.length;
-  if (tailAfter !== ah + 1 + restore.length) return { ok: false, reason: "destructure did not replace the run with exactly one statement" };
+  const copies = site.kind === "array" ? (site.copies ?? []) : [];
+  if (tailAfter !== ah + 1 + restore.length + copies.length) return { ok: false, reason: "destructure did not replace the run with exactly one statement" };
   for (const [k, name] of restore.entries()) {
     const r = after[ah + k]!;
     if (r.k !== "expr" || r.expr.k !== "assign" || r.expr.target.k !== "ident" || r.expr.target.name !== name || r.expr.value.k !== "lit" || r.expr.value.text !== "undefined") return { ok: false, reason: "destructure wrote something other than the sentinel restores before the pattern" };
@@ -223,6 +224,40 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   for (const s of matchedRun) if (s.k === "labeled") labels.add(s.label);
   const free = freeLabelRefs(after);
   if ([...labels].some((l) => free.has(l))) return { ok: false, reason: "label-escape" };
+
+  // §8.7: each `reg = from` after the pattern restores a stage register
+  // the run left holding the value it copied into `from`. Re-derived here:
+  // the statement is exactly that copy, `from` is a pattern binding this
+  // function declares and writes once anywhere (nested closures included),
+  // the run's only write of it is `from = reg`, the run never writes `reg`
+  // after it, and `reg` is not live into an exception handler.
+  {
+    const bound = new Set<string>();
+    const bind = (p: Pattern): void => {
+      if (p.k === "pid") bound.add(p.name);
+      else if (p.k === "parr") {
+        for (const el of p.elements) if (el.k !== "hole") bind(el.target);
+      }
+    };
+    bind(written.expr.pattern);
+    for (const [k, c] of copies.entries()) {
+      const s = after[ah + restore.length + 1 + k]!;
+      if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.target.name !== c.reg || s.expr.value.k !== "ident" || s.expr.value.name !== c.from || !isRegisterName(c.reg) || !bound.has(c.from)) return { ok: false, reason: "a stage copy after the pattern is not a register copy of a pattern binding" };
+      if (isRegisterName(c.from) || !fnBody.some((d) => d.k === "decl" && d.names.includes(c.from)) || identUses(fnBody, c.from).writes !== 1) return { ok: false, reason: `the stage copy source ${c.from} is not a once-written own binding` };
+      let header = 0;
+      walk(matchedRun, { expr: (e) => {
+        if (e.k === "assign" && e.target.k === "ident" && e.target.name === c.from && e.value.k === "ident" && e.value.name === c.reg) header++;
+      } });
+      // The copy heads a unit block (hermesc's header), and nothing from that
+      // block on writes `reg` (statement order, not the matcher's code).
+      let at = -1;
+      matchedRun.forEach((u, i) => {
+        if (at < 0 && u.k === "labeled" && u.body[0]?.k === "expr" && u.body[0].expr.k === "assign" && u.body[0].expr.target.k === "ident" && u.body[0].expr.target.name === c.from && u.body[0].expr.value.k === "ident" && u.body[0].expr.value.name === c.reg) at = i;
+      });
+      if (header !== 1 || at < 0 || (defUse(matchedRun.slice(at)).get(c.reg)?.defs.length ?? 0) > 0) return { ok: false, reason: `the run does not leave ${c.reg} equal to ${c.from}` };
+      if (exceptionLiveRegisters(fnBody, before).has(c.reg)) return { ok: false, reason: `the stage copy ${c.reg} is live into a handler` };
+    }
+  }
 
   // Sweep 7 #37633: every register the matched run wrote and the
   // replacement no longer writes must be dead after the run (no read before a

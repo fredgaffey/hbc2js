@@ -42,7 +42,7 @@
 // implemented — a nested object/array target is refused,
 // `non-register-target`) and the 3-argument rest form.
 import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, identUses, isRegisterName, walk } from "../ast.ts";
+import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
@@ -124,6 +124,11 @@ export interface ArrayPatternSite {
    *  rewrite deletes although code outside the run still reads them. The
    *  writer re-emits `u = undefined` for each, just before the pattern. */
   readonly restore: readonly string[];
+  /** §8.7: stage registers a header copied into a captured slot (`_e0_0 =
+   *  r7`) and that code after the run still reads. The slot is written
+   *  nowhere else in the function, so the writer re-emits `r7 = _e0_0` just
+   *  after the pattern. Absent when empty. */
+  readonly copies?: readonly StageCopy[];
   /** §8.3: statements the anchor block ran before `__hbc_iterBegin`
    *  (unrelated loads, TDZ checks) — peeled out of the label verbatim; the
    *  writer re-emits them, in order, before the pattern. */
@@ -666,16 +671,48 @@ function isDeadFrom(list: readonly Stmt[], fromIdx: number, reg: string): boolea
  *  into a different target (`_e0_0 = r7`). The pattern binds only the target,
  *  so a read of the stage register after the unit (a hooks deps array
  *  `[r7, r6]`) would see nothing: those registers join state-escapes. */
-function headStage(stages: string[], prevStage: string, el: ArrayElement): ArrayElement {
-  if (el.hole !== true && el.target !== undefined && el.target !== prevStage) stages.push(prevStage);
+/** `to = from` (both plain identifiers). */
+export function isCopyStmt(s: Stmt | undefined, to: string, from: string): boolean {
+  return s !== undefined && s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === to && s.expr.value.k === "ident" && s.expr.value.name === from;
+}
+export interface StageCopy { readonly reg: string; readonly from: string }
+function headStage(stages: StageCopy[], prevStage: string, el: ArrayElement): ArrayElement {
+  if (el.hole !== true && el.target !== undefined && el.target !== prevStage) stages.push({ reg: prevStage, from: el.target });
   return el;
 }
 
 /** A stage register that is also some element's own target (hermesc reuses
  *  `a`'s stage as `b`'s direct-commit register) is bound by the pattern. */
-function liveStages(stages: readonly string[], elements: readonly ArrayElement[]): string[] {
+function liveStages(stages: readonly StageCopy[], elements: readonly ArrayElement[]): StageCopy[] {
   const bound = new Set(elements.map((e) => e.target));
-  return stages.filter((r) => !bound.has(r));
+  return stages.filter((c) => !bound.has(c.reg));
+}
+
+/** §8.7: the live stage registers read after the run, as `reg = from`
+ *  copies to re-emit after the pattern; null when one is read later but
+ *  cannot be restored. A copy is exact only when the slot still holds the
+ *  stage value at the run's end: `from` is a name this function declares
+ *  (a captured slot of its own environment, so every writer is lexically
+ *  inside `fnBody`), written exactly once in the whole function including
+ *  nested closures (the header copy -- no iterator callback can change it),
+ *  and the run does not write `reg` after that copy. A register live into
+ *  an exception handler is refused (the copy runs only on normal exit). */
+function stageCopies(stages: readonly StageCopy[], elements: readonly ArrayElement[], run: readonly Stmt[], afterDefUse: ReadonlyMap<string, { readonly defs: readonly number[]; readonly reads: readonly number[] }>, fnBody: readonly Stmt[], rawList: readonly Stmt[]): StageCopy[] | null {
+  const out: StageCopy[] = [];
+  for (const c of liveStages(stages, elements)) {
+    const du = afterDefUse.get(c.reg);
+    if (du === undefined) continue;
+    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
+    if (!du.reads.some((r) => r <= firstDef)) continue;
+    if (out.some((o) => o.reg === c.reg)) return null;
+    if (isRegisterName(c.from) || !fnBody.some((s) => s.k === "decl" && s.names.includes(c.from))) return null;
+    if (identUses(fnBody, c.from).writes !== 1) return null;
+    const h = run.findIndex((u) => u.k === "labeled" && isCopyStmt(u.body[0], c.from, c.reg));
+    if (h < 0 || (defUse(run.slice(h)).get(c.reg)?.defs.length ?? 0) > 0) return null;
+    if (exceptionLiveRegisters(fnBody, rawList).has(c.reg)) return null;
+    out.push(c);
+  }
+  return out;
 }
 
 function resolvePending(list: readonly Stmt[], fromIdx: number, prevStage: string, resolvedHead: string | null, prevInit: Expr | undefined): ArrayElement | null {
@@ -1154,7 +1191,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // block binds nothing, so there is no staged value pending).
   let prevStage: string | null = proResolved ? null : pro.rawTarget;
   let prevInit = proInit;
-  const stages: string[] = [];
+  const stages: StageCopy[] = [];
   sentinels.push(pro.u);
   let idx = startIndex + 1;
   const rIter = pro.rIter;
@@ -1228,20 +1265,22 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // would observe the *matched run's* stale value is a real escape.
   const after = ext.slice(endIndex);
   const afterDefUse = defUse(after);
-  for (const reg of [rIter, rNextFn, ...prevDone, ...liveStages(stages, elements), ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
+  for (const reg of [rIter, rNextFn, ...prevDone, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
     if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
   }
   const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
-  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, restore)) return null; // state-escapes
-  return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore };
+  const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterDefUse, fnBody, rawList);
+  if (copies === null) return null; // state-escapes
+  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
+  return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore, ...(copies.length > 0 ? { copies } : {}) };
 }
 
 /** §8.1: completes an array site whose last unit is the rest block at
  *  `list[idx]` (no close block follows: the loop exhausts the iterator). */
-function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly string[]): ArrayPatternSite | null {
+function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly StageCopy[]): ArrayPatternSite | null {
   if (hoisted.some((h) => h !== rest.oneOutside)) return null; // broken-threading
   if (!isUndefinedSentinel(rest.u, fnBody)) return null; // not-undefined-guard
   const elements = [...elems];
@@ -1268,15 +1307,17 @@ function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readon
   }
   const endIndex = idx + 1;
   const afterDefUse = defUse(ext.slice(endIndex));
-  for (const reg of [rIter, rNextFn, ...rest.scratch, ...liveStages(stages, elements), ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
+  for (const reg of [rIter, rNextFn, ...rest.scratch, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
     if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
   }
   const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
-  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, restore)) return null; // state-escapes
-  return { kind: "array", startIndex, endIndex, source, elements, rIter, rNextFn, restore };
+  const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterDefUse, fnBody, rawList);
+  if (copies === null) return null; // state-escapes
+  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
+  return { kind: "array", startIndex, endIndex, source, elements, rIter, rNextFn, restore, ...(copies.length > 0 ? { copies } : {}) };
 }
 
 /** #37634: the role-by-role state-escapes sets above miss a scratch register
@@ -1531,5 +1572,6 @@ export function rewriteList(list: readonly Stmt[], site: DestructureSite): reado
   const stmt: Stmt = { k: "expr", expr: { k: "destructure", pattern, source: site.source } };
   const restores: Stmt[] = (site.kind === "array" ? site.restore : []).map((name) => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name }, value: { k: "lit", text: "undefined" } } }) as Stmt);
   const lead = site.kind === "array" ? (site.lead ?? []) : [];
-  return [...list.slice(0, site.startIndex), ...lead, ...restores, stmt, ...list.slice(site.endIndex)];
+  const copies: Stmt[] = (site.kind === "array" ? (site.copies ?? []) : []).map((c) => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name: c.reg }, value: { k: "ident", name: c.from } } }) as Stmt);
+  return [...list.slice(0, site.startIndex), ...lead, ...restores, stmt, ...copies, ...list.slice(site.endIndex)];
 }
