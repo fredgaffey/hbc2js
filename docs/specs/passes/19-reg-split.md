@@ -292,6 +292,27 @@ re-running §4.2). Obligations, all mandatory:
      unchanged, so loop-carried values and try→catch flows still stay one
      web. Census: rn-template 967 → 117, react-navigation 3,364 → see the
      landing commit.
+   * **Second refinement (regsplit2-1130).** Of the 117 / 683 remaining
+     refusals, 73 / 141 were a loop header as *u*, 0 / 378 an `iife`
+     (react-navigation's module wrapper), 44 / 163 "reached" a use
+     statement that itself rewrites the register before reading it
+     (`f((r1 = "n", r1))`). Now: a `while`/`for` header *u* that only reads
+     `reg` is reached iff the loop's fixpoint entry flag is set, a
+     `do-while` test iff body end ∪ `continue` is (`for-in`/`for-of`
+     headers, headers that write `reg`, and loop headers as *d* stay
+     conservative); an `iife` body is walked in place with its `return`s
+     resuming after it (no jump crosses it); and for a use statement that
+     also writes `reg`, an own evaluation-order walk of `after`'s copy keeps
+     only the reads before the first unconditional nested write as
+     "exposed" to outside defs, and requires every later read to carry that
+     write's exact name (a write in a conditional position — `&&`/`||`/`??`
+     right, `?:` arm, optional tail — or an unmodelled expression kind falls
+     back to "every occurrence agrees"). That last check also closes a
+     latent gap: a shielded read misnamed relative to its in-statement
+     write was accepted before. Census: rn-template 117 → 40,
+     react-navigation 683 → 167; every remainder is a genuine "reaches"
+     disagreement (e.g. match.ts treats `return` inside an `iife` as a
+     frame exit — the checker refuses those splits).
    * Statement numbering descends into `for-in`/`for-of` bodies and
      `finally` blocks exactly as `defUse` does (it used to skip them,
      misaligning every later index).

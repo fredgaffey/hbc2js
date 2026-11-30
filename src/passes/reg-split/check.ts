@@ -482,14 +482,16 @@ function reachesSeq(geo: Geometry, defPositions: readonly number[], reg: string,
  *  (`break L` contributions), loop exits and back edges (iterated to a
  *  fixpoint), and carried into a `catch` handler from *every* point of the
  *  `try` block. Reaching `u` with the flag set means `R(d, u)`. Anything
- *  this walk does not model exactly — a loop header, `iife`, `finally`,
- *  `classdecl`/`raw`, an unresolved jump target, a repeated node — answers
- *  "related" (the conservative side). Different algorithm from match.ts's
+ *  this walk does not model exactly — a loop header as `d`, a
+ *  `for-in`/`for-of` header or a header that also writes `reg` as `u`,
+ *  `finally`, `classdecl`/`raw`, an unresolved jump target, a repeated
+ *  node — answers "related" (the conservative side). An inline `iife` body
+ *  is walked in place, its `return`s resuming after it. Different algorithm from match.ts's
  *  reaching-definitions fixpoint by design: it follows one pair, not sets. */
-function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: number, uIdx: number): boolean {
+function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: number, uIdx: number, uHeaderDefs: boolean): boolean {
   const idxOf = geo.idxOf;
   if (idxOf === null) return true;
-  interface Target { readonly label: string | null; readonly kind: "loop" | "switch" | "block"; brk: boolean; cont: boolean }
+  interface Target { readonly label: string | null; readonly kind: "loop" | "switch" | "block" | "fn"; brk: boolean; cont: boolean }
   const targets: Target[] = [];
   const tryLive: boolean[] = [];
   let found = false;
@@ -500,6 +502,7 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
   const resolve = (label: string | null, isContinue: boolean): Target | undefined => {
     for (let i = targets.length - 1; i >= 0; i--) {
       const t = targets[i]!;
+      if (t.kind === "fn") return undefined; // jumps never cross the iife's function boundary
       if (label !== null ? t.label === label : t.kind === "loop" || (!isContinue && t.kind === "switch")) return isContinue && t.kind !== "loop" ? undefined : t;
     }
     return undefined;
@@ -517,9 +520,16 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
     const i = idxOf.get(st);
     if (i === undefined) { bail = true; return false; }
     const isLoopStmt = st.k === "while" || st.k === "do-while" || st.k === "for" || st.k === "for-in" || st.k === "for-of";
-    if (isLoopStmt && (i === uIdx || i === dIdx)) { bail = true; return false; }
+    // A loop header as `u` is modelled when its only occurrences of `reg`
+    // are reads and the loop is `while`/`for` (every header read happens at
+    // loop entry or after an iteration, i.e. under the fixpoint entry flag)
+    // or `do-while` (its test runs after the body, under end ∪ continue).
+    // `for-in`/`for-of` headers, a header that also writes `reg`, and a loop
+    // header as `d` stay conservative.
+    const uLoop = isLoopStmt && i === uIdx && !uHeaderDefs && (st.k === "while" || st.k === "do-while" || st.k === "for");
+    if (isLoopStmt && (i === uIdx || i === dIdx) && !uLoop) { bail = true; return false; }
     markTry(f);
-    if (i === uIdx && f) { found = true; return false; }
+    if (i === uIdx && f && st.k !== "do-while") { found = true; return false; }
     if (i === dIdx) { f = true; markTry(f); }
     switch (st.k) {
       case "expr":
@@ -530,9 +540,21 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
       case "comment":
       case "directive":
         return f;
-      case "return":
+      case "return": {
+        // Inside an inline `iife` body a `return` leaves only the iife:
+        // flow resumes after it (the iife's own "break").
+        for (let j = targets.length - 1; j >= 0; j--) if (targets[j]!.kind === "fn") { targets[j]!.brk ||= f; break; }
+        return false;
+      }
       case "throw":
         return false; // a throw inside a try already reached its handler via markTry
+      case "iife": {
+        const t: Target = { label: null, kind: "fn", brk: false, cont: false };
+        targets.push(t);
+        const end = walk(st.body, f);
+        targets.pop();
+        return end || t.brk;
+      }
       case "if": {
         const a = walk(st.then, f);
         const b = walk(st.else, f);
@@ -578,6 +600,7 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
           entry = next;
         }
         if (entry !== (f || end || t.cont)) { bail = true; return false; }
+        if (uLoop && (st.k === "do-while" ? end || t.cont : entry)) { found = true; return false; }
         return entry || end || t.cont || t.brk;
       }
       case "try": {
@@ -590,12 +613,110 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
         return blockEnd || handlerEnd;
       }
       default:
-        bail = true; // iife, classdecl, raw, anything unmodelled
+        bail = true; // classdecl, raw, anything unmodelled
         return false;
     }
   };
   walk(fnBody, dIdx === -1);
   return found || bail;
+}
+
+/** Intra-statement refinement for a use statement `u` that also writes
+ *  `reg` (`(r1 = "x", f(r1))`): this checker's own evaluation-order walk of
+ *  `after`'s copy of `u`. A read of `reg` before any write in the statement
+ *  is *exposed* (it sees whatever reaches the statement); a read after an
+ *  unconditional nested write sees that write, and must carry its exact
+ *  name — checked here, so a shielded read never escapes validation.
+ *  Answers `null` (fall back to "every occurrence must agree") for any
+ *  statement or expression kind it does not model, and for a write in a
+ *  conditionally evaluated position (`&&`/`||`/`??` right, `?:` arms,
+ *  optional-chain tails). `"bad"` = a shielded read misnamed. */
+function intraExposed(st: Stmt, reg: string): readonly string[] | "bad" | null {
+  let e: import("../ast.ts").Expr;
+  if (st.k === "expr") e = st.expr;
+  else if ((st.k === "return" || st.k === "throw") && st.arg !== null) e = st.arg;
+  else return null;
+  const exposed: string[] = [];
+  let cur: string | null = null;
+  let unknown = false;
+  let bad = false;
+  const is = (name: string): boolean => stripName(name) === reg;
+  const go = (x: import("../ast.ts").Expr, cond: boolean): void => {
+    if (unknown || bad) return;
+    switch (x.k) {
+      case "ident":
+        if (!is(x.name)) return;
+        if (cur === null) exposed.push(x.name);
+        else if (x.name !== cur) bad = true;
+        return;
+      case "lit":
+      case "this":
+      case "regex":
+      case "argumentsObject":
+        return;
+      case "member":
+        go(x.obj, cond);
+        if (x.computed) go(x.prop, cond);
+        return;
+      case "optmember":
+        go(x.obj, cond);
+        if (x.computed) go(x.prop, true);
+        return;
+      case "call":
+      case "new":
+        go(x.callee, cond);
+        for (const a of x.args) go(a, cond);
+        return;
+      case "optcall":
+        go(x.callee, cond);
+        for (const a of x.args) go(a, true);
+        return;
+      case "bin":
+        go(x.left, cond);
+        go(x.right, cond);
+        return;
+      case "logical":
+        go(x.left, cond);
+        go(x.right, true);
+        return;
+      case "cond":
+        go(x.test, cond);
+        go(x.then, true);
+        go(x.else, true);
+        return;
+      case "unary":
+        go(x.arg, cond);
+        return;
+      case "array":
+        for (const el of x.elements) go(el, cond);
+        return;
+      case "seq":
+      case "template":
+        for (const el of x.exprs) go(el, cond);
+        return;
+      case "assign":
+        if (x.target.k === "ident") {
+          go(x.value, cond);
+          if (!is(x.target.name)) return;
+          if (cond) { unknown = true; return; }
+          cur = x.target.name;
+          return;
+        }
+        if (x.target.k === "member") {
+          go(x.target, cond);
+          go(x.value, cond);
+          return;
+        }
+        unknown = true;
+        return;
+      default:
+        unknown = true; // object, spread, tagged, func, jsx, destructure, ...
+        return;
+    }
+  };
+  go(e, false);
+  if (bad) return "bad";
+  return unknown ? null : exposed;
 }
 
 /** Every register whose split must be validated: those `after`'s `decl`
@@ -664,6 +785,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
   const tryBlockOf = new Map<number, Set<number>>();
   markTryBlocks(before, tryBlockOf);
   const geo2: Geometry = { ...geo, tryBlockOf };
+  const geoAfter = buildGeometry(after); // same statement numbering (bijection above)
 
   // Map each original occurrence (by its position in `beforeOccs`) to the
   // name it was given in `after` — the ground truth for "same name" below.
@@ -691,9 +813,15 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
     for (const dIdx of defPositions) {
       const dNames = nameOfDef(dIdx);
       for (const uIdx of uses) {
-        const uNames = (occIndexOfUse.get(uIdx) ?? []).map((i) => nameAt[i]!);
+        let uNames = (occIndexOfUse.get(uIdx) ?? []).map((i) => nameAt[i]!);
+        if (occIndexOfDef.has(uIdx) && dIdx !== uIdx) {
+          const afterU = geoAfter.statements.get(uIdx);
+          const ex = afterU === undefined ? null : intraExposed(afterU, reg);
+          if (ex === "bad") return { ok: false, reason: "coarse-reach-crosses-split" };
+          if (ex !== null) uNames = [...ex];
+        }
         if (dNames.every((dn) => uNames.every((un) => un === dn))) continue; // same name: nothing to prove
-        const related = sharesLoop(geo2, dIdx, uIdx) || reachesCatch(geo2, dIdx, uIdx) || (reachesSeq(geo2, defPositions, reg, dIdx, uIdx) && pathReaches(geo2, before, reg, dIdx, uIdx));
+        const related = sharesLoop(geo2, dIdx, uIdx) || reachesCatch(geo2, dIdx, uIdx) || (reachesSeq(geo2, defPositions, reg, dIdx, uIdx) && pathReaches(geo2, before, reg, dIdx, uIdx, occIndexOfDef.has(uIdx)));
         if (related) return { ok: false, reason: "coarse-reach-crosses-split" };
       }
     }

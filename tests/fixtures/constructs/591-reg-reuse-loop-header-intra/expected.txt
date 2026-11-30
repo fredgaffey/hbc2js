@@ -1,0 +1,18 @@
+len 4
+cur 1
+cur 2
+cur 5
+3
+len 1
+cur 9
+1
+v 3
+5
+v 3
+6
+v0 4
+4
+'1'
+number:2
+boolean:true
+other:null

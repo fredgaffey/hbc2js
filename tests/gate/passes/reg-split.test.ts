@@ -294,3 +294,116 @@ test("checker statement numbering descends into for-in bodies (aligned with defU
   assert.ok(matched);
   assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
 });
+
+const doWhile = (body: readonly Stmt[], test: Expr): Stmt => ({ k: "do-while", label: null, body, test });
+const whileStmt = (test: Expr, body: readonly Stmt[]): Stmt => ({ k: "while", label: null, test, body });
+
+test("loop-header use (regsplit2-1130): a do-while test reading only the body's redefinition splits from the value before the loop", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    doWhile([set("r0", id("r1")), printCall(id("r0"))], bin("<", id("r0"), lit("5"))),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
+});
+
+test("loop-header use (regsplit2-1130): a while test after a labeled-block redefinition on every path splits from the earlier value", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    labeled("L0", [ifStmt(id("r1"), [set("r0", lit("2")), brk("L0")]), set("r0", lit("3"))]),
+    whileStmt(bin("<", id("r0"), lit("9")), [set("r0", bin("+", id("r0"), lit("1")))]),
+    printCall(id("r0")),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
+});
+
+test("loop-header use (regsplit2-1130): a do-while body that may skip the redefinition keeps one web; a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    doWhile([ifStmt(id("r1"), [set("r0", id("r1"))])], bin("<", id("r0"), lit("5"))),
+  ];
+  assert.equal(match(before, ctxFor(before)), null);
+  const forged = rename(before, (_s, i) => i >= 3, "r0", "r0_2");
+  forged[0] = declStmt(["r0", "r0_2", "r1"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+const seq = (...exprs: Expr[]): Expr => ({ k: "seq", exprs });
+
+test("intra-statement kill (regsplit2-1130): a read after a nested redefinition in the same statement splits from the earlier value", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    ifStmt(id("x"), [set("r1", lit("1")), printCall(id("r1")), ret(null)]),
+    set("r0", { k: "call", callee: id("f"), args: [seq(assignExpr(id("r1"), lit("2")), id("r1")), id("r1")] }),
+    printCall(id("r0")),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r1", "r1_2"]);
+});
+
+test("intra-statement kill (regsplit2-1130): a read before the nested redefinition, a conditional redefinition, or a misnamed shielded read is refused (the last was accepted before: a latent checker gap)", () => {
+  const base = (stmt: Stmt): Stmt[] => [declStmt(["r1"]), set("r1", lit("1")), printCall(id("r1")), stmt];
+  const forge = (before: readonly Stmt[]): Stmt[] => {
+    const f = rename(before, (_s, i) => i >= 3, "r1", "r1_2");
+    f[0] = declStmt(["r1", "r1_2"]);
+    return f;
+  };
+  const readFirst = base(printCall(id("r1"), assignExpr(id("r1"), lit("2")), id("r1")));
+  assert.deepEqual(check(readFirst, forge(readFirst), ctxFor(readFirst)), { ok: false, reason: "coarse-reach-crosses-split" });
+  const condDef = base(printCall({ k: "logical", op: "&&", left: id("x"), right: assignExpr(id("r1"), lit("2")) }, id("r1")));
+  assert.deepEqual(check(condDef, forge(condDef), ctxFor(condDef)), { ok: false, reason: "coarse-reach-crosses-split" });
+  const ok = base(printCall(assignExpr(id("r1"), lit("2")), id("r1")));
+  const misnamed = forge(ok);
+  misnamed[3] = printCall(assignExpr(id("r1_2"), lit("2")), id("r1"));
+  assert.deepEqual(check(ok, misnamed, ctxFor(ok)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+const iife = (body: readonly Stmt[]): Stmt => ({ k: "iife", body });
+
+test("iife wrapper (regsplit2-1130): a redefinition on every path through an inline `(function () { … })()` body splits from the earlier value", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    iife([labeled("L0", [ifStmt(id("r1"), [set("r0", lit("2")), brk("L0")]), set("r0", lit("3"))]), printCall(id("r0"))]),
+    printCall(id("r0")),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
+});
+
+test("iife wrapper (regsplit2-1130): a `return` inside the iife resumes after it, so match's split treating it as a frame exit is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    iife([ifStmt(id("r1"), [set("r0", lit("2")), ret(null)]), set("r0", lit("3")), printCall(id("r0"))]),
+    printCall(id("r0")),
+  ];
+  const m = match(before, ctxFor(before));
+  if (m !== null) assert.deepEqual(check(before, rewrite(m), ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+test("iife wrapper (regsplit2-1130): an early `return` out of the iife that skips the redefinition keeps one web; a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    iife([ifStmt(id("r1"), [ret(null)]), set("r0", lit("3")), printCall(id("r0"))]),
+    printCall(id("r0")),
+  ];
+  const forged = rename(before, (_s, i) => i >= 3, "r0", "r0_2");
+  forged[0] = declStmt(["r0", "r0_2", "r1"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
