@@ -27,6 +27,10 @@ import { join } from "node:path";
 import { parse } from "@babel/parser";
 import traverseMod from "@babel/traverse";
 import { decompile, decompileParallel } from "../../src/decompile.ts";
+import { decodeFunction } from "../../src/disasm/decode.ts";
+import type { Instruction } from "../../src/disasm/decode.ts";
+import { writtenRegisters } from "../../src/cfg/reg-effects.ts";
+import type { HbcModule } from "../../src/parse/module.ts";
 import type { DecompileResult } from "../../src/decompile.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,7 +48,32 @@ const HOST = new Set([
   "nativeModuleProxy", "__turboModuleProxy", "RN$Bridgeless", "atob", "btoa",
   "structuredClone", "Event", "EventTarget", "DOMException", "crypto", "document", "print",
 ]);
-const isGlobal = (n: string): boolean => HOST.has(n) || n in globalThis;
+const isGlobal = (n: string, extra?: ReadonlySet<string>): boolean => HOST.has(n) || extra?.has(n) === true || n in globalThis;
+/** Names the bytecode itself accesses on the global object: every
+ *  `TryGetById`/`TryPutById*` (hermesc's undeclared-variable read/write) and
+ *  every `GetById`/`PutById*` whose object register was last written by
+ *  `GetGlobalObject` (a linear scan; over-approximating only widens the set
+ *  of names that may legitimately print bare). Such a name in the output is
+ *  faithful, not a leaked binding (sweep 2026-11-30, fixture 507). */
+export function bytecodeGlobals(mod: HbcModule): Set<string> {
+  const out = new Set<string>();
+  for (let fi = 0; fi < mod.functions.length; fi++) {
+    let ins: readonly Instruction[];
+    try { ins = decodeFunction(mod, fi).instructions; } catch { continue; }
+    const glob = new Set<number>();
+    for (const x of ins) {
+      const str = x.operands.find((o) => o.role === "string");
+      const objIdx = /^(Put|TryPut)ById/.test(x.name) ? 0 : /^(Get|TryGet)ById/.test(x.name) ? 1 : -1;
+      if (str !== undefined && objIdx >= 0 && (x.name.startsWith("Try") || glob.has(x.operands[objIdx]!.value))) {
+        const t = mod.strings.get(str.value);
+        if (typeof t === "string") out.add(t);
+      }
+      for (const w of writtenRegisters(x)) glob.delete(w);
+      if (x.name === "GetGlobalObject") glob.add(x.operands[0]!.value);
+    }
+  }
+  return out;
+}
 /** Names the ORIGINAL bundle source itself reads free (RN host globals such as
  *  `nativeRuntimeScheduler`); `--host-from <bundle.js>` adds them to HOST. */
 export function addHostFrom(src: string): number {
@@ -79,7 +108,7 @@ export interface Finding {
 }
 
 /** Run every static check over one decompiled program. */
-export function staticFindings(code: string, app: string, hbc: number): Finding[] {
+export function staticFindings(code: string, app: string, hbc: number, globals?: ReadonlySet<string>): Finding[] {
   const out: Finding[] = [];
   const add = (fn: number, check: string, sig: string, detail: string, line?: number): void => {
     out.push({ app, hbc, fn, check, sig: `${check}:${sig}`, detail: detail.slice(0, 300), ...(line ? { line } : {}) });
@@ -215,7 +244,7 @@ export function staticFindings(code: string, app: string, hbc: number): Finding[
     ReferencedIdentifier(p: any) {
       const n = p.node.name;
       if (p.parentPath.isUnaryExpression({ operator: "typeof" })) return;
-      if (p.scope.getBinding(n) !== undefined || isGlobal(n)) return;
+      if (p.scope.getBinding(n) !== undefined || isGlobal(n, globals)) return;
       if (p.isJSXIdentifier()) return;
       add(fnAt(p), "FREE", `${nameShape(n)}@${ctxShape(p)}`, n, p.node.loc?.start.line);
     },
@@ -223,7 +252,7 @@ export function staticFindings(code: string, app: string, hbc: number): Finding[
     AssignmentExpression(p: any) {
       const l = p.node.left;
       if (l.type !== "Identifier") return;
-      if (p.scope.getBinding(l.name) !== undefined || isGlobal(l.name)) return;
+      if (p.scope.getBinding(l.name) !== undefined || isGlobal(l.name, globals)) return;
       add(fnAt(p), "FREE", `${nameShape(l.name)}@assign-target${ctxShape(p).includes(":") ? ctxShape(p).slice(ctxShape(p).indexOf(":")) : ""}`, l.name);
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -358,7 +387,7 @@ async function main(): Promise<void> {
   const warns = warnFindings(res, app, hbc);
   const warnHist: Record<string, number> = {};
   for (const w of warns) warnHist[w.sig] = (warnHist[w.sig] ?? 0) + 1;
-  const findings = [...staticFindings(res.code, app, hbc), ...warns.filter((w) => !NOISE(w.sig))];
+  const findings = [...staticFindings(res.code, app, hbc, bytecodeGlobals(res.module)), ...warns.filter((w) => !NOISE(w.sig))];
   writeFileSync(join(outDir, "findings.jsonl"), findings.map((f) => JSON.stringify(f)).join("\n") + "\n");
   const byCheck: Record<string, number> = {}; const fnsByCheck: Record<string, Set<number>> = {};
   for (const f of findings) { byCheck[f.check] = (byCheck[f.check] ?? 0) + 1; (fnsByCheck[f.check] ??= new Set()).add(f.fn); }
