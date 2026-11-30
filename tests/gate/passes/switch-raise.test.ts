@@ -5,7 +5,7 @@
 // the .obf variants, and the §7 corpus metric floors. Every assertion is a
 // rung-owned property, never exact shared-fixture output.
 //
-// S2 (the `JStrictEqual` compare chain, catalogue row 6) is blocked on F13
+// S2 (the `JStrictEqual` compare chain, catalogue row 6) is the stage-B rung `switch-chain` (tests/gate/passes/switch-chain.test.ts)
 // and matches nothing yet (spec §4), so targets 09/10 — compare chains at
 // every corpus version — are asserted *unchanged* by this rung, not raised.
 import { test } from "node:test";
@@ -204,7 +204,7 @@ test("52: real fall-through is emitted — adjacent case labels with no break be
   }
 });
 
-test("09/10 (compare chains — S2 territory, blocked on F13): switch-raise changes nothing", () => {
+test("09/10 (compare chains — S2 territory, raised by switch-chain at stage B): switch-raise changes nothing", () => {
   for (const name of ["09-switch-fallthrough", "10-switch-no-fallthrough"]) {
     for (const v of [94, 99]) {
       const bytes = fixture(name, `v${v}.hbc`);
