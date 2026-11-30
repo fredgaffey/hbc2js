@@ -29,6 +29,20 @@ original does not boot under the stub host, and the findings filed.
   try-tail (hoist a try's over-reaching tail), label-clean-late,
   web-dead-store (R19, spec 35), babel-async (Babel's `asyncToGenerator`
   helper recovered as `async function`, spec 34), call-shape-late.
+- call-shape folds `Reflect.apply` over a closure proven never to read `this`
+  (env slots across closure copies, and register callees loaded from them),
+  and method reads split from their call; a late call-shape rerun after
+  reg-split; private fields fold a comma-expression copy of the symbol;
+  var-naming names more bindings (`typeof`, string concatenation, getter
+  calls, loop-indexed elements, reserved properties); yield-loop treats
+  `__pc`-guarded regions an arm cannot satisfy as transparent.
+- `HBC2JS_PASS_TIMING=1` prints per-pass CPU time.
+- Boot stub host: Reanimated 3's native part; unknown SCREAMING_CASE constants
+  on a stub native module read `undefined`; a `Reflect.apply(...
+  .requireNativeModule, this, ["X"])` lookup counts as evidence; Re.Pack
+  fixes (JSI getters read empty, `== null`-throwing binds are required, the
+  rspack entry closure is rendered and run last, `registerComponent` observed
+  behind webpack ES getters and non-configurable AppRegistry namespaces).
 - Extended passes: optional discarded calls fold to a bare `<chain>;`;
   destructuring recovers array holes, array rest (pc-tracked regions),
   captured-binding targets, next-method aliases and single-element patterns;
@@ -52,6 +66,10 @@ original does not boot under the stub host, and the findings filed.
   gate-tested offline (its import graph has no network-capable modules).
 - Harness: a candidate starved past the wall clock is INCONCLUSIVE, not
   DIVERGENT; a real synchronous hang stays DIVERGENT.
+- The new and widened readability passes cost CPU: pass time on the RN
+  template bundle is about a quarter higher than at the start of this
+  release cycle (measured with `HBC2JS_PASS_TIMING`; partly recovered by
+  caching). Output is unchanged by the perf work.
 
 ### Faster
 - `export` of the largest bundles no longer falls back to rendering on the
@@ -63,6 +81,22 @@ original does not boot under the stub host, and the findings filed.
   render traces record each pool decision.
 
 ### Fixed (miscompiles found by sweeps, each with a fixture and gate test)
+- reg-split: registers inside a computed object-literal key are renamed with
+  the rest of the web (the key read the register's earlier value).
+- Destructure: an element register redefined only on a conditional path (an
+  `if` arm, loop, `try` or `switch` case) is still live after the pattern
+  (#37732).
+- expr-rebuild: a store read after a non-abrupt `catch` is exception-live
+  (found by the app fuzzer).
+- var-naming never picks `Infinity`, `NaN`, `undefined`, `arguments`, `eval`
+  or `globalThis` as a binding name (a shadowing `let Infinity` caused a TDZ
+  error; found by the app fuzzer).
+- Liveness audit: spread-rest, the dead-store rungs, optional-chain,
+  method-read, object-literal-arg, global-access and private-fields no longer
+  treat a write inside a nested construct or a `try` as a kill; their checkers
+  re-check the same obligation (shared `liveOnEntry` / exception-live
+  helpers). Every pass's expression walker visits all child fields (computed
+  keys included) through one canonical `exprChildren`.
 - Destructure: a header-committed stage register read after the unit; the rest
   loop's step register; a hole after a reconstructed IIFE; dead-after-run
   proofs now see the enclosing continuation.
