@@ -1,0 +1,147 @@
+; hbc2js disassembly of 700-var-naming-evidence/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=7 strings=23 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=dbg,overflowed  @0x000001f0 size=229
+  0000  DeclareGlobalVar     s11 "Box"
+  0005  DeclareGlobalVar     s17 "getValue"
+  000a  DeclareGlobalVar     s13 "run"
+  000f  DeclareGlobalVar     s15 "fail"
+  0014  DeclareGlobalVar     s7 "b"
+  0019  GetGlobalObject      r2
+  001b  LoadConstUndefined   r1
+  001d  CreateClosure        r3, r1, f1 "Box"
+  0022  PutByIdLoose         r2, r3, #c0, s11 "Box"
+  0028  CreateClosure        r3, r1, f2 "getValue"
+  002d  PutByIdLoose         r2, r3, #c1, s17 "getValue"
+  0033  CreateClosure        r3, r1, f3 "run"
+  0038  PutByIdLoose         r2, r3, #c2, s13 "run"
+  003e  CreateClosure        r3, r1, f4 "fail"
+  0043  PutByIdLoose         r2, r3, #c3, s15 "fail"
+  0049  GetByIdShort         r3, r2, #c0, s11 "Box"
+  004e  GetByIdShort         r4, r3, #c1, s20 "prototype"
+  0053  CreateClosure        r3, r1, f5 ""
+  0058  PutByIdLoose         r4, r3, #c4, s14 "describe"
+  005e  GetByIdShort         r3, r2, #c0, s11 "Box"
+  0063  CreateThisForNew     r4, r3, 1
+  0067  LoadConstUInt8       r10, 3
+  006a  Mov                  r11, r4
+  006d  Construct            r3, r3, 2
+  0071  SelectObject         r3, r4, r3
+  0075  PutByIdLoose         r2, r3, #c5, s7 "b"
+  007b  TryGetById           r5, r2, #c2, s19 "print"
+  0081  GetByIdShort         r6, r2, #c3, s7 "b"
+  0086  GetByIdShort         r4, r6, #c4, s14 "describe"
+  008b  LoadConstString      r3, s6 "t"
+  008f  Call2                r3, r4, r6, r3
+  0094  Call1                r4, r3, r1
+  0098  GetByIdShort         r7, r2, #c5, s13 "run"
+  009d  NewObjectWithBuffer  r6, sh0(numProps=1), lit@0x0000
+  00a3  GetByIdShort         r3, r2, #c3, s7 "b"
+  00a8  PutOwnBySlotIdx      r6, r3, 0
+  00ac  NewArrayWithBuffer   r3, 3, 3, lit@0x0001
+  00b4  Call3                r3, r7, r1, r6, r3
+  00ba  GetByIdShort         r7, r2, #c5, s13 "run"
+  00bf  NewObjectWithBuffer  r6, sh0(numProps=1), lit@0x0000
+  00c5  GetByIdShort         r2, r2, #c3, s7 "b"
+  00ca  PutOwnBySlotIdx      r6, r2, 0
+  00ce  NewArrayWithBuffer   r2, 1, 1, lit@0x000e
+  00d6  Call3                r2, r7, r1, r6, r2
+  00dc  Call4                r2, r5, r1, r4, r3, r2
+  00e3  Ret                  r2
+
+function #1 "Box"  params=2 frame=3 env=0 flags=dbg,overflowed  @0x000002d5 size=15
+  0000  LoadParam            r2, 1
+  0003  LoadThisNS           r1
+  0005  PutByIdLoose         r1, r2, #c0, s22 "v"
+  000b  LoadConstUndefined   r0
+  000d  Ret                  r0
+
+function #2 "getValue"  params=2 frame=2 env=0 flags=dbg,overflowed  @0x000002e4 size=17
+  0000  LoadParam            r1, 1
+  0003  GetByIdShort         r1, r1, #c0, s22 "v"
+  0008  LoadConstUInt8       r0, 2
+  000b  Mul                  r0, r1, r0
+  000f  Ret                  r0
+
+function #3 "run"  params=3 frame=21 env=0 flags=dbg,overflowed  @0x000002f5 size=96
+  0000  LoadParam            r11, 2
+  0003  LoadParam            r8, 1
+  0006  GetByIdShort         r10, r8, #c0, s10 "default"
+  000b  GetGlobalObject      r9
+  000d  GetByIdShort         r8, r9, #c1, s17 "getValue"
+  0012  LoadConstUndefined   r6
+  0014  Call2                r10, r8, r6, r10
+  0019  GetByIdShort         r8, r11, #c2, s8 "length"
+  001e  LoadConstZero        r2
+  0020  Less                 r7, r2, r8
+  0024  LoadConstUInt8       r3, 1
+  0027  LoadConstZero        r1
+  0029  LoadConstZero        r0
+  002b  JmpFalse             L2, r7
+L1:
+  002e  GetByVal             r8, r11, r1
+  0032  Mul                  r8, r8, r10
+  0036  Add                  r0, r0, r8
+  003a  AddN                 r1, r1, r3
+  003e  GetByIdShort         r8, r11, #c2, s8 "length"
+  0043  Mov                  r2, r0
+  0046  JLess                L1, r1, r8
+L2:
+  004a  LoadConstUInt8       r0, 100
+  004d  Mov                  r8, r2
+  0050  JNotLessN            L3, r0, r8
+  0054  GetByIdShort         r9, r9, #c3, s15 "fail"
+  0059  Call2                r8, r9, r6, r2
+L3:
+  005e  Ret                  r8
+
+function #4 "fail"  params=2 frame=13 env=0 flags=dbg,overflowed  @0x00000355 size=64
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  TryGetById           r3, r0, #c0, s12 "Error"
+  000b  LoadConstString      r0, s4 "big "
+  000f  Add                  r4, r0, r1
+  0013  CreateThisForNew     r2, r3, 1
+  0017  Mov                  r5, r2
+  001a  Construct            r0, r3, 2
+  001e  SelectObject         r0, r2, r0
+  0022  PutByIdLoose         r0, r1, #c0, s9 "code"
+  0028  GetByIdShort         r2, r0, #c2, s16 "message"
+  002d  LoadConstString      r1, s3 ":"
+  0031  Add                  r1, r2, r1
+  0035  GetByIdShort         r0, r0, #c3, s9 "code"
+  003a  Add                  r0, r1, r0
+  003e  Ret                  r0
+
+function #5 ""  params=2 frame=19 env=0 flags=dbg,overflowed  @0x00000395 size=73
+  0000  LoadThisNS           r5
+  0002  CreateFunctionEnvironment r4, 2
+  0005  StoreToEnvironment   r4, 0, r5
+  0009  GetByIdShort         r5, r5, #c0, s22 "v"
+  000e  TypeOf               r7, r5
+  0011  LoadConstString      r6, s2 "box:"
+  0015  LoadParam            r5, 1
+  0018  Add                  r6, r6, r5
+  001c  NewArray             r5, 0
+  0020  StoreToEnvironment   r4, 1, r5
+  0024  LoadConstUInt8       r1, 1
+  0027  LoadConstUInt8       r2, 2
+  002a  LoadConstZero        r0
+L1:
+  002c  GetByIdShort         r9, r5, #c1, s21 "push"
+  0031  AddS                 r8, r6, r7
+  0035  Call2                r8, r9, r5, r8
+  003a  AddN                 r0, r0, r1
+  003e  JLessN               L1, r0, r2
+  0042  CreateClosure        r4, r4, f6 ""
+  0047  Ret                  r4
+
+function #6 ""  params=1 frame=13 env=0 flags=dbg,overflowed  @0x000003de size=36
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  GetByIdShort         r1, r1, #c0, s22 "v"
+  000c  LoadFromEnvironment  r3, r0, 1
+  0010  GetByIdShort         r2, r3, #c1, s18 "join"
+  0015  LoadConstString      r0, s1 ","
+  0019  Call2                r0, r2, r3, r0
+  001e  Add                  r0, r1, r0
+  0022  Ret                  r0
