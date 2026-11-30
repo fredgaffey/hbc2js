@@ -30,7 +30,7 @@
 //  * `switch-arm-spine` ships disabled-by-default behind the presence of a
 //    `switch-raise` registration (spec §7/§8 question 2). `switch-raise` is
 //    now registered (before this rung), but only its S1 (jump-table) rule —
-//    S2 (compare-chain) is blocked on F13 and matches nothing (spec 10 §4),
+//    S2 (compare-chain) runs at stage B as `switch-chain` (spec 10 §4a),
 //    so there is still no S2a chain predicate to key this refusal on; it
 //    stays deliberately unimplemented until S2 lands.
 import type { Stmt } from "../../structure/ir.ts";

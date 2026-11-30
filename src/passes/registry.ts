@@ -6,6 +6,7 @@ import { argumentsForm } from "./arguments-form/index.ts";
 import { arrayLiteral } from "./array-literal/index.ts";
 import { valueJoin } from "./value-join/index.ts";
 import { asyncRecovery } from "./async-recovery/index.ts";
+import { switchChain } from "./switch-chain/index.ts";
 import { literalForms } from "./literal-forms/index.ts";
 import { callShape } from "./call-shape/index.ts";
 import { classRecover } from "./class-recover/index.ts";
@@ -146,6 +147,10 @@ export const REGISTRY: readonly Pass[] = [
   // R-A4 asks whether the generator it wraps was recovered at all.
   yieldLoop as Pass,
   asyncRecovery as Pass,
+  // S2 of docs/specs/passes/10-switch-raise.md (row 6): compare-chain
+  // `switch` recovery on the AST, after the generator rungs and before
+  // every renaming rung.
+  switchChain as Pass,
   // Spec 23 section 2 / 00-LADDER.md batch 4: both are surface rungs on
   // emitter output (no new bytecode fact), registered after `object-literal`
   // and before `jsx-recover` — after every rung that changes an expression's

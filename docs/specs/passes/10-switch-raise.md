@@ -238,7 +238,7 @@ complete, shippable S1.
 
 Capture `{ rule: "S1", levels, core, sw, groups, segments }`.
 
-### S2 — compare-chain raise (rows 6; **needs F13, see §7**)
+### S2 — compare-chain raise (row 6; done at stage B as `switch-chain`, §4a)
 
 `09-switch-fallthrough`'s `classify` at v94 *and* v99 is the same nest of
 `labeled`s, but with the jump table replaced by an else-spine of `if`s on one
@@ -270,7 +270,7 @@ resulting `(value → body)` list into **S1's own segment/group machinery** —
 the label nest and the fall-through encoding are identical, which is the point
 of specifying them once.
 
-**S2 is blocked on F13.** Replacing the `if` spine with a `switch` node makes
+**S2 was blocked on F13 (historical; superseded by §4a).** Replacing the `if` spine with a `switch` node makes
 `verify.ts` P5 fail: block `b0` has a *conditional-jump* terminator but the
 tree would carry a `switch` node for it. F13 is: a fourth `Scrutinee` variant
 `{ t: "compare"; register: number; blocks: readonly BlockId[] }` naming every
@@ -279,6 +279,43 @@ satisfies P5 for **all** of `blocks` and reconstructs each arm's edge from the
 corresponding spine block's conditional jump. That is a spec-04 change, not a
 pass change, and it must be reviewed with the structurer's owner. Until it
 lands, S2's `match` returns `null` unconditionally and the rung ships as S1.
+
+### 4a. S2 landed at stage B (`src/passes/switch-chain`, 2026-11-30)
+
+F13 never landed (no `{t:"compare"}` scrutinee exists in `ir.ts`), and it is
+no longer needed: S2 runs on the emitted AST, after `expr-rebuild` and the
+generator rungs, where the spine is ordinary `[t = K;] if (K === d)`
+statements and no verify.ts P5 rule applies. Four rules, each a separately
+checked site, reach a fixed point together:
+
+* **C1** a run of >= 2 `if (K === d)` links (flat, each arm ending abruptly,
+  or an else-spine) becomes `switch (d)`; the list tail (flat) or the last
+  `else` (spine) is `default:`. A run of abrupt links directly before a
+  `switch (d)` becomes its leading cases.
+* **C3** a `default:` that is only `switch (d)` is flattened into its parent.
+* **C2** `Lk: { P; switch (d) {...} } T`, `T` ending in a labelled break: the
+  fall-through runs that reach `T` move last and `T` joins the last of them
+  (the stage-A S1 segment encoding, re-done on the AST).
+* **C4** a trailing `break Lk` in an arm of the switch that ends `Lk` becomes
+  `break;`; `Lk` is dropped once unused; adjacent `break;`-only arms merge.
+
+Soundness side conditions: `d` is a non-global, never-captured local (no call
+can write it, so re-reading it per test equals reading it once); a constant
+temp's store is dropped only if every other read of the temp is covered by a
+store right before it in the same list; a register with one literal store in
+an enclosing list (hermesc's hoisted loop constants) is used as its literal
+and its store kept; no bare `break` may be captured by the new switch;
+duplicate case values are kept in order by C1 (first match wins in both
+forms) and refuse C2's reordering. The checker does not trust any of this:
+it executes `before` and `after` for every case constant plus a no-match
+value (labels, breaks, `if` tests on `d`, `switch` with fall-through, all
+other statements as opaque atoms that must not jump inside the site) and
+requires identical atom sequences and completions.
+
+Not raised yet: the inverted last link `if (K !== d) break L; arm` hermesc
+emits when the last case's body is laid out inline, temps stored more than
+one statement before their compare, and arms with a jump to a site label
+inside an opaque statement (checker: `atom jumps inside the site`).
 
 ## 5. Writer
 
@@ -364,8 +401,8 @@ refusal is the other half of that handshake. `label-clean` gains
 * **F12** (S1, required): `SwitchArm.fallThrough?: boolean` in `ir.ts`;
   `lowerTree`'s `case "switch"` skips the appended `break;` when it is set;
   a print-level unit test for set/unset. ~10 lines.
-* **F13** (S2 only, deferred): the `{t:"compare"}` `Scrutinee` variant and its
-  `verify.ts` P5 rule. Do not start S2 without it.
+* **F13** (S2 only): superseded -- S2 runs at stage B (§4a), so the
+  `{t:"compare"}` `Scrutinee` variant and its `verify.ts` P5 rule are not built.
 
 **Refuse (per-site):** every reason named in §4 —
 `nest-not-linear`, `no-switch-core`, `not-jumptable`, `already-raised`,
