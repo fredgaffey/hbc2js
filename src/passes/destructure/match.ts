@@ -919,7 +919,10 @@ function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNe
   const th = h[hi + 1]!;
   if (th.k !== "throw" || !isIdent(th.arg) || th.arg.name !== rX) return null;
   // Distinct roles: the rest array is never a loop scratch or threading register.
-  const scratch = [idx, idx2, tail.value, ...doneSet];
+  // The in-block step register (`one = 1`) is deleted with the run too:
+  // hermesc may reuse it later as a constant `1` (Sweep 7 #37633, fixture
+  // 631: the start index of a later `[x, ...t]` spread).
+  const scratch = [idx, idx2, tail.value, ...doneSet, ...(one !== null ? [one] : [])];
   for (const r of [arr, idx, idx2, tail.value, ...(one !== null ? [one] : []), ...(oneOutside !== null ? [oneOutside] : [])]) {
     if (!isRegisterName(r) || r === rIter || r === rNextFn) return null;
   }

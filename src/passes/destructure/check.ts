@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { effectSequence, parsesInContextOf, walk } from "../ast.ts";
+import { defUse, effectSequence, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -223,6 +223,29 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   for (const s of matchedRun) if (s.k === "labeled") labels.add(s.label);
   const free = freeLabelRefs(after);
   if ([...labels].some((l) => free.has(l))) return { ok: false, reason: "label-escape" };
+
+  // Sweep 7 #37633: every register the matched run wrote and the
+  // replacement no longer writes must be dead after the run (no read before a
+  // fresh definition). Re-derived from the run's own def/use table and the
+  // written pattern's binding names, sharing nothing with the matcher's
+  // per-role state-escapes sets (which missed the rest loop's step register).
+  const kept = new Set<string>();
+  const bindNames = (p: Pattern): void => {
+    if (p.k === "pid") kept.add(p.name);
+    else if (p.k === "parr") {
+      for (const el of p.elements) if (el.k !== "hole") bindNames(el.target);
+    } else for (const pr of p.props) if (pr.value.k !== "hole") bindNames(pr.value.target);
+  };
+  bindNames(written.expr.pattern);
+  for (const [name, du] of defUse(after.slice(head, tailAfter))) if (du.defs.length > 0) kept.add(name);
+  const afterRun = defUse(before.slice(tailBefore));
+  for (const [name, du] of defUse(matchedRun)) {
+    if (du.defs.length === 0 || kept.has(name)) continue;
+    const later = afterRun.get(name);
+    if (later === undefined) continue;
+    const firstDef = later.defs.length === 0 ? Infinity : Math.min(...later.defs);
+    if (later.reads.some((r) => r <= firstDef)) return { ok: false, reason: `destructure deleted a write of ${name} that is read after the run` };
+  }
 
   if (!parsesInContextOf(before, after)) return { ok: false, reason: "destructure produced unparseable output" };
   return { ok: true };

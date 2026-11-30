@@ -1,0 +1,109 @@
+; hbc2js disassembly of 631-destructure-rest-step-reread/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=3 strings=12 globalCodeIndex=0
+function #0 "global"  params=1 frame=16 env=0 flags=dbg,overflowed  @0x00000148 size=214
+  0000  DeclareGlobalVar     s5 "isNum"
+  0005  DeclareGlobalVar     s7 "parse"
+  000a  GetGlobalObject      r1
+  000c  LoadConstUndefined   r0
+  000e  CreateClosure        r2, r0, f1 "isNum"
+  0013  PutByIdLoose         r1, r2, #c0, s5 "isNum"
+  0019  CreateClosure        r2, r0, f2 "parse"
+  001e  PutByIdLoose         r1, r2, #c1, s7 "parse"
+  0024  TryGetById           r3, r1, #c0, s10 "print"
+  002a  TryGetById           r5, r1, #c1, s4 "JSON"
+  0030  GetByIdShort         r4, r5, #c2, s11 "stringify"
+  0035  GetByIdShort         r6, r1, #c3, s7 "parse"
+  003a  NewArrayWithBuffer   r2, 3, 3, lit@0x0000
+  0042  Call2                r2, r6, r0, r2
+  0047  Call2                r2, r4, r5, r2
+  004c  Call2                r2, r3, r0, r2
+  0051  TryGetById           r3, r1, #c0, s10 "print"
+  0057  TryGetById           r5, r1, #c1, s4 "JSON"
+  005d  GetByIdShort         r4, r5, #c2, s11 "stringify"
+  0062  GetByIdShort         r6, r1, #c3, s7 "parse"
+  0067  NewArrayWithBuffer   r2, 1, 1, lit@0x000c
+  006f  Call2                r2, r6, r0, r2
+  0074  Call2                r2, r4, r5, r2
+  0079  Call2                r2, r3, r0, r2
+  007e  TryGetById           r3, r1, #c0, s10 "print"
+  0084  TryGetById           r5, r1, #c1, s4 "JSON"
+  008a  GetByIdShort         r4, r5, #c2, s11 "stringify"
+  008f  GetByIdShort         r6, r1, #c3, s7 "parse"
+  0094  NewArrayWithBuffer   r2, 2, 2, lit@0x000f
+  009c  Call2                r2, r6, r0, r2
+  00a1  Call2                r2, r4, r5, r2
+  00a6  Call2                r2, r3, r0, r2
+  00ab  TryGetById           r2, r1, #c0, s10 "print"
+  00b1  TryGetById           r4, r1, #c1, s4 "JSON"
+  00b7  GetByIdShort         r3, r4, #c2, s11 "stringify"
+  00bc  GetByIdShort         r5, r1, #c3, s7 "parse"
+  00c1  NewArray             r1, 0
+  00c5  Call2                r1, r5, r0, r1
+  00ca  Call2                r1, r3, r4, r1
+  00cf  Call2                r1, r2, r0, r1
+  00d4  Ret                  r1
+
+function #1 "isNum"  params=2 frame=2 env=0 flags=none  @0x0000021e size=10
+  0000  LoadParam            r1, 1
+  0003  TypeOfIs             r0, r1, 32
+  0008  Ret                  r0
+
+function #2 "parse"  params=2 frame=21 env=0 flags=exc,dbg,overflowed  @0x00000228 size=168
+  .try T1..T2 -> L3 ; handler 0
+  0000  LoadParam            r7, 1
+  0003  IteratorBegin        r5, r7
+  0006  Mov                  r0, r7
+  0009  IteratorNext         r0, r5, r0
+  000d  Mov                  r1, r5
+  0010  LoadConstUndefined   r4
+  0012  StrictEq             r6, r1, r4
+  0016  LoadConstUndefined   r3
+  0018  JmpTrue              L1, r6
+  001b  Mov                  r3, r0
+L1:
+  001e  NewArray             r2, 0
+  0022  LoadConstUInt8       r1, 1
+  0025  LoadConstZero        r0
+  0027  JmpTrue              L5, r6
+L2:
+  002a  Mov                  r6, r7
+  002d  IteratorNext         r9, r5, r6
+  0031  Mov                  r6, r5
+  0034  StrictEq             r6, r6, r4
+  0038  Mov                  r8, r0
+  003b  JmpTrue              L5, r6
+T1:
+  003e  PutByValLoose        r2, r8, r9
+T2:
+  0042  AddN                 r0, r8, r1
+  0046  Jmp                  L2
+L3:
+  0048  Catch                r0
+  004a  JmpTrue              L4, r6
+  004d  IteratorClose        r5, 1
+L4:
+  0050  Throw                r0
+L5:
+  0052  JmpFalse             L6, r3
+  0055  GetGlobalObject      r0
+  0057  TryGetById           r6, r0, #c0, s9 "isNaN"
+  005d  TryGetById           r5, r0, #c1, s6 "Number"
+  0063  Call2                r5, r5, r4, r3
+  0068  Call2                r5, r6, r4, r5
+  006d  JmpTrue              L6, r5
+  0070  GetByIdShort         r6, r2, #c2, s8 "every"
+  0075  GetByIdShort         r5, r0, #c3, s5 "isNum"
+  007a  Call2                r5, r6, r2, r5
+  007f  JmpFalse             L6, r5
+  0082  TryGetById           r0, r0, #c1, s6 "Number"
+  0088  Call2                r3, r0, r4, r3
+  008d  NewArray             r0, 1
+  0091  DefineOwnInDenseArray r0, r3, 0
+  0095  Mov                  r12, r0
+  0098  Mov                  r11, r2
+  009b  Mov                  r10, r1
+  009e  CallBuiltin          r1, b48 "arraySpread", 4
+  00a2  Ret                  r0
+L6:
+  00a4  LoadConstNull        r0
+  00a6  Ret                  r0
