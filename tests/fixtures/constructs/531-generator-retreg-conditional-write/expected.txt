@@ -1,0 +1,11 @@
+[{"value":1,"done":false},{"value":[6,5],"done":true}]
+[{"value":1,"done":false},{"value":[null,5],"done":true}]
+{"value":4,"done":true}
+[{"value":1,"done":false},{"value":["ok",6],"done":true}]
+[{"value":1,"done":false},{"value":["caught",null,3],"done":true}]
+[{"value":0,"done":false},{"value":12,"done":true}]
+[{"value":0,"done":false},{"done":true}]
+[{"value":1,"done":false},{"value":7,"done":true}]
+[{"value":1,"done":false},{"value":false,"done":true}]
+[{"value":1,"done":false},{"value":0,"done":true}]
+[{"value":1,"done":false},{"value":2,"done":true}]

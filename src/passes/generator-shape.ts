@@ -179,26 +179,67 @@ function isPureEntryLead(s: Stmt): boolean {
   return !protocol;
 }
 
-/** yield-1130 (R-Y9): does `list`, entered at its top, write `reg` with a
- *  value that does not read it before any statement reads `reg` or can leave
- *  the list sideways (`break`/`continue`, at any depth; a `return`/`throw` ends
- *  the resumption, so nothing after it reads `reg`)? Only plain
- *  straight-line statements are walked past, so the write is unconditional on
- *  every path that reaches a later read. */
-function definedFirst(list: readonly Stmt[], reg: string): boolean {
+/** yield-1130 (R-Y9): how a statement list, entered at its top, treats the
+ *  forced-return register `reg`. "def" -- every path that falls through it
+ *  writes `reg` (with a value not reading it) before anything reads `reg`;
+ *  "bad" -- some path may read the old value; "clean" -- neither. A
+ *  conditional write is not a definition, and neither is a write that a
+ *  `break`/`continue` ahead of it can skip: the statements after the list are
+ *  then scanned as if `reg` were still undefined. Control that leaves the
+ *  continuation altogether (a `return`/`throw`, or a jump past its end) is not
+ *  followed, exactly as falling off its end is not (spec 25 section 9). */
+type RegScan = "def" | "bad" | "clean";
+function hasJump(s: Stmt): boolean {
+  let j = false;
+  walk([s], { stmt: (t) => { if (t.k === "break" || t.k === "continue") j = true; } });
+  return j;
+}
+function scanList(list: readonly Stmt[], reg: string): RegScan {
+  let leaky = false;
   for (const s of list) {
-    const a = s.k === "expr" ? asAssign(s) : null;
-    if (a !== null && isIdent(a.target, reg)) {
-      const v = identUses([{ k: "expr", expr: a.value }], reg);
-      return v.reads === 0 && v.nested === 0;
-    }
-    const u = identUses([s], reg);
-    if (u.reads > 0 || u.nested > 0 || u.writes > 0) return false;
-    let exits = false;
-    walk([s], { stmt: (t) => { if (t.k === "break" || t.k === "continue") exits = true; } });
-    if (exits) return false;
+    const r = scanStmt(s, reg);
+    if (r === "bad") return "bad";
+    // Reads after a definition some jump skipped are on the defined path; the
+    // skipping path resumes after this list, where the caller keeps scanning.
+    if (r === "def") return leaky ? "clean" : "def";
+    if (hasJump(s)) leaky = true;
   }
-  return false;
+  return "clean";
+}
+function scanStmt(s: Stmt, reg: string): RegScan {
+  const a = s.k === "expr" ? asAssign(s) : null;
+  if (a !== null && isIdent(a.target, reg)) {
+    const v = identUses([{ k: "expr", expr: a.value }], reg);
+    return v.reads === 0 && v.nested === 0 ? "def" : "bad";
+  }
+  // A destructuring swap opens the continuation with a labelled block whose
+  // straight-line prefix redefines `reg` (26's fibonacci, fixture 530).
+  if (s.k === "labeled") return scanList(s.body, reg);
+  // Both arms define it, or one of them may read it.
+  if (s.k === "if" && identUses([{ k: "expr", expr: s.test }], reg).reads === 0) {
+    const t = scanList(s.then, reg);
+    const e = scanList(s.else, reg);
+    if (t === "bad" || e === "bad") return "bad";
+    return t === "def" && e === "def" ? "def" : "clean";
+  }
+  // A `try` defines `reg` when its block does and, should the block throw
+  // before the write, its handler does too (fixture 531's `tryWrite`). The
+  // handler is scanned as entered with `reg` still undefined.
+  if (s.k === "try" && (s.finalizer ?? []).length === 0) {
+    const blk = scanList(s.block, reg);
+    const hnd = scanList(s.handler, reg);
+    if (blk === "bad" || hnd === "bad") return "bad";
+    return blk === "def" && hnd === "def" ? "def" : "clean";
+  }
+  const u = identUses([s], reg);
+  return u.reads > 0 || u.nested > 0 ? "bad" : "clean";
+}
+
+/** R-Y9's obligation on one resumption's continuation (exported for the unit
+ *  test): no path from the forced-return test may read `<retReg>` -- the
+ *  `__isReturn` value the deleted test consumed -- before redefining it. */
+export function retRegPrivate(cont: readonly Stmt[], retReg: string): boolean {
+  return scanList(cont, retReg) !== "bad";
 }
 
 function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = false): Prologue | Refused {
@@ -271,17 +312,7 @@ function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = fals
   // checkable — and the one deleting the test needs — is that the
   // continuation never *reads* `<retReg>` before redefining it.
   if (sentReg === retReg) return no("sent-value-aliased", "the sent and forced-return registers are the same register (R-Y9)");
-  for (const s of [...interlude, ...contArm]) {
-    const u = identUses([s], retReg);
-    if (u.reads > 0 || u.nested > 0) {
-      // yield-1130: a destructuring swap opens the continuation with a
-      // labelled block whose straight-line prefix redefines <retReg> before
-      // anything reads it (26's fibonacci). Same obligation, one level down.
-      if (s.k === "labeled" && definedFirst(s.body, retReg)) break;
-      return no("sent-value-aliased", "the forced-return register is read before it is redefined (R-Y9)");
-    }
-    if (u.writes > 0) break;
-  }
+  if (!retRegPrivate([...interlude, ...contArm], retReg)) return no("sent-value-aliased", "the forced-return register is read before it is redefined on every path (R-Y9)");
   return { sentReg, retReg, lead: [...lead, ...interlude], cont: contArm };
 }
 
