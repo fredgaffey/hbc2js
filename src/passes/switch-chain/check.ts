@@ -62,7 +62,23 @@ function badAtom(s: Stmt, site: ReadonlySet<string>, captured: boolean): boolean
   return lists.some((l) => l.some((x) => badAtom(x, site, captured || loopLike)));
 }
 
-interface Run { readonly v: string; readonly trace: string[]; tested: boolean; dirty: boolean }
+interface Run { readonly v: string; readonly trace: string[]; tested: boolean; dirty: boolean; readonly choices: [number, number][]; pos: number }
+
+/** Any `break`/`continue` in `stmts` (nested functions aside)? */
+function anyJump(stmts: readonly Stmt[]): boolean {
+  return stmts.some((s) => s.k === "break" || s.k === "continue" || (s.k !== "func" && kids(s).lists.some(anyJump)));
+}
+/** `s` holds no jump and cannot complete normally (every way out of it is
+ *  a `return`/`throw`). */
+function exits(s: Stmt): boolean {
+  if (s.k === "return" || s.k === "throw") return true;
+  if (anyJump([s])) return false;
+  const all = (l: readonly Stmt[]): boolean => l.some(exits);
+  if (s.k === "if") return all(s.then) && all(s.else);
+  if (s.k === "switch") return s.cases.some((c) => c.test === null) && s.cases.length > 0 && all(s.cases[s.cases.length - 1]!.body);
+  if (s.k === "labeled") return all(s.body);
+  return false;
+}
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const fnBody = ctx.fnBody ?? before;
@@ -81,31 +97,133 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // it: every statement that itself reads `t` (child lists aside) must sit
   // right after a store to `t` that does not read `t`, and no loop head may
   // mention `t` (it is re-read after the body).
-  const deadTemps = new Map<string, boolean>();
-  const deadTemp = (name: string): boolean => {
-    if (deadTemps.has(name)) return deadTemps.get(name)!;
-    const reads = (s: Stmt): number => identUses([s], name).reads;
-    const shallow = (s: Stmt): Stmt | null => {
-      if (s.k === "if") return { ...s, then: [], else: [] };
-      if (s.k === "switch") return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: [] })) };
-      if (s.k === "labeled" || s.k === "func" || s.k === "classdecl") return { k: "comment", text: "" };
-      if (s.k === "try") return { ...s, block: [], handler: [], finalizer: [] };
-      if (s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") return identUses([{ ...s, body: [] } as Stmt], name).reads + identUses([{ ...s, body: [] } as Stmt], name).writes > 0 ? null : { k: "comment", text: "" };
-      return s;
-    };
-    const scan = (l: readonly Stmt[]): boolean => l.every((s, k) => {
-      const own = shallow(s);
-      if (own === null) return false;
-      if (reads(own) > 0) {
-        const p = l[k - 1];
-        if (p === undefined || p.k !== "expr" || p.expr.k !== "assign" || p.expr.target.k !== "ident" || p.expr.target.name !== name || reads(p) > 0) return false;
+  // A literal store `t = K` is skipped (its value fed only to compares) when
+  // a forward may-reach flow over the whole function finds no other read of
+  // `t` that the store can reach. The flow state is the set of literal
+  // stores of `t` that may hold at a point.
+  const liveOf = new Map<string, Set<Stmt> | null>();
+  const live = (name: string): Set<Stmt> | null => {
+    if (liveOf.has(name)) return liveOf.get(name)!;
+    const isT = (e: Expr): boolean => e.k === "ident" && e.name === name;
+    const own = (s: Stmt): Stmt => {
+      switch (s.k) {
+        case "if": return { ...s, then: [], else: [] };
+        case "switch": return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: [] })) };
+        case "labeled": case "func": case "classdecl": case "try": return { k: "comment", text: "" };
+        case "while": case "do-while": case "for": case "for-in": case "for-of": return { ...s, body: [] } as Stmt;
+        default: return s;
       }
-      return s.k === "func" || kids(s).lists.every(scan);
-    });
-    const ok = isRegisterName(name) && identUses(fnBody, name).nested === 0 && scan(fnBody);
-    deadTemps.set(name, ok);
-    return ok;
+    };
+    class Bad extends Error {}
+    type St = ReadonlySet<Stmt>;
+    type Flow = { out: St | null; jumps: Map<string, St> };
+    const EMPTY: St = new Set();
+    const used = new Set<Stmt>();
+    const or = (a: St | null, b: St | null): St | null => (a === null ? b : b === null ? a : new Set([...a, ...b]));
+    const merge = (into: Map<string, St>, from: Map<string, St>): void => { for (const [k, v] of from) into.set(k, or(into.get(k) ?? null, v)!); };
+    const flowList = (l: readonly Stmt[], inSt: St): Flow => {
+      let cur: St | null = inSt;
+      const jumps = new Map<string, St>();
+      for (const s of l) {
+        if (cur === null) break;
+        const f = flowStmt(s, cur);
+        merge(jumps, f.jumps);
+        cur = f.out;
+      }
+      return { out: cur, jumps };
+    };
+    const flowStmt = (s: Stmt, st: St): Flow => {
+      const o = own(s);
+      const u = identUses([o], name);
+      if ((s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") && u.reads + u.writes > 0) throw new Bad();
+      if (u.reads > 0) {
+        const cmp = s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && identUses([{ k: "expr", expr: isT(s.test.left) ? s.test.right : s.test.left }], name).reads === 0;
+        if (!cmp) for (const x of st) used.add(x);
+      }
+      const none = new Map<string, St>();
+      switch (s.k) {
+        case "expr":
+          if (s.expr.k === "assign" && isT(s.expr.target)) return { out: s.expr.value.k === "lit" ? new Set([s]) : EMPTY, jumps: none };
+          return { out: u.writes > 0 ? EMPTY : st, jumps: none };
+        case "return": case "throw": return { out: null, jumps: none };
+        case "break": case "continue": return { out: null, jumps: new Map([[`${s.k}:${s.label ?? ""}`, st]]) };
+        case "if": {
+          const a = flowList(s.then, st), b = flowList(s.else, st);
+          merge(a.jumps, b.jumps);
+          return { out: or(a.out, b.out), jumps: a.jumps };
+        }
+        case "labeled": {
+          const f = flowList(s.body, st);
+          const k = `break:${s.label}`;
+          const out = or(f.out, f.jumps.get(k) ?? null);
+          f.jumps.delete(k);
+          return { out, jumps: f.jumps };
+        }
+        case "switch": {
+          let cur: St | null = null;
+          const jumps = new Map<string, St>();
+          for (const c of s.cases) { const f = flowList(c.body, or(cur, st)!); merge(jumps, f.jumps); cur = f.out; }
+          let out = or(cur, jumps.get("break:") ?? null);
+          jumps.delete("break:");
+          if (!s.cases.some((c) => c.test === null)) out = or(out, st);
+          return { out, jumps };
+        }
+        case "while": case "do-while": case "for": case "for-in": case "for-of": {
+          const lab = s.label ?? "";
+          let entry: St = st;
+          let f = flowList(s.body, entry);
+          for (let n = 0; n < 4; n++) {
+            const next = or(entry, or(f.out, or(f.jumps.get("continue:") ?? null, lab !== "" ? f.jumps.get(`continue:${lab}`) ?? null : null)))!;
+            if (next.size === entry.size) break;
+            entry = next;
+            f = flowList(s.body, entry);
+            if (n === 3) throw new Bad();
+          }
+          const jumps = new Map(f.jumps);
+          const out = or(entry, or(f.out, or(jumps.get("break:") ?? null, lab !== "" ? jumps.get(`break:${lab}`) ?? null : null)));
+          for (const k of ["break:", "continue:", `break:${lab}`, `continue:${lab}`]) jumps.delete(k);
+          return { out, jumps };
+        }
+        case "try": {
+          const writes = identUses(s.block, name).writes > 0;
+          const a = flowList(s.block, st);
+          // the handler may start after any store in the block
+          const b = flowList(s.handler, writes ? new Set([...st, ...litStores(s.block)]) : st);
+          merge(a.jumps, b.jumps);
+          let out = or(a.out, b.out);
+          if (s.finalizer) {
+            const f = flowList(s.finalizer, new Set([...st, ...litStores(s.block), ...litStores(s.handler), ...(out ?? [])]));
+            merge(a.jumps, f.jumps);
+            out = f.out === null ? null : or(out, f.out);
+          }
+          return { out, jumps: a.jumps };
+        }
+        default: return { out: u.writes > 0 ? EMPTY : st, jumps: none };
+      }
+    };
+    const litStores = (l: readonly Stmt[]): Stmt[] => {
+      const out: Stmt[] = [];
+      const go = (m: readonly Stmt[]): void => { for (const x of m) { if (x.k === "expr" && x.expr.k === "assign" && isT(x.expr.target) && x.expr.value.k === "lit") out.push(x); if (x.k !== "func") kids(x).lists.forEach(go); } };
+      go(l);
+      return out;
+    };
+    let res: Set<Stmt> | null = used;
+    if (!isRegisterName(name) || identUses(fnBody, name).nested !== 0) res = null;
+    else try { flowList(fnBody, EMPTY); } catch (e) { if (e instanceof Bad) res = null; else throw e; }
+    liveOf.set(name, res);
+    return res;
   };
+  /** `s` is a literal store whose value no non-compare read can see. */
+  const deadStore = (s: Stmt): boolean => {
+    if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.value.k !== "lit" || s.expr.target.name === disc) return false;
+    const l = live(s.expr.target.name);
+    return l !== null && !l.has(s);
+  };
+  const storesOf = (l: readonly Stmt[], name: string, out: Stmt[] = []): Stmt[] => {
+    for (const x of l) { if (x.k === "expr" && x.expr.k === "assign" && x.expr.target.k === "ident" && x.expr.target.name === name) out.push(x); if (x.k !== "func") for (const k of kids(x).lists) storesOf(k, name, out); }
+    return out;
+  };
+  const deadTemp = (name: string): boolean => live(name) !== null && storesOf(before, name).every(deadStore);
 
   const values = new Set<string>([OTHER]);
   // A register with exactly one store, a literal, made earlier in a list
@@ -140,7 +258,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
 
   const isD = (e: Expr): boolean => e.k === "ident" && e.name === disc && e.global !== true;
   const testOf = (t: Expr, env: Map<string, string>): string | null => {
-    if (t.k !== "bin" || t.op !== "===") return null;
+    if (t.k !== "bin" || (t.op !== "===" && t.op !== "!==")) return null;
     if (isD(t.right)) return keyOf(t.left, env);
     if (isD(t.left)) return keyOf(t.right, env);
     return null;
@@ -156,10 +274,23 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   gather(before);
   gather(after);
 
-  const atom = (s: Stmt, r: Run): void => {
+  const atom = (s: Stmt, r: Run, env: Map<string, string>): Completion => {
     if (badAtom(s, site, false)) throw new Refuse("atom jumps inside the site");
     if (r.tested && identUses([s], disc).writes > 0) r.dirty = true;
+    for (const n of [...env.keys()]) if (identUses([s], n).writes > 0) env.delete(n);
     r.trace.push(strip(s));
+    return exits(s) ? { k: "exit" } : NORMAL;
+  };
+  // An `if` on something other than `d` whose arms jump inside the site or
+  // test `d`: both arms are explored, the outcome taken from the run's
+  // choice list (the same list drives \`before\` and \`after\`, and the test
+  // itself is a trace entry, so both sides see the same state at it).
+  const mustFork = (s: Stmt & { k: "if" }): boolean => anyJump([...s.then, ...s.else]) || identUses([s.then, s.else].flat(), disc).reads > 0;
+  const choose = (r: Run, n: number): number => {
+    if (r.pos === r.choices.length) r.choices.push([0, n]);
+    const c = r.choices[r.pos++]!;
+    if (c[1] !== n) throw new Refuse("forked paths differ");
+    return c[0];
   };
   const test = (r: Run): void => { if (r.dirty) throw new Refuse("discriminant re-read after a write"); r.tested = true; };
 
@@ -173,14 +304,19 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const step = (s: Stmt, r: Run, env: Map<string, string>, inSwitch: boolean): Completion => {
     switch (s.k) {
       case "expr":
-        if (s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && deadTemp(s.expr.target.name)) { env.set(s.expr.target.name, s.expr.value.text); return NORMAL; }
-        atom(s, r);
-        return NORMAL;
+        if (s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && deadStore(s)) { env.set(s.expr.target.name, s.expr.value.text); return NORMAL; }
+        return atom(s, r, env);
       case "if": {
         const k = testOf(s.test, env);
-        if (k === null) { atom(s, r); return NORMAL; }
+        if (k === null && mustFork(s)) {
+          if (identUses([{ k: "expr", expr: s.test }], disc).reads > 0 && r.dirty) throw new Refuse("discriminant re-read after a write");
+          r.trace.push(`?${strip(s.test)}`);
+          return exec(choose(r, 2) === 1 ? s.then : s.else, r, env, inSwitch);
+        }
+        if (k === null) return atom(s, r, env);
         test(r);
-        return exec(k === r.v ? s.then : s.else, r, env, inSwitch);
+        const hit = k === r.v;
+        return exec(hit === (s.test.k === "bin" && s.test.op === "===") ? s.then : s.else, r, env, inSwitch);
       }
       case "labeled": {
         const c = exec(s.body, r, env, inSwitch);
@@ -190,10 +326,24 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
         if (s.k === "break" && s.label === null && !inSwitch) throw new Refuse("bare break outside a site switch");
         return { k: s.k, label: s.label };
       case "return": case "throw":
-        atom(s, r);
+        atom(s, r, env);
         return { k: "exit" };
       case "switch": {
-        if (!isD(s.disc)) { atom(s, r); return NORMAL; }
+        if (!isD(s.disc) && !anyJump(s.cases.flatMap((c) => c.body))) return atom(s, r, env);
+        if (!isD(s.disc)) {
+          // another switch that jumps inside the site: every entry point
+          // (each case, and "none" when there is no default) is explored
+          if (identUses([{ k: "expr", expr: s.disc }], disc).reads > 0 && r.dirty) throw new Refuse("discriminant re-read after a write");
+          r.trace.push(`?sw${strip(s.disc)}${strip(s.cases.map((c) => c.test))}`);
+          const hasDefault = s.cases.some((c) => c.test === null);
+          const at = choose(r, s.cases.length + (hasDefault ? 0 : 1));
+          for (let i = at; i < s.cases.length; i++) {
+            const c = exec(s.cases[i]!.body, r, env, true);
+            if (c.k === "break" && c.label === null) return NORMAL;
+            if (c.k !== "normal") return c;
+          }
+          return NORMAL;
+        }
         test(r);
         let at = -1;
         for (let i = 0; i < s.cases.length; i++) {
@@ -212,18 +362,28 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
         return NORMAL;
       }
       default:
-        atom(s, r);
-        return NORMAL;
+        return atom(s, r, env);
     }
   };
   try {
+    let budget = 512;
     for (const v of values) {
-      const rb: Run = { v, trace: [], tested: false, dirty: false };
-      const ra: Run = { v, trace: [], tested: false, dirty: false };
-      const cb = exec(before, rb, new Map(), false);
-      const ca = exec(after, ra, new Map(), false);
-      if (strip(cb) !== strip(ca) || rb.trace.length !== ra.trace.length || rb.trace.some((t, i) => t !== ra.trace[i])) {
-        return { ok: false, reason: `path for ${v === OTHER ? "no case" : v} differs` };
+      // enumerate every outcome sequence of the forked tests, depth first
+      let choices: [number, number][] = [];
+      for (;;) {
+        if (--budget < 0) throw new Refuse("too many paths");
+        const rb: Run = { v, trace: [], tested: false, dirty: false, choices: [...choices], pos: 0 };
+        const cb = exec(before, rb, new Map(), false);
+        const ra: Run = { v, trace: [], tested: false, dirty: false, choices: [...rb.choices], pos: 0 };
+        const ca = exec(after, ra, new Map(), false);
+        if (ra.pos !== rb.pos || strip(cb) !== strip(ca) || rb.trace.length !== ra.trace.length || rb.trace.some((t, i) => t !== ra.trace[i])) {
+          return { ok: false, reason: `path for ${v === OTHER ? "no case" : v} differs` };
+        }
+        choices = rb.choices.slice(0, rb.pos);
+        while (choices.length > 0 && choices[choices.length - 1]![0] === choices[choices.length - 1]![1] - 1) choices.pop();
+        if (choices.length === 0) break;
+        const last = choices[choices.length - 1]!;
+        choices[choices.length - 1] = [last[0] + 1, last[1]];
       }
     }
   } catch (e) {

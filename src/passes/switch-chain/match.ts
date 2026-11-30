@@ -126,25 +126,90 @@ function ownPart(s: Stmt, t: string): Stmt | null {
   }
 }
 
-/** A constant temp whose stored value is observed only by the compare right
- *  after the store: every other read of `t` in the function is covered by a
- *  plain store `t = e` (e not reading t) immediately before it in the same
- *  statement list, so dropping the chain's `t = K` stores is sound. */
-export function compareOnlyTemp(fnBody: readonly Stmt[], t: string): boolean {
+/** The stores of `t` that reach position `k` of `l` (walking back along
+ *  the straight line, through labelled blocks via their exits), or `null`
+ *  when some path is not understood. `"entry"` = the walk reached the start
+ *  of `l` without a store. */
+function reaching(l: readonly Stmt[], k: number, t: string): Stmt[] | "entry" | null {
+  for (let p = k - 1; p >= 0; p--) {
+    const s = l[p]!;
+    const u = identUses([s], t);
+    if (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === t) {
+      return identUses([{ k: "expr", expr: s.expr.value }], t).reads > 0 ? null : [s];
+    }
+    if (u.writes === 0) {
+      if (s.k !== "labeled" || countBreaks([s], s.label) === 0) continue;
+    }
+    if (s.k !== "labeled") return null;
+    // into the block: its normal end and every `break label` that reaches here
+    const defs: Stmt[] = [];
+    let entry = false;
+    const add = (r: Stmt[] | "entry" | null, top: boolean): boolean => {
+      if (r === null || (r === "entry" && !top)) return false;
+      if (r === "entry") entry = true; else defs.push(...r);
+      return true;
+    };
+    if (!endsAbrupt(s.body) && !add(reaching(s.body, s.body.length, t), true)) return null;
+    const walk = (m: readonly Stmt[], path: Path): boolean => m.every((x, q) => {
+      if (x.k === "break" && x.label === s.label && !add(climb(path, m, q, t), true)) return false;
+      return x.k === "func" || x.k === "classdecl" || childLists(x).lists.every((c) => walk(c, [...path, [m, q]]));
+    });
+    if (!walk(s.body, [])) return null;
+    if (!entry) return defs;
+    const before = reaching(l, p, t);
+    if (before === null) return null;
+    return before === "entry" ? (defs.length > 0 ? defs : "entry") : [...defs, ...before];
+  }
+  return "entry";
+}
+
+type Path = readonly (readonly [readonly Stmt[], number])[];
+/** `reaching`, continued out of `if` arms, labelled blocks and `switch`
+ *  cases (entered from the head or by fall-through) along `path`, the
+ *  enclosing (list, index) pairs; `"entry"` = the top of `path` was hit. */
+function climb(path: Path, m: readonly Stmt[], q: number, t: string): Stmt[] | "entry" | null {
+  const r = reaching(m, q, t);
+  if (r !== "entry" || path.length === 0) return r;
+  const [pl, pq] = path[path.length - 1]!;
+  const ps = pl[pq]!;
+  const up = path.slice(0, -1);
+  const headUses = (e: Expr): number => identUses([{ k: "expr", expr: e }], t).writes;
+  if (ps.k === "labeled") return climb(up, pl, pq, t);
+  if (ps.k === "if") return headUses(ps.test) > 0 ? null : climb(up, pl, pq, t);
+  if (ps.k === "switch") {
+    if (headUses(ps.disc) > 0) return null;
+    const head = climb(up, pl, pq, t);
+    const ci = ps.cases.findIndex((c) => c.body === m);
+    const prev = ps.cases[ci - 1];
+    if (head === null || ci < 0) return null;
+    if (prev === undefined || endsAbrupt(prev.body)) return head;
+    const fall = climb([...up, [pl, pq]], prev.body, prev.body.length, t);
+    if (fall === null) return null;
+    if (fall === "entry" || head === "entry") return fall === head ? "entry" : null;
+    return [...fall, ...head];
+  }
+  return null;
+}
+
+/** A constant temp whose literal stores reach only compares `t === d`:
+ *  every other read of `t` in the function is reached only by stores of a
+ *  non-literal, so dropping the chain's `t = K` stores is sound. */
+export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, store?: Stmt): boolean {
   if (!isRegisterName(t) || identUses(fnBody, t).nested !== 0) return false;
   const isT = (e: Expr): boolean => e.k === "ident" && e.name === t;
-  for (const l of stmtLists(fnBody)) {
-    for (let k = 0; k < l.length; k++) {
-      const s = l[k]!;
-      const own = ownPart(s, t);
-      if (own === null) { if (s.k === "func" || s.k === "classdecl") continue; return false; }
-      if (identUses([own], t).reads === 0) continue;
-      const prev = l[k - 1];
-      const store = prev !== undefined && prev.k === "expr" && prev.expr.k === "assign" && isT(prev.expr.target) ? prev.expr.value : null;
-      if (store === null || identUses([{ k: "expr", expr: store }], t).reads > 0) return false;
-      if (store.k === "lit" && s.k === "if" && s.test.k === "bin" && s.test.op === "===" && (isT(s.test.left) || isT(s.test.right))) continue;
+  const visit = (l: readonly Stmt[], path: Path): boolean => l.every((s, k) => {
+    if (s.k === "func" || s.k === "classdecl") return true;
+    const own = ownPart(s, t);
+    if (own === null) return false;
+    if (identUses([own], t).reads > 0 && !(s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && !(isT(s.test.left) && isT(s.test.right)))) {
+      const defs = climb(path, l, k, t);
+      if (defs === null) return false;
+      // "entry": the function start, where `t` holds no store of ours
+      if (defs !== "entry" && defs.some((d) => (store === undefined ? d.k === "expr" && d.expr.k === "assign" && d.expr.value.k === "lit" : d === store))) return false;
     }
-  }
+    return childLists(s).lists.every((c) => visit(c, [...path, [l, k]]));
+  });
+  if (!visit(fnBody, [])) return false;
   return true;
 }
 
@@ -170,7 +235,8 @@ export function constRegister(fnBody: readonly Stmt[], t: string, site: readonly
 interface Link { readonly key: Expr; readonly body: readonly Stmt[] }
 
 /** C1 on `list` from index `i`. */
-function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { disc: string; repl: readonly Stmt[] } | null {
+const MAX_COPIES = 8;
+function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minLinks = 2): { disc: string; repl: readonly Stmt[] } | null {
   let d: string | null = null;
   const links: Link[] = [];
   let dflt: readonly Stmt[] | null = null;
@@ -178,36 +244,72 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { d
   let cur = list;
   let j = i;
   let spine = false;
+  // statements between links: they run for every value not matched so far,
+  // so they are copied to the head of every later arm and the default
+  let pending: Stmt[] = [];
+  let copies = 0;
+  let inverted = false;
   for (;;) {
-    const temps = new Map<string, Expr>();
+    // the segment before the link's test: expression statements, one of
+    // which may be the constant temp's store `t = K`; the rest are carried
+    const seg: Stmt[] = [];
     let k = j;
-    for (; k < cur.length; k++) {
-      const s = cur[k]!;
-      if (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && isRegisterName(s.expr.target.name) && isKey(s.expr.value)) temps.set(s.expr.target.name, s.expr.value);
-      else break;
-    }
+    for (; k < cur.length && seg.length < 3 && cur[k]!.k === "expr"; k++) seg.push(cur[k]!);
     const s = cur[k];
+    const temps = new Map<string, Expr>();
+    let tempStore: Stmt | undefined;
+    let carry: Stmt[] = seg;
+    if (s !== undefined && s.k === "if" && s.test.k === "bin") {
+      const tn = [s.test.left, s.test.right].find((e) => e.k === "ident" && isRegisterName(e.name) && seg.some((x) => identUses([x], e.name).writes > 0));
+      if (tn !== undefined && tn.k === "ident") {
+        const touch = seg.filter((x) => identUses([x], tn.name).reads + identUses([x], tn.name).writes > 0);
+        const st = touch[0]!;
+        if (touch.length === 1 && st.k === "expr" && st.expr.k === "assign" && st.expr.target.k === "ident" && st.expr.target.name === tn.name && isKey(st.expr.value)) {
+          temps.set(tn.name, st.expr.value);
+          tempStore = st;
+          carry = seg.filter((x) => x !== st);
+        }
+      }
+    }
+    // carried statements before the first link stay where they are: the
+    // chain starts at a later index
+    const leadCarry = links.length === 0 && carry.length > 0;
     let key: Expr | null = null;
     if (s !== undefined && s.k === "if") {
-      const t = discTest(s.test, fnBody);
+      const t = discTest(s.test.k === "bin" && s.test.op === "!==" ? { ...s.test, op: "===" } : s.test, fnBody);
       if (t !== null && (d === null || t.d === d) && t.d !== (t.other.k === "ident" ? t.other.name : "")) {
         if (isKey(t.other)) key = t.other;
         else if (t.other.k === "ident" && !temps.has(t.other.name)) key = constRegister(fnBody, t.other.name, list);
         else if (t.other.k === "ident" && temps.has(t.other.name) && temps.size === 1) {
-          if (compareOnlyTemp(fnBody, t.other.name)) key = temps.get(t.other.name)!;
+          if (compareOnlyTemp(fnBody, t.other.name, tempStore)) key = temps.get(t.other.name)!;
         }
-        if (key !== null && temps.size > 0 && !(temps.size === 1 && t.other.k === "ident")) key = null;
+        if (key !== null && temps.size > 0 && !(temps.size === 1 && t.other.k === "ident" && temps.has(t.other.name))) key = null;
         if (key !== null && s.else.length === 0 && !endsAbrupt(s.then)) key = null;
+        if (key !== null && s.test.k === "bin" && s.test.op === "!==" && s.else.length > 0) key = null;
+        // a carried statement must not touch `d` or a temp of this link
+        if (leadCarry) key = null;
+        if (key !== null && carry.some((c) => identUses([c], t.d).writes > 0 || [...temps.keys()].some((n) => identUses([c], n).reads + identUses([c], n).writes > 0))) key = null;
+        if (key !== null && carry.length > 0 && (copies += carry.length * 2) > MAX_COPIES) key = null;
         if (key !== null) d = t.d;
       }
     }
     if (key === null || s === undefined || s.k !== "if") {
       // the chain ends: `cur[j..]` is the default
-      if (spine) dflt = cur.slice(j);
-      else { dflt = cur.slice(j); consumedTo = cur.length; }
+      dflt = [...pending, ...cur.slice(j)];
+      if (!spine) consumedTo = cur.length;
       break;
     }
-    links.push({ key, body: s.then });
+    pending = [...pending, ...carry];
+    if (s.test.k === "bin" && s.test.op === "!==") {
+      // `if (K !== d) { X } R` (X abrupt): the last link, K -> R, default X
+      const rest = cur.slice(k + 1);
+      links.push({ key, body: [...pending, ...rest] });
+      dflt = [...pending, ...s.then];
+      if (!spine) consumedTo = cur.length;
+      inverted = true;
+      break;
+    }
+    links.push({ key, body: [...pending, ...s.then] });
     if (s.else.length === 0) { j = k + 1; continue; }
     if (!spine) consumedTo = k + 1;
     spine = true;
@@ -220,9 +322,13 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { d
   let joined: SwitchStmt | null = null;
   if (!spine && d !== null && links.length >= 1) {
     const nx = cur[j];
-    if (nx !== undefined && nx.k === "switch" && nx.disc.k === "ident" && nx.disc.name === d) { joined = nx; dflt = []; consumedTo = j + 1; }
+    if (!inverted && nx !== undefined && nx.k === "switch" && nx.disc.k === "ident" && nx.disc.name === d && (pending.length === 0 || nx.cases.every((c) => endsAbrupt(c.body)))) {
+      joined = { ...nx, cases: nx.cases.map((c) => ({ test: c.test, body: [...pending, ...c.body] })) };
+      dflt = [];
+      consumedTo = j + 1;
+    }
   }
-  if (d === null || (links.length < 2 && joined === null)) return null;
+  if (d === null || (links.length < minLinks && joined === null)) return null;
   // A bare `break` inside an arm (or the default) would be captured by the
   // new switch.
   for (const l of links) if (countBreaks(l.body, null) > 0) return null;
@@ -234,7 +340,11 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { d
     if (names === null) return null;
     if (names.length > 0 && names.some((n) => identUses(list.slice(0, i), n).reads + identUses(list.slice(0, i), n).writes + identUses(list.slice(0, i), n).nested > 0)) return null;
   } else if (declaredNames(dflt) === null) return null;
-  const cases: SwitchCase[] = links.map((l) => ({ test: l.key, body: spine && !endsAbrupt(l.body) ? [...l.body, BRK] : l.body }));
+  if (inverted && !spine) {
+    const names = declaredNames(links[links.length - 1]!.body);
+    if (names === null || names.length > 0) return null;
+  }
+  const cases: SwitchCase[] = links.map((l, n) => ({ test: l.key, body: (spine || (inverted && n === links.length - 1)) && !endsAbrupt(l.body) ? [...l.body, BRK] : l.body }));
   if (joined !== null) cases.push(...joined.cases);
   else if (dflt.length > 0) cases.push({ test: null, body: dflt });
   const sw: Stmt = { k: "switch", disc: { k: "ident", name: d }, cases };
@@ -247,12 +357,50 @@ function flattenAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): {
   if (s.k !== "switch") return null;
   const d = localDisc(s.disc, fnBody);
   const last = s.cases[s.cases.length - 1];
-  if (d === null || last === undefined || last.test !== null || last.body.length !== 1) return null;
-  const inner = last.body[0]!;
-  if (inner.k !== "switch" || inner.disc.k !== "ident" || inner.disc.name !== d) return null;
+  if (d === null || last === undefined || last.test !== null || last.body.length === 0) return null;
   const prev = s.cases[s.cases.length - 2];
   if (prev !== undefined && !endsAbrupt(prev.body)) return null;
-  const sw: Stmt = { ...s, cases: [...s.cases.slice(0, -1), ...inner.cases] };
+  // `default: S; [t = K;] if (K !== d) X; R` (S at most two expression
+  // statements): the default is itself a one-link chain on `d`.
+  let body = last.body;
+  let lead = 0;
+  while (lead < 2 && body[lead]?.k === "expr" && body[lead + 1]?.k !== "if") {
+    const x = body[lead]!;
+    if (x.k === "expr" && x.expr.k === "assign" && isKey(x.expr.value)) break;
+    lead++;
+  }
+  if (body[lead]?.k !== "switch") {
+    const r = chainAt(body, lead, fnBody, 1);
+    if (r === null || r.disc !== d || r.repl.length !== lead + 1) return null;
+    body = r.repl;
+  }
+  // `default: S; switch (d) {...} T; J` -- S copied to the head of every
+  // inner arm, T + J to the end of every inner run that reaches T
+  const m = body.findIndex((x) => x.k === "switch");
+  const inner = body[m];
+  if (inner === undefined || inner.k !== "switch" || inner.disc.k !== "ident" || inner.disc.name !== d) return null;
+  const S = body.slice(0, m);
+  const rest = body.slice(m + 1);
+  const J = rest.length > 0 && isJump(rest[rest.length - 1]) ? rest[rest.length - 1]! : null;
+  const T = J === null ? rest : rest.slice(0, -1);
+  if (S.some((x) => x.k !== "expr" || identUses([x], d).writes > 0) || T.some((x) => x.k !== "expr")) return null;
+  if (S.length > 0 && !inner.cases.every((c) => endsAbrupt(c.body))) return null;
+  const tail = J === null ? T : [...T, J];
+  const icases: SwitchCase[] = inner.cases.map((c) => ({ test: c.test, body: [...S, ...c.body] }));
+  if (tail.length > 0) {
+    let n = 0;
+    for (let k = 0; k < icases.length; k++) {
+      const c = icases[k]!;
+      const t = c.body[c.body.length - 1];
+      const brk = t !== undefined && t.k === "break" && t.label === null;
+      const inside = brk ? c.body.slice(0, -1) : c.body;
+      if (countBreaks(inside, null) > 0) return null;
+      if (brk || (!endsAbrupt(c.body) && k === icases.length - 1)) { icases[k] = { test: c.test, body: [...inside, ...tail] }; n++; }
+    }
+    if (n * tail.length > MAX_TAIL + 2) return null;
+    if (J === null && rest.length > 0 && s.cases[s.cases.length - 1] !== last) return null;
+  } else if (icases.some((c) => countBreaks(c.body, null) > 0) && s.cases[s.cases.length - 1] !== last) return null;
+  const sw: Stmt = { ...s, cases: [...s.cases.slice(0, -1), ...icases] };
   return { disc: d, repl: [...list.slice(0, i), sw, ...list.slice(i + 1)] };
 }
 
@@ -261,6 +409,8 @@ function labelAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { r
   const lab = list[i]!;
   if (lab.k !== "labeled") return null;
   const B = lab.body;
+  const dm = dupMerge(list, i, fnBody);
+  if (dm !== null) return dm;
   const S = B[B.length - 1];
   if (S === undefined || S.k !== "switch") return null;
   const d = localDisc(S.disc, fnBody);
@@ -286,12 +436,59 @@ function labelAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { r
     const only = (b: readonly Stmt[]): boolean => b.length === 1 && b[0]!.k === "break" && b[0]!.label === null;
     if (only(cases[k]!.body) && only(cases[k + 1]!.body)) cases[k] = { test: cases[k]!.test, body: [] };
   }
+  // a trailing `default: break;` (nothing falls into it) is no default
+  const lastCase = cases[cases.length - 1];
+  const prevCase = cases[cases.length - 2];
+  if (lastCase !== undefined && lastCase.test === null && lastCase.body.length === 1 && lastCase.body[0]!.k === "break" && lastCase.body[0]!.label === null && (prevCase === undefined || endsAbrupt(prevCase.body))) cases.pop();
   const S2: Stmt = { ...S, cases };
   const nb = [...P, S2];
   const names = declaredNames(nb);
   const unwrap = countBreaks(nb, L) === 0 && names !== null && names.length === 0;
   const repl = unwrap ? [...list.slice(0, i), ...nb, ...T] : [...list.slice(0, i), { ...lab, body: nb }, ...T];
   return { rule: "C4", disc: d, repl };
+}
+
+/** C2b: `L: { P; switch (d) {...} T; break L; }` with a short `T`: every
+ *  run of arms that reaches `T` gets its own copy of `T` and a `break`, every
+ *  arm's trailing `break L` becomes `break`, and the label is dropped. */
+const MAX_TAIL = 4;
+function dupMerge(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { rule: "C2"; disc: string; repl: readonly Stmt[] } | null {
+  const lab = list[i]!;
+  if (lab.k !== "labeled") return null;
+  const L = lab.label;
+  const B = lab.body;
+  const end = B[B.length - 1];
+  const m = B.findIndex((x) => x.k === "switch");
+  if (m < 0 || end === undefined || end.k !== "break" || end.label !== L || m >= B.length - 2) return null;
+  const S = B[m]! as SwitchStmt;
+  const d = localDisc(S.disc, fnBody);
+  if (d === null) return null;
+  const P = B.slice(0, m);
+  const T = B.slice(m + 1, -1);
+  if (T.some((x) => x.k !== "expr") || countBreaks(P, L) > 0) return null;
+  const runs: SwitchCase[][] = [];
+  let run: SwitchCase[] = [];
+  for (const c of S.cases) { run.push(c); if (endsAbrupt(c.body)) { runs.push(run); run = []; } }
+  if (run.length > 0) runs.push(run);
+  const tail = (b: readonly Stmt[]): Stmt | undefined => b[b.length - 1];
+  const reachesT = (r: SwitchCase[]): boolean => { const t = tail(r[r.length - 1]!.body); return !endsAbrupt(r[r.length - 1]!.body) || (t!.k === "break" && t!.label === null); };
+  for (const c of S.cases) {
+    const t = tail(c.body);
+    const inner = t !== undefined && t.k === "break" && (t.label === L || t.label === null) ? c.body.slice(0, -1) : c.body;
+    if (countBreaks(inner, L) > 0 || countBreaks(inner, null) > 0) return null;
+  }
+  const n = runs.filter(reachesT).length;
+  if (n === 0 || n * T.length > MAX_TAIL) return null;
+  const cases: SwitchCase[] = runs.flatMap((r) => r.map((c, k) => {
+    const t = tail(c.body);
+    if (k < r.length - 1) return c;
+    if (reachesT(r)) return { test: c.test, body: [...(t !== undefined && t.k === "break" ? c.body.slice(0, -1) : c.body), ...T, BRK] };
+    return t !== undefined && t.k === "break" && t.label === L ? { test: c.test, body: [...c.body.slice(0, -1), BRK] } : c;
+  }));
+  const nb = [...P, { ...S, cases } as Stmt];
+  const names = declaredNames(nb);
+  const repl = countBreaks(nb, L) === 0 && names !== null && names.length === 0 ? [...list.slice(0, i), ...nb, ...list.slice(i + 1)] : [...list.slice(0, i), { ...lab, body: nb }, ...list.slice(i + 1)];
+  return { rule: "C2", disc: d, repl };
 }
 
 function segmentMerge(list: readonly Stmt[], i: number, L: string, P: readonly Stmt[], S: SwitchStmt, T: readonly Stmt[], d: string): readonly Stmt[] | null {

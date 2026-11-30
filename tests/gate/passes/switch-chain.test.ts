@@ -40,6 +40,18 @@ test("09/10/540: compare chains become switch statements at every version", () =
   }
 });
 
+test("540: all 8 source switches raise, no labelled break left (inverted last link, store before an atom, jumping arm atom; BUGS 2026-11-30)", () => {
+  for (const v of VERSIONS) {
+    const all = run("540-switch-compare-chain", v, true);
+    const on = all.slice(0, all.indexOf("function _fn7"));
+    assert.equal(count(on, /^\s*switch \(/gm), 8, `540 v${v}: switches`);
+    // `loop` keeps its for-loop entry guard `L0: { if (!(i < n)) break L0; do ... }`
+    const lp = on.slice(on.indexOf("function loop("), on.indexOf("function nested("));
+    assert.equal(count(on.replace(lp, ""), /break L\d+/g), 0, `540 v${v}: labelled break left`);
+    assert.ok(count(lp, /break L\d+/g) <= 2, `540 v${v}: labelled break left in loop`);
+  }
+});
+
 test("09: fall-through and a mid-list default survive as real case adjacency", () => {
   for (const v of VERSIONS) {
     const on = run("09-switch-fallthrough", v, true);
@@ -88,4 +100,43 @@ test("checker refuses: lost fall-through, reordered duplicate case, captured bar
   const merged: Stmt[] = [sw([{ test: "1", body: [ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [ex("c")] }])];
   assert.equal(switchChain.check(write, merged, ctxFor(write)).ok, false);
   assert.equal(switchChain.match(write, ctxFor(write)), null);
+});
+
+// -- BUGS 2026-11-30 shapes: inverted last link, carried statements, live temps
+const asg = (t: string, v: ReturnType<typeof lit> | ReturnType<typeof id>): Stmt => ({ k: "expr", expr: { k: "assign", target: id(t), value: v } });
+const cmpT = (t: string, op: "===" | "!==", then: Stmt[]): Stmt => ({ k: "if", test: { k: "bin", op, left: id(t), right: id("r1") }, then, else: [] });
+
+test("inverted last link: `if (K !== d) X; R` raises as case K: R / default: X", () => {
+  const before: Stmt[] = [ifEq("1", [ex("a"), brk("L0")]), asg("r2", lit("2")), cmpT("r2", "!==", [brk("L0")]), ex("t"), brk("L0")];
+  const m = switchChain.match(before, ctxFor(before));
+  assert.ok(m !== null);
+  const after = switchChain.rewrite(m, ctxFor(before));
+  assert.equal(after.length, 1);
+  assert.equal(switchChain.check(before, after, ctxFor(before)).ok, true);
+  // the checker refuses the arms swapped
+  const swapped: Stmt[] = [sw([{ test: "1", body: [ex("a"), brk("L0")] }, { test: "2", body: [brk("L0")] }, { test: null, body: [ex("t"), brk("L0")] }])];
+  assert.equal(switchChain.check(before, swapped, ctxFor(before)).ok, false);
+});
+
+test("a statement between links is copied into every later arm; a live temp store is never dropped", () => {
+  const before: Stmt[] = [ifEq("1", [ex("a"), brk("L0")]), asg("r2", lit("2")), ex("mid"), cmpT("r2", "===", [ex("b"), brk("L0")]), ex("c"), brk("L0")];
+  const m = switchChain.match(before, ctxFor(before));
+  assert.ok(m !== null);
+  const after = switchChain.rewrite(m, ctxFor(before));
+  assert.equal(switchChain.check(before, after, ctxFor(before)).ok, true);
+  const dropped: Stmt[] = [sw([{ test: "1", body: [ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [ex("c"), brk("L0")] }])];
+  assert.equal(switchChain.check(before, dropped, ctxFor(before)).ok, false, "`mid` must run on the 2 and default paths");
+  // r2's literal reaches a later non-compare read: the store must stay
+  const live: Stmt[] = [ifEq("1", [ex("a"), brk("L0")]), asg("r2", lit("2")), cmpT("r2", "===", [ex("b"), brk("L0")]), { k: "return", arg: id("r2") }];
+  assert.equal(switchChain.match(live, ctxFor(live)), null);
+  const liveAfter: Stmt[] = [sw([{ test: "1", body: [ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [{ k: "return", arg: id("r2") }] }])];
+  assert.equal(switchChain.check(live, liveAfter, ctxFor(live)).ok, false);
+});
+
+test("checker forks an opaque `if` that jumps inside the site instead of refusing it", () => {
+  const before: Stmt[] = [{ k: "labeled", label: "L1", body: [ifEq("1", [{ k: "if", test: id("q"), then: [brk("L1")], else: [] }, ex("a"), brk("L0")]), ifEq("2", [ex("b"), brk("L0")]), brk("L1")] }, ex("seg"), brk("L0")];
+  const good: Stmt[] = [sw([{ test: "1", body: [{ k: "if", test: id("q"), then: [ex("seg"), brk("L0")], else: [] }, ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [ex("seg"), brk("L0")] }])];
+  assert.equal(switchChain.check(before, good, ctxFor(before)).ok, true);
+  const bad: Stmt[] = [sw([{ test: "1", body: [{ k: "if", test: id("q"), then: [brk("L0")], else: [] }, ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [ex("seg"), brk("L0")] }])];
+  assert.equal(switchChain.check(before, bad, ctxFor(before)).ok, false, "the q-true path skips `seg`");
 });
