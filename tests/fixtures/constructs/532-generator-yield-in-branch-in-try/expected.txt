@@ -1,0 +1,6 @@
+[{"value":1,"done":false},{"value":"got v,after","done":true}] [{"value":"skip,after","done":true},{"value":"skip,after","done":true}]
+{"value":"caught E","done":true}
+{"value":3,"done":true}
+[{"value":"asked","done":false},{"value":"yes:7","done":true}] [{"value":"no","done":true},{"value":"no","done":true}] {"value":2,"done":true}
+{"value":5,"done":true} {"done":true}
+[{"value":"a","done":false},{"value":2,"done":true}] [{"value":"b","done":false},{"value":2,"done":true}]

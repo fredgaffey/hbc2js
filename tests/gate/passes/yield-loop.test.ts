@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import type { Expr, Stmt } from "../../../src/passes/ast.ts";
-import { retRegPrivate } from "../../../src/passes/generator-shape.ts";
+import { branchArmInlinable, retRegPrivate } from "../../../src/passes/generator-shape.ts";
 import { restructureSegments } from "../../../src/passes/tree.ts";
 import { repoRoot } from "../../support/paths.ts";
 
@@ -140,6 +140,26 @@ test("yield-1130 R-Y9: a try defines the register only if its handler does too",
   assert.equal(retRegPrivate([tryOf([asg("r2", id("e"))]), ret(id("r2"))], "r2"), true);
   assert.equal(retRegPrivate([tryOf([ret(id("r2"))])], "r2"), false);
   assert.equal(retRegPrivate([tryOf([asg("r3", one)]), ret(id("r2"))], "r2"), false);
+});
+
+for (const version of OPCODE_ERA) {
+  test(`yield-1130 (${version}): 531's conditional-write generators, 532's yield in a branch below the dispatcher and 533's this-coercion lead recover`, () => {
+    const a = js("531-generator-retreg-conditional-write", version);
+    for (const name of ["maybe", "tryWrite", "loopWrite", "phi", "shortCircuit"]) assert.doesNotMatch(generatorBody(a, name), RESIDUE, `${version}: ${name}`);
+    const b = js("532-generator-yield-in-branch-in-try", version);
+    for (const name of ["inTry", "earlyOut"]) assert.doesNotMatch(generatorBody(b, name), RESIDUE, `${version}: ${name}`);
+    // 533: the sloppy-mode `this` coercion hoisted ahead of the first resume.
+    const c = js("533-generator-sloppy-this-entry-lead", version);
+    for (const name of ["ask", "guarded"]) assert.doesNotMatch(generatorBody(c, name), RESIDUE, `${version}: ${name}`);
+    assert.doesNotMatch(c, /__sent|__isReturn/, `${version}: 533 keeps protocol residue`);
+  });
+}
+test("yield-1130 R-Y5: an arm inlined into a branch must not fall out of it or use a bare jump", () => {
+  assert.equal(branchArmInlinable([asg("r1", one), ret(id("r1"))]), true);
+  assert.equal(branchArmInlinable([asg("r1", one), brk("L1")]), true);
+  assert.equal(branchArmInlinable([asg("r1", one)]), false, "falls out of the branch");
+  assert.equal(branchArmInlinable([{ k: "if", test: id("a1"), then: [brk(null)], else: [] }, ret(id("r1"))]), false, "bare break bound to the switch");
+  assert.equal(branchArmInlinable([{ k: "if", test: id("a1"), then: [ret(one)], else: [asg("r1", one)] }]), false, "else arm falls through");
 });
 
 // ---------------------------------------------------------------------------

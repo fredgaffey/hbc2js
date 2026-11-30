@@ -1,0 +1,6 @@
+deprecated
+{"value":"req:cam:2","done":false} {"value":true,"done":true}
+{"value":4,"done":true}
+{"value":3,"done":false} {"value":12,"done":true}
+{"value":-1,"done":true}
+{"value":-1,"done":true}
