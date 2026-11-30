@@ -225,7 +225,7 @@ export function buildSeams(js: SeamJsTables | null, modules: readonly NativeModu
       // Receiver evidence (see `SeamJsTables.hostMembers`): merged into the
       // per-function names so methods read alongside are still matched.
       const hostRows = js.hostMembers?.filter((r) => r.host === channel.channel);
-      const strict = hostRows !== undefined && (channel.channel === "NativeModules" || channel.channel === "TurboModuleRegistry");
+      const strict = hostRows !== undefined;
       const hostBacked = new Set<string>();
       for (const r of hostRows ?? []) {
         const text = js.strings.get(r.sid);

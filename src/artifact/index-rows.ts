@@ -78,7 +78,7 @@ export function buildIndexRows(opts: BuildIndexRowsOptions): IndexRows {
   const bridgeModuleIds = resolveBridgeModuleIds(module, opts.classification);
   const nativeRows = buildNativeIndex(callRows, globalRows, bridgeModuleIds);
   const rangeRows = buildRangesIndex(opts.splitResult.functionRanges);
-  const resolvedCallRows = resolvePointsToCalls(module, analysis, opts.splitResult.modules).rows;
+  const resolvedCallRows = resolvePointsToCalls(module, analysis, opts.splitResult.modules, opts.splitResult.bundleKind).rows;
 
   // Empty on purpose: `manifest.index.semanticHash` (over `index/*.jsonl`
   // content) has no DB-path analogue — the DB sink never serialises JSONL —

@@ -59,7 +59,7 @@ import type { BlockId, EnvNodeId, FunctionCfg, ModuleAnalysis } from "../cfg/typ
 import type { Instruction } from "../disasm/decode.ts";
 import type { HbcModule } from "../parse/types.ts";
 import type { HostMemberRow, ResolvedCallRow } from "./schema.ts";
-import { buildHostMemberRows, HOSTS, TURBO_LOOKUPS, TURBO_MARKER, type HostFact, type HostName } from "./host-members.ts";
+import { buildHostMemberRows, COMPONENT_HOST, HOSTS, TURBO_LOOKUPS, TURBO_MARKER, type HostFact, type HostName } from "./host-members.ts";
 
 /** The one module fact this pass needs from `src/split` (`SplitResult.modules`
  *  rows, or the artifact's `modules.json`). */
@@ -144,7 +144,13 @@ interface Factory {
   readonly depMapSlot: number;
   readonly exportsSlot: number;
   readonly moduleSlot: number;
+  /** `webpack` (spec 36): `(module, exports, __webpack_require__)` with
+   *  `__webpack_require__(<numeric id>)`; no dependency map (`depMapSlot` -1). */
+  readonly kind: "metro" | "webpack";
 }
+
+/** A resolved environment slot: a module id (number) or a native host. */
+type SlotValue = number | HostName;
 
 /** Registers whose ONLY writer in the whole function is one `LoadParam` of
  *  one slot — the same function-wide rule `semantic-walk.ts` uses (D17i:
@@ -543,9 +549,9 @@ function exportsPass(
 interface StoreFact {
   /** `${env}:${slot}` */
   readonly key: string;
-  /** The module id stored, or `null` when this store's value is not a proven
-   *  module value (which POISONS the slot). */
-  readonly module: number | null;
+  /** The module id (or native host) stored, or `null` when this store's value
+   *  is not a proven module/host value (which POISONS the slot). */
+  readonly value: SlotValue | null;
 }
 
 interface WalkSink {
@@ -565,7 +571,7 @@ function walkOne(
   analysis: ModuleAnalysis,
   fn: number,
   factory: Factory | undefined,
-  resolved: ReadonlyMap<string, number>,
+  resolved: ReadonlyMap<string, SlotValue>,
   exportsOf: (moduleId: number) => ReadonlyMap<string, number>,
   sink: WalkSink,
 ): void {
@@ -603,7 +609,7 @@ function walkOne(
       if (dst !== undefined) vals.set(dst, { t: "param", slot: V(insn, 1) });
       continue;
     }
-    if (name === "LoadConstZero" || name === "LoadConstUInt8" || name === "LoadConstInt") {
+    if (name === "LoadConstZero" || name === "LoadConstUInt8" || name === "LoadConstInt" || name === "LoadConstDouble") {
       if (dst !== undefined) vals.set(dst, { t: "constInt", value: name === "LoadConstZero" ? 0 : V(insn, 1) });
       continue;
     }
@@ -632,9 +638,10 @@ function walkOne(
     if (LOAD_ENV.has(name)) {
       if (dst === undefined) continue;
       const env = resolvedAt.get(siteKey(fn, insn.offset));
-      const moduleId = env === undefined ? undefined : resolved.get(`${env}:${V(insn, 2)}`);
-      if (moduleId === undefined) vals.delete(dst);
-      else vals.set(dst, { t: "module", id: moduleId });
+      const held = env === undefined ? undefined : resolved.get(`${env}:${V(insn, 2)}`);
+      if (held === undefined) vals.delete(dst);
+      else if (typeof held === "number") vals.set(dst, { t: "module", id: held });
+      else vals.set(dst, { t: "host", name: held });
       continue;
     }
     if (STORE_ENV.has(name)) {
@@ -642,7 +649,8 @@ function walkOne(
       const env: EnvNodeId | undefined = resolvedAt.get(siteKey(fn, insn.offset));
       if (env === undefined) continue; // an unresolved site cannot prove a slot either way
       const v = valOf(V(insn, 2));
-      sink.stores.set(siteKey(fn, insn.offset), { key: `${env}:${V(insn, 1)}`, module: v !== undefined && v.t === "module" ? v.id : null });
+      const value = v === undefined ? null : v.t === "module" ? v.id : v.t === "host" ? v.name : null;
+      sink.stores.set(siteKey(fn, insn.offset), { key: `${env}:${V(insn, 1)}`, value });
       continue;
     }
     if (GET_BY_ID.test(name)) {
@@ -659,7 +667,7 @@ function walkOne(
         if (base.t === "host") {
           sink.hostFacts?.push({ kind: "host-read", fn, host: base.name, sid: V(insn, 3) });
           vals.set(dst, { t: "hostMember", host: base.name, member: text });
-        } else if (HOSTS.has(text)) {
+        } else if (HOSTS.has(text) || (base.t === "globalObject" && text === COMPONENT_HOST)) {
           vals.set(dst, { t: "host", name: text as HostName });
         } else if (base.t === "module") {
           if (text === TURBO_MARKER) sink.hostFacts?.push({ kind: "module-read", fn, module: base.id, member: text });
@@ -677,7 +685,8 @@ function walkOne(
       if (sink.hostFacts !== undefined && CALL_SMALL.has(name) && name !== "Call1" && callee !== undefined) {
         const arg = valOf(V(insn, 3));
         if (arg !== undefined && arg.t === "str") {
-          if (callee.t === "hostMember") sink.hostFacts.push({ kind: "host-call", fn, host: callee.host, member: callee.member, argSid: arg.sid });
+          if ((callee.t === "host" && callee.name === COMPONENT_HOST) || (callee.t === "export" && callee.name === COMPONENT_HOST)) sink.hostFacts.push({ kind: "component-call", fn, argSid: arg.sid });
+          else if (callee.t === "hostMember") sink.hostFacts.push({ kind: "host-call", fn, host: callee.host, member: callee.member, argSid: arg.sid });
           else if (callee.t === "export" && TURBO_LOOKUPS.has(callee.name)) sink.hostFacts.push({ kind: "module-call", fn, module: callee.module, member: callee.name, argSid: arg.sid });
         }
       }
@@ -687,6 +696,15 @@ function walkOne(
         const arg = valOf(V(insn, 3));
         if (arg !== undefined && arg.t === "depIndex" && arg.index >= 0 && arg.index < factory.deps.length) {
           if (dst !== undefined) vals.set(dst, { t: "module", id: factory.deps[arg.index]! });
+          continue;
+        }
+      }
+      // Webpack: `__webpack_require__(<numeric module id>)`, the id one of
+      // this factory's own recovered deps (`webpackFactoryDeps`).
+      if (factory !== undefined && factory.kind === "webpack" && callee !== undefined && callee.t === "param" && callee.slot === factory.requireSlot && insn.operands.length === 4) {
+        const arg = valOf(V(insn, 3));
+        if (arg !== undefined && arg.t === "constInt" && factory.deps.includes(arg.value)) {
+          if (dst !== undefined) vals.set(dst, { t: "module", id: arg.value });
           continue;
         }
       }
@@ -721,7 +739,7 @@ function walkOne(
  * + dependency ids). Returns one resolved edge per proven call site, sorted
  * by `(caller, site)`.
  */
-export function resolvePointsToCalls(mod: HbcModule, analysis: ModuleAnalysis, modules: readonly PointsToModule[]): PointsToScan {
+export function resolvePointsToCalls(mod: HbcModule, analysis: ModuleAnalysis, modules: readonly PointsToModule[], bundleKind: "metro" | "webpack" | "none" = "metro"): PointsToScan {
   const paramCountOf = new Map<number, number>();
   for (const f of mod.functions) paramCountOf.set(f.header.index, f.header.paramCount);
 
@@ -732,17 +750,16 @@ export function resolvePointsToCalls(mod: HbcModule, analysis: ModuleAnalysis, m
     // Fewer than `(global, require, module, exports, depMap)` + `this`: the
     // exports/module parameters cannot be located, so refuse the module
     // outright rather than guess a slot.
-    if (paramCount === undefined || paramCount < 6) continue;
-    const depMapSlot = paramCount - 1;
-    const f: Factory = {
-      id: m.id,
-      fn: m.factoryFunctionIndex,
-      deps: m.deps,
-      requireSlot: 2,
-      depMapSlot,
-      exportsSlot: depMapSlot - 1,
-      moduleSlot: depMapSlot - 2,
-    };
+    let f: Factory;
+    if (bundleKind === "webpack") {
+      // `this, module, exports, __webpack_require__` (spec 36).
+      if (paramCount === undefined || paramCount < 4) continue;
+      f = { id: m.id, fn: m.factoryFunctionIndex, deps: m.deps, requireSlot: 3, depMapSlot: -1, exportsSlot: 2, moduleSlot: 1, kind: "webpack" };
+    } else {
+      if (paramCount === undefined || paramCount < 6) continue;
+      const depMapSlot = paramCount - 1;
+      f = { id: m.id, fn: m.factoryFunctionIndex, deps: m.deps, requireSlot: 2, depMapSlot, exportsSlot: depMapSlot - 1, moduleSlot: depMapSlot - 2, kind: "metro" };
+    }
     factories.set(m.factoryFunctionIndex, f);
     if (!factoryOfModule.has(m.id)) factoryOfModule.set(m.id, f);
   }
@@ -767,7 +784,7 @@ export function resolvePointsToCalls(mod: HbcModule, analysis: ModuleAnalysis, m
   };
 
   const walked = new Set<number>(factories.keys());
-  let resolved = new Map<string, number>();
+  let resolved = new Map<string, SlotValue>();
   let rounds = 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     rounds = round + 1;
@@ -776,7 +793,7 @@ export function resolvePointsToCalls(mod: HbcModule, analysis: ModuleAnalysis, m
 
     const next = resolveSlotValues(
       slotIndex,
-      new Map([...stores].map(([site, fact]) => [site, { key: fact.key, value: fact.module }])),
+      new Map([...stores].map(([site, fact]) => [site, { key: fact.key, value: fact.value }])),
     );
 
     let changed = next.size !== resolved.size;

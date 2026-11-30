@@ -24,6 +24,11 @@ import type { HostMemberRow } from "./schema.ts";
 
 export type HostName = HostMemberRow["host"];
 export const HOSTS: ReadonlySet<string> = new Set<HostName>(["NativeModules", "TurboModuleRegistry"]);
+/** The host that is itself a function: `requireNativeComponent("X")` names a
+ *  native view component. Proven when the callee is this name read off a
+ *  proven module (`_reactNative.requireNativeComponent`, kept an `export`
+ *  value so the call edge still resolves) or off the global object. */
+export const COMPONENT_HOST: HostName = "requireNativeComponent";
 /** The TurboModuleRegistry lookup members whose first literal argument names a module. */
 export const TURBO_LOOKUPS: ReadonlySet<string> = new Set(["get", "getEnforcing"]);
 /** The member that identifies a module as TurboModuleRegistry. */
@@ -37,7 +42,9 @@ export type HostFact =
   /** `<module M>.<member>` read (recorded only for `TURBO_MARKER`). */
   | { readonly kind: "module-read"; readonly fn: number; readonly module: number; readonly member: string }
   /** `<module M>.<member>(<argSid literal>, ...)` (recorded only for `TURBO_LOOKUPS`). */
-  | { readonly kind: "module-call"; readonly fn: number; readonly module: number; readonly member: string; readonly argSid: number };
+  | { readonly kind: "module-call"; readonly fn: number; readonly module: number; readonly member: string; readonly argSid: number }
+  /** `requireNativeComponent(<argSid literal>, ...)` on a proven host value. */
+  | { readonly kind: "component-call"; readonly fn: number; readonly argSid: number };
 
 /** Raw walk facts -> rows, aggregated per `(fn, host, sid)` and sorted. Pure. */
 export function buildHostMemberRows(facts: readonly HostFact[]): HostMemberRow[] {
@@ -54,6 +61,7 @@ export function buildHostMemberRows(facts: readonly HostFact[]): HostMemberRow[]
   for (const f of facts) {
     if (f.kind === "host-read" && f.host === "NativeModules") add(f.fn, "NativeModules", f.sid);
     else if (f.kind === "host-call" && f.host === "TurboModuleRegistry" && TURBO_LOOKUPS.has(f.member)) add(f.fn, "TurboModuleRegistry", f.argSid);
+    else if (f.kind === "component-call") add(f.fn, "requireNativeComponent", f.argSid);
     else if (f.kind === "module-call" && TURBO_LOOKUPS.has(f.member) && turboModules.has(f.module)) add(f.fn, "TurboModuleRegistry", f.argSid);
   }
   return [...counts.values()].sort((a, b) => a.fn - b.fn || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0) || a.sid - b.sid);

@@ -53,7 +53,7 @@ export function rangesHeader(renderHash: string): RangesHeader {
  *  counts the sites in `fn`. Optional on read (an older artifact has none). */
 export interface HostMemberRow {
   readonly fn: number;
-  readonly host: "NativeModules" | "TurboModuleRegistry";
+  readonly host: "NativeModules" | "TurboModuleRegistry" | "requireNativeComponent";
   readonly sid: number;
   readonly n: number;
 }
