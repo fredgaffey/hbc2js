@@ -1074,16 +1074,16 @@ function unfusedFirstStep(body: readonly Stmt[]): readonly Stmt[] | null {
   return [...body.slice(0, b + 1), read(rI, 0), read(FUSED_NEXT, 1), call, ...body.slice(b + 2)];
 }
 
-function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): ArrayPatternSite | null {
-  const site = matchArrayView(rawList, startIndex, fnBody, false);
+function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[], cont: readonly Stmt[]): ArrayPatternSite | null {
+  const site = matchArrayView(rawList, startIndex, fnBody, false, cont);
   if (site !== null) return site;
   const lead = peelableLead(rawList[startIndex]!);
   if (lead === null) return null;
-  const peeled = matchArrayView(rawList, startIndex, fnBody, true);
+  const peeled = matchArrayView(rawList, startIndex, fnBody, true, cont);
   return peeled === null ? null : { ...peeled, lead };
 }
 
-function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[], peel: boolean): ArrayPatternSite | null {
+function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[], peel: boolean, cont: readonly Stmt[]): ArrayPatternSite | null {
   const raw0 = rawList[startIndex]!;
   if (raw0.k !== "labeled") return null;
   // §8.1 R1: view the run with its inert pc stores removed (indices unchanged).
@@ -1101,7 +1101,6 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // into the enclosing function's continuation (a nested list -- a
   // reconstructed IIFE's body, an `if` arm, a loop body -- is not the rest of
   // the frame). Appended at the end, so `list` indices stay valid in `ext`.
-  const cont = continuationAfter(fnBody, rawList);
   const ext = cont.length === 0 ? list : [...list, ...cont];
   // §8.1 R5: v84/v94/v96 hoist the rest loop's step constant (`rK = 1`) into
   // the prologue's leading loads; view it out, and only accept it back as
@@ -1502,10 +1501,14 @@ export type DestructureMatch = Match<readonly Stmt[], DestructureSite>;
 
 /** Idempotence (PL-08): a `destructure` output statement contains none of
  *  the raw idiom's anchors, so re-scanning it never matches again. */
-export function match(list: readonly Stmt[], ctx: PassContext): DestructureMatch | null {
+/** `cont`: what runs after `list` in the frame (default
+ *  `continuationAfter(fnBody, list)`); the checker's rescan of a slice of
+ *  `list` passes the original list's, so both views agree (#37634). */
+export function match(list: readonly Stmt[], ctx: PassContext, cont?: readonly Stmt[]): DestructureMatch | null {
   const fnBody = ctx.fnBody ?? list;
+  const tail = cont ?? continuationAfter(fnBody, list);
   for (let i = 0; i < list.length; i++) {
-    const arr = matchArray(list, i, fnBody);
+    const arr = matchArray(list, i, fnBody, tail);
     if (arr !== null) return { root: list, nodes: [list], data: arr, at: { functionIndex: ctx.functionIndex, offset: i } };
     const obj = matchObject(list, i, fnBody);
     if (obj !== null) return { root: list, nodes: [list], data: obj, at: { functionIndex: ctx.functionIndex, offset: i } };

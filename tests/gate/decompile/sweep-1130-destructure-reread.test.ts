@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { decompile } from "../../../src/decompile.ts";
+import { decompile, decompileFunction } from "../../../src/decompile.ts";
 import { findHermesVm, runHermes } from "../../../src/harness/hermes-vm.ts";
 import { bytecodeGlobals, staticFindings } from "../../../tools/sweep/static.ts";
 import { repoRoot } from "../../support/paths.ts";
@@ -41,3 +41,17 @@ for (const v of [84, 94, 96, 98, 99]) {
     });
   }
 }
+
+// Sweep finding #37634: react-navigation-example fn#7952 destructures inside
+// an emitter-reconstructed IIFE whose hole stage register r3 the outer
+// function returns after the IIFE. The matcher and checker now both see the
+// enclosing continuation, so the element is bound (not a hole, not dropped)
+// and the checker's rescan agrees with the matcher (no abandonment).
+test("sweep 2026-11-30 #37634: fn#7952 destructure inside a reconstructed IIFE keeps the outer-read register", (t) => {
+  const hbc = join(repoRoot(), "tests", "fixtures", "bundles", "react-navigation-example-0.85.3", "react-navigation-example.hbc");
+  if (!existsSync(hbc)) return t.skip("bundle not present");
+  const r = decompileFunction(new Uint8Array(readFileSync(hbc)), 7952);
+  const body = r.code.slice(r.code.indexOf("function _fn7952("));
+  assert.match(body, /\(function \(\) \{[\s\S]*\[r3, _e\d+_0\] = \(0, r5\.useState\)\(r6\);[\s\S]*\}\)\(\);[\s\S]*return r3;/);
+  assert.equal(r.diagnostics.some((d) => d.code === "W_PASS_ABANDONED" && /destructure/.test(d.message)), false);
+});

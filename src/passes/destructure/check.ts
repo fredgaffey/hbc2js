@@ -161,7 +161,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // at the same position — every §4 precondition is re-checked inline by
   // doing so, since `matchArray`/`matchObject` embed them.
   const fnBody = ctx.fnBody ?? before;
-  const rescan = match(before.slice(head), { ...ctx, fnBody });
+  const rescan = match(before.slice(head), { ...ctx, fnBody }, continuationAfter(fnBody, before));
   // `match` scans forward for the *first* site in the sublist starting at
   // `head`; since `before[head]` is exactly where the real match began, a
   // sound recomputation must find a site starting at offset 0 of that
