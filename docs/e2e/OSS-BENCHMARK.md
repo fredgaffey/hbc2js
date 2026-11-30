@@ -119,7 +119,7 @@ host. Run on the Linux box (32 cores), release-0.1.2 code.
 | app | licence | Expo/bare | bytecode | functions | export | parses | install | bundle | boot (register) |
 |---|---|---|---|---|---|---|---|---|---|
 | Standard Notes | AGPL-3.0 | bare | 96 | 16,532 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host (stops at `BackgroundSync` of undefined: Re.Pack's guarded require swallows two stub-host throws, a v96-VM regex property escape (#37611) and the MMKV JSI binding (#37612); spec 36 Open) |
+| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host (Re.Pack's guarded require swallowed two stub-host throws; the v96-VM regex property escape (#37611) is closed by a VM stand-in, a boot-phase `reportFatalError` now surfaces as the boot error (#37613), and the original then stopped at `MMKVStorage bindings not installed`, addressed by install-time JSI globals (#37612); spec 36 Open) |
 | Breathly | MPL-2.0 | Expo | 98 | 8,591 | 22 s | ✓ | ✓ | ✓ | EQUIVALENT (run phase too) |
 | LessPass | GPL-3.0 | bare | 96 | 10,971 | 14 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Colota | AGPL-3.0 | bare | 98 | 18,758 | 73 s | ✓ | ✓ | ✓ | EQUIVALENT |
@@ -136,7 +136,10 @@ parse, `npm install` and the offline Metro bundle both succeed. `equiv --boot`
 is INCONCLUSIVE because the **original** does not boot under the stub host.
 Its first gap (`repack react-native module was not found.`: the native
 manifest missed ScriptManager) is fixed (`repack2-1129`); it now stops at
-`Cannot read property 'BackgroundSync' of undefined`, a further stub-host gap.
+`Cannot read property 'BackgroundSync' of undefined`: Re.Pack's guarded
+require had swallowed a regex property escape the v96 VM lacks and MMKV's
+JSI binding check (both now stood in by the stub host; a fatal reported
+during boot now ends the boot instead of hiding).
 The boot probe now hooks a webpack original's `factory.call(...)`; rspack's
 inlined entry-module body is still reduced to its require calls (spec 36
 "Open"). Bangumi needed the pre-0.70 Metro line and `@babel/runtime` in the
