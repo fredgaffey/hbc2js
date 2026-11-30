@@ -3,7 +3,10 @@
 // stage-A (driver.ts) and AST (ast.ts) drivers — match + rewrite + check, plus
 // the round-trip / whole-function parse charged to the pass that triggered it —
 // and prints a table to stderr when the process exits. Off: zero work beyond
-// one boolean test per pass per function.
+// one boolean test per pass per function. Module-level analyses a pass
+// pulls in lazily (src/analysis/this-free.ts, babel-async.ts via tree.ts)
+// also report as `analysis:<name>` -- nested, so ALSO inside the asking
+// pass's own row.
 const enabled = process.env["HBC2JS_PASS_TIMING"] === "1";
 const totals = new Map<string, { ms: number; calls: number }>();
 

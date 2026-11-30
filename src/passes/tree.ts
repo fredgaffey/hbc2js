@@ -19,6 +19,7 @@ import { getBuiltinTable } from "../tables/registry.ts";
 import { argSlotBase } from "../emit/semantics.ts";
 import { babelAsyncSlots } from "../analysis/babel-async.ts";
 import { thisFreeSlots } from "../analysis/this-free.ts";
+import { passTimingNow, recordPassTime } from "./timing.ts";
 import type { PassContext } from "./types.ts";
 
 export type { BlockId } from "../cfg/types.ts";
@@ -87,11 +88,19 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
       return null;
     },
     babelAsyncSlot(env: number, slot: number): boolean {
-      babel ??= babelAsyncSlots(analysis);
+      if (babel === undefined) {
+        const t0 = passTimingNow();
+        babel = babelAsyncSlots(analysis);
+        recordPassTime("analysis:babel-async", t0);
+      }
       return babel.has(`${env}:${slot}`);
     },
     thisFreeSlot(env: number, slot: number): boolean {
-      thisFree ??= thisFreeSlots(analysis);
+      if (thisFree === undefined) {
+        const t0 = passTimingNow();
+        thisFree = thisFreeSlots(analysis);
+        recordPassTime("analysis:this-free", t0);
+      }
       return thisFree.has(`${env}:${slot}`);
     },
   };

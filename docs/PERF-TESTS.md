@@ -201,7 +201,11 @@ regression, CPU time much less. Still compare two trees back to back and take
 the median of 3. Off (the default) it costs one boolean test per pass per
 function, and output is byte-identical either way
 (`tests/gate/passes/pass-timing.test.ts`). Under `export` each render worker
-prints its own table; `HBC2JS_WORKERS=1` keeps it to one.
+prints its own table; `HBC2JS_WORKERS=1` keeps it to one. The lazily
+built module-level analyses behind `ctx.module` (`src/analysis/this-free.ts`,
+`src/analysis/babel-async.ts`, via `src/passes/tree.ts`) report as
+`analysis:this-free` / `analysis:babel-async`; they run inside the pass that
+first asks, so their time is also in that pass's row.
 
 What it found on 2026-11-30 (rn-template, main 5f517ae0 vs 26c0b89, ~+38 %
 CPU): `switch-chain` asking `identUses(fnBody, name)` (a whole-function walk)
