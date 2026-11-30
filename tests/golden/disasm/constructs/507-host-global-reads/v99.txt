@@ -1,0 +1,160 @@
+; hbc2js disassembly of 507-host-global-reads/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=10 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=14 env=0 flags=dbg,overflowed  @0x0000028c size=181
+  0000  DeclareGlobalVar     s24 "probe"
+  0005  DeclareGlobalVar     s19 "hostReads"
+  000a  DeclareGlobalVar     s18 "hostEnum"
+  000f  DeclareGlobalVar     s8 "sloppyWrite"
+  0014  GetGlobalObject      r2
+  0016  LoadConstUndefined   r1
+  0018  CreateClosure        r3, r1, f1 "probe"
+  001d  PutByIdLoose         r2, r3, #c0, s24 "probe"
+  0023  CreateClosure        r3, r1, f2 "hostReads"
+  0028  PutByIdLoose         r2, r3, #c1, s19 "hostReads"
+  002e  CreateClosure        r3, r1, f3 "hostEnum"
+  0033  PutByIdLoose         r2, r3, #c2, s18 "hostEnum"
+  0039  CreateClosure        r3, r1, f4 "sloppyWrite"
+  003e  PutByIdLoose         r2, r3, #c3, s8 "sloppyWrite"
+  0044  TryGetById           r4, r2, #c0, s23 "print"
+  004a  GetByIdShort         r3, r2, #c1, s19 "hostReads"
+  004f  Call1                r3, r3, r1
+  0053  Call2                r3, r4, r1, r3
+  0058  TryGetById           r4, r2, #c0, s23 "print"
+  005e  GetByIdShort         r3, r2, #c2, s18 "hostEnum"
+  0063  LoadConstUInt8       r0, 2
+  0066  Call2                r3, r3, r1, r0
+  006b  Call2                r3, r4, r1, r3
+  0070  TryGetById           r4, r2, #c0, s23 "print"
+  0076  GetByIdShort         r3, r2, #c2, s18 "hostEnum"
+  007b  LoadConstUInt8       r0, 1
+  007e  Call2                r3, r3, r1, r0
+  0083  Call2                r3, r4, r1, r3
+  0088  TryGetById           r4, r2, #c0, s23 "print"
+  008e  GetByIdShort         r3, r2, #c3, s8 "sloppyWrite"
+  0093  LoadConstUInt8       r0, 4
+  0096  Call2                r3, r3, r1, r0
+  009b  Call2                r3, r4, r1, r3
+  00a0  TryGetById           r3, r2, #c0, s23 "print"
+  00a6  GetByIdShort         r2, r2, #c4, s20 "implicitTotal"
+  00ab  TypeOf               r2, r2
+  00ae  Call2                r2, r3, r1, r2
+  00b3  Ret                  r2
+
+function #1 "probe"  params=2 frame=12 env=0 flags=exc,dbg,overflowed  @0x00000341 size=51
+  .try T1..T2 -> L1 ; handler 0
+T1:
+  0000  LoadParam            r0, 1
+  0003  GetGlobalObject      r1
+  0005  TryGetById           r2, r1, #c0, s6 "String"
+  000b  LoadConstUndefined   r1
+  000d  Call1                r0, r0, r1
+  0011  Call2                r0, r2, r1, r0
+T2:
+  0016  Ret                  r0
+L1:
+  0018  Catch                r1
+  001a  GetGlobalObject      r0
+  001c  TryGetById           r0, r0, #c1, s16 "ReferenceError"
+  0022  InstanceOf           r1, r1, r0
+  0026  LoadConstString      r0, s4 "other"
+  002a  JmpFalse             L2, r1
+  002d  LoadConstString      r0, s16 "ReferenceError"
+L2:
+  0031  Ret                  r0
+
+function #2 "hostReads"  params=1 frame=15 env=0 flags=dbg,overflowed  @0x00000374 size=99
+  0000  NewArray             r3, 0
+  0004  GetByIdShort         r4, r3, #c0, s9 "push"
+  0009  GetGlobalObject      r1
+  000b  GetByIdShort         r5, r1, #c1, s24 "probe"
+  0010  LoadConstUndefined   r0
+  0012  CreateClosure        r2, r0, f5 ""
+  0017  Call2                r2, r5, r0, r2
+  001c  Call2                r2, r4, r3, r2
+  0021  GetByIdShort         r4, r3, #c0, s9 "push"
+  0026  GetByIdShort         r5, r1, #c1, s24 "probe"
+  002b  CreateClosure        r2, r0, f6 ""
+  0030  Call2                r2, r5, r0, r2
+  0035  Call2                r2, r4, r3, r2
+  003a  GetByIdShort         r2, r3, #c0, s9 "push"
+  003f  GetByIdShort         r4, r1, #c1, s24 "probe"
+  0044  CreateClosure        r1, r0, f7 ""
+  0049  Call2                r1, r4, r0, r1
+  004e  Call2                r1, r2, r3, r1
+  0053  GetByIdShort         r2, r3, #c2, s21 "join"
+  0058  LoadConstString      r1, s1 ","
+  005c  Call2                r1, r2, r3, r1
+  0061  Ret                  r1
+
+function #3 "hostEnum"  params=2 frame=15 env=0 flags=dbg,overflowed  @0x000003d7 size=86
+  0000  GetGlobalObject      r2
+  0002  TryGetById           r4, r2, #c0, s7 "globalThis"
+  0008  NewObjectWithBuffer  r3, sh0(numProps=2), lit@0x0000
+  000e  LoadConstUndefined   r1
+  0010  CreateClosure        r5, r1, f8 "cast"
+  0015  PutOwnBySlotIdx      r3, r5, 0
+  0019  PutByIdLoose         r4, r3, #c0, s13 "HostViewMode"
+  001f  TryGetById           r5, r2, #c1, s13 "HostViewMode"
+  0025  GetByIdShort         r4, r5, #c2, s17 "cast"
+  002a  LoadParam            r3, 1
+  002d  Call2                r4, r4, r5, r3
+  0032  TryGetById           r2, r2, #c1, s13 "HostViewMode"
+  0038  GetByIdShort         r2, r2, #c3, s12 "Hidden"
+  003d  LoadConstUInt8       r0, 2
+  0040  Mul                  r0, r2, r0
+  0044  LoadConstString      r2, s3 "hidden"
+  0048  JStrictEqual         L1, r4, r0
+  004c  LoadConstString      r3, s5 "visible:"
+  0050  Add                  r2, r3, r4
+L1:
+  0054  Ret                  r2
+
+function #4 "sloppyWrite"  params=2 frame=7 env=0 flags=dbg,overflowed  @0x0000042d size=55
+  0000  LoadParam            r5, 1
+  0003  GetGlobalObject      r4
+  0005  LoadConstZero        r0
+  0007  PutByIdLoose         r4, r0, #c0, s20 "implicitTotal"
+  000d  Less                 r3, r0, r5
+  0011  LoadConstUInt8       r1, 1
+  0014  JmpFalse             L2, r3
+L1:
+  0017  TryGetById           r6, r4, #c0, s20 "implicitTotal"
+  001d  Add                  r6, r6, r0
+  0021  PutByIdLoose         r4, r6, #c0, s20 "implicitTotal"
+  0027  AddN                 r0, r0, r1
+  002b  JLess                L1, r0, r5
+L2:
+  002f  TryGetById           r4, r4, #c0, s20 "implicitTotal"
+  0035  Ret                  r4
+
+function #5 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x00000464 size=23
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r2, r1, #c0, s14 "IDBKeyRange"
+  0008  GetByIdShort         r1, r2, #c1, s22 "only"
+  000d  LoadConstUInt8       r0, 1
+  0010  Call2                r1, r1, r2, r0
+  0015  Ret                  r1
+
+function #6 ""  params=1 frame=1 env=0 flags=dbg,overflowed  @0x0000047b size=15
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r0, r0, #c0, s15 "Node"
+  0008  GetByIdShort         r0, r0, #c1, s11 "DOCUMENT_POSITION_DISCONNECTED"
+  000d  Ret                  r0
+
+function #7 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x0000048a size=22
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r2, r1, #c0, s10 "requestIdleCallback"
+  0008  LoadConstUndefined   r0
+  000a  CreateClosure        r1, r0, f9 ""
+  000f  Call2                r1, r2, r0, r1
+  0014  Ret                  r1
+
+function #8 "cast"  params=2 frame=2 env=0 flags=dbg,overflowed  @0x000004a0 size=12
+  0000  LoadConstUInt8       r0, 2
+  0003  LoadParam            r1, 1
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0
+
+function #9 ""  params=1 frame=1 env=0 flags=none  @0x000004ac size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
