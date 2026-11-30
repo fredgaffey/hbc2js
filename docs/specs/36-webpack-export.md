@@ -106,7 +106,22 @@ IIFE's environment, which a standalone file cannot recreate.
   verdict is still INCONCLUSIVE (#37626). SWC builds RN 0.82's AppRegistry as
   a namespace of live-binding getters (`registerComponent` included) behind a
   `.d` getter; the boot hook now reads such getters on a `Module`-tagged
-  export and redefines them as data, yet a02 still records none: open.
+  export and redefines them as data, yet a02 still recorded none (#37718):
+  its AppRegistryImpl exports every member as a NON-configurable
+  `{ enumerable, get }` binding (SWC), which cannot be redefined, and
+  AppRegistry.js re-exports the namespace the same way. The app reaches it
+  through react-native's index, a configurable lazy `get AppRegistry()`; the
+  hook now redefines such a getter to hand out one cached Proxy of the
+  namespace whose `registerComponent`/`runApplication` reads return the
+  recording wrappers (the original getter still runs only when the app
+  reads it, so no require moves). Registrations made inside AppRegistry.js
+  itself (`LogBox`) stay unobserved, on both sides alike. The original then
+  records its three app keys under the stub host, and `equiv --boot` is
+  DIVERGENT rather than INCONCLUSIVE: the export side enters a different
+  module at projection entry 6 (37917 for the original's 21730) and, 49
+  factories in, its registry throws `module 66801 is not registered`
+  (#37733): open (the 02:26 export's Metro bundle is only 1.2 MB, so the
+  registry likely misses modules the webpack split did not reach).
 - rspack never assigns `__webpack_require__.m` when nothing reads it, so the
   probe also accepts the call's own shape: receiver and second argument are
   `exports` of an `{ id, loaded, exports }` module object (#37610).

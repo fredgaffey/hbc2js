@@ -119,7 +119,7 @@ host. Run on the Linux box (32 cores), release-0.1.2 code.
 | app | licence | Expo/bare | bytecode | functions | export | parses | install | bundle | boot (register) |
 |---|---|---|---|---|---|---|---|---|---|
 | Standard Notes | AGPL-3.0 | bare | 96 | 16,532 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host (Re.Pack's guarded require swallowed two stub-host throws; the v96-VM regex property escape (#37611) is closed by a VM stand-in, a boot-phase `reportFatalError` now surfaces as the boot error (#37613), and the original then stopped at `MMKVStorage bindings not installed`, addressed by install-time JSI globals (#37612); device-info constants (#37615) and a register-named `getEnforcing` (#37616) then carry it to about 1,300 factories; an empty-store JSI global (#37617) and three manifest gaps (#37620-#37622) then let it finish boot (about 1,650 factories) but it records no app key (#37626); spec 36 Open) |
+| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host (Re.Pack's guarded require swallowed two stub-host throws; the v96-VM regex property escape (#37611) is closed by a VM stand-in, a boot-phase `reportFatalError` now surfaces as the boot error (#37613), and the original then stopped at `MMKVStorage bindings not installed`, addressed by install-time JSI globals (#37612); device-info constants (#37615) and a register-named `getEnforcing` (#37616) then carry it to about 1,300 factories; an empty-store JSI global (#37617) and three manifest gaps (#37620-#37622) then let it finish boot (about 1,650 factories) but recorded no app key (#37626) until the boot hook saw RN 0.82's non-configurable AppRegistry getters through react-native's lazy index getter (#37718); the original now registers its three keys and the verdict is DIVERGENT: the export registry throws `module 66801 is not registered` 49 factories in (#37733); spec 36 Open) |
 | Breathly | MPL-2.0 | Expo | 98 | 8,591 | 22 s | ✓ | ✓ | ✓ | EQUIVALENT (run phase too) |
 | LessPass | GPL-3.0 | bare | 96 | 10,971 | 14 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Colota | AGPL-3.0 | bare | 98 | 18,758 | 73 s | ✓ | ✓ | ✓ | EQUIVALENT |
@@ -142,8 +142,9 @@ JSI binding check (both now stood in by the stub host; a fatal reported
 during boot now ends the boot instead of hiding).
 The boot probe now hooks a webpack original's `factory.call(...)`, and
 rspack's inlined entry-module body is exported as `src/_hbc/entry.js`, run
-last (#37607). The original now finishes boot under the stub host but
-registers no app key, so the verdict stays INCONCLUSIVE (#37626, spec 36
+last (#37607). The original now finishes boot under the stub host and
+registers its app keys (#37626, #37718); the export side diverges at its
+7th projected entry and its registry misses module 66801 (#37733, spec 36
 "Open"). Bangumi needed the pre-0.70 Metro line and `@babel/runtime` in the
 export's toolchain, a stand-in for reanimated 2's startup JSI global, and an
 offline bundle that uses RN 0.66's own transformer and polyfills (resolved rows
