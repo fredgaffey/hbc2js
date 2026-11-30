@@ -288,6 +288,15 @@ it by identity.
    `/p/f` literal both allocate a fresh RegExp with the same `source`,
    `flags`, `lastIndex`) rather than letting the generic model wave it
    through.
+   `parses(after)` is judged in the context `before` itself needs
+   (`parsesInContextOf`, `src/passes/ast.ts`): the driver offers label and
+   loop bodies too, innermost first, and such a list may `break L0` to a
+   label outside it, which never parses standalone. The context (one
+   labeled block or loop per label `before` leaves to, plus a bare
+   `while (true)` only if `before` needs one) is derived from `before`
+   and accepted only if `before` parses in it. Before this, every such
+   site was refused (census: 3,023 on react-navigation, 41 on
+   rn-template; fixture `570-literal-forms-labeled-break`).
 2. **L-R re-derivation.** Independently recompute the literal body from the
    `before` node's string arguments and require it to equal the `after` node's
    `pattern`; then assert the round trip
