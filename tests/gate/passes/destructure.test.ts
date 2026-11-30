@@ -14,7 +14,8 @@ import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { printProgram } from "../../../src/emit/print.ts";
 import { check, freeLabelRefs } from "../../../src/passes/destructure/check.ts";
 import { destructure } from "../../../src/passes/destructure/index.ts";
-import { match } from "../../../src/passes/destructure/match.ts";
+import { match, type ArrayPatternSite } from "../../../src/passes/destructure/match.ts";
+import { liveOnEntry } from "../../../src/passes/ast.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -754,4 +755,46 @@ for (const version of ["v96", "v98", "v99"]) {
       assert.equal(check(g, bad, { ...ctx, fnBody: g }).ok, false);
     });
   }
+}
+
+// Sweep finding #37732 (react-navigation-example fn#11288, HBC 98): the
+// "element register is dead after the run" proof took the first def of the
+// register in pre-order as a kill, even one nested in an `if` arm (hermesc
+// reuses a later element's register as scratch on a throwing invariant path).
+// The normal path still reads it, so the element was printed as a hole and
+// its write dropped (`[r16, arr3, , ,] = a1` then `r14(r16, r9)`). Only an
+// unconditional redefinition kills now (`liveOnEntry`, src/passes/ast.ts), in
+// the matcher and, independently, in the checker's dropped-write rescan.
+// Construct fixture: 632-destructure-conditional-reuse-reread.
+{
+  const condReuse = (): readonly Stmt[] => {
+    const b = firstTwoBody();
+    const ifThrow: Stmt = { k: "if", test: id("a2"), then: [asg(id("r1"), lit("5")), { k: "throw", arg: id("r1") }], else: [] };
+    return [b[0]!, b[1]!, b[2]!, ifThrow, b[3]!, b[4]!];
+  };
+  test("destructure: #37732 liveOnEntry — a def in an if arm is not a kill; a plain or block-leading def is", () => {
+    assert.deepEqual([...liveOnEntry(condReuse().slice(3))].sort(), ["r1", "r2"]);
+    assert.equal(liveOnEntry([asg(id("r1"), lit("1")), ret(id("r1"))]).has("r1"), false);
+    assert.equal(liveOnEntry([labeled("L9", [asg(id("r1"), lit("1")), ifBreak(id("a2"), "L9")]), ret(id("r1"))]).has("r1"), false);
+    assert.equal(liveOnEntry([labeled("L9", [ifBreak(id("a2"), "L9"), asg(id("r1"), lit("1"))]), ret(id("r1"))]).has("r1"), true);
+    assert.equal(liveOnEntry([ifBreak(id("a2"), "Lout"), asg(id("r1"), lit("1")), ret(id("r1"))]).has("r1"), true);
+    assert.equal(liveOnEntry([asg(id("r1"), { k: "bin", op: "+", left: id("r1"), right: lit("1") })]).has("r1"), true);
+  });
+  test("destructure: #37732 matcher binds an element whose register an if arm reuses before the later read", () => {
+    const body = condReuse();
+    const m = match(body, { ...ctx, fnBody: body });
+    assert.notEqual(m, null);
+    const out = destructure.rewrite(m!, ctx);
+    assert.match(printProgram(out), /\[r2, r1\] = a1;/);
+    assert.deepEqual(check(body, out, { ...ctx, fnBody: body }), { ok: true });
+  });
+  test("destructure: #37732 checker independently rejects a hole for that element", () => {
+    const body = condReuse();
+    const m = match(body, { ...ctx, fnBody: body });
+    assert.notEqual(m, null);
+    const d = m!.data as ArrayPatternSite;
+    const tampered = { ...m!, data: { ...d, elements: [d.elements[0]!, { hole: true as const }] } };
+    const res = check(body, destructure.rewrite(tampered, ctx), { ...ctx, fnBody: body });
+    assert.equal(res.ok, false, JSON.stringify(res));
+  });
 }

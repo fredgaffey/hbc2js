@@ -821,6 +821,25 @@ are still refused; the nested-closure write check changed none of them).
 Classifying that remainder (the ~10 lost to #37634's `continuationAfter` /
 `runWriteEscapes`, and the rest) is open.
 
+## 8.8 Only an unconditional redefinition kills (#37732)
+
+Every "dead after the run" proof (§8.6's list) used `defUse` and called a
+register dead when no read came at or before its *first def in pre-order*.
+That def may sit in an `if` arm: hermesc reuses a later element's register as
+scratch on a throwing invariant path (the message concat) before the normal
+path reads the element. react-navigation fn#11288 (HBC 98) printed
+`[r16, arr3, , ,] = a1` and later read the dropped `r9`/`r13`. The matcher
+and the checker's dropped-write rescan now share `liveOnEntry`
+(`src/passes/ast.ts`): only a plain `rN = e;` kills, and only while control
+is sure to reach it (before the first statement with a `break`/`continue`
+leaving it); a `labeled` block's leading kills count after it, a nested
+list's (if arm, loop, `try`, `switch`, `iife`) only for its own later reads.
+The role-wise state-escapes sets moved from a strict `<` to the same rule
+(a same-statement read-then-def is a read). Regression: construct
+`632-destructure-conditional-reuse-reread` (v98/v99 bound all four elements,
+was holes), `destructure.test.ts` "#37732" (the checker alone, with the
+pre-fix matcher, abandons the site), `sweep-1130-destructure-cond-reuse`.
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at

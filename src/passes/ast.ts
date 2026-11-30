@@ -1945,6 +1945,160 @@ export function defUse(stmts: readonly Stmt[]): Map<string, DefUse> {
   return defUseWalk(stmts, () => index++);
 }
 
+/** #37732: the registers whose value on entry to `stmts` may be read before
+ *  being *unconditionally* redefined -- the sound form of the "`reads.some(r
+ *  <= firstDef)`" deadness test over `defUse`, which took the first def in
+ *  pre-order, even one nested in an `if` arm (a throwing path's scratch reuse
+ *  of the register, react-navigation fn#11288's `r9 = HermesInternal.concat`
+ *  in an invariant's message), as a kill for every later read. Here only a
+ *  plain `rN = e;` statement kills, and only while control is sure to reach
+ *  it: at this level until the first statement that may leave the sequence
+ *  early (a `break`/`continue` to a label it does not itself declare); a
+ *  `labeled` block's own leading kills (before its own first such statement)
+ *  count after it, an `if` arm's kills only for that arm's later reads.
+ *  Reads in a statement are taken before its own def (`rN = rN + 1` reads).
+ *  Conservative otherwise: every read inside a loop/`try`/`switch`/`iife`
+ *  counts. */
+export function liveOnEntry(stmts: readonly Stmt[]): ReadonlySet<string> {
+  const live = new Set<string>();
+  const addReads = (s: Stmt, killed: ReadonlySet<string>): void => {
+    for (const [r, du] of defUse([s])) if (du.reads.length > 0 && !killed.has(r)) live.add(r);
+  };
+  const scan = (xs: readonly Stmt[], killedIn: ReadonlySet<string>): ReadonlySet<string> => {
+    const killed = new Set(killedIn);
+    const made = new Set<string>();
+    let sure = true;
+    for (const s of xs) {
+      if (s.k === "labeled") {
+        const sub = scan(s.body, killed);
+        if (sure) for (const r of sub) { killed.add(r); made.add(r); }
+        if (leavesEarly(s)) sure = false;
+        continue;
+      }
+      if (s.k === "if") {
+        // Each arm sees the kills before it; an arm's own kills only cover
+        // its own later reads (they do not dominate the code after the if).
+        addReads({ k: "expr", expr: s.test }, killed);
+        scan(s.then, killed);
+        scan(s.else, killed);
+        if (leavesEarly(s)) sure = false;
+        continue;
+      }
+      const xr = (e: Expr | null | undefined): void => {
+        if (e !== null && e !== undefined) addReads({ k: "expr", expr: e }, killed);
+      };
+      // Compound statements: headers read with the kills before them; each
+      // nested list scans sequentially from those kills, and its own kills
+      // never dominate the code after it (a loop may run zero times).
+      let compound = true;
+      switch (s.k) {
+        case "while":
+          xr(s.test);
+          scan(s.body, killed);
+          break;
+        case "do-while":
+          scan(s.body, killed);
+          xr(s.test);
+          break;
+        case "for":
+          xr(s.init);
+          xr(s.test);
+          scan(s.body, killed);
+          xr(s.update);
+          break;
+        case "for-in":
+        case "for-of":
+          xr(s.right);
+          if (s.left.k !== "ident") xr(s.left);
+          scan(s.body, s.left.k === "ident" ? new Set([...killed, s.left.name]) : killed);
+          break;
+        case "try":
+          scan(s.block, killed);
+          scan(s.handler, killed);
+          scan(s.finalizer ?? [], killed);
+          break;
+        case "switch":
+          xr(s.disc);
+          for (const c of s.cases) {
+            xr(c.test);
+            scan(c.body, killed);
+          }
+          break;
+        case "iife":
+          scan(s.body, killed);
+          break;
+        default:
+          compound = false;
+      }
+      if (compound) {
+        if (leavesEarly(s)) sure = false;
+        continue;
+      }
+      addReads(s, killed);
+      if (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident") {
+        if (sure && isRegisterName(s.expr.target.name)) { killed.add(s.expr.target.name); made.add(s.expr.target.name); }
+      } else if (s.k === "break" || s.k === "continue" || leavesEarly(s)) sure = false;
+    }
+    return made;
+  };
+  scan(stmts, new Set());
+  return live;
+}
+
+/** A `break`/`continue` inside `s` to a label `s` does not declare (or an
+ *  unlabeled one: conservatively an exit). Nested functions are their own
+ *  label space and are skipped. */
+function leavesEarly(s: Stmt): boolean {
+  const declared = new Set<string>();
+  let out = false;
+  // `loops`/`breakables`: enclosing loops / loops+switches inside `s`, the
+  // targets of an unlabeled `continue` / `break`.
+  const go = (xs: readonly Stmt[], loops: number, breakables: number): void => {
+    for (const x of xs) {
+      if (out) return;
+      switch (x.k) {
+        case "break":
+          if (x.label === null ? breakables === 0 : !declared.has(x.label)) out = true;
+          break;
+        case "continue":
+          if (x.label === null ? loops === 0 : !declared.has(x.label)) out = true;
+          break;
+        case "labeled":
+          declared.add(x.label);
+          go(x.body, loops, breakables);
+          break;
+        case "if":
+          go(x.then, loops, breakables);
+          go(x.else, loops, breakables);
+          break;
+        case "while":
+        case "do-while":
+        case "for":
+        case "for-in":
+        case "for-of":
+          if (x.label !== null) declared.add(x.label);
+          go(x.body, loops + 1, breakables + 1);
+          break;
+        case "iife":
+          go(x.body, 0, 0);
+          break;
+        case "try":
+          go(x.block, loops, breakables);
+          go(x.handler, loops, breakables);
+          go(x.finalizer ?? [], loops, breakables);
+          break;
+        case "switch":
+          for (const c of x.cases) go(c.body, loops, breakables + 1);
+          break;
+        default:
+          break;
+      }
+    }
+  };
+  go([s], 0, 0);
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Purity.
 // ---------------------------------------------------------------------------

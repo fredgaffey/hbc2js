@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, isRegisterName, parsesInContextOf, walk } from "../ast.ts";
+import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, isRegisterName, liveOnEntry, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -309,13 +309,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // #37634: past the list's end too -- `before` may be a nested list (a
   // reconstructed IIFE's body, an `if` arm, a loop body) whose registers the
   // rest of the frame still reads (`continuationAfter`).
-  const afterRun = defUse([...before.slice(tailBefore), ...continuationAfter(fnBody, before)]);
+  // #37732: only an unconditional redefinition kills (`liveOnEntry`): a
+  // first def nested in an `if` arm (a throwing path's scratch reuse) does
+  // not make the normal path's later read dead.
+  const afterRun = liveOnEntry([...before.slice(tailBefore), ...continuationAfter(fnBody, before)]);
   for (const [name, du] of defUse(matchedRun)) {
     if (du.defs.length === 0 || kept.has(name)) continue;
-    const later = afterRun.get(name);
-    if (later === undefined) continue;
-    const firstDef = later.defs.length === 0 ? Infinity : Math.min(...later.defs);
-    if (later.reads.some((r) => r <= firstDef)) return { ok: false, reason: `destructure deleted a write of ${name} that is read after the run` };
+    if (afterRun.has(name)) return { ok: false, reason: `destructure deleted a write of ${name} that is read after the run` };
   }
 
   if (!parsesInContextOf(before, after)) return { ok: false, reason: "destructure produced unparseable output" };

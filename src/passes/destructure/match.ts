@@ -42,7 +42,7 @@
 // implemented — a nested object/array target is refused,
 // `non-register-target`) and the 3-argument rest form.
 import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, walk } from "../ast.ts";
+import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, liveOnEntry, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
@@ -641,17 +641,10 @@ function parseCloseBlock(body: readonly Stmt[], label: string, doneFinal: Readon
  *  between a hole (§2.3, dead) and a direct-commit element whose own raw
  *  register *is* the real, later-read target (`firstTwo`'s `p`/`q`). */
 function isDeadFrom(list: readonly Stmt[], fromIdx: number, reg: string): boolean {
-  const du = defUse(list.slice(fromIdx));
-  const info = du.get(reg);
-  if (info === undefined) return true;
-  const firstDef = info.defs.length === 0 ? Infinity : Math.min(...info.defs);
-  // `<=`, not `<`: `defUse` assigns one position per *statement*, so a
-  // self-referential update (`sumPair`'s own tail, `r0 = r1 + r0;`, reusing
-  // `b`'s own register as the sum's target) records the RHS read and the
-  // target def at the *same* position — a real, load-bearing use (the
-  // read happens first, per JS evaluation order) that a strict `<` would
-  // wrongly call dead.
-  return !info.reads.some((r) => r <= firstDef);
+  // #37732: only an unconditional redefinition kills (`liveOnEntry`); the
+  // first def in pre-order may sit in an `if` arm (a throwing path's scratch
+  // reuse) while the normal path still reads the element's register.
+  return !liveOnEntry(list.slice(fromIdx)).has(reg);
 }
 
 /** Resolves the *previous* iteration's staged raw value (`prevStage`, from
@@ -737,13 +730,10 @@ function liveStages(stages: readonly StageCopy[], elements: readonly ArrayElemen
  *  nested closures (the header copy -- no iterator callback can change it),
  *  and the run does not write `reg` after that copy. A register live into
  *  an exception handler is refused (the copy runs only on normal exit). */
-function stageCopies(stages: readonly StageCopy[], elements: readonly ArrayElement[], run: readonly Stmt[], afterDefUse: ReadonlyMap<string, { readonly defs: readonly number[]; readonly reads: readonly number[] }>, fnBody: readonly Stmt[], rawList: readonly Stmt[]): StageCopy[] | null {
+function stageCopies(stages: readonly StageCopy[], elements: readonly ArrayElement[], run: readonly Stmt[], afterLive: ReadonlySet<string>, fnBody: readonly Stmt[], rawList: readonly Stmt[]): StageCopy[] | null {
   const out: StageCopy[] = [];
   for (const c of liveStages(stages, elements)) {
-    const du = afterDefUse.get(c.reg);
-    if (du === undefined) continue;
-    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
-    if (!du.reads.some((r) => r <= firstDef)) continue;
+    if (!afterLive.has(c.reg)) continue;
     if (out.some((o) => o.reg === c.reg)) return null;
     if (isRegisterName(c.from) || !fnBody.some((s) => s.k === "decl" && s.names.includes(c.from))) return null;
     if ((slotWrites(fnBody).get(c.from) ?? 0) !== 1) return null;
@@ -1304,17 +1294,14 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // register, as a plain scratch immediately after), so only a read that
   // would observe the *matched run's* stale value is a real escape.
   const after = ext.slice(endIndex);
-  const afterDefUse = defUse(after);
+  const afterLive = liveOnEntry(after); // #37732: unconditional kills only
   for (const reg of [rIter, rNextFn, ...prevDone, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
-    const du = afterDefUse.get(reg);
-    if (du === undefined) continue;
-    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
-    if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
+    if (afterLive.has(reg)) return null; // state-escapes
   }
   const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
-  const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterDefUse, fnBody, rawList);
+  const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterLive, fnBody, rawList);
   if (copies === null) return null; // state-escapes
-  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
+  if (runWriteEscapes(list.slice(startIndex, endIndex), afterLive, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
   return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore, ...(copies.length > 0 ? { copies } : {}) };
 }
 
@@ -1346,36 +1333,30 @@ function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readon
     if (identUses(fnBody, rest.oneOutside).reads !== identUses(rawRun, rest.oneOutside).reads) return null; // state-escapes
   }
   const endIndex = idx + 1;
-  const afterDefUse = defUse(ext.slice(endIndex));
+  const afterLive = liveOnEntry(ext.slice(endIndex)); // #37732: unconditional kills only
   for (const reg of [rIter, rNextFn, ...rest.scratch, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
-    const du = afterDefUse.get(reg);
-    if (du === undefined) continue;
-    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
-    if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
+    if (afterLive.has(reg)) return null; // state-escapes
   }
   const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
-  const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterDefUse, fnBody, rawList);
+  const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterLive, fnBody, rawList);
   if (copies === null) return null; // state-escapes
-  if (runWriteEscapes(list.slice(startIndex, endIndex), afterDefUse, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
+  if (runWriteEscapes(list.slice(startIndex, endIndex), afterLive, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
   return { kind: "array", startIndex, endIndex, source, elements, rIter, rNextFn, restore, ...(copies.length > 0 ? { copies } : {}) };
 }
 
 /** #37634: the role-by-role state-escapes sets above miss a scratch register
  *  outside every role (a done-flag copy temp, `r9` in `skipMiddle`). Any
  *  register the run writes that the replacement neither binds (an element
- *  target) nor restores (a sentinel) must be dead in `afterDefUse` (the
+ *  target) nor restores (a sentinel) must be dead in `afterLive` (the
  *  run's continuation, enclosing lists included) -- the same rule the
  *  checker re-derives independently. `<=`: a same-statement read-then-def
  *  is a real read (see `isDeadFrom`). */
-function runWriteEscapes(run: readonly Stmt[], afterDefUse: ReadonlyMap<string, { readonly defs: readonly number[]; readonly reads: readonly number[] }>, elements: readonly ArrayElement[], restore: readonly string[]): boolean {
+function runWriteEscapes(run: readonly Stmt[], afterLive: ReadonlySet<string>, elements: readonly ArrayElement[], restore: readonly string[]): boolean {
   const kept = new Set<string>(restore);
   for (const e of elements) if (e.target !== undefined) kept.add(e.target);
   for (const [reg, d] of defUse(run)) {
     if (d.defs.length === 0 || kept.has(reg)) continue;
-    const du = afterDefUse.get(reg);
-    if (du === undefined) continue;
-    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
-    if (du.reads.some((r) => r <= firstDef)) return true;
+    if (afterLive.has(reg)) return true;
   }
   return false;
 }
