@@ -16,6 +16,7 @@
 // changes exactly that node's kind with nothing else in the printed source
 // moving — the comparison at "chain link kind mismatch" below rejects it.
 import type { Expr, Stmt } from "../ast.ts";
+import { walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import type { ChainLink, NullishSite } from "./match.ts";
 import { match } from "./match.ts";
@@ -52,6 +53,15 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const rescan = match(before, { ...ctx, fnBody });
   if (rescan === null) return { ok: false, reason: "no optional-chain site recomputed from before" };
   const site = rescan.data;
+  // ladder-1130 (fixture 512), re-derived here rather than trusted from the
+  // matcher: the rewrite removes `before`'s last statement, a `break` to the
+  // site's label. That is a no-op only if `before` is that labeled block's
+  // own body (or the whole function body, which cannot hold such a break).
+  const tail = before[before.length - 1];
+  if (tail === undefined || tail.k !== "break" || tail.label !== site.label) return { ok: false, reason: "the run does not end its list with its own tail break" };
+  let ownBody = before === fnBody;
+  if (!ownBody) walk(fnBody, { stmt: (s) => { if (s.k === "labeled" && s.body === before) ownBody = s.label === site.label; } });
+  if (!ownBody) return { ok: false, reason: "the tail break exits a block other than the list's own" };
 
   let head = 0;
   const minLen = Math.min(before.length, after.length);
