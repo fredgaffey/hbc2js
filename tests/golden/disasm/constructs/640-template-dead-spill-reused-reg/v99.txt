@@ -1,0 +1,216 @@
+; hbc2js disassembly of 640-template-dead-spill-reused-reg/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=35 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=dbg,overflowed  @0x00000234 size=404
+  0000  DeclareGlobalVar     s30 "describe"
+  0005  DeclareGlobalVar     s20 "blobUrl"
+  000a  DeclareGlobalVar     s24 "label"
+  000f  DeclareGlobalVar     s27 "hits"
+  0014  DeclareGlobalVar     s32 "holder"
+  0019  DeclareGlobalVar     s23 "touch"
+  001e  DeclareGlobalVar     s28 "s"
+  0023  GetGlobalObject      r5
+  0025  LoadConstUndefined   r3
+  0027  CreateClosure        r6, r3, f1 "describe"
+  002c  PutByIdLoose         r5, r6, #c0, s30 "describe"
+  0032  CreateClosure        r6, r3, f2 "blobUrl"
+  0037  PutByIdLoose         r5, r6, #c1, s20 "blobUrl"
+  003d  CreateClosure        r6, r3, f3 "label"
+  0042  PutByIdLoose         r5, r6, #c2, s24 "label"
+  0048  CreateClosure        r6, r3, f4 "touch"
+  004d  PutByIdLoose         r5, r6, #c3, s23 "touch"
+  0053  LoadConstZero        r2
+  0055  PutByIdLoose         r5, r2, #c4, s27 "hits"
+  005b  NewObject            r6
+  005d  LoadConstString      r8, s22 "concat"
+  0061  CreateClosure        r7, r3, f5 "get concat"
+  0066  DefineOwnGetterSetterByVal r6, r8, r7, r3, 1
+  006c  PutByIdLoose         r5, r6, #c5, s32 "holder"
+  0072  TryGetById           r8, r5, #c0, s34 "print"
+  0078  GetByIdShort         r7, r5, #c1, s30 "describe"
+  007d  LoadConstUInt8       r0, 2
+  0080  NewArrayWithBuffer   r6, 3, 3, lit@0x0000
+  0088  Call3                r7, r7, r3, r6, r0
+  008e  GetByIdShort         r9, r5, #c1, s30 "describe"
+  0093  LoadConstUInt8       r1, 5
+  0096  NewArrayWithBuffer   r6, 2, 2, lit@0x000d
+  009e  Call3                r6, r9, r3, r6, r1
+  00a4  Call3                r6, r8, r3, r7, r6
+  00aa  TryGetById           r9, r5, #c0, s34 "print"
+  00b0  GetByIdShort         r7, r5, #c2, s20 "blobUrl"
+  00b5  LoadConstNull        r4
+  00b7  LoadConstString      r10, s12 "b"
+  00bb  LoadConstString      r6, s11 "h"
+  00bf  Call4                r8, r7, r3, r6, r10, r4
+  00c6  GetByIdShort         r7, r5, #c2, s20 "blobUrl"
+  00cb  LoadConstString      r6, s18 "xyz"
+  00cf  Call4                r7, r7, r3, r4, r10, r6
+  00d6  GetByIdShort         r6, r5, #c2, s20 "blobUrl"
+  00db  Call4                r6, r6, r3, r4, r10, r4
+  00e2  Call4                r6, r9, r3, r8, r7, r6
+  00e9  NewArray             r6, 0
+  00ed  PutByIdLoose         r5, r6, #c6, s28 "s"
+  00f3  TryGetById           r10, r5, #c0, s34 "print"
+  00f9  GetByIdShort         r8, r5, #c3, s24 "label"
+  00fe  GetByIdShort         r7, r5, #c4, s28 "s"
+  0103  LoadConstString      r6, s16 "m"
+  0107  LoadConstUInt8       r1, 1
+  010a  Call4                r9, r8, r3, r1, r6, r7
+  0111  GetByIdShort         r8, r5, #c3, s24 "label"
+  0116  GetByIdShort         r7, r5, #c4, s28 "s"
+  011b  LoadConstString      r6, s13 "n"
+  011f  Call4                r8, r8, r3, r0, r6, r7
+  0126  GetByIdShort         r11, r5, #c3, s24 "label"
+  012b  GetByIdShort         r7, r5, #c4, s28 "s"
+  0130  LoadConstString      r6, s17 "o"
+  0134  LoadConstUInt8       r0, 3
+  0137  Call4                r14, r11, r3, r0, r6, r7
+  013e  GetByIdShort         r12, r5, #c4, s28 "s"
+  0143  GetByIdShort         r11, r12, #c5, s33 "join"
+  0148  LoadConstString      r6, s19 "|"
+  014c  Call2                r13, r11, r12, r6
+  0151  LoadConstUndefined   r17
+  0153  Mov                  r16, r9
+  0156  Mov                  r15, r8
+  0159  Call                 r6, r10, 5
+  015d  TryGetById           r8, r5, #c0, s34 "print"
+  0163  GetByIdShort         r7, r5, #c6, s23 "touch"
+  0168  GetByIdShort         r6, r5, #c7, s32 "holder"
+  016d  LoadConstUInt8       r0, 4
+  0170  Call3                r7, r7, r3, r6, r0
+  0176  GetByIdShort         r9, r5, #c6, s23 "touch"
+  017b  GetByIdShort         r6, r5, #c7, s32 "holder"
+  0180  Call3                r6, r9, r3, r6, r2
+  0186  GetByIdShort         r5, r5, #c8, s27 "hits"
+  018b  Call4                r5, r8, r3, r7, r6, r5
+  0192  Ret                  r5
+
+function #1 "describe"  params=3 frame=21 env=0 flags=dbg,overflowed  @0x000003c8 size=152
+  0000  LoadParam            r5, 1
+  0003  GetByIdShort         r7, r5, #c0, s26 "length"
+  0008  LoadParam            r6, 2
+  000b  JGreaterEqual        L3, r7, r6
+  000f  NewArray             r8, 0
+  0013  GetByIdShort         r6, r5, #c0, s26 "length"
+  0018  LoadConstZero        r0
+  001a  Less                 r4, r0, r6
+  001e  GetGlobalObject      r7
+  0020  LoadConstUndefined   r3
+  0022  LoadConstUInt8       r1, 1
+  0025  JmpFalse             L2, r4
+L1:
+  0028  GetByIdShort         r9, r8, #c1, s31 "push"
+  002d  TryGetById           r10, r7, #c2, s21 "String"
+  0033  GetByVal             r6, r5, r0
+  0037  Call2                r6, r10, r3, r6
+  003c  Call2                r6, r9, r8, r6
+  0041  AddN                 r0, r0, r1
+  0045  GetByIdShort         r6, r5, #c0, s26 "length"
+  004a  JLess                L1, r0, r6
+L2:
+  004e  GetByIdShort         r7, r8, #c3, s33 "join"
+  0053  LoadConstString      r6, s1 ", "
+  0057  Call2                r7, r7, r8, r6
+  005c  LoadConstString      r6, s9 "["
+  0060  Add                  r7, r6, r7
+  0064  LoadConstString      r6, s4 "]"
+  0068  AddS                 r6, r7, r6
+  006c  Jmp                  L4
+L3:
+  006e  GetByIdShort         r9, r5, #c0, s26 "length"
+  0073  GetGlobalObject      r5
+  0075  TryGetById           r5, r5, #c4, s25 "HermesInternal"
+  007b  GetByIdShort         r8, r5, #c5, s22 "concat"
+  0080  LoadConstString      r7, s3 " values ... ]"
+  0084  LoadConstString      r5, s10 "[ ... array with "
+  0088  Call3                r6, r8, r5, r9, r7
+L4:
+  008e  LoadConstString      r5, s5 "!"
+  0092  Add                  r5, r6, r5
+  0096  Ret                  r5
+
+function #2 "blobUrl"  params=4 frame=20 env=0 flags=dbg,overflowed  @0x00000460 size=101
+  0000  LoadParam            r9, 1
+  0003  LoadParam            r5, 2
+  0006  JmpTrue              L1, r9
+  0009  LoadParam            r7, 3
+  000c  Mov                  r6, r5
+  000f  JmpFalse             L2, r7
+  0012  GetByIdShort         r4, r7, #c0, s29 "slice"
+  0017  LoadConstUInt8       r2, 1
+  001a  Call2                r4, r4, r7, r2
+  001f  Add                  r6, r4, r5
+  0023  Jmp                  L2
+L1:
+  0025  GetGlobalObject      r4
+  0027  TryGetById           r4, r4, #c1, s25 "HermesInternal"
+  002d  GetByIdShort         r8, r4, #c2, s22 "concat"
+  0032  LoadConstString      r7, s6 "/"
+  0036  LoadConstString      r4, s7 "//"
+  003a  Call3                r4, r8, r4, r9, r7
+  0040  Add                  r6, r5, r4
+L2:
+  0044  LoadConstString      r5, s6 "/"
+  0048  LoadConstUInt8       r1, 1
+  004b  LoadConstUInt8       r2, 2
+  004e  LoadConstZero        r0
+L3:
+  0050  Add                  r4, r6, r5
+  0054  Add                  r4, r4, r0
+  0058  AddN                 r0, r0, r1
+  005c  Mov                  r6, r4
+  005f  JLessN               L3, r0, r2
+  0063  Ret                  r4
+
+function #3 "label"  params=4 frame=19 env=0 flags=dbg,overflowed  @0x000004c5 size=108
+  0000  LoadParam            r6, 1
+  0003  LoadParam            r7, 2
+  0006  LoadConstUInt8       r0, 1
+  0009  JStrictEqual         L2, r0, r6
+  000d  LoadConstUInt8       r0, 2
+  0010  JStrictEqual         L1, r0, r6
+  0014  GetGlobalObject      r2
+  0016  TryGetById           r2, r2, #c0, s21 "String"
+  001c  Mul                  r0, r6, r0
+  0020  LoadConstUndefined   r1
+  0022  Call2                r5, r2, r1, r0
+  0027  Jmp                  L3
+L1:
+  0029  LoadConstString      r2, s8 "?"
+  002d  Add                  r5, r7, r2
+  0031  Jmp                  L3
+L2:
+  0033  GetGlobalObject      r2
+  0035  TryGetById           r2, r2, #c1, s25 "HermesInternal"
+  003b  GetByIdShort         r4, r2, #c2, s22 "concat"
+  0040  LoadConstString      r3, s2 " "
+  0044  LoadConstString      r2, s0 ""
+  0048  Call4                r5, r4, r2, r6, r3, r7
+L3:
+  004f  LoadParam            r2, 3
+  0052  GetByIdShort         r4, r2, #c3, s31 "push"
+  0057  LoadConstString      r3, s2 " "
+  005b  Add                  r3, r3, r6
+  005f  Call3                r3, r4, r2, r5, r3
+  0065  GetByIdShort         r2, r2, #c4, s26 "length"
+  006a  Ret                  r2
+
+function #4 "touch"  params=3 frame=4 env=0 flags=dbg,overflowed  @0x00000531 size=33
+  0000  LoadParam            r2, 2
+  0003  LoadConstUInt8       r1, 2
+  0006  JmpFalse             L1, r2
+  0009  LoadParam            r3, 1
+  000c  GetByIdShort         r3, r3, #c0, s22 "concat"
+  0011  LoadConstUInt8       r0, 1
+  0014  Add                  r1, r2, r0
+L1:
+  0018  LoadConstUInt8       r0, 3
+  001b  Mul                  r0, r1, r0
+  001f  Ret                  r0
+
+function #5 "get concat"  params=1 frame=3 env=0 flags=dbg,overflowed  @0x00000552 size=21
+  0000  GetGlobalObject      r2
+  0002  GetByIdShort         r1, r2, #c0, s27 "hits"
+  0007  Inc                  r1, r1
+  000a  PutByIdLoose         r2, r1, #c0, s27 "hits"
+  0010  LoadConstUInt8       r0, 1
+  0013  Ret                  r0

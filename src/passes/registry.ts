@@ -46,6 +46,7 @@ import { tryShape } from "./try-shape/index.ts";
 import { tryTail } from "./try-tail/index.ts";
 import type { Pass, Stage } from "./types.ts";
 import { varNaming } from "./var-naming/index.ts";
+import { webDeadStore } from "./web-dead-store/index.ts";
 import { yieldLoop } from "./yield-loop/index.ts";
 import { yieldRecovery } from "./yield-recovery/index.ts";
 
@@ -209,6 +210,9 @@ export const REGISTRY: readonly Pass[] = [
   // function keeps its recovered name), before the register renaming rungs.
   closureInline as Pass,
   regSplit as Pass,
+  // R19 (docs/specs/passes/35-web-dead-store.md): once every register web has
+  // its own name, an effect-free store to an unread one is dead outright.
+  webDeadStore as Pass,
   varNaming as Pass,
 ];
 
