@@ -629,6 +629,25 @@ regions guarding a default or a nested compound element, and `[...t] =
 xs` alone (no element block: hermesc inlines the loop exit into the
 function's tail). Fixture `521-destructure-pc-region`.
 
+**After stage-A `try-tail` (pcclean-1130, spec 22 §8).** `try-tail` runs
+before this rung and hoists the rest unit's bump + `continue` (outside the
+region, and `+` can throw) out of the try, since the protocol handler always
+rethrows. R2 therefore accepts three layouts of the same unit: (a) the one
+above; (b) `try { __pc = k; arr[i'] = v; } catch {..} i = i' + one;
+continue;` (the bump's store is viewed out by R1); (c) as (b) once the
+emitter printed no guard and try-clean deleted every unobserved store:
+`try { arr[i'] = v; } catch (e) { __exc = e; ..}` — the lexical try then
+guards exactly the append, which is what R3's `[k, k]` proves for (a)/(b).
+A store-less try with a guard is refused. The checker re-derives from the
+run whether the handler still opens with the guard and drops the guard's
+`throw` from the expected effect sequence when it does not. Rejected: making
+`try-tail` decline the protocol (it loses the guard removal when this rung
+refuses, R6) or reordering (try-tail is stage A, this rung needs stage-A
+structure plus expr-rebuild). Side effect, fixture 70: with the close block
+hoisted, `nestedObjectDefault`'s inner `{x = 3}` sits in a store-free try
+body and the object matcher recovers it; the compound array pattern stays
+refused.
+
 Measured (whole-bundle printed output, before → after):
 react-navigation example `= __hbc_iterBegin(` 432 → 426, array patterns
 47 → 53; rn-template 3 → 3 (all top-level, R6).

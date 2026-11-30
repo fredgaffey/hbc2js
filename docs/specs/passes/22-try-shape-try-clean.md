@@ -469,6 +469,14 @@ order, no protected block moved, the `try` keeps a protected block, and an
 independently written fall-through walk over H. Fixture
 `610-try-tail-overreach`; tests `tests/gate/passes/try-tail.test.ts`.
 
+**Interaction with `destructure` (stage B, spec 16 §8.1).** Array rest's
+close protocol is a try guarding one append, whose bump + `continue` fall
+outside the region; `try-tail` hoists them, so the try loses its guard and
+try-clean deletes the stores. `destructure`'s R2 accepts the hoisted layouts
+(spec 16 §8.1 "After stage-A try-tail") rather than `try-tail` declining
+them: declining would keep the guard on every rest site `destructure` still
+refuses.
+
 **Rejected.** Teaching the emitter to print the suffix after the `try` from a
 `try-shape` annotation: it would hide a control-flow move inside an
 annotation-only rung, and the remaining-guard cases (an uncovered block inside

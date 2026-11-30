@@ -19,7 +19,25 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function expand(pattern: Pattern, source: Expr): readonly Stmt[] {
+/** Spec 16 §8.1 layout (c): whether the run's rest try still opens its
+ *  handler with the emitter's `__pc` range guard (an `if` whose arm throws).
+ *  Re-derived from the run itself, independently of the matcher. */
+function restTryGuarded(run: readonly Stmt[]): boolean {
+  let guarded = true;
+  const walk = (xs: readonly Stmt[]): void => {
+    for (const x of xs) {
+      if (x.k === "try") guarded = x.handler[0]?.k === "if";
+      for (const key of ["then", "else", "body", "block"] as const) {
+        const v = (x as unknown as Record<string, unknown>)[key];
+        if (Array.isArray(v)) walk(v as readonly Stmt[]);
+      }
+    }
+  };
+  walk(run);
+  return guarded;
+}
+
+function expand(pattern: Pattern, source: Expr, guarded = true): readonly Stmt[] {
   // A register-*shaped* dummy (`effectSequence`'s `isVisible` treats a real
   // register as invisible plumbing — no `assign` effect — exactly as the
   // original matched run's own register copies are; a non-register-shaped
@@ -53,7 +71,8 @@ function expand(pattern: Pattern, source: Expr): readonly Stmt[] {
         out.push({ k: "expr", expr: { k: "assign", target: X, value: { k: "new", callee: { k: "ident", name: "Array" }, args: [{ k: "lit", text: "0" }] } } });
         out.push(...tupleCall("__hbc_iterNext", [X, X]));
         out.push({ k: "expr", expr: { k: "assign", target: { k: "member", obj: X, prop: X, computed: true }, value: X } });
-        out.push({ k: "throw", arg: X }, { k: "expr", expr: { k: "assign", target: { k: "ident", name: "__exc" }, value: X } });
+        if (guarded) out.push({ k: "throw", arg: X });
+        out.push({ k: "expr", expr: { k: "assign", target: { k: "ident", name: "__exc" }, value: X } });
         out.push({ k: "expr", expr: { k: "call", callee: { k: "ident", name: "__hbc_iterClose" }, args: [X, { k: "lit", text: "true" }] } }, { k: "throw", arg: X });
         return out;
       }
@@ -128,7 +147,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // §8.1 R1: `__pc` stores are compared away on both sides — the recomputed
   // `match` above already proved them unobservable (pcStoresInert).
   const notPc = (e: { readonly k: string; readonly name?: string }): boolean => !(e.k === "assign" && e.name === "__pc");
-  const expected = JSON.stringify(effectSequence(expand(written.expr.pattern, written.expr.source)).filter(notPc));
+  const expected = JSON.stringify(effectSequence(expand(written.expr.pattern, written.expr.source, restTryGuarded(matchedRun))).filter(notPc));
   const actual = JSON.stringify(effectSequence(matchedRun).filter(notPc));
   if (expected !== actual) return { ok: false, reason: "destructure changed the observable effect sequence" };
 

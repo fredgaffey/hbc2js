@@ -764,6 +764,7 @@ interface RestResult {
  *  throw rX; } } }`. The region guards exactly one statement — the append
  *  onto the fresh array — and its handler is exactly the standard
  *  close-if-not-done-then-rethrow protocol. */
+const NO_STORE: Stmt = { k: "comment", text: "" };
 function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNextFn: string, prevDone: ReadonlySet<string>, prevStage: string): RestResult | null {
   let i = 0;
   let resolvedPrevTarget: string | null = null;
@@ -813,12 +814,30 @@ function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNe
   j++;
   takeIdxCopy();
   const tr = lb[j];
-  if (tr === undefined || tr.k !== "try" || j + 1 !== lb.length || tr.param === null || (tr.finalizer !== undefined && tr.finalizer.length > 0)) return null;
-  // Try block: exactly the append and the index bump, one pc store each.
-  const b = tr.block;
-  if (b.length !== 5) return null;
-  const k = asPcStore(b[0]);
-  if (k === null || asPcStore(b[2]) === null) return null;
+  if (tr === undefined || tr.k !== "try" || tr.param === null || (tr.finalizer !== undefined && tr.finalizer.length > 0)) return null;
+  // Try block: exactly the append and the index bump (§8.1 R2). Three
+  // layouts, all with the same meaning:
+  //  (a) as structured: `try { __pc = k; arr[i'] = v; __pc = k'; i = i' +
+  //      one; continue; }` -- the guard (R3) confines the handler to `[k, k]`;
+  //  (b) after stage-A `try-tail` (spec 22 section 8): `try { __pc = k;
+  //      arr[i'] = v; } catch {..} i = i' + one; continue;` -- the bump's own
+  //      pc store sits after the try and was dropped from `lb` by the R1 view;
+  //  (c) as (b) once the emitter printed no guard and try-clean deleted every
+  //      unobserved store: `try { arr[i'] = v; } catch (e) { __exc = e; ..}`.
+  //      The lexical try then guards exactly the append, which is what R3's
+  //      `[k, k]` range proves in (a)/(b); a store-less try must have no guard.
+  let b: readonly Stmt[];
+  if (j + 1 === lb.length) {
+    b = tr.block;
+    if (b.length !== 5 || asPcStore(b[0]) === null || asPcStore(b[2]) === null) return null;
+  } else {
+    if (j + 3 !== lb.length) return null;
+    const tb = tr.block;
+    if (tb.length === 2 && asPcStore(tb[0]) !== null) b = [tb[0]!, tb[1]!, tb[0]!, lb[j + 1]!, lb[j + 2]!];
+    else if (tb.length === 1 && !hasPcStore(tr.handler)) b = [NO_STORE, tb[0]!, NO_STORE, lb[j + 1]!, lb[j + 2]!];
+    else return null;
+  }
+  const k = asPcStore(b[0]); // null only in layout (c)
   const st = b[1]!;
   if (st.k !== "expr" || st.expr.k !== "assign") return null;
   const tgt = st.expr.target;
@@ -834,9 +853,16 @@ function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNe
   const cont = b[4]!;
   if (cont.k !== "continue" || cont.label !== null) return null;
   // Handler: guard on exactly [k, k], `__exc = e`, close-if-not-done, rethrow.
-  const h = stripPcStores(tr.handler);
-  const range = pcGuardRange(h[0], tr.param);
-  if (range === null || range.lo !== k || range.hi !== k) return null;
+  const h0 = stripPcStores(tr.handler);
+  let h: readonly Stmt[];
+  if (k !== null) {
+    const range = pcGuardRange(h0[0], tr.param);
+    if (range === null || range.lo !== k || range.hi !== k) return null;
+    h = h0;
+  } else {
+    if (pcGuardRange(h0[0], tr.param) !== null) return null; // a guard with no entry store of its own
+    h = [{ k: "comment", text: "" }, ...h0];
+  }
   const exc = asIdentAssign(h[1] ?? { k: "comment", text: "" });
   if (exc === null || exc.name !== "__exc" || !isIdent(exc.value) || exc.value.name !== tr.param) return null;
   let hi = 2;
