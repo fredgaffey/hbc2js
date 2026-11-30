@@ -89,3 +89,58 @@ test("liveaudit2-1130: method-read check rejects a fold that drops a handler-liv
   assert.equal(r.ok, false);
   assert.match((r as { reason: string }).reason, /handler can read/);
 });
+
+// ---- semantic oracle for whole-frame rungs: print before/after, run both
+// under every (c, f-throws) combination, compare the result.
+import { printProgram } from "../../../src/emit/print.ts";
+import { match as rsMatch } from "../../../src/passes/reg-split/match.ts";
+import { rewrite as rsRewrite } from "../../../src/passes/reg-split/rewrite.ts";
+import { check as rsCheck } from "../../../src/passes/reg-split/check.ts";
+const runJs = (body: readonly Stmt[], c: boolean, throws: boolean): string => {
+  const src = printProgram(body);
+  const fn = new Function("c", "f", "g", "x", src) as (c: boolean, f: () => unknown, g: (v: unknown) => unknown, x: unknown) => unknown;
+  const log: unknown[] = [];
+  try {
+    log.push(fn(c, () => { if (throws) throw new Error("t"); return "f"; }, (v) => { log.push(v); return v; }, "x"));
+  } catch (e) { log.push(`threw ${(e as Error).message}`); }
+  return JSON.stringify(log);
+};
+const sameBehaviour = (before: readonly Stmt[], after: readonly Stmt[]): boolean => {
+  for (const c of [true, false]) for (const t of [true, false]) if (runJs(before, c, t) !== runJs(after, c, t)) return false;
+  return true;
+};
+const decl = (...names: string[]): Stmt => ({ k: "decl", kind: "let", names } as Stmt);
+// Each: an old r2 value, a nested overwrite, then a read that may see either.
+const nestedShapes = (): readonly (readonly [string, readonly Stmt[]])[] => {
+  const head = [decl("r2"), asg("r2", lit("1")), ex(call("g", [id("r2")]))];
+  return [
+    ["conditional overwrite", [...head, ifs(id("c"), [asg("r2", lit("9"))]), ret(id("r2"))]],
+    ["loop body that may run zero times", [...head, { k: "while", test: id("c"), body: [asg("r2", lit("9")), { k: "break", label: null }], label: null } as Stmt, ret(id("r2"))]],
+    ["try block that may throw first", [...head, { k: "try", block: [ex(call("f", [])), asg("r2", lit("9"))], param: "e", handler: [] } as Stmt, ret(id("r2"))]],
+    ["try block, handler reads", [...head, { k: "try", block: [ex(call("f", [])), asg("r2", lit("9")), ex(call("f", []))], param: "e", handler: [ret(id("r2"))] } as Stmt, ret(lit("0"))]],
+    ["one switch case", [...head, { k: "switch", disc: id("c"), cases: [{ test: lit("true"), body: [asg("r2", lit("9")), { k: "break", label: null }] }], label: null } as Stmt, ret(id("r2"))]],
+    ["read after the nested list ends", [...head, { k: "labeled", label: "L0", body: [ifs(id("c"), [asg("r2", lit("9")), { k: "break", label: "L0" }]), asg("r2", lit("5"))] } as Stmt, ret(id("r2"))]],
+    ["dead first web (control)", [...head, asg("r2", lit("2")), ifs(id("c"), [asg("r2", lit("9"))]), ret(id("r2"))]],
+  ];
+};
+test("liveaudit2-1130: reg-split keeps every nested-overwrite shape's behaviour", () => {
+  let split = 0;
+  for (const [name, body] of nestedShapes()) {
+    const ctx = ctxOf(body);
+    const m = rsMatch(body, ctx);
+    if (m === null) continue;
+    const after = rsRewrite(m);
+    split++;
+    assert.ok(sameBehaviour(body, after), `${name}:\n${printProgram(after)}`);
+    assert.equal(rsCheck(body, after, ctx).ok, true, name);
+  }
+  assert.ok(split >= 1, "control: the dead first web splits");
+});
+test("liveaudit2-1130: reg-split check rejects splitting a switch-case overwrite from the old value", () => {
+  const body = nestedShapes().find(([n]) => n === "one switch case")![1];
+  const sw = body[3] as Extract<Stmt, { k: "switch" }>;
+  // The unsound split the matcher produced before the fix.
+  const after: readonly Stmt[] = [decl("r2", "r2_2"), ...body.slice(1, 3), { ...sw, cases: [{ test: lit("true"), body: [asg("r2_2", lit("9")), { k: "break", label: null } as Stmt] }] }, ret(id("r2_2"))];
+  assert.equal(sameBehaviour(body, after), false, "the split is observable");
+  assert.equal(rsCheck(body, after, ctxOf(body)).ok, false);
+});

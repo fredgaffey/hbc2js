@@ -814,12 +814,19 @@ export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
           observe(s);
           const ctx: LoopCtx = { label: null, continueContribs: [], breakContribs: [] };
           loopStack.push(ctx);
-          let armState = cloneState(s);
+          // liveaudit2-1130: every case is entered from the dispatch (the
+          // entry state) as well as by fallthrough from the previous arm,
+          // and with no `default` no case runs at all -- the entry state
+          // reaches the code after the switch (it used to thread only the
+          // fallthrough chain, so a write in one case killed the old value).
+          const entry = cloneState(s);
+          let armState: FlowState | null = null;
           const exits: FlowState[] = [];
           for (const c of stmt.cases) {
-            armState = walkList(armState, c.body);
+            armState = walkList(armState === null ? cloneState(entry) : unionMany([armState, entry]), c.body);
           }
-          exits.push(armState); // fall off the last arm
+          exits.push(armState ?? entry); // fall off the last arm
+          if (!stmt.cases.some((c) => c.test === null)) exits.push(entry); // no case matched
           loopStack.pop();
           s = unionMany([...exits, ...ctx.breakContribs]);
           break;
