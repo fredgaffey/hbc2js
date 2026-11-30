@@ -324,7 +324,9 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   // \`fnLike\`: a startup JSI global's values (manifest \`jsiGlobals\`) may be
   // host functions (reanimated 2's makeShareable(worklet), then called), so
   // the stub and what its methods return are callable, recording the call.
-  function hostStub(name, jsi, cs, fnLike) {
+  // \`empty\`: a natively installed function on a fresh install (#37617):
+  // its call returns undefined, as an empty store's getter does, not a stub.
+  function hostStub(name, jsi, cs, fnLike, empty) {
     var backing = fnLike === true ? function () {} : Object.create(null);
     // Stub-host addition (spec 31 §4.2): a device's native module carries
     // its constants as OWN enumerable properties, so \`{ ...NativeModule }\`
@@ -335,6 +337,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
     var proxy = new Proxy(backing, {
       apply: function () {
         if (nativeGate()) callRecord(name + "()", [], undefined);
+        if (empty === true) return undefined;
         return hostStub(name + "()", true, undefined, true);
       },
       get: function (t, p) {
@@ -392,7 +395,8 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
           // returns true; the library checks both. Manifest
           // \`installGlobals\` names them (see installGlobalEvidence).
           if (p === "install") {
-            for (var gi = 0; gi < __hbcInstallGlobals.length; gi++) if (globalThis[__hbcInstallGlobals[gi]] === undefined) globalThis[__hbcInstallGlobals[gi]] = hostStub(__hbcInstallGlobals[gi], false, undefined, true);
+            for (var gi = 0; gi < __hbcInstallGlobals.length; gi++) if (globalThis[__hbcInstallGlobals[gi]] === undefined) globalThis[__hbcInstallGlobals[gi]] = hostStub(__hbcInstallGlobals[gi], false, undefined, true, true);
+            // Each reads as a fresh install's empty store (#37617).
             // JSI installers return a boolean (MMKV, quick-sqlite, ...);
             // nitro's \`NitroModules.install()\` is void.
             if (jsi !== true && !/\.NitroModules$/.test(name)) return true;

@@ -68,6 +68,20 @@ test("#37612: the stub host's install() returns true and defines the install glo
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
 });
 
+test("#37617: an install global reads like a fresh install's empty store (undefined, not a host stub)", (t) => {
+  if (!vmOrSkip(t)) return;
+  const natives = { schema: "boot-native/1", present: { MMKVStorage: {} }, installGlobals: ["getStringMMKV", "setStringMMKV"] } as unknown as NativeManifest;
+  const src = `
+    globalThis.nativeModuleProxy.MMKVStorage.install();
+    var v = global.getStringMMKV("k", "id");
+    if (v) JSON.parse(v);
+    if (v !== undefined) throw new Error("getter returned " + typeof v);
+    if (global.setStringMMKV("k", "v", "id") !== undefined) throw new Error("setter returned a value");
+  `;
+  const r = bootTrace(src, { seed: 0, natives });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+});
+
 test("#37613: a fatal reported through ErrorUtils during boot ends the boot as the original's throw", (t) => {
   if (!vmOrSkip(t)) return;
   const src = `
