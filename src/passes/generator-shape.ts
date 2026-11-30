@@ -151,6 +151,50 @@ function findDispatcher(list: readonly Stmt[], key: string, out: Dispatcher[]): 
   }
 }
 
+/** shim-1130 (fixture 341's `g`): `Lo: { Li: { <pc>* switch (__state) {...} } T1 } T0`
+ *  where `case 0` breaks `Lo`, not `Li` -- the entry segment is `T0` and `T1`
+ *  is a loop segment reached only through `break Li` from the arms. When
+ *  the switch, `T1` and `T0` all cannot complete normally and `T1` never names
+ *  `Lo`, every jump lands on the same code in
+ *  `Li: { Lo: { <pc>* switch } T0 } T1`, which is the dispatcher shape
+ *  `findDispatcher` already reads (case 0 breaks the dispatcher's own block).
+ *  Applied only at the step closure's top level; anything else is returned
+ *  unchanged. Children are carried by reference. */
+function swapEntryLabels(list: readonly Stmt[]): readonly Stmt[] {
+  const at = list.findIndex((s) => s.k === "labeled");
+  if (at < 0) return list;
+  const outer = list[at]! as Stmt & { readonly k: "labeled" };
+  const inner = outer.body[0];
+  if (inner === undefined || inner.k !== "labeled") return list;
+  const sw = inner.body[inner.body.length - 1];
+  if (sw === undefined || sw.k !== "switch" || !isIdent(sw.disc, "__state") || !inner.body.slice(0, -1).every((x) => isPcStore(x) || x.k === "comment")) return list;
+  const entryCases = sw.cases.filter((c) => c.test === null || (c.test.k === "lit" && c.test.text === "0"));
+  if (entryCases.length === 0 || !entryCases.every((c) => c.body[0]?.k === "break" && c.body[0].label === outer.label)) return list;
+  if (!sw.cases.some((c) => c.test === null) || !sw.cases.every((c) => !completes(c.body))) return list;
+  const t1 = outer.body.slice(1);
+  const t0 = list.slice(at + 1);
+  if (completes(t1) || completes(t0)) return list;
+  let namesOuter = false;
+  walk(t1, { stmt: (x) => { if ((x.k === "break" || x.k === "continue") && x.label === outer.label) namesOuter = true; } });
+  if (namesOuter) return list;
+  const swapped = { ...inner, body: [{ ...outer, body: inner.body } as Stmt, ...t0] } as Stmt;
+  return [...list.slice(0, at), swapped, ...t1];
+}
+
+/** Can control fall off the end of `list`? Conservative: only a list whose
+ *  reachable tail (before any unlabelled `break`) ends in a `return`, `throw`,
+ *  labelled `break`/`continue`, or an `if` whose both arms cannot complete, is
+ *  answered `false`. */
+function completes(list: readonly Stmt[]): boolean {
+  for (const s of list) {
+    if (s.k === "return" || s.k === "throw") return false;
+    if ((s.k === "break" || s.k === "continue") && s.label !== null) return false;
+    if (s.k === "break" || s.k === "continue") return true;
+    if (s.k === "if" && !completes(s.then) && !completes(s.else)) return false;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // The resume prologue (§1.2), shared by the entry segment and every arm.
 // ---------------------------------------------------------------------------
@@ -646,7 +690,7 @@ export function recover(stub: FuncStmt, opts: RecoverOptions = ACYCLIC): Recover
   if (delegated) return no("delegated-yield", "the group delegates through __hbc_b_generatorSetDelegated (R-Y6)");
   // F25-5: the recovered `function*` IS the stub, so its own `this`/`arguments`
   // are the ones the shim was handed.
-  const step = substituteFrame(g.step.body);
+  const step = swapEntryLabels(substituteFrame(g.step.body));
   const found: Dispatcher[] = [];
   findDispatcher(step, "", found);
   if (found.length > 1) return no("shim-shape", "more than one __state dispatcher in one step closure");

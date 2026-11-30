@@ -223,3 +223,27 @@ have their own `docs/BUGS.md` rows.
    shared fixtures 23 and 26 at three versions each, and the rung makes no
    exact-output assertion that would need a private fixture. Worth queuing to
    pin a two-suspend loop.
+
+## 8. The entry behind the outer label — 2026-11-30 (shim-1130)
+
+Fixture `341-closure-per-generator-resume`'s `g` (a `for` loop whose body makes
+a closure and yields) was refused at v84/94/96 as `shim-shape` "resume prologue
+does not open with `<reg> = __sent`". The structurer printed
+`Lo: { Li: { switch (__state) {...} } T1 } T0` with `case 0`/`default`
+breaking `Lo`: the entry segment is `T0` and the loop segment `T1` is reached
+only by `break Li` from the arms. `findDispatcher` requires `case 0` to break
+the dispatcher's own block, saw none, and read the step closure as a zero-yield
+body. Choice: `swapEntryLabels` rewrites it, at the step closure's top level
+only, to `Li: { Lo: { switch } T0 } T1`, the form section 1.1 already threads.
+Every jump lands on the same code in both trees when the switch has a
+`default` and no case can complete normally, neither `T1` nor `T0` can
+complete normally (conservative `completes`), and `T1` never names `Lo` (it
+would leave `Lo`'s scope). Otherwise the list is left as is. The checker
+re-derives through the same `recover`. Rejected alternative: teaching the
+threader that the entry may be any enclosing label's tail, which spreads one
+structurer layout choice through every segment walk. `equiv --hbc` EQUIVALENT
+for 341, 23, 26, 500 at v84/94/96 (`yield-loop.test.ts` "shim-1130: ...").
+Not addressed: `500-try-ladder-deep`'s `steps` stays `cyclic-dispatch` (each
+suspend site sits one `try` shallower than the arm it resumes into, because the
+`__pc`-guarded handlers nest one per region); that needs the region split
+spec 25 section 12 names, not a matcher change.

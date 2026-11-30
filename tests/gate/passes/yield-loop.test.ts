@@ -228,3 +228,24 @@ test("restructureSegments: a nested function is opaque -- its breaks are not thi
   assert.ok(r.ok);
   assert.equal(r.loops, 0);
 });
+
+// ---------------------------------------------------------------------------
+// Regression: shim-1130 (fixture 341's `g`, yield-loop `shim-shape` "resume
+// prologue does not open with `<reg> = __sent`"). The dispatcher's `case 0`
+// breaks the OUTER label, so the entry is the outer label's tail and the inner
+// tail is a loop segment; `findDispatcher` saw no dispatcher at all and read
+// the whole step closure as a zero-yield body. `swapEntryLabels` reorders the
+// two labels when no jump can tell the difference. RED before, green after.
+// ---------------------------------------------------------------------------
+
+for (const version of OPCODE_ERA) {
+  test(`shim-1130: 341-closure-per-generator-resume's g (case 0 breaks the outer label) recovers at ${version}`, () => {
+    const on = js("341-closure-per-generator-resume", version);
+    const body = generatorBody(on, "g");
+    assert.match(on, /function\* g\(/, `${version}: g must be a function*`);
+    assert.doesNotMatch(body, RESIDUE, `${version}: no protocol residue in g`);
+    assert.equal(count(body, /\byield\b/g), 4, `${version}: g's four suspend sites become yields`);
+    assert.match(body, /while \(true\)/, `${version}: the for loop's back edge becomes a real loop`);
+    assert.equal(count(on, /__hbc_makeGenerator\(/g), 1, `${version}: only the helper definition mentions the shim`);
+  });
+}
