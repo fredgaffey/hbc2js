@@ -1,0 +1,23 @@
+sparse 7 seven+seventy
+sparse 70 seventy
+sparse 700 seven-hundred
+sparse 7000 big
+sparse 8 dflt+seven-hundred
+word alpha 1
+word beta 2
+word gamma 2
+word delta 4
+word eps -1
+effects oBC:11
+effects zBC:22
+effects tBC:33
+effects oBC:44
+loop 25630
+nested 1 x a1x
+nested 1 y a1y
+nested 1 q a1?
+nested 2 x a2
+nested 3 x a3x
+nested 3 z a3z
+nested 3 w a3?
+nested 4 x a?

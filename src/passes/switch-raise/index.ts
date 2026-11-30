@@ -11,7 +11,7 @@ import { rewrite } from "./rewrite.ts";
  *  suppresses the emitter's appended `break;`. Only S1 (row 7's jump table,
  *  which `src/disasm` normalises across the v99 rename, hence `versions`
  *  unset) is implemented; S2 (row 6's `JStrictEqual` compare chain — fixtures
- *  09/10 at every corpus version) is blocked on F13 and matches nothing yet,
+ *  09/10 at every corpus version) is done at stage B by `switch-chain` (spec 10 section 4a),
  *  so those two targets stay red by design (spec 10 §4). Fixture
  *  56-switch-string-jumptable needs no raise at all: its v98/v99 jump-table
  *  arms all `return`, so the structurer never builds a label nest.
