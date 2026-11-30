@@ -31,3 +31,11 @@ export function expoSdkReactNative(sdk: number): string | null {
 export function expoSdkExpoVersion(sdk: number): string | null {
   return table()[String(sdk)]?.expoVersion ?? null;
 }
+
+/** The one Expo SDK whose own table pins react at exactly `reactVersion`
+ *  (each SDK pins a distinct react, e.g. 54 -> 19.1.0), or null when none or
+ *  several do. */
+export function expoSdkForExactReact(reactVersion: string): number | null {
+  const hits = Object.entries(table()).filter(([, e]) => e.modules["react"] === reactVersion);
+  return hits.length === 1 ? Number(hits[0]![0]) : null;
+}

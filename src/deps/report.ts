@@ -10,7 +10,14 @@ import { probeVerdict } from "./optional-probes.ts";
 import type { ConfirmResult } from "./confirm.ts";
 import type { ClassificationReport } from "./classify.ts";
 import type { NativeChannelReport } from "../native/native-deps.ts";
-import type { VersionEvidence } from "./version-evidence.ts";
+import { pickReactNativeVersion, type ReactNativeVersionSource, type VersionEvidence } from "./version-evidence.ts";
+
+const RN_SOURCE_TEXT: Record<ReactNativeVersionSource, string> = {
+  "bundle-string": "read from the bundle's ReactNativeVersion constants",
+  "expo-sdk-react": "the Expo SDK that pins the bundle's exact react version -- no RN version constant in the bundle",
+  "react-peer": "the RN line whose react peer fits the bundle's exact react version -- no RN version constant in the bundle; treat as a guess",
+  "signature-match": "nearest signature-DB match -- NOT corroborated by a version constant in the bundle; treat as a guess",
+};
 
 export interface ConfirmedDep {
   readonly package: string;
@@ -95,9 +102,15 @@ export interface DepsReport {
   readonly reactNativeVersion: string | null;
   /** Where `reactNativeVersion` came from: `"bundle-string"` = the bundle's
    *  own `ReactNativeVersion` constants (version-evidence.ts; trustworthy),
-   *  `"signature-match"` = the signature DB's nearest react-native build
-   *  (NOT corroborated: the DB only holds some versions), null = not detected. */
-  readonly reactNativeVersionSource?: "bundle-string" | "signature-match" | null;
+   *  `"expo-sdk-react"` = an Expo bundle whose exact react version only one
+   *  Expo SDK pins: that SDK's react-native (production bundles drop the
+   *  ReactNativeVersion module), `"signature-match"` = the signature DB's
+   *  nearest react-native build whose react peer admits the bundle's react
+   *  (NOT corroborated: the DB only holds some versions), `"react-peer"` =
+   *  the RN line the exact react version implies, used when the signature
+   *  match cannot install beside it (`pickReactNativeVersion`), null = not
+   *  detected. */
+  readonly reactNativeVersionSource?: ReactNativeVersionSource | null;
   /** The react version read from the `react` module's own version constant, or null. */
   readonly reactVersion?: string | null;
   /** True when the bundle uses react-navigation's 7.x-only static-config API. */
@@ -494,8 +507,7 @@ export function buildReport(input: string, matchReport: MatchReport, guesses: re
   const percentVerifiedByWeight = totalInstrWeight === 0 ? 0 : (matchedInstrWeight / totalInstrWeight) * 100;
 
   const signatureRnVersion = detectReactNativeVersion(matchReport);
-  const reactNativeVersion = versionEvidence.reactNative ?? signatureRnVersion;
-  const reactNativeVersionSource = versionEvidence.reactNative !== undefined ? "bundle-string" : signatureRnVersion !== null ? "signature-match" : null;
+  const { version: reactNativeVersion, source: reactNativeVersionSource } = pickReactNativeVersion(versionEvidence, signatureRnVersion);
   const rnReconcile = reconcileReactNativeVersion(matchReport.hbcVersion, reactNativeVersion);
 
   const confirmedVersionByPackage = new Map(confirmedDeps.map((d) => [d.package, d.version]));
@@ -567,7 +579,7 @@ export function formatReportText(report: DepsReport): string {
   for (const b of bundles.slice(0, 8)) lines.push(`  bundle ${b.entryPath}: ${b.kind}, ${b.totalModules} modules${b.analysed ? " (analysed)" : ""}`);
   if (bundles.length > 8) lines.push(`  ... ${bundles.length - 8} more bundles (${bundles.filter((b) => b.analysed).length} of ${bundles.length} analysed)`);
   if (report.reactNativeVersion !== null) {
-    let rnLine = `  react-native: ${report.reactNativeVersion} (${report.reactNativeVersionSource === "bundle-string" ? "read from the bundle's ReactNativeVersion constants" : "nearest signature-DB match -- NOT corroborated by a version constant in the bundle; treat as a guess"})`;
+    let rnLine = `  react-native: ${report.reactNativeVersion} (${RN_SOURCE_TEXT[report.reactNativeVersionSource ?? "signature-match"]})`;
     if (report.reactNativeVersionConsistentWithHbc === false) {
       rnLine += ` — WARNING: inconsistent with parsed HBC v${report.hbcVersion} (expected ${report.reactNativeVersionExpectedRange ?? "a different range"})`;
     } else if (report.reactNativeVersionExpectedRange !== null) {

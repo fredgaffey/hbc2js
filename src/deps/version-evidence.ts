@@ -10,6 +10,8 @@ import { decodeFunction } from "../disasm/decode.ts";
 import type { Instruction } from "../disasm/decode.ts";
 import { objectBufferValues, objectKeysTolerant } from "../emit/literals.ts";
 import type { HbcModule } from "../parse/types.ts";
+import { expoSdkForExactReact, expoSdkReactNative } from "../export/expo-compat.ts";
+import { reactFitsRn, rnForExactReact } from "../export/rn-compat.ts";
 
 export interface VersionEvidence {
   /** `major.minor.patch` (plus `-prerelease`-less) from the RN version module. */
@@ -223,3 +225,30 @@ export function detectVersionEvidence(mod: HbcModule, modules: readonly { readon
   return out;
 }
 
+
+export type ReactNativeVersionSource = "bundle-string" | "expo-sdk-react" | "signature-match" | "react-peer";
+
+/** The report's RN version, strongest evidence first (rnver-1130):
+ *  1. the bundle's own RN version constants (exact);
+ *  2. an Expo bundle whose exact react version is pinned by exactly one Expo
+ *     SDK: that SDK's react-native (production bundles drop the
+ *     ReactNativeVersion module, and Expo enforces its SDK's pins);
+ *  3. the signature-DB nearest match, when its RN line's react peer admits
+ *     the bundle's react (or the react version is unknown);
+ *  4. otherwise the RN line the exact react version implies (`rnForExactReact`)
+ *     -- a sparse DB's nearest version that cannot even install beside the
+ *     bundle's react is not evidence;
+ *  5. the contradicted signature match as a last resort. */
+export function pickReactNativeVersion(evidence: Pick<VersionEvidence, "reactNative" | "react" | "expoRuntime">, signatureRn: string | null): { readonly version: string | null; readonly source: ReactNativeVersionSource | null } {
+  if (evidence.reactNative !== undefined) return { version: evidence.reactNative, source: "bundle-string" };
+  const react = evidence.react;
+  if (react !== undefined && evidence.expoRuntime === true) {
+    const sdk = expoSdkForExactReact(react);
+    const rn = sdk === null ? null : expoSdkReactNative(sdk);
+    if (rn !== null && /^\d+\.\d+\.\d+$/.test(rn)) return { version: rn, source: "expo-sdk-react" };
+  }
+  if (signatureRn !== null && (react === undefined || reactFitsRn(react, signatureRn))) return { version: signatureRn, source: "signature-match" };
+  const fromReact = react === undefined ? null : rnForExactReact(react);
+  if (fromReact !== null) return { version: fromReact.version, source: "react-peer" };
+  return signatureRn !== null ? { version: signatureRn, source: "signature-match" } : { version: null, source: null };
+}

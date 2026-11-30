@@ -163,7 +163,22 @@ export function rnReactPeer(rnVersion: string): string | null {
 /** Whether react `reactVersion` installs beside react-native `rnVersion` (true when the table does not know the RN line). */
 export function reactFitsRn(reactVersion: string, rnVersion: string): boolean {
   const range = rnReactPeer(rnVersion);
-  return range === null || parseVer(reactVersion) === null || satisfies(reactVersion, range);
+  if (range === null || parseVer(reactVersion) === null || satisfies(reactVersion, range)) return true;
+  return olderPatchAdmits(reactVersion, rnVersion);
+}
+
+/** The table records each RN minor's NEWEST patch's react peer; a later patch
+ *  can raise that floor within the same react minor (0.81.6 declares
+ *  ^19.1.4, 0.81.0-0.81.5 took 19.1.0). For an older patch of the line only
+ *  the floor's react major.minor is known, so a react of that major.minor fits. */
+function olderPatchAdmits(reactVersion: string, rnVersion: string): boolean {
+  const row = table().rnReact?.[minorOf(rnVersion)];
+  const rn = parseVer(rnVersion);
+  const newest = row === undefined ? null : parseVer(row[0]);
+  const react = parseVer(reactVersion);
+  const floor = row === undefined ? null : parseVer(row[1].replace(/^[\^~]/, ""));
+  if (rn === null || newest === null || react === null || floor === null || !/^[\^~]\d/.test(row![1])) return false;
+  return rn[2] < newest[2] && react[0] === floor[0] && react[1] === floor[1];
 }
 
 /** The react-native release (newest patch of its minor) whose `react` peer admits
@@ -185,4 +200,22 @@ export function rnForReact(reactVersion: string, near: string | null, minMinor?:
   }
   if (best === null) return null;
   return { version: best[1], note: `react ${reactVersion} needs RN whose react peer admits it; RN ${best[0]} declares react ${best[2]} (rn-compat.json rnReact, npm registry, ${table().generatedOn})` };
+}
+
+/** The react-native release a bundle's exact `reactVersion` most plausibly
+ *  shipped with when no RN version constant survives: among the lines whose
+ *  react peer admits it, the newest one whose peer floor has react's own
+ *  major.minor (the line was cut against that react), else the newest admitting
+ *  line. Null when no line admits it. */
+export function rnForExactReact(reactVersion: string): RnPin | null {
+  const v = parseVer(reactVersion);
+  if (v === null) return null;
+  const admitting = rnReactRows().filter((row) => satisfies(reactVersion, row[2]));
+  const floorMatches = (range: string): boolean => {
+    const f = parseVer(range.replace(/^[\^~>=\s]+/, "").split(/\s/)[0]!);
+    return f !== null && f[0] === v[0] && f[1] === v[1];
+  };
+  const best = admitting.filter((row) => floorMatches(row[2])).at(-1) ?? admitting.at(-1);
+  if (best === undefined) return null;
+  return { version: best[1], note: `react ${reactVersion}: RN ${best[0]} declares react ${best[2]} (rn-compat.json rnReact, npm registry, ${table().generatedOn})` };
 }
