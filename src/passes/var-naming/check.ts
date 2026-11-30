@@ -10,7 +10,7 @@
 // way, and every obligation below is asserted for every pair at once, with
 // each whole-body walk done exactly once.
 import type { Stmt } from "../ast.ts";
-import { freeNames, identUsesMany, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
+import { freeNames, identicalTree, identUsesMany, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { frameOccurrences } from "./frame.ts";
 import { declaredNames, EMITTER_NAME_CLASS_RE, IDENT_RE } from "./match.ts";
@@ -130,7 +130,8 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // Item 3: printing `before`, and printing `after` with every rename
   // undone, is byte-identical.
   const undo = new Map(renames.map((r) => [r.to, r.from]));
-  if (printProgram(before) !== printProgram(renameRegistersInFrame(after, undo))) {
+  const undone = renameRegistersInFrame(after, undo);
+  if (!identicalTree(before, undone) && printProgram(before) !== printProgram(undone)) {
     return { ok: false, reason: "the rewrite is not a pure rename: undoing it does not reproduce the original source" };
   }
 

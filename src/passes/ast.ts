@@ -915,6 +915,34 @@ export function freeNames(stmts: readonly Stmt[]): Set<string> {
  *  framework only through this file (D12a). */
 export { checkOneStatementRewrite } from "./scoped-check.ts";
 
+/** Exact structural identity of two AST values: the same own keys in the
+ *  same order (undefined-valued ones included), `Object.is` on every
+ *  primitive, recursively; shared subtrees short-circuit. Two such trees
+ *  are indistinguishable to any pure function of their contents, so
+ *  `identicalTree(a, b)` implies `printProgram(a) === printProgram(b)`:
+ *  a rename checker's "undo prints byte-identically" obligation can skip
+ *  both prints when it holds and fall back to printing when it does not
+ *  (perf2-1130). Never looser than the print comparison it guards. */
+export function identicalTree(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return Object.is(a, b);
+  const arr = Array.isArray(a);
+  if (arr !== Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (arr) {
+    const x = a as unknown[], y = b as unknown[];
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!identicalTree(x[i], y[i])) return false;
+    return true;
+  }
+  const kx = Object.keys(a), ky = Object.keys(b);
+  if (kx.length !== ky.length) return false;
+  for (let i = 0; i < kx.length; i++) {
+    if (kx[i] !== ky[i]) return false;
+    if (!identicalTree((a as Record<string, unknown>)[kx[i]!], (b as Record<string, unknown>)[kx[i]!])) return false;
+  }
+  return true;
+}
+
 /** `JSON.stringify(a) === JSON.stringify(b)`, without serialising the
  *  subtrees the two share by identity (a rewrite of one list keeps every
  *  other node object), which is most of a whole-function comparison. Falls

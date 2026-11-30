@@ -7,7 +7,7 @@
 // §4.2 analysis itself, exactly the precedent `var-naming/check.ts` sets by
 // importing its own match's `declaredNames`.
 import type { Stmt } from "../ast.ts";
-import { defUse, freeNames, identUses, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
+import { defUse, freeNames, identicalTree, identUses, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { declaredNames, indexStatements, transformFrame } from "./match.ts";
 import type { OccKind } from "./match.ts";
@@ -886,7 +886,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
 
   // Obligation 1: undo is byte-identical.
   const undone = stripStmts(after);
-  if (printProgram(before) !== printProgram(undone)) {
+  if (!identicalTree(before, undone) && printProgram(before) !== printProgram(undone)) {
     return { ok: false, reason: "the rewrite is not a pure rename: undoing it does not reproduce the original source" };
   }
 
