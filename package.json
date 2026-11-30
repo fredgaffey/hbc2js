@@ -1,6 +1,6 @@
 {
   "name": "hbc2js",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Hermes bytecode (HBC) -> runnable JavaScript decompiler",
   "license": "MIT",
   "repository": {

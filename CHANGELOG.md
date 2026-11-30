@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 (2026-11-30)
+
+### Added
+- `export` splits and runs Re.Pack/webpack Hermes bundles (spec 36), not only
+  Metro bundles.
 
 ### Changed
 - `hbc2js deps` makes no network request by default. The npm registry search
@@ -15,19 +19,30 @@
   caches, and the pool grows by measured memory rather than the per-worker
   heap ceiling. Expensify (45 MB of bytecode): about 45-55 min -> 16-20 min
   on a 32-core Linux box, 13.5 min on a 10-core 32 GB Mac; output
-  byte-identical.
+  byte-identical. The pool also credits main-thread memory released since
+  the plan, and render traces record each pool decision.
 
 ### Fixed
 - Corpus app Bangumi (React Native 0.66) now exports, bundles and boots
   EQUIVALENT: pre-0.70 apps get the Metro line their React Native ships with,
   `@babel/runtime` for the legacy preset, a stand-in for startup JSI globals
   such as reanimated 2's `__reanimatedModuleProxy`, and an offline bundle step
-  that works before React Native 0.73.
+  that works before React Native 0.73. The offline bundle step also writes
+  old Metro's `console.log` to stderr, so `--json` stdout stays clean.
 - A `catch` with no exception binding no longer prints a dead `rX = __exc`
   copy.
 - An optional chain whose base value is read again after the chain
   (`r = m[k]; ... r?.p ...; r.p`) no longer drops the base's assignment, which
   left the later read on an unassigned variable (TypeError at run time).
+- A generator that spills an environment handle as a value now writes the
+  handle (previously dropped; fixture 504). The write is skipped when the
+  create's own handle never reaches a spill.
+- Folded `this`-slot copies and for-of close copies are no longer printed; a
+  write to a swallowed sentinel is kept (fixture 505).
+- The app fuzzer's `finallyReturn` generator keeps its parameter live in the
+  catch, so a minifier cannot shadow it (test generator only).
+- The `deps` machine contract is checked to be offline: a gate test walks
+  its import graph for network-capable modules.
 
 ## 0.1.2 (2026-11-25)
 
