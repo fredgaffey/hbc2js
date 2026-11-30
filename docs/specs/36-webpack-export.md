@@ -44,8 +44,13 @@ IIFE's environment, which a standalone file cannot recreate.
 
 - rspack inlines the **entry module body** into the runtime (a closure that
   reaches `__webpack_require__` through the IIFE environment, not a
-  parameter). Only its `require` calls are kept, as startup ids; its own
-  statements are not exported.
+  parameter). Since #37607 split finds it (`webpackEntryClosure`: the last
+  closure of the runtime IIFE whose plain numeric-id calls go through a
+  parent-environment slot) and renders it as `__hbc_wpEntry`, its free
+  environment names bound to the registry's require (that slot) or a fresh
+  object (a slot the runtime stored `{}` in, `__webpack_exports__`). Export
+  writes it to `src/_hbc/entry.js`, required last from `index.js` in place
+  of `__hbc.r(entry)`; the ids it requires leave `startupModuleIds`.
 - Re.Pack's runtime state (`__webpack_require__.repack`, `self.__repack__`
   and `ScriptManager.init()` on module 58667-style startup exports) is not
   recreated beyond an empty `repack.shared` object.
@@ -80,10 +85,22 @@ IIFE's environment, which a standalone file cannot recreate.
   constants (`appVersion`) and call string methods on them, so the manifest
   now carries its Android constants; (#37616) nitro-modules names its module
   in a register well before `getEnforcing(reg)`, which the manifest now folds
-  back to the literal. The original then runs about 1,300 factories and
-  stops at `JSON Parse error: Unexpected character: h` (module 84398; likely
-  a storage getter on an install-time JSI global returning a host stub rather
-  than an empty store's undefined, #37617). Verdict still INCONCLUSIVE.
+  back to the literal. The original then ran about 1,300 factories and
+  stopped at `JSON Parse error: Unexpected character: h` (module 84398): an
+  install-time JSI global's call returned a host stub, which `JSON.parse`
+  read as `[hoststub ...]`; it now returns undefined, as a fresh install's
+  empty store does (#37617). Three manifest gaps followed, all general: in a
+  non-Metro source an unguarded `NativeModules.X` bind is scoped to its
+  register's next assignment, not the rest of the file (#37620,
+  react-native-keychain); a bind compared `== null` and throwing in that
+  branch is required (#37621, quick-sqlite); a global read straight off
+  webpack's global alias (`r5.g.__QuickSQLiteProxy`) near `install()` is an
+  install global (#37622). The original then reaches the end of boot under
+  the stub host (about 1,650 factories) but records no app key, so the
+  verdict is still INCONCLUSIVE (#37626). SWC builds RN 0.82's AppRegistry as
+  a namespace of live-binding getters (`registerComponent` included) behind a
+  `.d` getter; the boot hook now reads such getters on a `Module`-tagged
+  export and redefines them as data, yet a02 still records none: open.
 - rspack never assigns `__webpack_require__.m` when nothing reads it, so the
   probe also accepts the call's own shape: receiver and second argument are
   `exports` of an `{ id, loaded, exports }` module object (#37610).
