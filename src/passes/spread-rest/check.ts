@@ -5,7 +5,7 @@
 // offset, and the canonical expansion of what was *written* is diffed,
 // through `effectSequence`, against the matched run's real effect sequence.
 import type { Expr, Stmt } from "../ast.ts";
-import { effectSequence, identUses, isSafeIdentifier, newlyLiveOnEntry } from "../ast.ts";
+import { droppedExceptionLiveWrite, effectSequence, identUses, isSafeIdentifier, newlyLiveOnEntry } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { extractFunc, match } from "./match.ts";
 import type { PropEl, SpreadRestSite } from "./match.ts";
@@ -71,6 +71,10 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const fnBody = ctx.fnBody ?? before;
   const rescan = match(before, { ...ctx, fnBody });
   if (rescan === null) return { ok: false, reason: "no spread-rest site recomputed from before" };
+  // liveaudit-1130: independent of the matcher's deadness proof -- no
+  // dropped register write may be readable by a try handler/finalizer.
+  const excLive = droppedExceptionLiveWrite(fnBody, before, after);
+  if (excLive !== null) return { ok: false, reason: `spread-rest dropped a write of ${excLive} a try handler can read` };
   const site = rescan.data;
   // liveaudit-1130: independent of the matcher's deadAfter -- deleting the
   // run's staging stores must not expose a later read to an older value

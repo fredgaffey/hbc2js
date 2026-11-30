@@ -10,7 +10,7 @@
 // work, arguments -- then folds trailing `rX = E` work items into the slot
 // that reads `rX` (expr-rebuild's R1a on the sequence): an item moves only
 // past earlier slots that are literals or register reads E does not write.
-import { identUses, isRegisterName } from "../ast.ts";
+import { exceptionLiveRegisters, identUses, isRegisterName } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -50,12 +50,15 @@ const asStmts = (es: readonly Expr[]): Stmt[] => es.map((e) => ({ k: "expr", exp
 /** `reg` holds no value read after statement `j`: the statement overwrites it,
  *  the function reads it nowhere outside `list[k+1..j]`, or it is overwritten later in `list`
  *  before any read (straight-line statements only). */
-function deadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], k: number, j: number, reg: string, assigned: string | null): boolean {
+export function deadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], k: number, j: number, reg: string, assigned: string | null): boolean {
   if (assigned === reg) return true;
   const fu = identUses(fnBody, reg);
   if (fu.nested !== 0) return false;
   // every read in the function is inside the statements being fused
   if (fu.reads === identUses(list.slice(k + 1, j + 1), reg).reads) return true;
+  // liveaudit-1130: in a `try` block a later overwrite is no kill for a
+  // handler/finalizer read (a statement before it may throw).
+  if (exceptionLiveRegisters(fnBody, list).has(reg)) return false;
   for (let k = j + 1; k < list.length; k++) {
     const s = list[k]!;
     if (s.k === "comment" || s.k === "decl") continue;

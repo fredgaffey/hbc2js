@@ -2075,6 +2075,20 @@ export function exceptionLiveDeletion(fnBody: readonly Stmt[], deleted: Readonly
   return null;
 }
 
+/** liveaudit-1130, checker side: a register with fewer writes in `after`
+ *  than in `before` (a store was deleted or folded away) that an exception
+ *  edge out of `before` can carry to a handler/finalizer read, or null. For a
+ *  rung whose deleted stores must be dead on every edge, including the
+ *  exceptional one a later overwrite in the same `try` block does not cover. */
+export function droppedExceptionLiveWrite(fnBody: readonly Stmt[], before: readonly Stmt[], after: readonly Stmt[]): string | null {
+  const live = exceptionLiveRegisters(fnBody, before);
+  if (live.size === 0) return null;
+  const was = registerUses(before);
+  const now = registerUses(after);
+  for (const r of live) if ((now.get(r)?.writes ?? 0) < (was.get(r)?.writes ?? 0)) return r;
+  return null;
+}
+
 /** A `break`/`continue` inside `s` to a label `s` does not declare (or an
  *  unlabeled one: conservatively an exit). Nested functions are their own
  *  label space and are skipped. */

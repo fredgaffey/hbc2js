@@ -1,7 +1,7 @@
 // object-literal-arg checker — docs/specs/passes/20-object-literal.md §9.
 // Recompute-and-diff: the site is re-derived from `before` alone.
 import type { Stmt } from "../ast.ts";
-import { identUses } from "../ast.ts";
+import { droppedExceptionLiveWrite, identUses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { match } from "./match.ts";
 import { rewrite } from "./rewrite.ts";
@@ -9,6 +9,10 @@ import { rewrite } from "./rewrite.ts";
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const again = match(before, ctx);
   if (again === null) return { ok: false, reason: "no object-literal-arg site recomputed from before" };
+  // liveaudit-1130: independent of the matcher's deadness proof -- no
+  // dropped register write may be readable by a try handler/finalizer.
+  const excLive = droppedExceptionLiveWrite(ctx.fnBody ?? before, before, after);
+  if (excLive !== null) return { ok: false, reason: `object-literal-arg dropped a write of ${excLive} a try handler can read` };
   const want = rewrite(again);
   if (again.data.kind === "closure-slot") {
     // Kind D removes the declaration and rewrites the one statement using it.

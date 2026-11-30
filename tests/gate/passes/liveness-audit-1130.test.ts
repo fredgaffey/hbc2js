@@ -6,11 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
-import { exceptionLiveDeletion, liveOnEntry, newlyLiveOnEntry } from "../../../src/passes/ast.ts";
+import { droppedExceptionLiveWrite, exceptionLiveDeletion, liveOnEntry, newlyLiveOnEntry } from "../../../src/passes/ast.ts";
 import { analyze } from "../../../src/passes/globalthis-dead-store/analysis.ts";
 import { check as gtCheck } from "../../../src/passes/globalthis-dead-store/check.ts";
 import { tempDeadAfter } from "../../../src/passes/optional-chain/match.ts";
 import { match as spreadMatch } from "../../../src/passes/spread-rest/match.ts";
+import { deadAfter as methodReadDeadAfter } from "../../../src/passes/method-read/match.ts";
+import { deadAfterUse } from "../../../src/passes/object-literal-arg/match.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
 
 const id = (name: string): Expr => ({ k: "ident", name });
@@ -94,4 +96,25 @@ test("liveaudit-1130: newlyLiveOnEntry flags a deletion behind a nested overwrit
   }
   const dead: readonly Stmt[] = [asg("r2", lit("1")), asg("r2", lit("9")), ret(id("r2"))];
   assert.equal(newlyLiveOnEntry(dead, dead.slice(1)), null);
+});
+
+// method-read's deadAfter and object-literal-arg's D-a (rewrittenLater) took
+// a later straight-line overwrite inside a try block as a kill.
+test("liveaudit-1130: method-read deadAfter and object-literal-arg D-a see the handler read", () => {
+  // r5 = o; f(r5); g(); r5 = 1; ... catch { return r5 }
+  const block: Stmt[] = [asg("r5", id("o")), ex(call("f", [id("r5")])), ex(call("g", [])), asg("r5", lit("1")), ex(call("h", [id("r5")]))];
+  const body: readonly Stmt[] = [tryc(block, [ret(id("r5"))])];
+  assert.equal(methodReadDeadAfter(block, body, 0, 1, "r5", null), false, "method-read");
+  assert.equal(deadAfterUse(block, body, 0, "r5"), false, "object-literal-arg");
+  // control: the same block at top level is dead after the use
+  assert.equal(methodReadDeadAfter(block, block, 0, 1, "r5", null), true, "method-read control");
+  assert.equal(deadAfterUse(block, block, 0, "r5"), true, "object-literal-arg control");
+});
+
+test("liveaudit-1130: droppedExceptionLiveWrite flags a folded-away handler-live write", () => {
+  const block: Stmt[] = [asg("r5", id("o")), ex(call("f", [id("r5")])), asg("r5", lit("1"))];
+  const body: readonly Stmt[] = [tryc(block, [ret(id("r5"))])];
+  const folded: readonly Stmt[] = [ex(call("f", [id("o")])), asg("r5", lit("1"))];
+  assert.equal(droppedExceptionLiveWrite(body, block, folded), "r5");
+  assert.equal(droppedExceptionLiveWrite(block, block, folded), null, "no try: nothing exception-live");
 });

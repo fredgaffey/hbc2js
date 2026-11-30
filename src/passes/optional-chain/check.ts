@@ -16,7 +16,7 @@
 // changes exactly that node's kind with nothing else in the printed source
 // moving — the comparison at "chain link kind mismatch" below rejects it.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, walk } from "../ast.ts";
+import { droppedExceptionLiveWrite, identUses, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import type { ChainLink, NullishSite } from "./match.ts";
 import { match } from "./match.ts";
@@ -52,6 +52,10 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const fnBody = ctx.fnBody ?? before;
   const rescan = match(before, { ...ctx, fnBody });
   if (rescan === null) return { ok: false, reason: "no optional-chain site recomputed from before" };
+  // liveaudit-1130: independent of the matcher's deadness proof -- no
+  // dropped register write may be readable by a try handler/finalizer.
+  const excLive = droppedExceptionLiveWrite(fnBody, before, after);
+  if (excLive !== null) return { ok: false, reason: `optional-chain dropped a write of ${excLive} a try handler can read` };
   const site = rescan.data;
   // ladder-1130 (fixture 512), re-derived here rather than trusted from the
   // matcher: the rewrite removes `before`'s last statement, a `break` to the

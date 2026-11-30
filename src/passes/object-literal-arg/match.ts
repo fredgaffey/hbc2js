@@ -54,7 +54,7 @@
 //    (the slot is in the top-level list, so no block binding intervenes);
 //    and its `name` stays `k` — an anonymous function expression as the
 //    value of property `k` is named `k` (SetFunctionName).
-import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, mapExpr, mapStmts, opcodeAt, originOf, registerUses, walk } from "../ast.ts";
+import { exceptionLiveRegisters, identUses, identUsesMany, isRegisterName, isSafeIdentifier, mapExpr, mapStmts, opcodeAt, originOf, registerUses, walk } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -172,8 +172,10 @@ function rewrittenLater(list: readonly Stmt[], j: number, reg: string): boolean 
 
 /** The definition at `i` is the only value of `reg` the use at `i + 1` reads
  *  and nothing else reads it: D-b (whole function) or D-a (local). */
-function deadAfterUse(list: readonly Stmt[], fnBody: readonly Stmt[], i: number, reg: string): boolean {
-  return singleUse(fnBody, reg) || ((registerUses(fnBody).get(reg)?.nested ?? 0) === 0 && rewrittenLater(list, i + 1, reg));
+export function deadAfterUse(list: readonly Stmt[], fnBody: readonly Stmt[], i: number, reg: string): boolean {
+  // liveaudit-1130: D-a's later overwrite is no kill for a handler/finalizer
+  // read when it sits in a `try` block (a statement before it may throw).
+  return singleUse(fnBody, reg) || ((registerUses(fnBody).get(reg)?.nested ?? 0) === 0 && !exceptionLiveRegisters(fnBody, list).has(reg) && rewrittenLater(list, i + 1, reg));
 }
 
 const asStmt = (e: Expr): Stmt => ({ k: "expr", expr: e });
