@@ -1080,6 +1080,16 @@ register the region wrote: it holds `C.prototype`, which nothing in
 region or re-store it from a name that still holds the value, exactly as for
 any other register; otherwise R-IN5.
 
+The header, receiver and `Reflect.construct` stores may be `let`
+declarations (regsplit2-1130): a nested function body has already been
+through `reg-split` + `var-naming` when the enclosing function's class rungs
+reach into it, so a split single-def web arrives as `let prototype =
+C.prototype; let create2 = Object.create(prototype ...)`. A `let` receiver
+is rebuilt as `let X = new C(args)`; a `let` P (or any other name the
+region declared) is dropped only if nothing after the region in its block
+names it at all, since a later bare store would otherwise hit an
+undeclared name; else it is re-declared as before (`let P = <value>`).
+
 ### 9.2 Soundness: lock-step comparison over value tokens
 
 Both sides are walked once, in order. Each identifier carries a token: `lit:`

@@ -579,7 +579,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
       if (t.k === "throw") continue;
       if (t.k === "expr" && helperOk(t.expr)) continue;
       const store = simpleStore(t);
-      if (store === null || !/^r\d+$/.test(store.name) || aliases.has(store.name)) return false;
+      if (store === null || !/^r\d+(?:_\d+)?$/.test(store.name) || aliases.has(store.name)) return false;
       if (store.value.k === "lit") lits.set(store.name, store.value.text);
       else if (!helperOk(store.value)) return false;
     }

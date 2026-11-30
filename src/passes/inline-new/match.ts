@@ -206,10 +206,13 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
     const region = (list: readonly Stmt[], i: number, envAt: Env, levels: readonly Level[], fr: Frame): { end: number; stmts: readonly Stmt[] } | null => {
       const env: Env = new Map(envAt);
       const h0 = store(list[i]);
-      if (h0 === null || h0.decl) return null;
+      if (h0 === null) return null;
       let clsTok: string | null = null;
       let cExpr: Expr | null = null;
       let x: string;
+      // The receiver's own store was a `let` (a split web, reg-split +
+      // var-naming in a nested function body): the rebuilt store keeps it.
+      let xDecl = false;
       let j: number;
       const tenv: Env = new Map();
       const written = new Set<string>();
@@ -232,7 +235,9 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
         if (classes.get(t)!.cls.superClass !== null) return null;
         if (hdr === null) return null;
         clsTok = t; cExpr = proto.obj; x = hdr; j = i + 2; info = classes.get(t)!;
-        if (hdr !== h0.name) { toks.write(env, h0.name); written.add(h0.name); }
+        if (hdr !== h0.name) { toks.write(env, h0.name); written.add(h0.name); if (h0.decl) declaredHere.add(h0.name); }
+        else if (h0.decl) return null;
+        xDecl = store(list[i + 1])!.decl;
         toks.write(env, x, OBJ); written.add(x);
       } else if (proto.k === "call" && isMemberCall(proto.callee, "Object", "getPrototypeOf") && proto.args.length === 1 && isIdent(proto.args[0])) {
         // Derived header (section 9.1, H-D).
@@ -241,11 +246,11 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
         if (classes.get(t)!.cls.superClass === null) return null;
         info = classes.get(t)!; clsTok = t; cExpr = proto.args[0]!;
         const pTok = toks.fresh();
-        toks.write(env, h0.name, pTok); written.add(h0.name);
+        toks.write(env, h0.name, pTok); written.add(h0.name); if (h0.decl) declaredHere.add(h0.name);
         j = i + 1;
         while (j < list.length && silent(list[j]!)) j = applyCaller(list[j]!, env, j);
         const rc = store(list[j]);
-        if (rc === null || rc.decl || rc.value.k !== "call" || !isMemberCall(rc.value.callee, "Reflect", "construct")) { onSkip?.("H-D no Reflect.construct after the getPrototypeOf store"); return null; }
+        if (rc === null || rc.value.k !== "call" || !isMemberCall(rc.value.callee, "Reflect", "construct")) { onSkip?.("H-D no Reflect.construct after the getPrototypeOf store"); return null; }
         const [p, arr, nt] = rc.value.args;
         if (rc.value.args.length !== 3 || p === undefined || arr === undefined || arr.k !== "array" || nt === undefined || tokOf(env, p) !== pTok || tokOf(env, nt) !== clsTok) { onSkip?.(`H-D Reflect.construct operands differ (args ${rc.value.args.length}, arr ${arr?.k}, p ${tokOf(env, p!) === pTok}, nt ${nt === undefined ? "-" : tokOf(env, nt) === clsTok ? "ok" : nt.k})`); return null; }
         // The template, up to its own super(...): silent stores only.
@@ -275,7 +280,7 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
         const sargs = (sup as Extract<Stmt, { k: "expr" }>).expr as Extract<Expr, { k: "call" }>;
         if (sargs.args.length !== arr.elements.length || !sargs.args.every((a, k) => eq(a, arr.elements[k]!))) fail("R-IN2", "Reflect.construct's arguments are not the constructor's super(...) arguments");
         ti++;
-        x = rc.name; j++;
+        x = rc.name; xDecl = rc.decl; j++;
         toks.write(env, x, OBJ); written.add(x);
       } else return null;
       void clsTok;
@@ -337,11 +342,15 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
         args.push(exprFor(b, start, new Set(), "R-IN4"));
       }
       while (args.length > 0 && args[args.length - 1]!.k === "lit" && (args[args.length - 1] as { text: string }).text === "undefined" && bound[args.length - 1] === undefined) args.pop();
-      const out: Stmt[] = [{ k: "expr", expr: { k: "assign", target: ident(x), value: { k: "new", callee: cExpr!, args } } }];
+      const built: Expr = { k: "new", callee: cExpr!, args };
+      const out: Stmt[] = [xDecl ? { k: "init", kind: "let", name: x, value: built } : { k: "expr", expr: { k: "assign", target: ident(x), value: built } }];
       // Section 9.2 (5): every other register the region wrote.
       for (const w of [...written].sort()) {
         if (w === x) continue;
-        if (deadAfter(w, levels.map((l, k) => (k === levels.length - 1 ? { ...l, at: j } : l)))) continue;
+        // A `let` the region declared is dropped only when nothing after the
+        // region in its block names it at all (a later bare store would then
+        // write an undeclared name).
+        if (declaredHere.has(w) ? !mentions(levels[levels.length - 1]!.list.slice(j), w) : deadAfter(w, levels.map((l, k) => (k === levels.length - 1 ? { ...l, at: j } : l)))) continue;
         const v = exprFor(env.get(w)!, env, written, "R-IN5", x);
         out.push(declaredHere.has(w) ? { k: "init", kind: "let", name: w, value: v } : { k: "expr", expr: { k: "assign", target: ident(w), value: v } });
       }
@@ -442,7 +451,7 @@ function isMemberCall(callee: Expr, obj: string, prop: string): boolean {
  *  (X and P the same register or not): the receiver register X, or `null`. */
 function createdFrom(s: Stmt | undefined, p: string): string | null {
   const st = store(s);
-  return st !== null && !st.decl && isObjectCreateOf(st.value, p) ? st.name : null;
+  return st !== null && isObjectCreateOf(st.value, p) ? st.name : null;
 }
 function isObjectCreateOf(v: Expr, x: string): boolean {
   if (v.k !== "call" || !isMemberCall(v.callee, "Object", "create") || v.args.length !== 1) return false;
