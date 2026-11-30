@@ -17,7 +17,15 @@ if [ -z "$HOST" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/../../local/remote-hos
   HOST="$(tr -d '[:space:]' < "$(dirname "${BASH_SOURCE[0]}")/../../local/remote-host")"
 fi
 if [ -z "$HOST" ]; then echo "no host: pass one, set HBC2JS_REMOTE_HOST, or write it to local/remote-host" >&2; exit 2; fi
-REMOTE_DIR='~/hbc2js-ci-bin'
+# Overrides (all optional; defaults are the original ~/ layout). On a shared
+# node where everything must live under one root (e.g. deb: /tmp/hbc2js/ci):
+#   HBC2JS_REMOTE_BIN_DIR   where server.mjs + siblings are copied   (default ~/hbc2js-ci-bin)
+#   HBC2JS_CI_DIR           job state: mirror, jobs, logs, nm-cache  (server default ~/hbc2js-ci)
+#   HBC2JS_TOOLCHAIN_DIR    a tools/ dir holding hermesc/ + hermes-vm/ (server default ~/hbc2js-dev/tools)
+#   HBC2JS_NODE_BIN         dir of a Node 22 bin/ (run the server with it; no fnm needed)
+#   MAX_PARALLEL            concurrency (default nproc/2, min 1)
+REMOTE_DIR="${HBC2JS_REMOTE_BIN_DIR:-~/hbc2js-ci-bin}"
+UNIT_BIN_DIR="${HBC2JS_REMOTE_BIN_DIR:-%h/hbc2js-ci-bin}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 ssh "$HOST" "mkdir -p $REMOTE_DIR ~/.config/systemd/user"
@@ -33,8 +41,14 @@ scp -q "$SCRIPT_DIR"/*.mjs "$HOST:$REMOTE_DIR/"
 # server.mjs is sized for the remote build node's 32 cores; every other node needs its own
 # value computed on the node itself). server.mjs reads this from the
 # MAX_PARALLEL env var (tools/remote/server.mjs line ~28).
-MAX_PARALLEL="$(ssh "$HOST" 'n=$(nproc 2>/dev/null || echo 2); half=$((n/2)); if [ "$half" -lt 1 ]; then half=1; fi; echo "$half"')"
+MAX_PARALLEL="${MAX_PARALLEL:-$(ssh "$HOST" 'n=$(nproc 2>/dev/null || echo 2); half=$((n/2)); if [ "$half" -lt 1 ]; then half=1; fi; echo "$half"')}"
 echo "MAX_PARALLEL=$MAX_PARALLEL (nproc/2, min 1) on $HOST" >&2
+
+if [ -n "${HBC2JS_NODE_BIN:-}" ]; then
+  EXEC_LINE="$HBC2JS_NODE_BIN/node $UNIT_BIN_DIR/server.mjs"
+else
+  EXEC_LINE="/bin/bash -lc 'export PATH=\"\$HOME/.local/share/fnm:\$PATH\"; exec fnm exec --using 22 -- node $UNIT_BIN_DIR/server.mjs'"
+fi
 
 ssh "$HOST" "cat > ~/.config/systemd/user/hbc2js-ci.service" <<UNIT
 [Unit]
@@ -44,10 +58,13 @@ Description=hbc2js compute-node job server
 Type=simple
 Environment=PATH=%h/.local/share/fnm:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=MAX_PARALLEL=$MAX_PARALLEL
-ExecStart=/bin/bash -lc 'export PATH="\$HOME/.local/share/fnm:\$PATH"; exec fnm exec --using 22 -- node %h/hbc2js-ci-bin/server.mjs'
+${HBC2JS_CI_DIR:+Environment=HBC2JS_CI_DIR=$HBC2JS_CI_DIR}
+${HBC2JS_TOOLCHAIN_DIR:+Environment=HBC2JS_TOOLCHAIN_DIR=$HBC2JS_TOOLCHAIN_DIR}
+${HBC2JS_NODE_BIN:+Environment=PATH=$HBC2JS_NODE_BIN:%h/.local/bin:/usr/local/bin:/usr/bin:/bin}
+ExecStart=$EXEC_LINE
 Restart=always
 RestartSec=5
-WorkingDirectory=%h/hbc2js-ci-bin
+WorkingDirectory=$UNIT_BIN_DIR
 
 [Install]
 WantedBy=default.target
@@ -65,10 +82,11 @@ ssh "$HOST" '
 # Note-only toolchain check (spec §2 "Toolchain" row): warn, never fail —
 # jobs on a node missing these just skip oracle-dependent tests
 # (docs/TOOLCHAIN.md), they do not error.
-if ssh "$HOST" 'test -e ~/hbc2js-dev/tools/hermesc && test -e ~/hbc2js-dev/tools/hermes-vm' 2>/dev/null; then
-  echo "Toolchain present: ~/hbc2js-dev/tools/{hermesc,hermes-vm} found on $HOST" >&2
+TC="${HBC2JS_TOOLCHAIN_DIR:-~/hbc2js-dev/tools}"
+if ssh "$HOST" "test -e $TC/hermesc && test -e $TC/hermes-vm" 2>/dev/null; then
+  echo "Toolchain present: $TC/{hermesc,hermes-vm} found on $HOST" >&2
 else
-  echo "WARNING: ~/hbc2js-dev/tools/{hermesc,hermes-vm} missing on $HOST — oracle-dependent tests will skip on this node until it's fetched (see docs/TOOLCHAIN.md)." >&2
+  echo "WARNING: $TC/{hermesc,hermes-vm} missing on $HOST — oracle-dependent tests will skip on this node until it's fetched (see docs/TOOLCHAIN.md)." >&2
 fi
 
 echo "Installed. Try: curl http://$HOST:8787/jobs"

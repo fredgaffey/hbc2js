@@ -44,6 +44,36 @@ cd ui && npx playwright install chromium   # browsers land in ~/.cache/ms-playwr
 `~/.local/bin`, already on the systemd unit's `PATH` (above) — no
 `server.mjs`/`install.sh` change or redeploy needed after running these.
 
+## Current deb setup (2026-11-30)
+
+The Linux node `deb` runs everything under `/tmp/hbc2js/ci/` (Fred's rule: one
+root on deb, nothing loose), one job at a time (`MAX_PARALLEL=1`, since the box
+is shared with fuzzers/exports), port 8787, as the user unit `hbc2js-ci.service`:
+
+```
+HBC2JS_REMOTE_BIN_DIR=/tmp/hbc2js/ci/bin       HBC2JS_CI_DIR=/tmp/hbc2js/ci/state \
+HBC2JS_TOOLCHAIN_DIR=/tmp/hbc2js/ci/toolsrc/tools HBC2JS_NODE_BIN=/tmp/hbc2js/ci/nodebin \
+MAX_PARALLEL=1 tools/remote/install.sh deb
+```
+
+- `toolsrc/` is a plain clone used only as a toolchain holder: `tools/get-hermesc.sh all`
+  (v84/94/96/98/99 hermesc, v84 + v96 `hermes`) and `tools/build-hermes-vm.sh 94 96 98 99`
+  (source builds, ~15 min on 32 cores) put their gitignored outputs in `toolsrc/tools/`.
+- `nodebin/` holds a copy of Node 22 plus `npm@11` (Node 22's bundled npm 10 prints
+  `prepare`-script output into `npm pack --json` and breaks two `npm-runtime` tests).
+- `state/fixture-cache/` holds the gitignored fixture files of `react-navigation-example`
+  and `expensify-app` (copied from the old dev clone; see "Fixture cache").
+- The prebuilt v84 `hermes` prints correct output and then segfaults at exit on deb
+  (rc 139), which fails the tests that `execFileSync` it. `toolsrc/tools/hermesc/v84/hermes`
+  is a shim that runs `hermes.real` and maps rc 139 to 0. Remove the shim to see the raw behaviour.
+- Playwright chromium lives in `~/.cache/ms-playwright` (machine-wide, already present).
+- Not installed: `hermes-dec` (pipx), `semgrep`, androguard; the three tests that need
+  them skip.
+- Gate: `tools/remote/run.sh --sha <sha> --host http://<remote-host>:8787 --timeout 60 -- 'npm run typecheck && npm test'`
+  (no push with `--sha`; the sha must be on GitHub). Allow ~7-10 min wall; load-gated perf
+  tests skip and timing-sensitive tests (fuzz budget) can flake while other jobs run on deb.
+  `HBC2JS_CI_HOSTS` is unchanged (default: the compute node plus the local `:8788` instance).
+
 ## Use
 
 ```
