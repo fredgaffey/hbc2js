@@ -53,7 +53,9 @@ for (const version of OPCODE_ERA) {
       assert.match(body, /while \(true\)/, `${fixture} ${version}: the back edge must become a real loop`);
       assert.match(body, /\byield\b/, `${fixture} ${version}: the suspend site must become a yield`);
       assert.match(body, /continue [A-Za-z_$][\w$]*;/, `${fixture} ${version}: the back edge must be spelled as a labelled continue`);
-      assert.equal(count(on, /__hbc_makeGenerator\(/g), count(off, /__hbc_makeGenerator\(/g) - 1, `${fixture} ${version}: exactly one further shim site is consumed`);
+      // yield-1130: 26's fibonacci (R-Y9 through a labelled block) is the second.
+      const consumed = fixture === "26-infinite-generator-take" ? 2 : 1;
+      assert.equal(count(on, /__hbc_makeGenerator\(/g), count(off, /__hbc_makeGenerator\(/g) - consumed, `${fixture} ${version}: exactly ${consumed} further shim site(s) consumed`);
     }
   });
 
@@ -92,14 +94,28 @@ test("yield-loop does not touch the acyclic groups yield-recovery already owns",
 // ---------------------------------------------------------------------------
 
 test("spec 29 section 4: a yield-loop refusal surfaces as a W_PASS_REFUSED diagnostic", () => {
-  const r = decompile(readFileSync(join(CONSTRUCTS, "26-infinite-generator-take", "v94.hbc")), { resolveV98Ambiguity: true });
+  // 25-generator-delegation's `outer` delegates (R-Y6) and has a back edge.
+  const r = decompile(readFileSync(join(CONSTRUCTS, "25-generator-delegation", "v94.hbc")), { resolveV98Ambiguity: true });
   const refused = r.diagnostics.filter((d) => d.code === "W_PASS_REFUSED" && (d.context as { pass?: string }).pass === "yield-loop");
   assert.ok(refused.length > 0, "yield-loop must report its refusals for this fixture");
   assert.ok(
-    refused.some((d) => (d.context as { reason?: string }).reason === "sent-value-aliased"),
-    `fibonacci's destructuring body is R-Y9; got ${JSON.stringify(refused.map((d) => d.context))}`,
+    refused.some((d) => (d.context as { reason?: string }).reason === "delegated-yield"),
+    `outer's yield* is R-Y6; got ${JSON.stringify(refused.map((d) => d.context))}`,
   );
 });
+
+// yield-1130: the forced-return register redefined inside the continuation's
+// leading labelled block (a destructuring swap), and an entry lead that is a
+// closure creation or the emitter's sloppy-mode `this` coercion, were refused.
+for (const version of OPCODE_ERA) {
+  test(`yield-1130 (${version}): 26's fibonacci and 530's three generators recover to function*`, () => {
+    assert.match(js("26-infinite-generator-take", version), /function\* fibonacci\(/, `${version}: fibonacci`);
+    const code = js("530-generator-resume-lead-and-block-redef", version);
+    for (const name of ["fib", "withHelper", "sloppyThis"]) {
+      assert.doesNotMatch(generatorBody(code, name), RESIDUE, `${version}: ${name} keeps protocol residue`);
+    }
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Section 5 item 5: `restructureSegments` (spec 25's F25-4) on its own.

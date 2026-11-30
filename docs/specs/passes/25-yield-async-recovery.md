@@ -857,3 +857,22 @@ runs synchronously at the call, and the result settles one microtask after the
 driver's promise. Rejected alternative: setting a plain function's prototype to
 `GeneratorFunction.prototype` by hand, which leaves `fn()`'s object, its
 `instanceof` and `new` wrong.
+
+## 9. R-Y9 through a leading labelled block — 2026-11-30 (yield-1130)
+
+Measured over every construct fixture at v84/v94/v96 and the rn-template
+bundle (v94), the yield family's residual refusals were: entry lead ahead of
+the prologue (yield-recovery's acyclic form; yield-loop already takes the pure
+ones), `cyclic-dispatch` path mismatches around `try` (12 fixture sites, 2
+rn-template sites), and R-Y9 (9 fixture sites, 1 rn-template). Most R-Y9 sites
+were false: a destructuring assignment opens the continuation with a
+`L: { <retReg> = new Array(2); ... }` block, so the whole-statement use count
+saw a read and a write and refused. Choice: when the first using statement is
+a labelled block, walk its body in order and accept only if a top-level
+`<retReg> = <expr not reading it>` comes before any statement that reads,
+conditionally writes, or `break`s/`continue`s (a `return`/`throw` ends the
+resumption, so it is walked past). Rejected alternative: a general
+definite-assignment analysis over the arm, which is a dataflow pass, not a
+matcher, and buys nothing the measured shapes need. Acceptance: fixture
+`530-generator-resume-lead-and-block-redef` and `26`'s `fibonacci` recover
+with no protocol residue (`tests/gate/passes/yield-loop.test.ts`).
