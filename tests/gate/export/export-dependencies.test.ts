@@ -218,3 +218,42 @@ test("corpus a08: a pre-0.73 metro.config.js maps md4 (gone in OpenSSL 3) to a s
   assert.match(js, /algorithm === "md4" \? "sha256"/);
   assert.doesNotMatch(buildMetroConfigJs("0.83.2"), /md4/);
 });
+
+// Finding deps-peer-conflict-npm-install (corpus a19, a22): the signature DB
+// matched @react-navigation/native at 7.0.0 beside stack 7.10.24, whose peer is
+// native ^7.3.18, and `npm install` failed with ERESOLVE.
+const nav = (pkg: string, version: string) => ({ package: pkg, version, confidence: "high", modulesCovered: 1, moduleTotal: 1, source: "signature" });
+test("deps-peer-conflict-npm-install: a sibling below another's in-family peer range is raised to the range floor", () => {
+  const r = report({
+    reactNativeVersion: "0.85.3",
+    confirmedDeps: [
+      { package: "react-native", version: "0.85.3", confidence: "high", modulesCovered: 0, moduleTotal: 1, source: "bundle-string", versionEvidence: "bundle-string" },
+      nav("@react-navigation/native", "7.0.0"), nav("@react-navigation/stack", "7.10.24"), nav("@react-navigation/material-top-tabs", "7.0.0"),
+    ],
+    guessedDeps: [], hintedDeps: [], nativeChannel: null,
+  } as Partial<DepsReport>);
+  const deps = exportDependencies(r, "0.85.3");
+  assert.equal(deps["@react-navigation/native"]!.version, "7.3.18");
+  assert.match(deps["@react-navigation/native"]!.note ?? "", /@react-navigation\/stack 7\.10\.24 .*\^7\.3\.18/);
+  assert.equal(deps["@react-navigation/stack"]!.version, "7.10.24");
+  assert.equal(deps["@react-navigation/material-top-tabs"]!.version, "7.0.0"); // its peer ^7.0.0 admits 7.3.18
+});
+
+test("deps-peer-conflict-npm-install: no raise when the floor would break a third sibling's peer", () => {
+  const r = report({
+    confirmedDeps: [nav("@react-native-firebase/app", "20.0.0"), nav("@react-native-firebase/auth", "21.0.0"), nav("@react-native-firebase/messaging", "20.0.0")],
+    guessedDeps: [], hintedDeps: [], nativeChannel: null,
+  } as Partial<DepsReport>);
+  assert.equal(exportDependencies(r, "0.83.2")["@react-native-firebase/app"]!.version, "20.0.0");
+  const r2 = report({ confirmedDeps: [nav("@react-native-firebase/app", "20.0.0"), nav("@react-native-firebase/auth", "21.0.0")], guessedDeps: [], hintedDeps: [], nativeChannel: null } as Partial<DepsReport>);
+  assert.equal(exportDependencies(r2, "0.83.2")["@react-native-firebase/app"]!.version, "21.0.0");
+});
+
+test("Expo SDK 56-58 (RN 0.85/0.86/0.88) are in the compat table", () => {
+  assert.equal(expoSdkForRn("0.85.3"), 56);
+  assert.equal(expoSdkForRn("0.86.1"), 57);
+  assert.equal(expoSdkForRn("0.88.0"), 58);
+  const deps = exportDependencies(report({ reactNativeVersion: "0.85.3", confirmedDeps: [{ package: "react-native", version: "0.85.3", confidence: "high", modulesCovered: 0, moduleTotal: 1, source: "bundle-string", versionEvidence: "bundle-string" }, nav("expo", "54.0.30")] } as Partial<DepsReport>), "0.85.3");
+  assert.equal(deps["expo"]!.version, "56.0.24");
+  assert.equal(deps["react-native-screens"]!.version, "~4.26.0");
+});

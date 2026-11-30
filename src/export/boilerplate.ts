@@ -5,6 +5,7 @@
 import type { DepsReport } from "../deps/report.ts";
 import { expoCompatRange, expoSdkExpoVersion, expoSdkReactNative } from "./expo-compat.ts";
 import { reactFitsRn, rnCompatPin, rnForReact, rnReactPeer } from "./rn-compat.ts";
+import { peerRangesGeneratedOn, raisePeerFloors } from "./peer-ranges.ts";
 import { tierConfidenceScore } from "./substitute.ts";
 import { newestRnVersionForHbc } from "../deps/report.ts";
 
@@ -219,7 +220,7 @@ export function TOOLCHAIN_FOR_RN(rnVersion: string | null): Record<string, strin
 /** Expo SDK major that ships with a given RN minor (Expo pins one RN per SDK). */
 export function expoSdkForRn(rnVersion: string | null): number | null {
   const minor = rnMinor(rnVersion);
-  const table: Readonly<Record<number, number>> = { 73: 50, 74: 51, 76: 52, 79: 53, 81: 54, 83: 55 };
+  const table: Readonly<Record<number, number>> = { 73: 50, 74: 51, 76: 52, 79: 53, 81: 54, 83: 55, 85: 56, 86: 57, 88: 58 };
   return minor === null ? null : (table[minor] ?? null);
 }
 
@@ -325,6 +326,15 @@ export function exportDependencies(report: DepsReport, rnVersion: string | null)
       if (major !== null && Number(major[1]) >= 7) continue;
       out[name] = { ...d, version: "^7.0.0", versionDerived: true, note: `signature version ${d.version} is 6.x but the bundle uses the static-config API (createStaticNavigation), which exists only in 7.x` };
     }
+  }
+  // Siblings pinned independently by signature can contradict each other's
+  // peer ranges (finding deps-peer-conflict-npm-install, corpus a19/a22:
+  // @react-navigation/native 7.0.0 beside stack 7.10.24's peer ^7.3.18 ->
+  // ERESOLVE). Raise the lower one to the range floor (peer-ranges.json).
+  const fixed = new Set(Object.entries(out).filter(([, d]) => d.level === "bundle-string").map(([n]) => n));
+  for (const r of raisePeerFloors(Object.fromEntries(Object.entries(out).map(([n, d]) => [n, d.version])), fixed)) {
+    const d = out[r.pkg]!;
+    out[r.pkg] = { ...d, version: r.to, versionDerived: true, note: `signature version ${r.from} is below the peer range ${r.by} ${r.byVersion} declares (${r.range}); raised to its floor (peer-ranges.json, npm registry, ${peerRangesGeneratedOn()})` };
   }
   return out;
 }

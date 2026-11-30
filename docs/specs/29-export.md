@@ -297,7 +297,19 @@ in the manifest:
   `src/export/rn-compat.json` (`tools/gen-rn-compat.mjs`, npm registry packuments):
   the newest version whose declared `react-native` peer range admits the detected
   RN, else the newest version published by the end of that RN minor line; the
-  evidence is the dependency's `note`, the source stays `deps-*-name-only`. `expo*`
+  evidence is the dependency's `note`, the source stays `deps-*-name-only`. Siblings
+  in peer-linked families (`@react-navigation/*`, `@react-native-firebase/*`)
+  are pinned independently by signature, often at the lowest version of an
+  identical-content run, so two exact pins can contradict a declared peer
+  (corpus a19/a22: native 7.0.0 beside stack 7.10.24, peer native ^7.3.18,
+  npm ERESOLVE). `src/export/peer-ranges.json` (`tools/gen-peer-ranges.mjs`,
+  in-family peerDependencies from the registry packuments) raises the lower
+  sibling to the peer range's floor, never lowering, never touching a
+  bundle-string version, and only when the raised version still satisfies
+  every other present sibling's peer on it (else the conflict is left for
+  npm to report). `--legacy-peer-deps` is not used: the original apps
+  installed with consistent peers. The Expo table covers SDK 50-58 (RN
+  0.73-0.88). `expo*`
   packages are reported only with expo-modules-core evidence (docs/DEPS.md, probe
   gate). Bundle-evidenced versions are never
   overridden. A bundle using react-navigation's 7.x-only static API

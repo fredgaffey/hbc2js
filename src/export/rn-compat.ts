@@ -21,13 +21,13 @@ function table(): Table {
 }
 
 type Ver = readonly [number, number, number];
-function parseVer(s: string): Ver | null {
+export function parseVer(s: string): Ver | null {
   const m = /^v?(\d+)(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-[0-9A-Za-z.-]+)?$/.exec(s.trim());
   if (m === null) return null;
   const n = (x: string | undefined): number => (x === undefined || /[xX*]/.test(x) ? -1 : Number(x));
   return [Number(m[1]), n(m[2]), n(m[3])];
 }
-function cmpVer(a: Ver, b: Ver): number {
+export function cmpVer(a: Ver, b: Ver): number {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return 0;
 }
