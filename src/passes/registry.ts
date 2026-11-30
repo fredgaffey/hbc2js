@@ -41,6 +41,7 @@ import { tryClean } from "./try-clean/index.ts";
 import { finallyDedup } from "./finally-dedup/index.ts";
 import { fcallDiamond } from "./fcall-diamond/index.ts";
 import { tryShape } from "./try-shape/index.ts";
+import { tryTail } from "./try-tail/index.ts";
 import type { Pass, Stage } from "./types.ts";
 import { varNaming } from "./var-naming/index.ts";
 import { yieldLoop } from "./yield-loop/index.ts";
@@ -121,6 +122,7 @@ export const REGISTRY: readonly Pass[] = [
   forOf as Pass,
   switchRaise as Pass,
   ifChain as Pass,
+  tryTail as Pass,
   tryShape as Pass,
   labelClean as Pass,
   exprRebuild as Pass,

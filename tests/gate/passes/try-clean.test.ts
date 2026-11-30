@@ -176,6 +176,23 @@ test("try-clean: a guarded try whose block has no entry store deletes no __pc st
   assert.equal(stores, 2, "without an entry-dominating store, no __pc store may be deleted");
 });
 
+// pcclean-1130: 8 rn-template functions (344 stores) refused C4 only because
+// the guarded try's block opened with a label (`try { L5: { __pc = 9; ...`).
+// Entering `L: { ... }` runs its body's first statement first, so the store
+// inside still dominates the try's entry.
+test("try-clean: an entry store inside a leading labeled block satisfies C4 (pcclean-1130)", async () => {
+  const labeled: Stmt = { k: "labeled", label: "L5", body: [pc(1), set(id("r0"), num(1)), pc(2)] };
+  const body: Stmt[] = [excFrame, pcFrame, pc(0), tryStmt([labeled], "_exc0", [guardOf(1, 1, "_exc0"), excCopy("_exc0")]), pc(3)];
+  const after = await clean(body);
+  assert.ok(after !== null, "the function is cleaned");
+  const top = after.filter((s) => s.k === "expr").length;
+  assert.equal(top, 0, "the stores outside the guarded try go");
+  assert.equal((after.find((s) => s.k === "try") as Any).block[0].body.length, 3, "the stores inside the guarded try stay");
+  const emptyLabel: Stmt = { k: "labeled", label: "L5", body: [] };
+  const refused = await clean([excFrame, pcFrame, pc(0), tryStmt([emptyLabel, pc(1)], "_exc0", [guardOf(1, 1, "_exc0"), excCopy("_exc0")])]);
+  assert.equal(refused === null ? 2 : countStores(refused, "__pc"), 2, "an empty label does not dominate anything");
+});
+
 test("try-clean: a handler whose prologue is not `__exc = param` refuses the function (C3)", async () => {
   const body: Stmt[] = [excFrame, pcFrame, pc(0), tryStmt([pc(1)], "_exc0", [set(id("r0"), id("_exc0")), excCopy("_exc0")])];
   assert.equal(await clean(body), null);
@@ -266,8 +283,10 @@ for (const version of ["v94", "v99"]) {
       // property unobservable. Skipped on both sides so what is measured is
       // still `try-clean`'s own deletions (00-LADDER's known debt: a new rung
       // must not silently retire an older rung's test).
-      const on = js(fixture, version, ["finally-dedup"]);
-      const off = js(fixture, version, ["try-clean", "finally-dedup"]);
+      // `try-tail` (2026-11-30) likewise hoists 13/14/16's over-reaching
+      // tails, retiring the guards whose stores this rung exercises.
+      const on = js(fixture, version, ["finally-dedup", "try-tail"]);
+      const off = js(fixture, version, ["try-clean", "finally-dedup", "try-tail"]);
       const onPc = count(on, PC_STORE);
       const offPc = count(off, PC_STORE);
       onTotal += onPc;

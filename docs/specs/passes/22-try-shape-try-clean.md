@@ -438,3 +438,39 @@ version, no fixture losing its PASS verdict, and `--passes=none` byte-identical
 3. *84/96/98.* §2 is read at 94 and 99. Confirm the four shapes at the other
    three versions while running the fixture tests, and update
    `docs/lowering/try-catch.md` §8 with what you see.
+
+---
+
+## 8. `try-tail` (stage A, added 2026-11-30)
+
+**Problem.** The structurer leaves the fall-through code after a protected
+region inside the lexical `try`: the normal-path copy of a `finally`
+(`try { n++; return f(); } finally { n--; }` prints `n--` inside the `try`),
+or the statements hermesc laid out as the region's fall-through. Those blocks
+are outside `region.bodyBlocks` and can throw, so §4.1's guard predicate fails,
+the emitter prints the `__pc` range guard, and every block of the function
+tracks `__pc`. Measured 2026-11-30: 35 of the 52 guards surviving on
+rn-template were of this shape (the over-reaching stores sit at the top level
+of the `try` block, after the last protected statement).
+
+**Choice.** A CF-preserving stage-A rung `try-tail`, registered after
+`finally-dedup` and before `try-shape`: for a `try` with no `finalizer`/`shape`
+and `cfgBlock >= 0`, take the body's statements (nested `seq`s spliced), find
+the maximal suffix containing no block of `region.bodyBlocks`, and rewrite
+`try { S; T } catch { H }` to `{ try { S } catch { H } T }` when **H cannot
+complete normally** (a jump, or a `seq`/`if`/`labeled`/`try` built from them).
+Sound because T runs only after S completes normally in both forms; a throw in
+T is not caught by this region (its blocks are outside `bodyBlocks`, which the
+emitted guard previously enforced by rethrowing); and H's exits never reach T.
+A `break` to a label enclosing the `try` skips T in both forms. Fires only when
+some trailing block is outside `[lo, hi]` and can throw (otherwise no guard is
+at stake). Checker: same block multiset, statements `===`-identical and in
+order, no protected block moved, the `try` keeps a protected block, and an
+independently written fall-through walk over H. Fixture
+`610-try-tail-overreach`; tests `tests/gate/passes/try-tail.test.ts`.
+
+**Rejected.** Teaching the emitter to print the suffix after the `try` from a
+`try-shape` annotation: it would hide a control-flow move inside an
+annotation-only rung, and the remaining-guard cases (an uncovered block inside
+a nested handler, i.e. a `catch` body's own `finally` copy) need a guard
+anyway.

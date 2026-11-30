@@ -193,6 +193,8 @@ export function hasEntryStore(block: readonly Stmt[]): boolean {
   if (first === undefined) return false;
   if (isPcStoreStmt(first)) return true;
   if (first.k === "try") return hasEntryStore(first.block);
+  // Entering `L: { ... }` runs its body first (pcclean-1130).
+  if (first.k === "labeled") return hasEntryStore(first.body);
   return false;
 }
 

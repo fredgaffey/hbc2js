@@ -92,7 +92,9 @@ for (const version of ["v94", "v99"]) {
     // skipped so that what is measured is still try-shape's decision (00-LADDER
     // section 4.2's known debt: a new rung must not silently retire an older
     // rung's test).
-    const on = js("13-try-finally-no-catch", version, ["finally-dedup"]);
+    // `try-tail` (2026-11-30) hoists that same over-reaching block out of the
+    // try, so it is skipped too for the same reason.
+    const on = js("13-try-finally-no-catch", version, ["finally-dedup", "try-tail"]);
     // v99 leaves this function as `_fn2` (orphan: no closure-creation site
     // to recover its declared name from), so anchor on the `// fn#… "name"`
     // comment fn-naming always prints instead of the (possibly unrenamed)

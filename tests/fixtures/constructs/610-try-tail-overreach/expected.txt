@@ -1,0 +1,4 @@
+42 0
+null 0 caught boom1
+escaped from-valueOf 2
+abc a!7

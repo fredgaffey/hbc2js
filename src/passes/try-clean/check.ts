@@ -5,7 +5,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { effectSequence, freeNames, identUses, parses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { applyAnalysis, collectAllTries, hasEntryStore } from "./analysis.ts";
+import { applyAnalysis, collectAllTries } from "./analysis.ts";
 import { match } from "./match.ts";
 
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -41,7 +41,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // from; every deleted __exc copy has zero attributed reads and the
   // function has zero open reads.
   const guardedTries = collectAllTries(before).filter((t) => t.handler[0] !== undefined && guardShape(t.handler[0]!));
-  if (a.deadPcStmts.length + a.deadForExprs.length > 0 && !guardedTries.every((t) => hasEntryStore(t.block))) {
+  if (a.deadPcStmts.length + a.deadForExprs.length > 0 && !guardedTries.every((t) => opensWithPcStore(t.block))) {
     return { ok: false, reason: "a __pc deletion is claimed without every guarded try having an entry-dominating store (C4)" };
   }
 
@@ -70,4 +70,14 @@ function guardShape(s: Stmt): boolean {
 
 function isPcTest(e: Expr): boolean {
   return (e.k === "bin" && e.op === ">=" && e.left.k === "ident" && e.left.name === "__pc") || (e.k === "bin" && e.op === "<=" && e.left.k === "ident" && e.left.name === "__pc");
+}
+
+/** C4, re-derived independently of analysis.ts's `hasEntryStore`: follow the
+ *  first statement through leading `try` blocks and `labeled` bodies (both
+ *  run their first child first) and require a numeric `__pc` store. */
+function opensWithPcStore(list: readonly Stmt[]): boolean {
+  let cur: Stmt | undefined = list[0];
+  while (cur !== undefined && (cur.k === "try" || cur.k === "labeled")) cur = cur.k === "try" ? cur.block[0] : cur.body[0];
+  if (cur === undefined || cur.k !== "expr" || cur.expr.k !== "assign") return false;
+  return cur.expr.target.k === "ident" && cur.expr.target.name === "__pc" && cur.expr.value.k === "lit";
 }
