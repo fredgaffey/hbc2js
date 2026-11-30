@@ -55,8 +55,11 @@ test("T1: every function of every gate binary structures and round-trips isomorp
   // Plus, same cause (a try/catch inside a loop body at the pre-v98 handler
   // layout): `320-review-diamonds-probes` fn13 (`callInLoop`) and
   // `331-objlit-fold-controls` fn11 (`t8`) at v84/v94/v96, non-min only --
-  // twelve in all (re-checked 2026-11-10, integrate-1110b).
-  assert.ok(dispatched <= 12, `${dispatched} functions needed dispatch mode; the status notes lists the expected twelve`);
+  // twelve in all (re-checked 2026-11-10, integrate-1110b). Plus, same cause:
+  // `690-catch-reads-prior-store` fn5/fn6 (a try/catch in a loop body whose
+  // catch is read after the loop; fuzz2-1130) at v84/v94/v96, non-min only --
+  // eighteen in all (re-checked 2026-11-30).
+  assert.ok(dispatched <= 18, `${dispatched} functions needed dispatch mode; the status notes lists the expected eighteen`);
 });
 
 // ---------------------------------------------------------------------------
