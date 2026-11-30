@@ -136,7 +136,9 @@ write in an `if` arm, loop body, `try`, `switch` case or IIFE) and its
 checker-side companions `newlyLiveOnEntry` (a rewrite exposed a read to an
 older value), `exceptionLiveDeletion`/`droppedExceptionLiveWrite` (a deleted
 store a `try` handler/finalizer can read: a later overwrite in the same `try`
-block is no kill, the code before it may throw; liveaudit-1130), `isPure`/`isPureStmt`,
+block is no kill, the code before it may throw; liveaudit-1130), `storeLiveAfter`/`deletedStoreLive` (matcher/checker: may a
+store's value be read -- the rest of its list, then `continuationAfter`, then
+the exception edge; liveaudit2-1130), `isPure`/`isPureStmt`,
 `isHelperCall`, `isSafeIdentifier`, `effectSequence`/
 `expressionOnlyCheck` — §4.3's ordered-effects comparison, the whole guard an
 expression-only rewrite (one that only changes *how* a value is computed,
