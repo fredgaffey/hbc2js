@@ -316,6 +316,16 @@ re-running §4.2). Obligations, all mandatory:
    * Statement numbering descends into `for-in`/`for-of` bodies and
      `finally` blocks exactly as `defUse` does (it used to skip them,
      misaligning every later index).
+   * **Arm-aware spine (regsplit2-1130).** The spine-prefix kill compared
+     only ancestor statements, so an `if`'s then/else arms, a `switch`'s
+     cases and a `try`'s block/handler/finally counted as one list: a def in
+     the then-arm (or an earlier, returning case) "surely intercepted" a use
+     in the else-arm (a later case), R-seq never related the pair, and a
+     forged split of the value from before the construct was accepted
+     (fixture 591 v98/v99, `switch` on `kind`: T2 DIVERGENT). Each statement
+     now also records which arm of each ancestor holds it; the kill counts
+     only when every shared level is the same arm. (`match.ts` produced that
+     mis-split; with the checker closed it is a refusal, not wrong output.)
 
    R is a dozen lines of index/spine arithmetic over the occurrence table —
    nothing like §4.2's fixpoint interpreter — which is the point: the two

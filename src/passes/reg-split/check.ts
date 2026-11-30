@@ -196,6 +196,11 @@ function enumerate(list: readonly Stmt[]): readonly Occ[] {
 
 interface Geometry {
   readonly chain: ReadonlyMap<number, readonly number[]>; // idx -> ancestor statement idxs, root-first
+  // Parallel to `chain`: which list of each ancestor holds the statement
+  // (`if` then 0 / else 1, `switch` case i, `try` block 0 / handler 1 /
+  // finally 2, single-body constructs 0). Two statements under the same
+  // ancestors sit in one list only if their arms agree too.
+  readonly arms: ReadonlyMap<number, readonly number[]>;
   readonly isLoop: ReadonlySet<number>;
   readonly enclosingLoops: ReadonlyMap<number, ReadonlySet<number>>;
   readonly enclosingTries: ReadonlyMap<number, ReadonlySet<number>>;
@@ -207,23 +212,25 @@ interface Geometry {
 
 function buildGeometry(fnBody: readonly Stmt[]): Geometry {
   const chain = new Map<number, readonly number[]>();
+  const arms = new Map<number, readonly number[]>();
   const isLoop = new Set<number>();
   const enclosingLoops = new Map<number, ReadonlySet<number>>();
   const enclosingTries = new Map<number, ReadonlySet<number>>();
   const tryHandlerOf = new Map<number, number>();
   const statements = new Map<number, Stmt>();
   let idx = 0;
-  const visit = (list: readonly Stmt[], ancestors: readonly number[], loops: ReadonlySet<number>, tries: ReadonlySet<number>): void => {
+  const visit = (list: readonly Stmt[], ancestors: readonly number[], armPath: readonly number[], loops: ReadonlySet<number>, tries: ReadonlySet<number>): void => {
     for (const s of list) {
       const myIdx = idx++;
       statements.set(myIdx, s);
       chain.set(myIdx, ancestors);
+      arms.set(myIdx, armPath);
       enclosingLoops.set(myIdx, loops);
       enclosingTries.set(myIdx, tries);
       switch (s.k) {
         case "if":
-          visit(s.then, [...ancestors, myIdx], loops, tries);
-          visit(s.else, [...ancestors, myIdx], loops, tries);
+          visit(s.then, [...ancestors, myIdx], [...armPath, 0], loops, tries);
+          visit(s.else, [...ancestors, myIdx], [...armPath, 1], loops, tries);
           break;
         case "while":
         case "do-while":
@@ -233,40 +240,40 @@ function buildGeometry(fnBody: readonly Stmt[]): Geometry {
           isLoop.add(myIdx);
           const nextLoops = new Set(loops);
           nextLoops.add(myIdx);
-          visit(s.body, [...ancestors, myIdx], nextLoops, tries);
+          visit(s.body, [...ancestors, myIdx], [...armPath, 0], nextLoops, tries);
           break;
         }
         case "labeled":
         case "iife":
-          visit(s.body, [...ancestors, myIdx], loops, tries);
+          visit(s.body, [...ancestors, myIdx], [...armPath, 0], loops, tries);
           break;
         case "try": {
           const blockTries = new Set(tries);
           blockTries.add(myIdx);
-          visit(s.block, [...ancestors, myIdx], loops, blockTries);
+          visit(s.block, [...ancestors, myIdx], [...armPath, 0], loops, blockTries);
           const handlerTries = new Set(tries);
           handlerTries.add(myIdx);
           const handlerStart = idx;
-          visit(s.handler, [...ancestors, myIdx], loops, handlerTries);
+          visit(s.handler, [...ancestors, myIdx], [...armPath, 1], loops, handlerTries);
           // A `finally` body runs after the block and after the handler:
           // for R-catch it is treated as part of the handler (every block
           // def reaches it), and it sits outside the try for `intercepts`.
-          visit(s.finalizer ?? [], [...ancestors, myIdx], loops, tries);
+          visit(s.finalizer ?? [], [...ancestors, myIdx], [...armPath, 2], loops, tries);
           for (let h = handlerStart; h < idx; h++) tryHandlerOf.set(h, myIdx);
           break;
         }
         case "switch":
-          for (const c of s.cases) visit(c.body, [...ancestors, myIdx], loops, tries);
+          for (const [ci, c] of s.cases.entries()) visit(c.body, [...ancestors, myIdx], [...armPath, ci], loops, tries);
           break;
         default:
           break; // func: separate frame
       }
     }
   };
-  visit(fnBody, [], new Set(), new Set());
+  visit(fnBody, [], [], new Set(), new Set());
   const idxOf = new Map<Stmt, number>();
   for (const [i, st] of statements) idxOf.set(st, i);
-  return { chain, isLoop, enclosingLoops, enclosingTries, tryHandlerOf, tryBlockOf: new Map(), statements, idxOf: idxOf.size === statements.size ? idxOf : null };
+  return { chain, arms, isLoop, enclosingLoops, enclosingTries, tryHandlerOf, tryBlockOf: new Map(), statements, idxOf: idxOf.size === statements.size ? idxOf : null };
 }
 
 /** `tryBlockOf` (which try(s)' own `block` list contains each idx, at any
@@ -371,6 +378,12 @@ function intercepts(geo: Geometry, reg: string, kIdx: number, uIdx: number): boo
   } else {
     const chainK = geo.chain.get(kIdx) ?? [];
     const chainU = geo.chain.get(uIdx) ?? [];
+    // Same ancestors are not enough: a def in an `if`'s then-arm (or an
+    // earlier `switch` case) is not on the path to a use in the else-arm
+    // (a later case). Every shared level must also be the same arm.
+    const armsK = geo.arms.get(kIdx) ?? [];
+    const armsU = geo.arms.get(uIdx) ?? [];
+    if (armsK.some((a, i) => i < chainU.length && armsU[i] !== a)) return false;
     let gate: number;
     if (chainU.length === chainK.length && chainK.every((v, i) => v === chainU[i])) {
       gate = uIdx; // u directly in k's own list

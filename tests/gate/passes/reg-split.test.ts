@@ -407,3 +407,32 @@ test("iife wrapper (regsplit2-1130): an early `return` out of the iife that skip
   forged[0] = declStmt(["r0", "r0_2", "r1"]);
   assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
 });
+
+// Checker gap (regsplit2-1130, fixture 591 v98/v99 T2 divergence): the
+// spine-prefix kill test treated an `if`'s then/else arms and a `switch`'s
+// cases as one list, so a def in one arm "surely intercepted" a use in a
+// later arm and a forged split of the value before the construct was
+// accepted. Each arm is its own list now.
+const switchStmt = (disc: Expr, cases: readonly (readonly Stmt[])[]): Stmt => ({ k: "switch", disc, cases: cases.map((body, i) => ({ test: i === cases.length - 1 ? null : lit(String(i)), body })) } as unknown as Stmt);
+
+test("arm-blind spine (regsplit2-1130): a def in the then-arm does not intercept a use in the else-arm; a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", id("a")),
+    ifStmt(id("c"), [set("r0", lit("1")), printCall(id("r0"))], [printCall(id("r0"))]),
+  ];
+  const forged = rename(before, (_s, i) => i >= 2, "r0", "r0_2");
+  forged[0] = declStmt(["r0", "r0_2", "r1"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+test("arm-blind spine (regsplit2-1130): a def in an earlier returning switch case does not intercept a use in a later case; a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", id("a")),
+    switchStmt(id("k"), [[set("r0", lit("1")), ret(id("r0"))], [ret(id("r0"))]]),
+  ];
+  const forged = rename(before, (_s, i) => i >= 2, "r0", "r0_2");
+  forged[0] = declStmt(["r0", "r0_2", "r1"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
