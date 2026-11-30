@@ -1,0 +1,172 @@
+; hbc2js disassembly of 610-try-tail-overreach/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=9 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=exc,dbg  @0x000001e4 size=289
+  .try T1..T2 -> L1 ; handler 0
+  0000  DeclareGlobalVar     s13 "depth"
+  0005  DeclareGlobalVar     s19 "reports"
+  000a  DeclareGlobalVar     s12 "bad"
+  000f  DeclareGlobalVar     s14 "guarded"
+  0014  DeclareGlobalVar     s16 "plain"
+  0019  CreateEnvironment    r0
+  001b  CreateClosure        r1, r0, f1 "guarded"
+  0020  GetGlobalObject      r4
+  0022  PutById              r4, r1, #c1, s14 "guarded"
+  0028  CreateClosure        r1, r0, f2 "plain"
+  002d  PutById              r4, r1, #c2, s16 "plain"
+  0033  LoadConstZero        r1
+  0035  PutById              r4, r1, #c3, s13 "depth"
+  003b  NewArray             r2, 0
+  003f  PutById              r4, r2, #c4, s19 "reports"
+  0045  NewObject            r2
+  0047  CreateClosure        r3, r0, f3 "valueOf"
+  004c  PutNewOwnByIdShort   r2, r3, s11 "valueOf"
+  0050  PutById              r4, r2, #c5, s12 "bad"
+  0056  TryGetById           r6, r4, #c1, s17 "print"
+  005c  GetByIdShort         r7, r4, #c2, s14 "guarded"
+  0061  LoadConstUndefined   r3
+  0063  CreateClosure        r5, r0, f4 ""
+  0068  LoadConstUInt8       r2, 21
+  006b  Call3                r5, r7, r3, r5, r2
+  0071  GetByIdShort         r2, r4, #c3, s13 "depth"
+  0076  Call3                r2, r6, r3, r5, r2
+  007c  TryGetById           r7, r4, #c1, s17 "print"
+  0082  GetByIdShort         r6, r4, #c2, s14 "guarded"
+  0087  CreateClosure        r5, r0, f5 ""
+  008c  LoadConstUInt8       r2, 1
+  008f  Call3                r6, r6, r3, r5, r2
+  0095  GetByIdShort         r5, r4, #c3, s13 "depth"
+  009a  GetByIdShort         r8, r4, #c4, s19 "reports"
+  009f  GetByIdShort         r2, r8, #c5, s15 "join"
+  00a4  Call1                r2, r2, r8
+  00a8  Call4                r2, r7, r3, r6, r5, r2
+  00af  GetByIdShort         r2, r4, #c6, s12 "bad"
+  00b4  PutById              r4, r2, #c3, s13 "depth"
+T1:
+  00ba  GetByIdShort         r6, r4, #c2, s14 "guarded"
+  00bf  CreateClosure        r5, r0, f6 ""
+  00c4  LoadConstUInt8       r2, 5
+  00c7  Call3                r2, r6, r3, r5, r2
+T2:
+  00cd  Jmp                  L2
+L1:
+  00cf  Catch                r5
+  00d1  TryGetById           r6, r4, #c1, s17 "print"
+  00d7  LoadConstString      r2, s8 "escaped "
+  00db  Add                  r5, r2, r5
+  00df  GetByIdShort         r2, r4, #c4, s19 "reports"
+  00e4  GetByIdShort         r2, r2, #c7, s10 "length"
+  00e9  Call3                r2, r6, r3, r5, r2
+L2:
+  00ef  PutById              r4, r1, #c3, s13 "depth"
+  00f5  TryGetById           r2, r4, #c1, s17 "print"
+  00fb  GetByIdShort         r5, r4, #c8, s16 "plain"
+  0100  CreateClosure        r1, r0, f7 ""
+  0105  Call2                r1, r5, r3, r1
+  010a  GetByIdShort         r4, r4, #c8, s16 "plain"
+  010f  CreateClosure        r0, r0, f8 ""
+  0114  Call2                r0, r4, r3, r0
+  0119  Call3                r0, r2, r3, r1, r0
+  011f  Ret                  r0
+
+function #1 "guarded"  params=3 frame=13 env=0 flags=exc,dbg  @0x00000305 size=135
+  .try T1..T2 -> L1 ; handler 0
+  .try T1..T2 -> L2 ; handler 1
+  .try T3..T4 -> L2 ; handler 2
+T1:
+  0000  GetGlobalObject      r2
+  0002  GetByIdShort         r0, r2, #c1, s13 "depth"
+  0007  ToNumber             r0, r0
+  000a  LoadConstUInt8       r3, 1
+  000d  AddN                 r0, r0, r3
+  0011  PutById              r2, r0, #c1, s13 "depth"
+  0017  LoadParam            r4, 1
+  001a  LoadConstUndefined   r1
+  001c  LoadParam            r0, 2
+  001f  Call2                r0, r4, r1, r0
+T2:
+  0024  GetByIdShort         r1, r2, #c1, s13 "depth"
+  0029  ToNumber             r1, r1
+  002c  SubN                 r1, r1, r3
+  0030  PutById              r2, r1, #c1, s13 "depth"
+  0036  Ret                  r0
+T3:
+L1:
+  0038  Catch                r4
+  003a  GetGlobalObject      r1
+  003c  GetByIdShort         r3, r1, #c2, s19 "reports"
+  0041  GetByIdShort         r2, r3, #c3, s18 "push"
+  0046  LoadConstString      r0, s7 "caught "
+  004a  Add                  r0, r0, r4
+  004e  Call2                r0, r2, r3, r0
+T4:
+  0053  GetByIdShort         r0, r1, #c1, s13 "depth"
+  0058  ToNumber             r2, r0
+  005b  LoadConstUInt8       r0, 1
+  005e  SubN                 r0, r2, r0
+  0062  PutById              r1, r0, #c1, s13 "depth"
+  0068  LoadConstNull        r0
+  006a  Ret                  r0
+L2:
+  006c  Catch                r0
+  006e  GetGlobalObject      r2
+  0070  GetByIdShort         r1, r2, #c1, s13 "depth"
+  0075  ToNumber             r3, r1
+  0078  LoadConstUInt8       r1, 1
+  007b  SubN                 r1, r3, r1
+  007f  PutById              r2, r1, #c1, s13 "depth"
+  0085  Throw                r0
+
+function #2 "plain"  params=2 frame=11 env=0 flags=exc,dbg  @0x0000038c size=70
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadConstString      r0, s0 ""
+T1:
+  0004  Mov                  r2, r0
+  0007  LoadConstString      r1, s3 "a"
+  000b  Add                  r2, r2, r1
+  000f  Mov                  r0, r2
+  0012  LoadParam            r3, 1
+  0015  LoadConstUndefined   r1
+  0017  Call1                r1, r3, r1
+  001b  LoadConstString      r1, s4 "b"
+  001f  Add                  r0, r2, r1
+T2:
+  0023  Mov                  r2, r0
+  0026  LoadConstString      r1, s6 "c"
+  002a  Add                  r1, r2, r1
+  002e  Mov                  r0, r1
+  0031  Ret                  r1
+L1:
+  0033  Catch                r1
+  0035  Mov                  r2, r0
+  0038  LoadConstString      r0, s1 "!"
+  003c  Add                  r0, r2, r0
+  0040  Add                  r0, r0, r1
+  0044  Ret                  r0
+
+function #3 "valueOf"  params=1 frame=1 env=0 flags=dbg  @0x000003d2 size=6
+  0000  LoadConstString      r0, s9 "from-valueOf"
+  0004  Throw                r0
+
+function #4 ""  params=2 frame=2 env=0 flags=dbg  @0x000003d8 size=12
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 2
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0
+
+function #5 ""  params=2 frame=2 env=0 flags=dbg  @0x000003e4 size=13
+  0000  LoadConstString      r1, s5 "boom"
+  0004  LoadParam            r0, 1
+  0007  Add                  r0, r1, r0
+  000b  Throw                r0
+
+function #6 ""  params=2 frame=1 env=0 flags=none  @0x000003f1 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #7 ""  params=1 frame=1 env=0 flags=none  @0x000003f6 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #8 ""  params=1 frame=1 env=0 flags=dbg  @0x000003fa size=5
+  0000  LoadConstUInt8       r0, 7
+  0003  Throw                r0
