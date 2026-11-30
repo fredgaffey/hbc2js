@@ -4,7 +4,7 @@
 // marked `fromNewArray` — `src/emit/lower.ts`) followed by a contiguous run
 // of own-index defines into `rN` at indices exactly `0..k-1`, and folds the
 // run back into one array literal at the definition.
-import { identUses, isPure, isRegisterName, mapPattern, opcodeAt, originOf } from "../ast.ts";
+import { exceptionLiveRegisters, firstReadOrder, identUses, isPure, isRegisterName, mapExpr, mapPattern, opcodeAt, originOf, registerUses } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -394,6 +394,105 @@ export function deadAfter(list: readonly Stmt[], at: number, rX: string, noHandl
   return false;
 }
 
+/** §4a: `e` is `isPure` and every name it reads is a register. */
+export function registerOnlyPure(e: Expr): boolean {
+  switch (e.k) {
+    case "lit":
+      return true;
+    case "ident":
+      return isRegisterName(e.name);
+    case "unary":
+      return e.op !== "delete " && registerOnlyPure(e.arg);
+    case "bin":
+      return e.op !== "in" && e.op !== "instanceof" && registerOnlyPure(e.left) && registerOnlyPure(e.right);
+    case "logical":
+      return registerOnlyPure(e.left) && registerOnlyPure(e.right);
+    case "cond":
+      return registerOnlyPure(e.test) && registerOnlyPure(e.then) && registerOnlyPure(e.else);
+    default:
+      return false;
+  }
+}
+
+/** §4a: the longest chain this rung tries to fold into one element. */
+const MAX_CHAIN = 16;
+
+/**
+ * §4a: substitute `rX = E` into `v`'s one read of `rX`, or `null` when that
+ * would be observable. `E` moves from before all of `v` to the position of
+ * that read, so (`firstReadOrder`) everything `v` evaluates first must be
+ * unobservable; `E` must not write a binding that prefix reads, and when `E`
+ * may run user code (not `isPure`) the prefix may read only registers (a
+ * call cannot touch the frame's registers). `v` must not write any register
+ * `E` reads. `E` may read `rX` itself (`r1 = r1.em.on(…)`): with the write
+ * gone, that read sees the same, earlier value.
+ */
+export function substituteOnce(v: Expr, rX: string, e: Expr): Expr | null {
+  const es: readonly Stmt[] = [{ k: "expr", expr: e }];
+  const vs: readonly Stmt[] = [{ k: "expr", expr: v }];
+  const u = identUses(vs, rX);
+  if (u.reads !== 1 || u.writes !== 0) return null;
+  // A pure `E` reading only registers and literals has no effect and no
+  // input anything but a register write can change, so it may move past
+  // anything (the register-write check below); otherwise the read of `rX`
+  // must come first in `v`'s evaluation.
+  if (!registerOnlyPure(e)) {
+    const names: string[] = [];
+    if (firstReadOrder(v, rX, names) !== "found") return null;
+    const pure = isPure(e);
+    for (const n of names) {
+      if (!pure && !isRegisterName(n)) return null;
+      if (identUses(es, n).writes > 0) return null;
+    }
+  }
+  for (const r of registerUses(es).keys()) {
+    if (identUses(vs, r).writes > 0) return null;
+  }
+  return mapExpr(v, (x) => (x.k === "ident" && x.name === rX ? e : x));
+}
+
+/**
+ * §4a: `list[j..store)` are `rX = E` definitions (none mentioning `reg`)
+ * and `list[store]` is the own-index store `reg[next] = V`; folding the
+ * definitions right to left into `V` (`substituteOnce`) gives the element.
+ * Each temporary must be dead after the store (`deadAfter`). With an
+ * exception region, only the old one-statement `rX = E; reg[next] = rX`
+ * form (nothing between the write and the store can throw) is free; any
+ * other chain needs every elided temporary to be unread by every enclosing
+ * handler/finalizer (`exceptionLiveRegisters`).
+ */
+export function absorbChain(list: readonly Stmt[], j: number, reg: string, next: number, ctx: PassContext): { readonly element: Expr; readonly store: number } | null {
+  const defs: { readonly reg: string; readonly value: Expr }[] = [];
+  let s = j;
+  while (s < list.length && defs.length < MAX_CHAIN) {
+    const d = elementDefOf(list[s]!, reg);
+    if (d === null) break;
+    defs.push(d);
+    s++;
+  }
+  if (defs.length === 0 || s >= list.length) return null;
+  const op = opcodeOf(list[s]!, ctx);
+  if (op === null || !OWN_INDEX_DEFINE.has(op)) return null;
+  const st = storeOf(list[s]!, reg);
+  if (st === null || st.index !== next) return null;
+  const noHandlers = hasNoHandlers(ctx);
+  if (!noHandlers && !(defs.length === 1 && st.value.k === "ident" && st.value.name === defs[0]!.reg)) {
+    if (ctx.fnBody === undefined) return null;
+    const live = exceptionLiveRegisters(ctx.fnBody, list);
+    if (defs.some((d) => live.has(d.reg))) return null;
+  }
+  let v: Expr = st.value;
+  for (let p = defs.length - 1; p >= 0; p--) {
+    const d = defs[p]!;
+    const r = substituteOnce(v, d.reg, d.value);
+    if (r === null || !deadAfter(list, s + 1, d.reg, noHandlers)) return null;
+    v = r;
+  }
+  const u = identUses([{ k: "expr", expr: v }], reg);
+  if (u.reads + u.writes > 0) return null;
+  return { element: v, store: s };
+}
+
 /** §4a: the function has no exception region (an unknown CFG counts as having one). */
 export function hasNoHandlers(ctx: PassContext): boolean {
   return Array.isArray(ctx.cfg?.regions) && ctx.cfg.regions.length === 0;
@@ -467,25 +566,18 @@ export function match(list: readonly Stmt[], ctx: PassContext): ArrayLiteralMatc
         hoisted.push(list[j]!);
         continue;
       }
-      // §4a element absorption: `rX = E; rN[next] = rX;` with the
-      // temporary `rX` dead right after the store — `E` is evaluated at
-      // exactly the same point either way, so it becomes the element and
-      // the register write disappears. This is the register-reuse shape
-      // (`rN[0] = r0; r0 = {…}; rN[1] = r0; r0 = {…}; …`) `canHoist` must
-      // refuse.
-      const ed = elementDefOf(list[j]!, def.reg);
-      const nextSt = list[j + 1];
-      if (ed !== null && nextSt !== undefined) {
-        const op2 = opcodeOf(nextSt, ctx);
-        const st2 = op2 !== null && OWN_INDEX_DEFINE.has(op2) ? storeOf(nextSt, def.reg) : null;
-        if (st2 !== null && st2.index === next && st2.value.k === "ident" && st2.value.name === ed.reg && deadAfter(list, j + 2, ed.reg, hasNoHandlers(ctx))) {
-          elements.push(ed.value);
-          consumed.push(list[j]!, nextSt);
-          absorbed.push(j);
-          next++;
-          j++;
-          continue;
-        }
+      // §4a element absorption: `rX1 = E1; …; rXp = Ep; rN[next] = V;`
+      // with every temporary read once by the element and dead after its
+      // store — the chain folds back into one element expression (the
+      // register-reuse shape `canHoist` must refuse; `absorbChain`).
+      const ch = absorbChain(list, j, def.reg, next, ctx);
+      if (ch !== null) {
+        elements.push(ch.element);
+        for (let k = j; k <= ch.store; k++) consumed.push(list[k]!);
+        for (let k = j; k < ch.store; k++) absorbed.push(k);
+        next++;
+        j = ch.store;
+        continue;
       }
       ctx.refuse?.(list[j]!, "non-own-index-store");
       break;

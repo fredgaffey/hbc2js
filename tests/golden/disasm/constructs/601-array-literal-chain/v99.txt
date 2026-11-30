@@ -1,0 +1,217 @@
+; hbc2js disassembly of 601-array-literal-chain/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=14 strings=26 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=dbg,overflowed  @0x000002ac size=335
+  0000  DeclareGlobalVar     s8 "subs"
+  0005  DeclareGlobalVar     s14 "anim"
+  000a  DeclareGlobalVar     s7 "table"
+  000f  DeclareGlobalVar     s13 "rgba"
+  0014  DeclareGlobalVar     s20 "guarded"
+  0019  GetGlobalObject      r7
+  001b  LoadConstUndefined   r2
+  001d  CreateClosure        r3, r2, f1 "subs"
+  0022  PutByIdLoose         r7, r3, #c0, s8 "subs"
+  0028  CreateClosure        r3, r2, f2 "anim"
+  002d  PutByIdLoose         r7, r3, #c1, s14 "anim"
+  0033  CreateClosure        r3, r2, f3 "table"
+  0038  PutByIdLoose         r7, r3, #c2, s7 "table"
+  003e  CreateClosure        r3, r2, f4 "rgba"
+  0043  PutByIdLoose         r7, r3, #c3, s13 "rgba"
+  0049  CreateClosure        r3, r2, f5 "guarded"
+  004e  PutByIdLoose         r7, r3, #c4, s20 "guarded"
+  0054  NewObjectWithBuffer  r3, sh0(numProps=1), lit@0x0003
+  005a  CreateClosure        r4, r2, f6 "on"
+  005f  PutOwnBySlotIdx      r3, r4, 0
+  0063  TryGetById           r4, r7, #c0, s17 "print"
+  0069  TryGetById           r6, r7, #c1, s10 "JSON"
+  006f  GetByIdShort         r5, r6, #c2, s24 "stringify"
+  0074  GetByIdShort         r11, r7, #c3, s8 "subs"
+  0079  NewObjectWithBuffer  r10, sh1(numProps=1), lit@0x0003
+  007f  PutOwnBySlotIdx      r10, r3, 0
+  0083  LoadConstZero        r15
+  0085  CreateClosure        r12, r2, f9 ""
+  008a  CreateClosure        r13, r2, f8 ""
+  008f  CreateClosure        r14, r2, f7 ""
+  0094  LoadConstUndefined   r17
+  0096  Mov                  r16, r10
+  0099  Call                 r8, r11, 6
+  009d  NewArray             r3, 6
+  00a1  DefineOwnInDenseArray r3, r8, 0
+  00a5  GetByIdShort         r9, r7, #c4, s14 "anim"
+  00aa  NewObjectWithBuffer  r8, sh2(numProps=1), lit@0x0003
+  00b0  NewObjectWithBuffer  r10, sh3(numProps=1), lit@0x0004
+  00b6  PutOwnBySlotIdx      r8, r10, 0
+  00ba  LoadConstUInt8       r1, 1
+  00bd  Call3                r8, r9, r2, r8, r1
+  00c3  DefineOwnInDenseArray r3, r8, 1
+  00c7  GetByIdShort         r8, r7, #c5, s7 "table"
+  00cc  LoadConstUInt8       r0, 2
+  00cf  Call3                r10, r8, r2, r1, r0
+  00d5  GetByIdShort         r9, r10, #c6, s15 "map"
+  00da  CreateClosure        r8, r2, f10 ""
+  00df  Call2                r8, r9, r10, r8
+  00e4  DefineOwnInDenseArray r3, r8, 2
+  00e8  GetByIdShort         r8, r7, #c7, s13 "rgba"
+  00ed  LoadConstInt         r0, 287454020
+  00f3  Call2                r8, r8, r2, r0
+  00f8  DefineOwnInDenseArray r3, r8, 3
+  00fc  GetByIdShort         r10, r7, #c8, s20 "guarded"
+  0101  NewObjectWithBuffer  r9, sh4(numProps=1), lit@0x0003
+  0107  NewObjectWithBuffer  r8, sh5(numProps=1), lit@0x0003
+  010d  CreateClosure        r11, r2, f11 "q"
+  0112  PutOwnBySlotIdx      r8, r11, 0
+  0116  PutOwnBySlotIdx      r9, r8, 0
+  011a  CreateClosure        r8, r2, f12 ""
+  011f  Call3                r8, r10, r2, r9, r8
+  0125  DefineOwnInDenseArray r3, r8, 4
+  0129  GetByIdShort         r9, r7, #c8, s20 "guarded"
+  012e  CreateClosure        r8, r2, f13 ""
+  0133  NewObjectWithBuffer  r7, sh4(numProps=1), lit@0x0003
+  0139  Call3                r7, r9, r2, r7, r8
+  013f  DefineOwnInDenseArray r3, r7, 5
+  0143  Call2                r3, r5, r6, r3
+  0148  Call2                r3, r4, r2, r3
+  014d  Ret                  r3
+
+function #1 "subs"  params=6 frame=16 env=0 flags=dbg,overflowed  @0x000003fb size=97
+  0000  LoadParam            r1, 1
+  0003  NewArray             r0, 4
+  0007  LoadParam            r2, 2
+  000a  DefineOwnInDenseArray r0, r2, 0
+  000e  GetByIdShort         r5, r1, #c0, s19 "em"
+  0013  GetByIdShort         r4, r5, #c1, s21 "on"
+  0018  LoadConstString      r3, s4 "x"
+  001c  LoadParam            r2, 3
+  001f  Call3                r2, r4, r5, r3, r2
+  0025  DefineOwnInDenseArray r0, r2, 1
+  0029  GetByIdShort         r5, r1, #c0, s19 "em"
+  002e  GetByIdShort         r4, r5, #c1, s21 "on"
+  0033  LoadConstString      r3, s5 "y"
+  0037  LoadParam            r2, 4
+  003a  Call3                r2, r4, r5, r3, r2
+  0040  DefineOwnInDenseArray r0, r2, 2
+  0044  GetByIdShort         r4, r1, #c0, s19 "em"
+  0049  GetByIdShort         r3, r4, #c1, s21 "on"
+  004e  LoadConstString      r2, s6 "z"
+  0052  LoadParam            r1, 5
+  0055  Call3                r1, r3, r4, r2, r1
+  005b  DefineOwnInDenseArray r0, r1, 3
+  005f  Ret                  r0
+
+function #2 "anim"  params=3 frame=3 env=0 flags=dbg,overflowed  @0x0000045c size=40
+  0000  NewArray             r0, 2
+  0004  LoadParam            r1, 2
+  0007  DefineOwnInDenseArray r0, r1, 0
+  000b  NewObjectWithBuffer  r1, sh6(numProps=1), lit@0x0003
+  0011  LoadParam            r2, 1
+  0014  GetByIdShort         r2, r2, #c0, s18 "state"
+  0019  GetByIdShort         r2, r2, #c1, s14 "anim"
+  001e  PutOwnBySlotIdx      r1, r2, 0
+  0022  DefineOwnInDenseArray r0, r1, 1
+  0026  Ret                  r0
+
+function #3 "table"  params=3 frame=3 env=0 flags=dbg,overflowed  @0x00000484 size=57
+  0000  NewObjectWithBuffer  r1, sh7(numProps=2), lit@0x0000
+  0006  LoadParam            r0, 1
+  0009  PutOwnBySlotIdx      r1, r0, 1
+  000d  NewArray             r0, 2
+  0011  DefineOwnInDenseArray r0, r1, 0
+  0015  NewObjectWithBuffer  r1, sh7(numProps=2), lit@0x0009
+  001b  GetGlobalObject      r2
+  001d  TryGetById           r2, r2, #c0, s11 "Symbol"
+  0023  GetByIdShort         r2, r2, #c1, s12 "iterator"
+  0028  PutOwnBySlotIdx      r1, r2, 0
+  002c  LoadParam            r2, 2
+  002f  PutOwnBySlotIdx      r1, r2, 1
+  0033  DefineOwnInDenseArray r0, r1, 1
+  0037  Ret                  r0
+
+function #4 "rgba"  params=2 frame=4 env=0 flags=dbg,overflowed  @0x000004bd size=77
+  0000  LoadParam            r3, 1
+  0003  LoadConstUInt8       r0, 24
+  0006  URshift              r0, r3, r0
+  000a  NewArray             r2, 4
+  000e  DefineOwnInDenseArray r2, r0, 0
+  0012  LoadConstInt         r0, 16711680
+  0018  BitAnd               r1, r3, r0
+  001c  LoadConstUInt8       r0, 16
+  001f  URshift              r0, r1, r0
+  0023  DefineOwnInDenseArray r2, r0, 1
+  0027  LoadConstInt         r0, 65280
+  002d  BitAnd               r1, r3, r0
+  0031  LoadConstUInt8       r0, 8
+  0034  URshift              r0, r1, r0
+  0038  DefineOwnInDenseArray r2, r0, 2
+  003c  LoadConstUInt8       r1, 255
+  003f  BitAnd               r0, r3, r1
+  0043  DivN                 r0, r0, r1
+  0047  DefineOwnInDenseArray r2, r0, 3
+  004b  Ret                  r2
+
+function #5 "guarded"  params=3 frame=16 env=0 flags=exc,dbg,overflowed  @0x0000050a size=73
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadConstZero        r0
+T1:
+  0002  LoadParam            r2, 1
+  0005  LoadParam            r6, 2
+  0008  LoadConstUInt8       r5, 1
+  000b  Mov                  r0, r5
+  000e  NewArray             r1, 2
+  0012  DefineOwnInDenseArray r1, r5, 0
+  0016  GetByIdShort         r4, r2, #c0, s16 "p"
+  001b  GetByIdShort         r3, r4, #c1, s23 "q"
+  0020  LoadConstUndefined   r2
+  0022  Call2                r2, r6, r2, r5
+  0027  Call2                r2, r3, r4, r2
+  002c  DefineOwnInDenseArray r1, r2, 1
+T2:
+  0030  Ret                  r1
+L1:
+  0032  Catch                r1
+  0034  Mov                  r1, r0
+  0037  NewArray             r0, 2
+  003b  DefineOwnInDenseArray r0, r1, 0
+  003f  LoadConstString      r1, s1 "caught"
+  0043  DefineOwnInDenseArray r0, r1, 1
+  0047  Ret                  r0
+
+function #6 "on"  params=3 frame=11 env=0 flags=dbg,overflowed  @0x00000553 size=18
+  0000  LoadConstUndefined   r0
+  0002  LoadParam            r1, 2
+  0005  Call1                r2, r1, r0
+  0009  LoadParam            r1, 1
+  000c  Add                  r1, r1, r2
+  0010  Ret                  r1
+
+function #7 ""  params=1 frame=1 env=0 flags=none  @0x00000565 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #8 ""  params=1 frame=1 env=0 flags=none  @0x0000056a size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #9 ""  params=1 frame=1 env=0 flags=none  @0x0000056f size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0
+
+function #10 ""  params=2 frame=2 env=0 flags=dbg,overflowed  @0x00000574 size=22
+  0000  LoadParam            r1, 1
+  0003  GetByIdShort         r0, r1, #c0, s9 "key"
+  0008  GetByIdShort         r1, r1, #c1, s25 "value"
+  000d  TypeOf               r0, r0
+  0010  Add                  r0, r0, r1
+  0014  Ret                  r0
+
+function #11 "q"  params=2 frame=2 env=0 flags=dbg,overflowed  @0x0000058a size=12
+  0000  LoadConstUInt8       r0, 1
+  0003  LoadParam            r1, 1
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
+
+function #12 ""  params=2 frame=1 env=0 flags=none  @0x00000596 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #13 ""  params=2 frame=1 env=0 flags=none  @0x00000596 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0

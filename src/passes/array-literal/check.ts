@@ -6,7 +6,7 @@
 // written literal is compared element by element against that
 // re-derivation.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses } from "../ast.ts";
+import { exceptionLiveRegisters, firstReadOrder, identUses, isPure, isRegisterName, mapExpr, registerUses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { inlineEmptyOf, match } from "./match.ts";
 
@@ -42,6 +42,18 @@ function unreadAfter(list: readonly Stmt[], from: number, rX: string, ctx: PassC
   return false;
 }
 
+/** Independent restatement: `e` has no effect and reads nothing but
+ *  registers and literals (operators `isPure` accepts, over those). */
+function inert(e: Expr): boolean {
+  if (e.k === "lit") return true;
+  if (e.k === "ident") return isRegisterName(e.name);
+  if (!isPure(e)) return false;
+  if (e.k === "unary") return inert(e.arg);
+  if (e.k === "bin" || e.k === "logical") return inert(e.left) && inert(e.right);
+  if (e.k === "cond") return inert(e.test) && inert(e.then) && inert(e.else);
+  return false;
+}
+
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const rescan = match(before, ctx);
   if (rescan === null) return { ok: false, reason: "no array-literal site recomputed from before" };
@@ -60,21 +72,52 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     return { ok: true };
   }
 
-  // §6 item 7 (§4a): every absorbed statement is, re-derived here from
-  // `before` alone, `rX = E` directly followed by the store `rN[m] = rX`,
-  // `E` is element `m`, and the next statement after that store either
-  // overwrites `rX` without reading it or returns without mentioning it.
+  // §6 item 7 (§4a): the absorbed statements, re-derived from `before`
+  // alone, form maximal contiguous blocks `rX1 = E1; …; rXp = Ep;` each
+  // directly followed by the array's own store `rN[m] = V`; replaying the
+  // block right to left into `V` (each `rXi` read exactly once, nothing
+  // observable evaluated before that read, no register interference, dead
+  // after the store) must give element `m` exactly.
+  const absorbedSet = new Set(site.absorbed);
+  const handlerFree = Array.isArray((ctx.cfg as { readonly regions?: readonly unknown[] } | undefined)?.regions) && (ctx.cfg as unknown as { readonly regions: readonly unknown[] }).regions.length === 0;
   for (const a of site.absorbed) {
-    const d = before[a];
-    const st = before[a + 1];
-    if (d?.k !== "expr" || d.expr.k !== "assign" || d.expr.target.k !== "ident") return { ok: false, reason: "array-literal absorbed statement is not a register definition" };
-    const rX = d.expr.target.name;
-    if (st?.k !== "expr" || st.expr.k !== "assign" || st.expr.target.k !== "member" || st.expr.target.obj.k !== "ident" || st.expr.target.obj.name !== site.reg || st.expr.value.k !== "ident" || st.expr.value.name !== rX) {
+    if (absorbedSet.has(a - 1)) continue;
+    let storeAt = a;
+    while (absorbedSet.has(storeAt)) storeAt++;
+    const st = before[storeAt];
+    if (st?.k !== "expr" || st.expr.k !== "assign" || st.expr.target.k !== "member" || !st.expr.target.computed || st.expr.target.obj.k !== "ident" || st.expr.target.obj.name !== site.reg || st.expr.target.prop.k !== "lit") {
       return { ok: false, reason: "array-literal absorbed definition is not directly consumed by the array's own store" };
     }
-    const prop = st.expr.target.prop;
-    if (prop.k !== "lit" || !sameExpr(site.elements[Number(prop.text)]!, d.expr.value)) return { ok: false, reason: "array-literal absorbed value is not the element at its store's index" };
-    if (!unreadAfter(before, a + 2, rX, ctx)) return { ok: false, reason: "array-literal absorbed a temporary that is not dead after its store" };
+    const m = Number(st.expr.target.prop.text);
+    const temps: string[] = [];
+    let v: Expr = st.expr.value;
+    for (let p = storeAt - 1; p >= a; p--) {
+      const d = before[p];
+      if (d?.k !== "expr" || d.expr.k !== "assign" || d.expr.target.k !== "ident" || !isRegisterName(d.expr.target.name)) return { ok: false, reason: "array-literal absorbed statement is not a register definition" };
+      const rX = d.expr.target.name;
+      const e = d.expr.value;
+      const eS: readonly Stmt[] = [{ k: "expr", expr: e }];
+      const vS: readonly Stmt[] = [{ k: "expr", expr: v }];
+      const inV = identUses(vS, rX);
+      if (inV.reads !== 1 || inV.writes !== 0) return { ok: false, reason: "array-literal absorbed temporary is not read exactly once by its element" };
+      if (!inert(e)) {
+        const before1: string[] = [];
+        if (firstReadOrder(v, rX, before1) !== "found") return { ok: false, reason: "array-literal absorbed definition would move past an observable evaluation" };
+        const ePure = isPure(e);
+        if (before1.some((n) => (!ePure && !isRegisterName(n)) || identUses(eS, n).writes > 0)) return { ok: false, reason: "array-literal absorbed definition interferes with a binding read before it" };
+      }
+      for (const r of registerUses(eS).keys()) if (identUses(vS, r).writes > 0) return { ok: false, reason: "array-literal element rewrites a register an absorbed definition reads" };
+      v = mapExpr(v, (x) => (x.k === "ident" && x.name === rX ? e : x));
+      temps.push(rX);
+      if (!unreadAfter(before, storeAt + 1, rX, ctx)) return { ok: false, reason: "array-literal absorbed a temporary that is not dead after its store" };
+    }
+    const bareSingle = temps.length === 1 && st.expr.value.k === "ident" && st.expr.value.name === temps[0];
+    if (!handlerFree && !bareSingle) {
+      if (ctx.fnBody === undefined) return { ok: false, reason: "array-literal absorbed a chain under an exception region without the function body" };
+      const live = exceptionLiveRegisters(ctx.fnBody, before);
+      if (temps.some((t) => live.has(t))) return { ok: false, reason: "array-literal absorbed a temporary an exception handler reads" };
+    }
+    if (site.elements[m] === undefined || !sameExpr(site.elements[m]!, v)) return { ok: false, reason: "array-literal absorbed value is not the element at its store's index" };
   }
   if (after.length !== before.length - site.count - site.absorbed.length) return { ok: false, reason: "array-literal did not remove exactly the folded stores" };
   for (let i = 0; i < site.defIndex; i++) {

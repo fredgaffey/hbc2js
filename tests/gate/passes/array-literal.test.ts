@@ -349,3 +349,64 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.match(fn("liveTemp"), /^\s*let \w+ = \w+ \* 2;$/m);
   });
 }
+
+// §4a multi-statement elements (arrlit2-1130, refusal census 2026-11-30):
+// `rA = o.em; rB = "z"; rN[m] = rA.on(rB, f)` — a chain of scratch
+// definitions, each read once by the element and dead afterwards.
+const mem = (obj: Expr, prop: string): Expr => ({ k: "member", obj, prop: lit(prop), computed: false } as unknown as Expr);
+const callE = (callee: Expr, args: readonly Expr[]): Expr => ({ k: "call", callee, args } as unknown as Expr);
+
+test("array-literal folds a multi-statement element chain into one element expression", () => {
+  const list = [def("r1", 2), store("r1", 0, id("r0")), assignReg("r5", mem(id("a1"), "em")), assignReg("r0", lit('"z"')), store("r1", 1, callE(mem(id("r5"), "on"), [id("r0"), id("a2")])), { k: "return", arg: id("r1") } as Stmt];
+  const ctx = ctxWithRegions([]);
+  const m = match(list, ctx);
+  assert.ok(m !== null);
+  const after = rewrite(m);
+  assert.equal(check(list, after, ctx).ok, true);
+  assert.equal(after.length, 2);
+  const v = (after[0] as Extract<Stmt, { k: "expr" }>).expr as Extract<Expr, { k: "assign" }>;
+  assert.deepEqual(v.value, { k: "array", elements: [id("r0"), callE(mem(mem(id("a1"), "em"), "on"), [lit('"z"'), id("a2")])] });
+});
+
+test("array-literal refuses a chain whose later definition's effect precedes the earlier read", () => {
+  // rA = f(); rB = g(); rN[0] = h(rB, rA): folding rA would move f() after g().
+  const list = [def("r1", 1), assignReg("r5", callE(id("f"), [])), assignReg("r6", callE(id("g"), [])), store("r1", 0, callE(id("h"), [id("r6"), id("r5")])), { k: "return", arg: id("r1") } as Stmt];
+  assert.equal(match(list, ctxWithRegions([])), null);
+});
+
+test("array-literal refuses a chain whose temporary is read again after the store", () => {
+  const list = [def("r1", 1), assignReg("r5", mem(id("a1"), "em")), assignReg("r6", lit("1")), store("r1", 0, callE(mem(id("r5"), "on"), [id("r6")])), { k: "return", arg: id("r5") } as Stmt];
+  assert.equal(match(list, ctxWithRegions([])), null);
+});
+
+test("array-literal refuses a chain inside an exception region with no function body to prove handler liveness", () => {
+  const list = [def("r1", 1), assignReg("r5", mem(id("a1"), "em")), store("r1", 0, callE(mem(id("r5"), "on"), [])), { k: "return", arg: id("r1") } as Stmt];
+  assert.ok(match(list, ctxWithRegions([])) !== null);
+  assert.equal(match(list, ctxWithRegions([{}])), null);
+});
+
+test("array-literal check rejects a chain element substituted into the wrong read", () => {
+  const list = [def("r1", 1), assignReg("r5", mem(id("a1"), "em")), assignReg("r6", lit("1")), store("r1", 0, callE(mem(id("r5"), "on"), [id("r6")])), { k: "return", arg: id("r1") } as Stmt];
+  const ctx = ctxWithRegions([]);
+  const m = match(list, ctx);
+  assert.ok(m !== null);
+  const after = rewrite({ ...m, data: { ...m.data, elements: [callE(mem(mem(id("a1"), "em"), "on"), [lit("2")])] } });
+  assert.equal(check(list, after, ctx).ok, false);
+});
+
+const FIXTURE_CHAIN = join(repoRoot(), "tests", "fixtures", "constructs", "601-array-literal-chain");
+
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`array-literal folds the fixture's multi-statement elements at ${version}`, () => {
+    const on = decompile(readFileSync(join(FIXTURE_CHAIN, `${version}.hbc`)), { resolveV98Ambiguity: true }).code;
+    const fn = (name: string): string => on.match(new RegExp(`function \\w+\\([^)]*\\) \\{\\n\\s*// fn#\\d+ "${name}"[\\s\\S]*?\\n {4}\\}`))?.[0] ?? "";
+    assert.match(fn("subs"), /\[a2, /);
+    // anim: `{opacity: s.state.anim}` is a two-statement element.
+    assert.doesNotMatch(fn("anim"), /new Array\(2\)/);
+    assert.match(fn("anim"), /\{opacity: \w+\.state\.anim\}/);
+    // guarded (equivalence control only): the element reaches this rung as
+    // `r3 = r4.q; … Reflect.apply(r3, r4, …)`, which would read `r4` twice
+    // once folded, so it is correctly left unfolded.
+    assert.match(fn("guarded"), /catch/);
+  });
+}

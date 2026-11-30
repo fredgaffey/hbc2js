@@ -113,6 +113,23 @@ Same framework prerequisites as `object-literal`: `originOf`/`opcodeAt`
    unaffected by moving `rX`'s write to the definition. Fixture
    `600-array-literal-absorb`; the checker re-derives the liveness rule
    independently (`check.ts` `unreadAfter`).
+   **Multi-statement elements (arrlit2-1130).** The absorbed definition need
+   not be a single statement nor the store a bare register: a block
+   `rX1 = E1; …; rXp = Ep;` directly before the store `rN[next] = V` is
+   folded right to left into `V`, each `Ei` replacing `V`'s one read of
+   `rXi` (`absorbChain`/`substituteOnce`), e.g. `r5 = o.em; r3 = "z";
+   rN[3] = r5.on(r3, f)` becomes element `o.em.on("z", f)`. Each step needs
+   (a) `rXi` read exactly once in `V` and every `rXi` dead after the store;
+   (b) either `Ei` is effect-free over registers and literals only, or
+   everything `V` evaluates before that read is unobservable
+   (`firstReadOrder`) and, when `Ei` may run user code, reads only
+   registers; (c) no register write in `V` to a register `Ei` reads, and no
+   write in `Ei` to a binding read before it. With an exception region a
+   chain other than the old `rX = E; rN[m] = rX` form also needs every
+   elided temporary absent from `exceptionLiveRegisters`. A method call that
+   reaches this rung still split as `rM = rO.q; Reflect.apply(rM, rO, …)`
+   reads `rO` twice once folded and stays refused. Fixture
+   `601-array-literal-chain`; rn-template refusals 50 → 42.
 3. **Strictly ascending, no gap, no repeat.** The store at `list[i+1+m]`
    must be at index exactly `m`. A gap (`holedLiteral`, index sequence
    `0, 2`) ends the run at the gap.

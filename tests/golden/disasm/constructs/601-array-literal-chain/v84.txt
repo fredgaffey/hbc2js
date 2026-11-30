@@ -1,0 +1,224 @@
+; hbc2js disassembly of 601-array-literal-chain/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=14 strings=26 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=dbg  @0x0000027c size=322
+  0000  DeclareGlobalVar     s8 "subs"
+  0005  DeclareGlobalVar     s14 "anim"
+  000a  DeclareGlobalVar     s7 "table"
+  000f  DeclareGlobalVar     s13 "rgba"
+  0014  DeclareGlobalVar     s20 "guarded"
+  0019  CreateEnvironment    r5
+  001b  CreateClosure        r0, r5, f1 "subs"
+  0020  GetGlobalObject      r6
+  0022  PutById              r6, r0, #c1, s8 "subs"
+  0028  CreateClosure        r0, r5, f2 "anim"
+  002d  PutById              r6, r0, #c2, s14 "anim"
+  0033  CreateClosure        r0, r5, f3 "table"
+  0038  PutById              r6, r0, #c3, s7 "table"
+  003e  CreateClosure        r0, r5, f4 "rgba"
+  0043  PutById              r6, r0, #c4, s13 "rgba"
+  0049  CreateClosure        r0, r5, f5 "guarded"
+  004e  PutById              r6, r0, #c5, s20 "guarded"
+  0054  NewObject            r0
+  0056  CreateClosure        r1, r5, f6 "on"
+  005b  PutNewOwnByIdShort   r0, r1, s21 "on"
+  005f  TryGetById           r2, r6, #c1, s17 "print"
+  0065  TryGetById           r4, r6, #c2, s10 "JSON"
+  006b  GetByIdShort         r3, r4, #c3, s24 "stringify"
+  0070  GetByIdShort         r11, r6, #c4, s8 "subs"
+  0075  NewObject            r10
+  0077  PutNewOwnByIdShort   r10, r0, s19 "em"
+  007b  LoadConstUndefined   r1
+  007d  LoadConstZero        r15
+  007f  CreateClosure        r14, r5, f7 ""
+  0084  CreateClosure        r13, r5, f8 ""
+  0089  CreateClosure        r12, r5, f9 ""
+  008e  LoadConstUndefined   r17
+  0090  Mov                  r16, r10
+  0093  Call                 r7, r11, 6
+  0097  NewArray             r0, 6
+  009b  PutOwnByIndex        r0, r7, 0
+  009f  GetByIdShort         r8, r6, #c5, s14 "anim"
+  00a4  NewObject            r7
+  00a6  NewObject            r9
+  00a8  LoadConstUInt8       r10, 7
+  00ab  PutNewOwnByIdShort   r9, r10, s14 "anim"
+  00af  PutNewOwnByIdShort   r7, r9, s18 "state"
+  00b3  LoadConstUInt8       r9, 1
+  00b6  Call3                r7, r8, r1, r7, r9
+  00bc  PutOwnByIndex        r0, r7, 1
+  00c0  GetByIdShort         r8, r6, #c6, s7 "table"
+  00c5  LoadConstUInt8       r7, 2
+  00c8  Call3                r9, r8, r1, r9, r7
+  00ce  GetByIdShort         r8, r9, #c7, s15 "map"
+  00d3  CreateClosure        r7, r5, f10 ""
+  00d8  Call2                r7, r8, r9, r7
+  00dd  PutOwnByIndex        r0, r7, 2
+  00e1  GetByIdShort         r8, r6, #c8, s13 "rgba"
+  00e6  LoadConstInt         r7, 287454020
+  00ec  Call2                r7, r8, r1, r7
+  00f1  PutOwnByIndex        r0, r7, 3
+  00f5  GetByIdShort         r9, r6, #c9, s20 "guarded"
+  00fa  NewObject            r8
+  00fc  NewObject            r7
+  00fe  CreateClosure        r10, r5, f11 "q"
+  0103  PutNewOwnByIdShort   r7, r10, s23 "q"
+  0107  PutNewOwnByIdShort   r8, r7, s16 "p"
+  010b  CreateClosure        r7, r5, f12 ""
+  0110  Call3                r7, r9, r1, r8, r7
+  0116  PutOwnByIndex        r0, r7, 4
+  011a  GetByIdShort         r7, r6, #c9, s20 "guarded"
+  011f  NewObject            r6
+  0121  LoadConstNull        r8
+  0123  PutNewOwnByIdShort   r6, r8, s16 "p"
+  0127  CreateClosure        r5, r5, f13 ""
+  012c  Call3                r5, r7, r1, r6, r5
+  0132  PutOwnByIndex        r0, r5, 5
+  0136  Call2                r0, r3, r4, r0
+  013b  Call2                r0, r2, r1, r0
+  0140  Ret                  r0
+
+function #1 "subs"  params=6 frame=15 env=0 flags=dbg  @0x000003be size=97
+  0000  LoadParam            r1, 1
+  0003  NewArray             r0, 4
+  0007  LoadParam            r2, 2
+  000a  PutOwnByIndex        r0, r2, 0
+  000e  GetByIdShort         r5, r1, #c1, s19 "em"
+  0013  GetByIdShort         r4, r5, #c2, s21 "on"
+  0018  LoadConstString      r3, s4 "x"
+  001c  LoadParam            r2, 3
+  001f  Call3                r2, r4, r5, r3, r2
+  0025  PutOwnByIndex        r0, r2, 1
+  0029  GetByIdShort         r5, r1, #c1, s19 "em"
+  002e  GetByIdShort         r4, r5, #c2, s21 "on"
+  0033  LoadConstString      r3, s5 "y"
+  0037  LoadParam            r2, 4
+  003a  Call3                r2, r4, r5, r3, r2
+  0040  PutOwnByIndex        r0, r2, 2
+  0044  GetByIdShort         r4, r1, #c1, s19 "em"
+  0049  GetByIdShort         r3, r4, #c2, s21 "on"
+  004e  LoadConstString      r2, s6 "z"
+  0052  LoadParam            r1, 5
+  0055  Call3                r1, r3, r4, r2, r1
+  005b  PutOwnByIndex        r0, r1, 3
+  005f  Ret                  r0
+
+function #2 "anim"  params=3 frame=3 env=0 flags=dbg  @0x0000041f size=36
+  0000  NewArray             r0, 2
+  0004  LoadParam            r1, 2
+  0007  PutOwnByIndex        r0, r1, 0
+  000b  NewObject            r1
+  000d  LoadParam            r2, 1
+  0010  GetByIdShort         r2, r2, #c1, s18 "state"
+  0015  GetByIdShort         r2, r2, #c2, s14 "anim"
+  001a  PutNewOwnByIdShort   r1, r2, s22 "opacity"
+  001e  PutOwnByIndex        r0, r1, 1
+  0022  Ret                  r0
+
+function #3 "table"  params=3 frame=3 env=0 flags=dbg  @0x00000443 size=57
+  0000  NewObject            r1
+  0002  LoadConstString      r0, s3 "sort"
+  0006  PutNewOwnByIdShort   r1, r0, s9 "key"
+  000a  LoadParam            r0, 1
+  000d  PutNewOwnByIdShort   r1, r0, s25 "value"
+  0011  NewArray             r0, 2
+  0015  PutOwnByIndex        r0, r1, 0
+  0019  NewObject            r1
+  001b  GetGlobalObject      r2
+  001d  TryGetById           r2, r2, #c1, s11 "Symbol"
+  0023  GetByIdShort         r2, r2, #c2, s12 "iterator"
+  0028  PutNewOwnByIdShort   r1, r2, s9 "key"
+  002c  LoadParam            r2, 2
+  002f  PutNewOwnByIdShort   r1, r2, s25 "value"
+  0033  PutOwnByIndex        r0, r1, 1
+  0037  Ret                  r0
+
+function #4 "rgba"  params=2 frame=4 env=0 flags=dbg  @0x0000047c size=77
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 24
+  0006  URshift              r2, r1, r0
+  000a  NewArray             r0, 4
+  000e  PutOwnByIndex        r0, r2, 0
+  0012  LoadConstInt         r2, 16711680
+  0018  BitAnd               r3, r1, r2
+  001c  LoadConstUInt8       r2, 16
+  001f  URshift              r2, r3, r2
+  0023  PutOwnByIndex        r0, r2, 1
+  0027  LoadConstInt         r2, 65280
+  002d  BitAnd               r3, r1, r2
+  0031  LoadConstUInt8       r2, 8
+  0034  URshift              r2, r3, r2
+  0038  PutOwnByIndex        r0, r2, 2
+  003c  LoadConstUInt8       r2, 255
+  003f  BitAnd               r1, r1, r2
+  0043  DivN                 r1, r1, r2
+  0047  PutOwnByIndex        r0, r1, 3
+  004b  Ret                  r0
+
+function #5 "guarded"  params=3 frame=15 env=0 flags=exc,dbg  @0x000004c9 size=73
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadConstZero        r0
+T1:
+  0002  LoadConstUInt8       r6, 1
+  0005  Mov                  r0, r6
+  0008  NewArray             r1, 2
+  000c  PutOwnByIndex        r1, r6, 0
+  0010  LoadParam            r2, 1
+  0013  GetByIdShort         r4, r2, #c1, s16 "p"
+  0018  GetByIdShort         r3, r4, #c2, s23 "q"
+  001d  LoadParam            r5, 2
+  0020  LoadConstUndefined   r2
+  0022  Call2                r2, r5, r2, r6
+  0027  Call2                r2, r3, r4, r2
+  002c  PutOwnByIndex        r1, r2, 1
+T2:
+  0030  Ret                  r1
+L1:
+  0032  Catch                r1
+  0034  Mov                  r1, r0
+  0037  NewArray             r0, 2
+  003b  PutOwnByIndex        r0, r1, 0
+  003f  LoadConstString      r1, s1 "caught"
+  0043  PutOwnByIndex        r0, r1, 1
+  0047  Ret                  r0
+
+function #6 "on"  params=3 frame=9 env=0 flags=dbg  @0x00000512 size=18
+  0000  LoadParam            r1, 2
+  0003  LoadConstUndefined   r0
+  0005  Call1                r1, r1, r0
+  0009  LoadParam            r0, 1
+  000c  Add                  r0, r0, r1
+  0010  Ret                  r0
+
+function #7 ""  params=1 frame=1 env=0 flags=none  @0x00000524 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #8 ""  params=1 frame=1 env=0 flags=none  @0x00000529 size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #9 ""  params=1 frame=1 env=0 flags=none  @0x0000052e size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0
+
+function #10 ""  params=2 frame=2 env=0 flags=dbg  @0x00000533 size=22
+  0000  LoadParam            r1, 1
+  0003  GetByIdShort         r0, r1, #c1, s9 "key"
+  0008  GetByIdShort         r1, r1, #c2, s25 "value"
+  000d  TypeOf               r0, r0
+  0010  Add                  r0, r0, r1
+  0014  Ret                  r0
+
+function #11 "q"  params=2 frame=2 env=0 flags=dbg  @0x00000549 size=12
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 1
+  0006  Add                  r0, r1, r0
+  000a  Ret                  r0
+
+function #12 ""  params=2 frame=1 env=0 flags=none  @0x00000555 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #13 ""  params=2 frame=1 env=0 flags=none  @0x00000555 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
