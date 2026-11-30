@@ -662,6 +662,22 @@ function isDeadFrom(list: readonly Stmt[], fromIdx: number, reg: string): boolea
  *  hole) — a defaulted element can never be a hole (there is nothing to
  *  default a discarded position to), so that combination is an
  *  unrecognised shape and refuses the whole unit. */
+/** Sweep 7 (fixture 630): the stage registers whose value a header copied
+ *  into a different target (`_e0_0 = r7`). The pattern binds only the target,
+ *  so a read of the stage register after the unit (a hooks deps array
+ *  `[r7, r6]`) would see nothing: those registers join state-escapes. */
+function headStage(stages: string[], prevStage: string, el: ArrayElement): ArrayElement {
+  if (el.hole !== true && el.target !== undefined && el.target !== prevStage) stages.push(prevStage);
+  return el;
+}
+
+/** A stage register that is also some element's own target (hermesc reuses
+ *  `a`'s stage as `b`'s direct-commit register) is bound by the pattern. */
+function liveStages(stages: readonly string[], elements: readonly ArrayElement[]): string[] {
+  const bound = new Set(elements.map((e) => e.target));
+  return stages.filter((r) => !bound.has(r));
+}
+
 function resolvePending(list: readonly Stmt[], fromIdx: number, prevStage: string, resolvedHead: string | null, prevInit: Expr | undefined): ArrayElement | null {
   if (resolvedHead !== null) return { target: resolvedHead, ...(prevInit !== undefined ? { init: prevInit } : {}) };
   if (isDeadFrom(list, fromIdx, prevStage)) {
@@ -1096,6 +1112,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // block binds nothing, so there is no staged value pending).
   let prevStage: string | null = proResolved ? null : pro.rawTarget;
   let prevInit = proInit;
+  const stages: string[] = [];
   sentinels.push(pro.u);
   let idx = startIndex + 1;
   const rIter = pro.rIter;
@@ -1134,7 +1151,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
     if (prevStage !== null) {
       const pending = resolvePending(list, idx, prevStage, el.resolvedPrevTarget, prevInit);
       if (pending === null) return null; // broken-threading
-      elements.push(pending);
+      elements.push(headStage(stages, prevStage, pending));
     }
     prevDone = el.doneSet;
     prevStage = el.rawTarget;
@@ -1148,7 +1165,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   const closeStmt = list[idx];
   if (closeStmt === undefined || closeStmt.k !== "labeled") return null; // close-shape
   const rest = parseRestBlock(closeStmt.body, closeStmt.label, rIter, rNextFn, prevDone, prevStage ?? "");
-  if (rest !== null) return finishRest(list, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted);
+  if (rest !== null) return finishRest(list, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted, stages);
   if (hoisted.length > 0) return null; // broken-threading: a constant load the pattern does not own
   const closeParse = parseCloseBlock(closeStmt.body, closeStmt.label, prevDone, prevStage ?? "", rIter);
   if (closeParse === null) return null; // close-shape
@@ -1156,7 +1173,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   if (prevStage !== null) {
     const finalPending = resolvePending(list, idx, prevStage, closeParse.resolvedPrevTarget, prevInit);
     if (finalPending === null) return null; // broken-threading
-    elements.push(finalPending);
+    elements.push(headStage(stages, prevStage, finalPending));
   }
   if (!threadingIntact(list.slice(startIndex, idx + 1), rIter, rNextFn)) return null; // broken-threading
   for (const el of elements) if (el.hole !== true && (el.target === undefined || !(el.rest === true ? isRegisterName(el.target) : isBindingTarget(el.target)))) return null; // non-register-target
@@ -1169,7 +1186,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   // would observe the *matched run's* stale value is a real escape.
   const after = list.slice(endIndex);
   const afterDefUse = defUse(after);
-  for (const reg of [rIter, rNextFn, ...prevDone, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
+  for (const reg of [rIter, rNextFn, ...prevDone, ...liveStages(stages, elements), ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
@@ -1180,14 +1197,15 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
 
 /** §8.1: completes an array site whose last unit is the rest block at
  *  `list[idx]` (no close block follows: the loop exhausts the iterator). */
-function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[]): ArrayPatternSite | null {
+function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly string[]): ArrayPatternSite | null {
   if (hoisted.some((h) => h !== rest.oneOutside)) return null; // broken-threading
   if (!isUndefinedSentinel(rest.u, fnBody)) return null; // not-undefined-guard
   const elements = [...elems];
+  const stages = [...stages0];
   if (prevStage !== null) {
     const pending = resolvePending(list, idx, prevStage, rest.resolvedPrevTarget, prevInit);
     if (pending === null) return null; // broken-threading
-    elements.push(pending);
+    elements.push(headStage(stages, prevStage, pending));
   }
   elements.push({ rest: true, target: rest.target });
   for (const el of elements) if (el.hole !== true && (el.target === undefined || !(el.rest === true ? isRegisterName(el.target) : isBindingTarget(el.target)))) return null; // non-register-target
@@ -1206,7 +1224,7 @@ function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex:
   }
   const endIndex = idx + 1;
   const afterDefUse = defUse(list.slice(endIndex));
-  for (const reg of [rIter, rNextFn, ...rest.scratch, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
+  for (const reg of [rIter, rNextFn, ...rest.scratch, ...liveStages(stages, elements), ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);

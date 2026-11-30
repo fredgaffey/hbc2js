@@ -31,6 +31,7 @@ import { decodeFunction } from "../../src/disasm/decode.ts";
 import type { Instruction } from "../../src/disasm/decode.ts";
 import { writtenRegisters } from "../../src/cfg/reg-effects.ts";
 import type { HbcModule } from "../../src/parse/module.ts";
+import { parseHbc } from "../../src/parse/module.ts";
 import type { DecompileResult } from "../../src/decompile.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -328,11 +329,15 @@ function dirMode(dir: string, outDir: string, app: string, hbc: number, argv: st
     }
   };
   walk(dir);
+  // An export tree has no bytecode; `--globals-from <app.hbc>` supplies the
+  // bytecode's global-object names (Sweep 6) so dir mode matches whole-bundle mode.
+  const gFrom = argv.indexOf("--globals-from");
+  const globals = gFrom >= 0 ? bytecodeGlobals(parseHbc(new Uint8Array(readFileSync(argv[gFrom + 1]!)))) : undefined;
   const t0 = Date.now(); const all: Finding[] = []; let parseFail = 0;
   for (const f of files) {
     const rel = f.slice(dir.length + 1);
     let fs: Finding[];
-    try { fs = staticFindings(readFileSync(f, "utf8"), app, hbc); } catch (e) {
+    try { fs = staticFindings(readFileSync(f, "utf8"), app, hbc, globals); } catch (e) {
       parseFail++; fs = [{ app, hbc, fn: -1, check: "PARSE", sig: "PARSE:fatal", detail: (e as Error).message }];
     }
     for (const x of fs) all.push({ ...x, module: rel } as Finding);
@@ -366,7 +371,7 @@ async function main(): Promise<void> {
   const flag = (k: string): string | undefined => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const input = argv[0];
   const outDir = flag("--out");
-  if ((!input && !argv.includes("--dir") && !argv.includes("--from-js")) || !outDir) { console.error("usage: static.ts <app.hbc> --out <dir> [--app L] [--workers N] [--host-from bundle.js]..."); process.exit(2); }
+  if ((!input && !argv.includes("--dir") && !argv.includes("--from-js")) || !outDir) { console.error("usage: static.ts <app.hbc> --out <dir> [--app L] [--workers N] [--host-from bundle.js]... | --dir <export> [--hbc N] [--globals-from app.hbc]"); process.exit(2); }
   const app = flag("--app") ?? input ?? "app";
   if (flag("--from-js") !== undefined) return fromJs(flag("--from-js")!, outDir, app, argv);
   if (flag("--dir") !== undefined) return dirMode(flag("--dir")!, outDir, app, Number(flag("--hbc") ?? 0), argv);

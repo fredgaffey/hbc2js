@@ -1,0 +1,5 @@
+deps 2 boolean function
+set true
+toggle false
+pair 3,4,7
+pair x,y,xy
