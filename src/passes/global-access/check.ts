@@ -7,7 +7,7 @@
 // `expr-rebuild/check.ts` finds its one changed index — a common-prefix scan
 // — applied twice (once for the deletion, once for the shifted rewrite).
 import type { Effect, Expr, Stmt } from "../ast.ts";
-import { defUse, effectSequence, isSafeIdentifier, newlyLiveOnEntry, propParts, exprChildren } from "../ast.ts";
+import { effectSequence, isSafeIdentifier, newlyLiveOnEntry, propParts, exprChildren } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { hasLoopReentryClobber, hasPreGuardClobber, isLocallyProvenGlobal, isProvenGlobal, isShadowed, isTargetRead, recognizeGuard } from "./match.ts";
 import { substitute } from "./rewrite.ts";
