@@ -4,7 +4,7 @@
 // against a null sentinel per `?.` link, the compare/reset order differing
 // only by version (§2.4) — never a version test in this file.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, isRegisterName, walk } from "../ast.ts";
+import { exceptionLiveRegisters, identUses, isRegisterName, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason =
@@ -628,9 +628,12 @@ function pathTo(body: readonly Stmt[], target: readonly Stmt[]): Array<[readonly
 /** Is `t`, as left by the run ending at `list[end]`, redefined before any
  *  read on every path? Conservative: leaving through a loop, `try` or
  *  `switch` (back edges, handlers, fallthrough) answers no. */
-function tempDeadAfter(fnBody: readonly Stmt[], list: readonly Stmt[], end: number, t: string): boolean {
+export function tempDeadAfter(fnBody: readonly Stmt[], list: readonly Stmt[], end: number, t: string): boolean {
   const path = pathTo(fnBody, list);
   if (path === null) return false;
+  // liveaudit-1130: a handler/finalizer may read `t` on an exception edge
+  // that skips the redefinition scanTemp finds.
+  if (exceptionLiveRegisters(fnBody, list).has(t)) return false;
   let r = scanTemp(list, end, t);
   for (let lvl = path.length - 1; r === "end" && lvl >= 0; lvl--) {
     const [pl, pi] = path[lvl]!;

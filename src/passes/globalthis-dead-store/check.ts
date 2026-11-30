@@ -3,7 +3,7 @@
 // against that fresh re-derivation (the ladder's standing discipline —
 // see `try-clean/check.ts`, the same "whole-function one-shot delete"
 // shape).
-import { freeNames, parses } from "../ast.ts";
+import { exceptionLiveDeletion, freeNames, newlyLiveOnEntry, parses } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { applyAnalysis } from "./analysis.ts";
@@ -26,6 +26,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   if (!deepEqual(declared, after)) return { ok: false, reason: "globalthis-dead-store's result is not exactly the declared deletions applied to `before`" };
 
   if (!parses(after)) return { ok: false, reason: "globalthis-dead-store result does not parse" };
+  // liveaudit-1130: independent of the matcher's isDeadLocally scan. No
+  // deleted store may be exception-live (a handler reads it when the code
+  // before its overwrite throws), and the deletions may expose no read.
+  const excLive = exceptionLiveDeletion(ctx.fnBody ?? before, a.deadRegisters);
+  if (excLive !== null) return { ok: false, reason: `globalthis-dead-store deleted a store of ${excLive} a try handler can read` };
+  const exposed = newlyLiveOnEntry(before, after);
+  if (exposed !== null) return { ok: false, reason: `globalthis-dead-store exposed a read of ${exposed} to an older value` };
 
   // The soundness argument for *which* stores are safe to delete lives in
   // `analyze`'s own `isDeadLocally` scan, re-derived independently above

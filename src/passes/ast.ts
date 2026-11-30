@@ -2045,6 +2045,36 @@ export function liveOnEntry(stmts: readonly Stmt[]): ReadonlySet<string> {
   return live;
 }
 
+/** liveaudit-1130, checker side: a register that is live on entry to `after`
+ *  (some read may see the value it held before the list) but was not live on
+ *  entry to `before` -- a deletion or rewrite exposed a read to an older value
+ *  (a deleted store was the only sure definition on some path). A rung that
+ *  only deletes truly dead stores can never cause this: deleting a store that
+ *  certainly reaches no read changes no read's reaching value. Null when none.
+ *  Independent of each matcher's own deadness proof; incomplete (a register
+ *  already conservatively live in `before` is not re-examined). */
+export function newlyLiveOnEntry(before: readonly Stmt[], after: readonly Stmt[]): string | null {
+  const was = liveOnEntry(before);
+  for (const r of liveOnEntry(after)) if (!was.has(r)) return r;
+  return null;
+}
+
+/** liveaudit-1130, checker side: the first deleted register store (statement
+ *  -> register) whose register an exception edge out of its list can carry to
+ *  a handler/finalizer read (`exceptionLiveRegisters`), or null. A later plain
+ *  overwrite in the same `try` block does not kill it: the code between may
+ *  throw first. */
+export function exceptionLiveDeletion(fnBody: readonly Stmt[], deleted: ReadonlyMap<Stmt, string>): string | null {
+  if (deleted.size === 0) return null;
+  for (const list of stmtLists(fnBody, { sameFrame: true })) {
+    for (const s of list) {
+      const reg = deleted.get(s);
+      if (reg !== undefined && exceptionLiveRegisters(fnBody, list).has(reg)) return reg;
+    }
+  }
+  return null;
+}
+
 /** A `break`/`continue` inside `s` to a label `s` does not declare (or an
  *  unlabeled one: conservatively an exit). Nested functions are their own
  *  label space and are skipped. */
@@ -3449,7 +3479,10 @@ export function analyzeWith(fnBody: readonly Stmt[], recognise: StoreRecogniser,
       const s = list[k]!;
       const store = recognise(list, k);
       if (store === null) continue;
-      const local = isDeadLocally(list, k + 1, store.reg, isFnBody, exitIsDead && ownLists.has(list));
+      // liveaudit-1130: inside a `try` block the plain overwrite that
+      // `isDeadLocally` takes as a kill may never run (anything between may
+      // throw), and the handler/finalizer then reads the old value.
+      const local = exceptionLiveRegisters(fnBody, list).has(store.reg) ? "unknown" : isDeadLocally(list, k + 1, store.reg, isFnBody, exitIsDead && ownLists.has(list));
       const dead = local === "dead" || (local === "unknown" && identUses(fnBody, store.reg).reads === 0);
       if (!dead) continue;
       deadStores.add(s);

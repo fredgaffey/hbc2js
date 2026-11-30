@@ -17,7 +17,7 @@
 // identity checks are built on: **every** run compares by resolved identity,
 // never by raw register name.
 import type { Expr, Param, Stmt } from "../ast.ts";
-import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, registerUses, propParts } from "../ast.ts";
+import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, liveOnEntry, registerUses, propParts } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type Element = { readonly kind: "lit"; readonly expr: Expr } | { readonly kind: "spread"; readonly source: Expr };
@@ -569,18 +569,17 @@ function freshRegisterName(F: FuncLike): string {
  *  the limit can only cost readability, never correctness. */
 const LIVENESS_SCAN_LIMIT = 500;
 
-/** True when every mention of `name` from `from` onward proves the value
- *  written inside the run is dead: the first statement that mentions it at
- *  all overwrites it without reading it. A read first (or an unresolved
- *  scan) means the run's write is still live. */
+/** True when the value `name` holds at `list[from]` is dead: no read of it
+ *  is reachable before an *unconditional* redefinition (`liveOnEntry`,
+ *  liveaudit-1130 -- a write in an `if` arm, loop body, `try` or `switch`
+ *  case is not a kill; the old scan took any write as one). A mention in a
+ *  nested function, or a window that ends before a sure kill, is live. */
 function deadAfter(list: readonly Stmt[], from: number, name: string): boolean {
-  const limit = Math.min(list.length, from + LIVENESS_SCAN_LIMIT);
-  for (let i = from; i < limit; i++) {
-    const u = identUses([list[i]!], name);
-    if (u.reads > 0 || u.nested > 0) return false;
-    if (u.writes > 0) return true;
-  }
-  return limit === list.length;
+  const rest = list.slice(from, from + LIVENESS_SCAN_LIMIT);
+  if (identUses(rest, name).nested > 0) return false;
+  // Past the window, assume a read (a synthetic `return name`).
+  const probe: readonly Stmt[] = from + LIVENESS_SCAN_LIMIT < list.length ? [...rest, { k: "return", arg: { k: "ident", name } }] : rest;
+  return !liveOnEntry(probe).has(name);
 }
 
 /**

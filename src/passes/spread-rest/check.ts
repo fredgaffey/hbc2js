@@ -5,7 +5,7 @@
 // offset, and the canonical expansion of what was *written* is diffed,
 // through `effectSequence`, against the matched run's real effect sequence.
 import type { Expr, Stmt } from "../ast.ts";
-import { effectSequence, identUses, isSafeIdentifier } from "../ast.ts";
+import { effectSequence, identUses, isSafeIdentifier, newlyLiveOnEntry } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { extractFunc, match } from "./match.ts";
 import type { PropEl, SpreadRestSite } from "./match.ts";
@@ -72,6 +72,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const rescan = match(before, { ...ctx, fnBody });
   if (rescan === null) return { ok: false, reason: "no spread-rest site recomputed from before" };
   const site = rescan.data;
+  // liveaudit-1130: independent of the matcher's deadAfter -- deleting the
+  // run's staging stores must not expose a later read to an older value
+  // (an overwrite in an `if` arm does not kill on the other path).
+  const exposed = newlyLiveOnEntry(before, after);
+  if (exposed !== null) return { ok: false, reason: `spread-rest exposed a read of ${exposed} to an older value` };
 
   if (site.rule === "rest") {
     // §6 item 4: params grew by exactly one `rest` entry; the call's own
