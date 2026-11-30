@@ -373,7 +373,22 @@ export function buildBabelConfigJs(rnVersion: string | null): string {
   return `module.exports = {\n  presets: [${JSON.stringify(preset)}],\n};\n`;
 }
 
-export function buildMetroConfigJs(rnVersion: string | null): string {
+/** `extraPolyfills`: the bundle's own prelude polyfill files
+ *  (docs/specs/29-export.md §4.7, `./src/_hbc/polyfills/fn<N>.js`), in run
+ *  order, appended to the toolchain's default polyfills. None: the plain
+ *  config. */
+export function buildMetroConfigJs(rnVersion: string | null, extraPolyfills: readonly string[] = []): string {
+  const extras =
+    extraPolyfills.length === 0
+      ? null
+      : [
+          `// The bundle's own prelude polyfills (docs/specs/29-export.md §4.7), in the original order.`,
+          `const path = require("node:path");`,
+          `const extraPolyfills = [`,
+          ...extraPolyfills.map((p) => `  path.join(__dirname, ${JSON.stringify(p)}),`),
+          `];`,
+          ``,
+        ];
   if (!isModernRnToolchain(rnVersion)) {
     // Pre-0.73 toolchains have no `@react-native/metro-config` package;
     // `metro-config`'s own loader is the RN-version-agnostic equivalent.
@@ -388,7 +403,16 @@ export function buildMetroConfigJs(rnVersion: string | null): string {
       `const createHash = crypto.createHash;`,
       `crypto.createHash = (algorithm, ...rest) => createHash(algorithm === "md4" ? "sha256" : algorithm, ...rest);`,
       ``,
-      `const config = {};`,
+      ...(extras === null
+        ? [`const config = {};`]
+        : [
+            ...extras,
+            // The RN CLI's own default getPolyfills is replaced by the tree's,
+            // so the RN defaults are named here too.
+            `const config = {`,
+            `  serializer: { getPolyfills: () => [...require("react-native/rn-get-polyfills")(), ...extraPolyfills] },`,
+            `};`,
+          ]),
       ``,
       `module.exports = mergeConfig(getDefaultConfig.getDefaultValues(__dirname), config);`,
       ``,
@@ -397,9 +421,17 @@ export function buildMetroConfigJs(rnVersion: string | null): string {
   return [
     `const { getDefaultConfig, mergeConfig } = require("@react-native/metro-config");`,
     ``,
-    `const config = {};`,
-    ``,
-    `module.exports = mergeConfig(getDefaultConfig(__dirname), config);`,
+    ...(extras === null
+      ? [`const config = {};`, ``, `module.exports = mergeConfig(getDefaultConfig(__dirname), config);`]
+      : [
+          ...extras,
+          `const defaults = getDefaultConfig(__dirname);`,
+          `const config = {`,
+          `  serializer: { getPolyfills: (options) => [...defaults.serializer.getPolyfills(options), ...extraPolyfills] },`,
+          `};`,
+          ``,
+          `module.exports = mergeConfig(defaults, config);`,
+        ]),
     ``,
   ].join("\n");
 }

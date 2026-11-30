@@ -15,7 +15,7 @@ import { astPassHook, passHook } from "../passes/index.ts";
 import type { PassPipelineOptions } from "../passes/index.ts";
 import { helperPrelude } from "../runtime/helpers.ts";
 import { resolveStartupModuleIds, type StringModuleIds } from "./entry.ts";
-import { scanBundleRegistrations, stringModuleIdMap } from "../deps/dscan.ts";
+import { scanBundleRegistrations, scanPreludePolyfills, stringModuleIdMap } from "../deps/dscan.ts";
 import { decodeFunction } from "../disasm/decode.ts";
 import { webpackStartupIds } from "../deps/wscan.ts";
 import type { BundleKind } from "../deps/wscan.ts";
@@ -136,6 +136,11 @@ export interface SplitResult {
    *  `__r(<id>)`, in order (run-before-main modules, then the entry), limited
    *  to ids this split knows. The entry is the last one. */
   readonly startupModuleIds: readonly number[];
+  /** The bundle's prelude polyfills that Metro/RN do not add by themselves
+   *  (docs/specs/29-export.md §4.7), in run order: each one's decompiled
+   *  function printed as `function __hbc_polyfill(...)`, plus the runtime
+   *  helper names its text uses. */
+  readonly preludePolyfills: readonly { readonly fn: number; readonly code: string; readonly helpers: readonly string[] }[];
   /** Which module system the bundle uses (spec 32/36): `metro` (`__d`),
    *  `webpack` (a Re.Pack/webpack runtime's module object; the export
    *  registry then calls factories as `(module, exports, require)`), or
@@ -562,5 +567,25 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
   );
 
   const startupModuleIds = startupIds.filter((id) => known.has(id));
-  return { files, modules, entryModuleId: resolvedEntry, startupModuleIds, bundleKind, diagnostics, functionRanges, module, analysis, helpersUsed };
+  const preludePolyfills: { fn: number; code: string; helpers: string[] }[] = [];
+  if (bundleKind !== "webpack") {
+    for (const p of scanPreludePolyfills(module, decodeFunction)) {
+      if (p.kind !== "extra") continue;
+      const fnStmt = bodies.get(p.fn);
+      if (!isFuncStmt(fnStmt)) {
+        diagnostics.push(`prelude polyfill fn#${p.fn} was not emitted; the export leaves it out`);
+        continue;
+      }
+      const named = { ...fnStmt, name: "__hbc_polyfill" };
+      const text = printProgram([named], printOpts);
+      const extra = pullReferencedFunctions(text, module.header.globalCodeIndex, (idx) => {
+        const f = bodies.get(idx);
+        return isFuncStmt(f) ? f : undefined;
+      }, (f) => printProgram([f], printOpts), (idx) => diagnostics.push(`prelude polyfill fn#${p.fn}: fn#${idx} is referenced but not declared in its file`));
+      const code = extra.length > 0 ? printProgram([{ ...named, body: withExtraDeclarations(named.body, extra) }], printOpts) : text;
+      const helpers = [...new Set([...code.matchAll(/\b(__hbc_[A-Za-z0-9_$]+)/g)].map((m) => m[1]!))].filter((n) => n !== "__hbc_polyfill").sort();
+      preludePolyfills.push({ fn: p.fn, code, helpers });
+    }
+  }
+  return { files, modules, entryModuleId: resolvedEntry, startupModuleIds, preludePolyfills, bundleKind, diagnostics, functionRanges, module, analysis, helpersUsed };
 }

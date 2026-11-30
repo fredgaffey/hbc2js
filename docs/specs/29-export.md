@@ -418,6 +418,31 @@ exports and bundles offline (`tests/gate/export/build.test.ts`, sweep tier).
 Limit: this proves the tree's sources transform and resolve, not that the
 original toolchain would; that is a property of the original app's own pins.
 
+### 4.7 Prelude polyfills: the bundle's own, carried as decompiled code
+
+Problem: Metro runs polyfills before any `__d`: its own require polyfill, the
+RN defaults (console, error-guard, and Object.es7 before RN 0.70), and
+whatever the app's toolchain added through `serializer.getPolyfills`. Expo adds
+more (its `$$require_external` shim and a web-streams polyfill that defines
+`globalThis.ReadableStream`). The export's `metro.config.js` used the plain RN
+defaults, so those extras never ran. Corpus app a11 booted DIVERGENT (1222 vs
+1220 factories): with no `ReadableStream`, axios took another fetch branch and
+the AbortController polyfill module never loaded. Choice: `splitProject`
+reads the global function up to the first `__d` reference and lists every
+closure it creates and calls there (`scanPreludePolyfills`, `src/deps/dscan.ts`).
+Metro's require polyfill and the RN defaults are recognised by their strings
+(`__r`+`__d`, `nativeLoggingHook`, `ErrorUtils`, `Object.entries called on
+non-object`); Metro and RN add those itself. Each remaining one is written as
+`src/_hbc/polyfills/fn<N>.js`: the decompiled function with its runtime
+helpers inline, called with Metro's polyfill `global`. `metro.config.js` then
+sets `serializer.getPolyfills` to the defaults plus those files, in the
+original order. A tree with no extras keeps the plain config. Rejected:
+finding the matching Expo version and installing its polyfills. That depends
+on version resolution, which can be wrong (a11 resolved RN 0.78.3 for an RN
+0.81.5 build). It needs `expo` installed, and it still misses a polyfill that
+the app added itself. The decompiled code is what the bundle actually ran.
+Proof: `tests/gate/export/prelude-polyfills.test.ts`.
+
 ## 5. Library substitution — real imports where the evidence supports one
 
 ### 5.1 The granularity problem, stated honestly

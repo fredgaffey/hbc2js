@@ -1,3 +1,4 @@
+import { helperPrelude } from "../runtime/helpers.ts";
 import { createHash } from "node:crypto";
 import { progress, progressEnabled } from "../util/progress.ts";
 import { Worker } from "node:worker_threads";
@@ -376,7 +377,22 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
   files.set("package.json", `${JSON.stringify(buildPackageJson({ appName: appName.name, report, rnVersion: rn.version }), null, 2)}\n`);
   files.set("app.json", `${JSON.stringify(buildAppJson(appName.name), null, 2)}\n`);
   files.set("babel.config.js", buildBabelConfigJs(rn.version));
-  files.set("metro.config.js", buildMetroConfigJs(rn.version));
+  // §4.7: the bundle's own prelude polyfills, run by Metro before any module.
+  const polyfillPaths: string[] = [];
+  for (const p of splitResult.preludePolyfills) {
+    const path = `src/_hbc/polyfills/fn${p.fn}.js`;
+    const helpers = helperPrelude(p.helpers);
+    files.set(path, [
+      `// hbc2js export -- prelude polyfill (source fn#${p.fn}), run by Metro before any module (docs/specs/29-export.md §4.7).`,
+      `// Metro wraps this file in function (global) { ... }.`,
+      ...(helpers.code.length > 0 ? [helpers.code] : []),
+      p.code.trimEnd(),
+      `__hbc_polyfill.call(undefined, global);`,
+      ``,
+    ].join("\n"));
+    polyfillPaths.push(`./${path}`);
+  }
+  files.set("metro.config.js", buildMetroConfigJs(rn.version, polyfillPaths));
   // The entry module's REAL export-tree path — never assume it landed at a
   // fixed `src/index.js` (see `buildIndexJs`'s own comment): a substituted-
   // away entry module (unlikely in practice but not provably impossible)

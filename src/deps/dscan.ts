@@ -202,3 +202,66 @@ export function scanBundleRegistrations(mod: HbcModule, decode: (mod: HbcModule,
   for (const idx of children) out.push(...scanRaw(mod, decode(mod, idx)));
   return numberRegistrations(out);
 }
+
+/** A prelude polyfill: a closure the global function creates and calls
+ *  before its first `__d` reference (docs/specs/29-export.md §4.7). `kind`
+ *  names the bundler defaults Metro and RN add by themselves; anything else
+ *  is `"extra"` (Expo's, or the app's own `serializer.getPolyfills`). */
+export interface PreludePolyfill {
+  readonly fn: number;
+  readonly kind: "metro-require" | "rn-console" | "rn-error-guard" | "rn-object-es7" | "extra";
+}
+
+/** Every string a function and its nested closures reference. */
+function stringsUnder(mod: HbcModule, decode: (mod: HbcModule, index: number) => DecodedFunction, root: number): Set<string> {
+  const out = new Set<string>();
+  const seen = new Set<number>([root]);
+  const todo = [root];
+  while (todo.length > 0) {
+    const fn = decode(mod, todo.pop()!);
+    for (const insn of fn.instructions) {
+      for (const op of insn.operands) {
+        if (op.role === "string") {
+          const s = mod.strings.get(op.value);
+          if (s !== undefined) out.add(s);
+        } else if (op.role === "function" && !seen.has(op.value) && op.value < mod.functions.length) {
+          seen.add(op.value);
+          todo.push(op.value);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function scanPreludePolyfills(mod: HbcModule, decode: (mod: HbcModule, index: number) => DecodedFunction): PreludePolyfill[] {
+  if (mod.functions.length === 0) return [];
+  const globalIndex = mod.header.globalCodeIndex;
+  const globalFn = decode(mod, globalIndex);
+  const closureIn = new Map<number, number>();
+  const called: number[] = [];
+  for (const insn of globalFn.instructions) {
+    const ops = insn.operands;
+    if (ops.some((o) => o.role === "string" && isDefineGlobalName(mod.strings.get(o.value)))) break;
+    if ((insn.name === "CreateClosure" || insn.name === "CreateClosureLongIndex") && ops[0]?.role === "reg") {
+      const fnOp = ops.find((o) => o.role === "function");
+      if (fnOp !== undefined) closureIn.set(ops[0].value, fnOp.value);
+      continue;
+    }
+    if (insn.name.startsWith("Call") && ops[1]?.role === "reg") {
+      const fn = closureIn.get(ops[1].value);
+      if (fn !== undefined && fn !== globalIndex && !called.includes(fn)) called.push(fn);
+    }
+    if (ops[0]?.role === "reg") closureIn.delete(ops[0].value);
+  }
+  return called.map((fn) => {
+    const s = stringsUnder(mod, decode, fn);
+    const kind: PreludePolyfill["kind"] =
+      s.has("__r") && s.has("__d") ? "metro-require"
+        : s.has("nativeLoggingHook") ? "rn-console"
+          : s.has("ErrorUtils") ? "rn-error-guard"
+            : s.has("Object.entries called on non-object") ? "rn-object-es7"
+              : "extra";
+    return { fn, kind };
+  });
+}
