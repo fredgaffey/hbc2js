@@ -51,7 +51,7 @@
 //     fabricate a seam (§4.3's "a false seam is worse than a missing one").
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FunctionRow, GlobalRow, StringRow, StringUseRow, StringUseRole } from "../artifact/schema.ts";
+import type { FunctionRow, GlobalRow, HostMemberRow, StringRow, StringUseRow, StringUseRole } from "../artifact/schema.ts";
 import { labelSeamParty } from "./classify-party.ts";
 import {
   nativeHeader,
@@ -74,6 +74,15 @@ export interface SeamJsTables {
    *  merely reads a captured local can still be anchored via the ancestor
    *  that bound it (see `anchorFns` below). */
   readonly functions: readonly FunctionRow[];
+  /** `index/host-members.jsonl` (`src/artifact/host-members.ts`), absent on
+   *  an older artifact. When present it is the receiver evidence for the
+   *  NativeModules/TurboModuleRegistry channels: a `js-only` row there needs
+   *  a host-member row (a plain property read that merely co-occurs with the
+   *  host is no longer a candidate module), while an exact-name co-occurrence
+   *  with a native module still links (`resolved:"string-only"`) — the walk
+   *  cannot see a receiver through a captured local, so linking keeps the
+   *  loose rule and only the unmatched tail is tightened. */
+  readonly hostMembers?: readonly HostMemberRow[];
 }
 
 /** The host anchors, and which string-use role carries a module NAME for each.
@@ -177,12 +186,13 @@ function candidatesByFn(js: SeamJsTables, channel: (typeof CHANNELS)[number]): M
   return out;
 }
 
-function evidence(sids: ReadonlySet<number>, fns: ReadonlySet<number>): SeamJsEvidence {
+function evidence(sids: ReadonlySet<number>, fns: ReadonlySet<number>, pointsTo = false): SeamJsEvidence {
   return {
     stringUses: [...sids].sort((a, b) => a - b).map((s) => `sid:${s}`),
     callSites: [...fns].sort((a, b) => a - b).map((f) => `fn:${f}`),
-    // See this file's KNOWN GAP note: no materialised receiver exists yet.
-    resolved: "string-only",
+    // `points-to`: the module name was read off a proven host value
+    // (`index/host-members.jsonl`); otherwise see this file's KNOWN GAP note.
+    resolved: pointsTo ? "points-to" : "string-only",
   };
 }
 
@@ -212,6 +222,19 @@ export function buildSeams(js: SeamJsTables | null, modules: readonly NativeModu
   if (js !== null) {
     for (const channel of CHANNELS) {
       const perFn = candidatesByFn(js, channel);
+      // Receiver evidence (see `SeamJsTables.hostMembers`): merged into the
+      // per-function names so methods read alongside are still matched.
+      const hostRows = js.hostMembers?.filter((r) => r.host === channel.channel);
+      const strict = hostRows !== undefined && (channel.channel === "NativeModules" || channel.channel === "TurboModuleRegistry");
+      const hostBacked = new Set<string>();
+      for (const r of hostRows ?? []) {
+        const text = js.strings.get(r.sid);
+        if (text === undefined || text.length === 0) continue;
+        hostBacked.add(text);
+        const names = perFn.get(r.fn) ?? new Map<string, number>();
+        if (!names.has(text)) names.set(text, r.sid);
+        perFn.set(r.fn, names);
+      }
 
       // Names seen in this channel: name -> {fns, sids}.
       const refs = new Map<string, { fns: Set<number>; sids: Set<number> }>();
@@ -240,12 +263,12 @@ export function buildSeams(js: SeamJsTables | null, modules: readonly NativeModu
         const ref = refs.get(name)!;
         const mods = byName.get(name);
         if (mods === undefined) {
-          if (consumedAsMethod.has(name)) continue;
+          if (strict ? !hostBacked.has(name) : consumedAsMethod.has(name)) continue;
           emit({
             key: `seam:${name}`,
             jsName: name,
             jsMethod: null,
-            jsEvidence: evidence(ref.sids, ref.fns),
+            jsEvidence: evidence(ref.sids, ref.fns, hostBacked.has(name)),
             native: null,
             status: "js-only",
             channel: channel.channel,
@@ -275,7 +298,7 @@ export function buildSeams(js: SeamJsTables | null, modules: readonly NativeModu
               key: `seam:${name}`,
               jsName: name,
               jsMethod: null,
-              jsEvidence: evidence(ref.sids, ref.fns),
+              jsEvidence: evidence(ref.sids, ref.fns, hostBacked.has(name)),
               native: { module: mod.key, method: null },
               status: "linked",
               channel: channel.channel,
@@ -290,7 +313,7 @@ export function buildSeams(js: SeamJsTables | null, modules: readonly NativeModu
               key: `seam:${name}.${methodName}`,
               jsName: name,
               jsMethod: methodName,
-              jsEvidence: evidence(seen.sids, seen.fns),
+              jsEvidence: evidence(seen.sids, seen.fns, hostBacked.has(name)),
               native: { module: mod.key, method: nativeMethod.nativeMethod },
               status: "linked",
               channel: channel.channel,
@@ -335,6 +358,7 @@ export function readJsSeamTables(artifactDir: string): SeamJsTables | null {
   const usesPath = join(artifactDir, "index", "string-uses.jsonl");
   const globalsPath = join(artifactDir, "index", "globals.jsonl");
   const functionsPath = join(artifactDir, "index", "functions.jsonl");
+  const hostMembersPath = join(artifactDir, "index", "host-members.jsonl");
   if (!existsSync(stringsPath) || !existsSync(usesPath) || !existsSync(globalsPath) || !existsSync(functionsPath)) return null;
   const parsed = JSON.parse(readFileSync(stringsPath, "utf8")) as { entries?: readonly StringRow[] };
   const strings = new Map<number, string>();
@@ -346,6 +370,7 @@ export function readJsSeamTables(artifactDir: string): SeamJsTables | null {
     stringUses: parseJsonl(readFileSync(usesPath, "utf8")) as StringUseRow[],
     globals: parseJsonl(readFileSync(globalsPath, "utf8")) as GlobalRow[],
     functions: parseJsonl(readFileSync(functionsPath, "utf8")) as FunctionRow[],
+    ...(existsSync(hostMembersPath) ? { hostMembers: parseJsonl(readFileSync(hostMembersPath, "utf8")) as HostMemberRow[] } : {}),
   };
 }
 

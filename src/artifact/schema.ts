@@ -21,7 +21,7 @@ export const ARTIFACT_SCHEMA = "hbc2js-artifact/1";
  *  someone picks it up (documented at its own section, not moved here). */
 export const INDEX_SCHEMA = "hbc2js-index/2";
 
-export type IndexKind = "functions" | "calls" | "calls-resolved" | "strings" | "string-uses" | "globals" | "native" | "modules" | "ranges";
+export type IndexKind = "functions" | "calls" | "calls-resolved" | "strings" | "string-uses" | "globals" | "native" | "modules" | "ranges" | "host-members";
 
 /** §1.1: every index file's first line. */
 export interface IndexHeader {
@@ -44,6 +44,18 @@ export function indexHeader(kind: Exclude<IndexKind, "ranges">): IndexHeader {
 
 export function rangesHeader(renderHash: string): RangesHeader {
   return { schema: INDEX_SCHEMA, kind: "ranges", renderIndependent: false, renderHash };
+}
+
+// ---- host-members.jsonl (spec 27 §L3 receiver tracking) -------------------
+/** One member name read off a value PROVEN to be a native host
+ *  (`src/artifact/host-members.ts`): `NativeModules.X` (`sid` = "X"), or the
+ *  string literal of a `TurboModuleRegistry.get/getEnforcing("X")` call. `n`
+ *  counts the sites in `fn`. Optional on read (an older artifact has none). */
+export interface HostMemberRow {
+  readonly fn: number;
+  readonly host: "NativeModules" | "TurboModuleRegistry";
+  readonly sid: number;
+  readonly n: number;
 }
 
 // ---- §2.1 functions.jsonl --------------------------------------------------
