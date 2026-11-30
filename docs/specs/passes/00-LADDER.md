@@ -55,7 +55,7 @@ front end collapses the dispatcher. The obfuscation rung that remains is
 
 | Rung | Catalogue row(s) | Fixtures | Versions | Recognises → emits | Status |
 |---|---|---|---|---|---|
-| `expr-rebuild` | R1 (§7.2) | all | all | single-def/single-use register in one statement list → inlined expression; `let` only for values live across a boundary; `rX = rX` dropped | done |
+| `expr-rebuild` | R1 (§7.2) | all | all | single-def/single-use register in one statement list → inlined expression; `let` only for values live across a boundary; `rX = rX` dropped | done; **2026-11-30**: a checker-rejected candidate is skipped instead of abandoning its whole list (spec 02 §9, `tools/passes/refusal-census.ts`; rn-template 1,404 abandoned lists -> 0) |
 | `global-access` | R2 | 19, all | all | `r = globalThis; if (!("x" in r)) throw ReferenceError; r.x` → `x`; `hasOwnProperty(globalThis,"d") ‖ globalThis.d = undefined` → `var d` | done |
 | `call-shape` | R3 (+ builtins table) | all | all | `Reflect.apply(f, undefined, [a])` → `f(a)`; `Reflect.apply(o.m, o, [a])` → `o.m(a)`; `Reflect.construct(C, [a])` → `new C(a)`; `functionPrototypeCall/Apply` helpers → `.call/.apply` | done |
 | `fn-naming` | R4 | all | all | `_fnN` whose bytecode name is a valid, unshadowed identifier → that name; `_fnN` assigned once to `o.key`/`var k` → `key` | done |

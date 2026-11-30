@@ -1992,7 +1992,28 @@ function namesTouching(list: readonly Stmt[]): ReadonlySet<string> {
  *  defUse(after)) …` — returns the first offending register name, or
  *  `null`. `head`/`tailBefore`/`tailAfter` are the reference-equal split
  *  points `expressionOnlyCheck` already found for the effect-sequence half. */
-function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean): string | null {
+/** `dry` (the expr-rebuild prefilter, spec 02 section 9): judge a candidate
+ *  `after` that will be DISCARDED without leaving any trace in the shared
+ *  lineage. The mid-region walk re-keys statements `after` shares with
+ *  `before` (an R1a fold's in-between statements), so a discarded `after`
+ *  would otherwise corrupt `before`'s cached positions for every later
+ *  check. Every key written is restored, and `after` is not cached. */
+function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, dry = false): string | null {
+  if (!dry) return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, null);
+  const saved: Array<readonly [Stmt, number | undefined]> = [];
+  try {
+    return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, saved);
+  } finally {
+    const { posOf } = keyedDefUseCache.get(before)!;
+    for (let k = saved.length - 1; k >= 0; k--) {
+      const [st, old] = saved[k]!;
+      if (old === undefined) posOf.delete(st);
+      else posOf.set(st, old);
+    }
+  }
+}
+
+function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, saved: Array<readonly [Stmt, number | undefined]> | null): string | null {
   const { du: duBefore, posOf, violating: violatingBefore } = keyedDefUseCache.get(before) ?? coldKeyedDefUse(before);
 
   // `aKey` is deliberately `posOf(before[head])` — the *old* mid region's
@@ -2021,7 +2042,7 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
   // is ever violated, and the honest fallback for the rare pure-append edge
   // case above.
   if ((head < before.length && aKey === undefined) || (tailAfter < after.length && bKey === undefined)) {
-    coldKeyedDefUse(after);
+    if (saved === null) coldKeyedDefUse(after);
     return readBeforeDefBruteForceReference(before, after, carry);
   }
 
@@ -2032,6 +2053,7 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
     const key = bKey === undefined ? (prev ?? -KEY_GAP) + KEY_GAP : prev === undefined ? bKey - KEY_GAP / 2 : (prev + bKey) / 2;
     if (key === prev || key === bKey) degenerate = true; // float precision exhausted (astronomically rare)
     prev = key;
+    if (saved !== null) saved.push([s, posOf.get(s)]);
     posOf.set(s, key); // same lineage: append-only, never overwrites an existing statement's key
     return key;
   });
@@ -2039,7 +2061,7 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
     // Thousands of splices landing in the exact same gap: drop the cached
     // lineage and pay one full recompute, same as a cold call for a fresh
     // list — always sound, just not `O(changed region)` this one time.
-    coldKeyedDefUse(after);
+    if (saved === null) coldKeyedDefUse(after);
     return readBeforeDefBruteForceReference(before, after, carry);
   }
 
@@ -2074,7 +2096,7 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
     const entry = merged.get(name);
     if (entry !== undefined && isViolating(entry)) violating.add(name);
   }
-  keyedDefUseCache.set(after, { du: merged, posOf, violating }); // same lineage: `posOf` is carried forward, not copied
+  if (saved === null) keyedDefUseCache.set(after, { du: merged, posOf, violating }); // same lineage: `posOf` is carried forward, not copied
   // Only a violation the rewrite introduced refuses (docs/specs/passes/
   // 04-call-shape.md section 10, >3-argument `f.call`): a name already read
   // before its first def in `before` (a register live into this list, then
@@ -2097,13 +2119,14 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
     if (violatingBefore.has(name) && bef !== undefined && aft !== undefined) {
       const fb = Math.min(...bef.defs);
       if (fb === Math.min(...aft.defs) && outside(fb)) continue;
-      // Prefix-only live-in (ladder-1130): every read that precedes the
-      // first def, in `before` and in `after`, lies in the unchanged
-      // prefix. The live-in value is then read by exactly the same
-      // statements in both, wherever the first def itself moved to (a dead
-      // first def deleted, a self-reading def folded into the next one).
+      // Prefix-only live-in (ladder-1130): the rewrite deleted the first
+      // def (a dead store), so `after`'s first def is an unchanged suffix
+      // statement, and every read that precedes the first def, in `before`
+      // and in `after`, lies in the unchanged prefix. The live-in value is
+      // then read by exactly the same statements in both. A first def that
+      // is itself rewritten stays refused (rt-fcall4).
       const fa = Math.min(...aft.defs);
-      if (aKey !== undefined && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
+      if (aKey !== undefined && bKey !== undefined && fa >= bKey && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
     }
     return name;
   }
@@ -2153,7 +2176,7 @@ function readBeforeDefBruteForceReference(before: readonly Stmt[], after: readon
       if (carried) continue;
       // Prefix-only live-in (mirrors `incrementalReadBeforeDef`): head
       // positions are identical in both walks (same prefix objects).
-      const prefixOnly = head < before.length && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
+      const prefixOnly = head < before.length && ta < after.length && firstDef >= tailA && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
       if (prefixOnly) continue;
     }
     return name;
@@ -2181,6 +2204,9 @@ export interface ExpressionOnlyOptions {
    *  whose unfolded lowering super-call, inline-new and private-fields
    *  match (docs/specs/passes/02-expr-rebuild.md, "Carried live-in reads"). */
   readonly carryLiveIn?: boolean;
+  /** The candidate `after` will be discarded: leave the shared incremental
+   *  def-use cache exactly as it was (spec 02 section 9's prefilter). */
+  readonly dryRun?: boolean;
 }
 
 export function expressionOnlyCheck(before: readonly Stmt[], after: readonly Stmt[], opts: ExpressionOnlyOptions = {}): CheckResult {
@@ -2212,7 +2238,7 @@ export function expressionOnlyCheck(before: readonly Stmt[], after: readonly Stm
   const eb = JSON.stringify(effectSequence(before.slice(head, tailBefore)));
   const ea = JSON.stringify(effectSequence(after.slice(head, tailAfter)));
   if (eb !== ea) return { ok: false, reason: "the rewrite changed the observable effect sequence" };
-  const violation = incrementalReadBeforeDef(before, after, head, tailBefore, tailAfter, carry);
+  const violation = incrementalReadBeforeDef(before, after, head, tailBefore, tailAfter, carry, opts.dryRun === true);
   if (_expressionOnlyCheckDiffProbe !== null) _expressionOnlyCheckDiffProbe(before, after, readBeforeDefBruteForceReference(before, after, carry), violation);
   if (violation !== null) return { ok: false, reason: `${violation} is read before its first def in the rewrite` };
   return { ok: true };
