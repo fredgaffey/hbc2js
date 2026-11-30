@@ -788,6 +788,39 @@ webs), `expr-rebuild` (`tryDA` treats the end of a list as not-dead, falling
 back to whole-function use counts) and `array-literal` (in-run reads only) are
 not affected.
 
+## 8.7 Header-committed stage registers: a copy, not a refusal (destrreg-1130)
+
+hermesc v96+ lowers `const [on, setOn] = f()` with a captured `on` by
+staging each element in a register and committing it at the *next* unit's
+head (`L1: { _e0_0 = r7; ... }`); code after the run may read the stage
+register again (fixture 630's hooks-style `[r7, r6]` deps array). 3a531a80
+correctly refused such patterns (dropping the run loses `r7`), which cost
+the react-navigation example ~89 matched anchors. The matcher now keeps the
+pattern and re-emits `r7 = _e0_0;` right after it when all of: `_e0_0` is a
+non-register name this function declares; it is bound or written exactly
+once anywhere in the function **including nested closures** (counted by a
+dedicated walk, memoised per body: `identUses` folds a nested-closure write
+into `nested`, which reads also bump, so it cannot prove this); that write
+is the header `_e0_0 = r7` heading a unit block; the run writes `r7`
+nowhere from that block on; and `r7` is not live into an exception handler.
+Soundness: the slot is in this function's own environment, so every writer
+is lexically inside `fnBody`; with one write, no iterator callback or later
+code can change it, so at the run's end `_e0_0 === r7` on every normal exit,
+and the copy only runs on normal exit (hence the handler condition). The
+checker re-derives the site with the matcher, then re-verifies each copy
+from `before` with its own write count and statement-order scan. Negatives:
+`destructure.test.ts` "§8.7" (slot written twice at top level / in a nested
+closure, undeclared slot, register live into a handler, tampered or dropped
+copy). v84/v94 never needed the copy: they destructure into registers and
+commit the slots after the close block.
+
+Measured (`tools/passes/destructure-refusals.ts`, react-navigation example):
+matched anchors 344 -> 390, printed `__hbc_iterBegin` 198 -> 152, array
+patterns 297 -> 343 (before 3a531a80: 98 iterBegin, 397 patterns, so ~46 anchors
+are still refused; the nested-closure write check changed none of them).
+Classifying that remainder (the ~10 lost to #37634's `continuationAfter` /
+`runWriteEscapes`, and the rest) is open.
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
