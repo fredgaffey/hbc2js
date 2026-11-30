@@ -100,7 +100,7 @@ which prints it directly as "HBC bytecode version").
 | **84** | **`hermes-engine-cli@0.8.1`** (also `0.9.0`–`0.11.0`) | RN 0.64–0.69 | **Used by `tools/get-hermesc.sh 84`.** Also ships `hbcdump`, `hdb`, `hermes` (interpreter), `hermes-repl`. |
 | 85 | `react-native@0.69.6` (`sdks/hermesc/`) | RN 0.69 | react-native itself started bundling hermesc here |
 | 89 | `react-native@0.70.15` | RN 0.70 | |
-| 90 | `react-native@0.71.19` | RN 0.71 | |
+| **90** | **`react-native@0.71.19`** (`sdks/hermesc/`) | RN 0.71 | **Used by `tools/get-hermesc.sh 90`** for the `tests/fixtures/hbc90/` parse fixture only (not part of the construct matrix). |
 | **94** | **`react-native@0.72.17`** (`sdks/hermesc/`) | RN 0.72 | **Used by `tools/get-hermesc.sh 94`. Byte-identical to `tests/fixtures/hermes-dec-sample/v94.hbc`** — see verification below. |
 | **96** | **`react-native@0.73.11`** (`sdks/hermesc/`) | RN 0.73 | **Used by `tools/get-hermesc.sh 96`.** Bytecode version 96 spans several years and both distribution mechanisms (`react-native@0.73.11` through `0.81.6`, and later `hermes-compiler@0.14.0`–`0.17.0` — the RN→hermes-compiler split at RN 0.83 happened without a version bump); `0.73.11` was picked as the earliest/closest-to-v94 point in that range.See "v96: opcode table and layout" below. |
 | **98** | **`hermes-compiler@250829098.0.10`** (also `.0.0`–`.0.17`, `latest` dist-tag family) | RN 0.86–0.87 (current `latest`) | **Used by `tools/get-hermesc.sh 98`. Every published `250829098.0.x` patch probed (`.0.0-alpha.1`, `.0.0`, `.0.10`, `.0.14` — the exact version `react-native@0.86.0` depends on, `.0.17`) emits the "98-late" (class E, v99-shaped) header layout, never "98-early" (class D, v97-shaped) — see below.** |

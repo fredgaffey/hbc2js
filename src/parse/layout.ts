@@ -32,6 +32,8 @@ function candidatesForVersion(version: number): { layouts: readonly LayoutClass[
   if (version <= 83) return { layouts: ["A"], opcodeTables: [] };
   if (version === 84) return { layouts: ["B"], opcodeTables: ["hbc84"] };
   if (version <= 86) return { layouts: ["B"], opcodeTables: [] };
+  // RN 0.71 line; every hermes-*-RNv0.71.* tag shares one BytecodeList.def.
+  if (version === 90) return { layouts: ["C"], opcodeTables: ["hbc90"] };
   if (version === 94) return { layouts: ["C"], opcodeTables: ["hbc94"] };
   if (version === 96) return { layouts: ["C"], opcodeTables: ["hbc96"] };
   if (version <= 96) return { layouts: ["C"], opcodeTables: [] };
@@ -54,6 +56,7 @@ function candidatesForVersion(version: number): { layouts: readonly LayoutClass[
  *  already-established fact, not guessing on version. */
 const OPCODE_TABLE_LAYOUT: Readonly<Record<OpcodeTableId, LayoutClass>> = {
   hbc84: "B",
+  hbc90: "C",
   hbc94: "C",
   hbc96: "C",
   "hbc98-2024": "D",

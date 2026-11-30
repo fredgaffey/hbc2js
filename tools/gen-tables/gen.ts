@@ -22,6 +22,7 @@ interface TablePin {
 
 const PINS: readonly TablePin[] = [
   { id: "hbc84", bytecodeVersion: 84 },
+  { id: "hbc90", bytecodeVersion: 90 },
   { id: "hbc94", bytecodeVersion: 94 },
   { id: "hbc96", bytecodeVersion: 96 },
   { id: "hbc98-2024", bytecodeVersion: 98 },

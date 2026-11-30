@@ -115,7 +115,7 @@ export function parseHbc(bytes: Uint8Array, options: ParseOptions = {}): HbcModu
     ? parseFunctionSourceTable(bytes, sections, header.functionSourceCount, header.functionCount, header.stringCount)
     : [];
 
-  const debugInfo = parseDebugInfo(bytes, sections, header.debugInfoOffset, layout.layoutClass);
+  const debugInfo = parseDebugInfo(bytes, sections, header.debugInfoOffset, layout.layoutClass, header.version);
 
   const footerSha1 = bytes.subarray(header.fileLength - 20, header.fileLength);
   if (options.verifyFooter === true) {

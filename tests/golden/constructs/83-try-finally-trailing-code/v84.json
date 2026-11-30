@@ -10,10 +10,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 0,
-        "textifiedCallees": 1
+        "textifiedCallees": null
       },
       "exceptionHandlers": [
         {
@@ -50,10 +50,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 58,
-        "textifiedCallees": 77
+        "textifiedCallees": null
       },
       "exceptionHandlers": [
         {
@@ -119,10 +119,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 77,
-        "textifiedCallees": 96
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -153,10 +153,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 96,
-        "textifiedCallees": 115
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -187,10 +187,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 115,
-        "textifiedCallees": 134
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -221,10 +221,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 134,
-        "textifiedCallees": 1
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {

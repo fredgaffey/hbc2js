@@ -2,6 +2,7 @@
 // docs/specs/01-parser.md §5.5 — table id -> table, selection helpers, startup asserts.
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import { HBC84 } from "./generated/opcodes-hbc84.ts";
+import { HBC90 } from "./generated/opcodes-hbc90.ts";
 import { HBC94 } from "./generated/opcodes-hbc94.ts";
 import { HBC96 } from "./generated/opcodes-hbc96.ts";
 import { HBC98_2024 } from "./generated/opcodes-hbc98-2024.ts";
@@ -9,6 +10,7 @@ import { HBC98_LATE } from "./generated/opcodes-hbc98-late.ts";
 import { HBC99_FEB2026 } from "./generated/opcodes-hbc99-feb2026.ts";
 import { HBC99_MAR2026 } from "./generated/opcodes-hbc99-mar2026.ts";
 import { HBC84 as BUILTIN_HBC84 } from "./generated/builtins-hbc84.ts";
+import { HBC90 as BUILTIN_HBC90 } from "./generated/builtins-hbc90.ts";
 import { HBC94 as BUILTIN_HBC94 } from "./generated/builtins-hbc94.ts";
 import { HBC96 as BUILTIN_HBC96 } from "./generated/builtins-hbc96.ts";
 import { HBC98_2024 as BUILTIN_HBC98_2024 } from "./generated/builtins-hbc98-2024.ts";
@@ -23,6 +25,7 @@ import type { BuiltinTable, OpcodeTable, OpcodeTableId, TypeOfIsTable } from "./
 
 const OPCODE_TABLES: Readonly<Record<OpcodeTableId, OpcodeTable>> = {
   hbc84: HBC84,
+  hbc90: HBC90,
   hbc94: HBC94,
   hbc96: HBC96,
   "hbc98-2024": HBC98_2024,
@@ -33,6 +36,7 @@ const OPCODE_TABLES: Readonly<Record<OpcodeTableId, OpcodeTable>> = {
 
 const BUILTIN_TABLES: Readonly<Record<OpcodeTableId, BuiltinTable>> = {
   hbc84: BUILTIN_HBC84,
+  hbc90: BUILTIN_HBC90,
   hbc94: BUILTIN_HBC94,
   hbc96: BUILTIN_HBC96,
   "hbc98-2024": BUILTIN_HBC98_2024,
@@ -48,6 +52,7 @@ const BUILTIN_TABLES: Readonly<Record<OpcodeTableId, BuiltinTable>> = {
  */
 const TYPEOFIS_TABLES: Readonly<Record<OpcodeTableId, TypeOfIsTable | null>> = {
   hbc84: null,
+  hbc90: null,
   hbc94: null,
   hbc96: null,
   "hbc98-2024": null,
@@ -113,6 +118,25 @@ export function verifyTables(): void {
   for (const id of ALL_OPCODE_TABLE_IDS) assertCommon(OPCODE_TABLES[id]);
 
   assertLength(OPCODE_TABLES.hbc84, 185);
+
+  // Spot-checks verified against `hermesc -O -dump-bytecode` of RN 0.71.19's own
+  // compiler on tests/fixtures/hbc90 (see tests/gate/parse/hbc90.test.ts).
+  assertLength(OPCODE_TABLES.hbc90, 190);
+  assertNames(OPCODE_TABLES.hbc90, {
+    GetGlobalObject: 48,
+    CreateEnvironment: 50,
+    DeclareGlobalVar: 51,
+    PutById: 57,
+    Ret: 90,
+    Catch: 91,
+    CreateAsyncClosure: 102,
+    LoadConstBigInt: 111,
+    GetArgumentsPropByVal: 127,
+    ReifyArguments: 129,
+    CreateRegExp: 130,
+    SwitchImm: 131,
+  });
+  assertBuiltin("hbc90", "spawnAsync", 51);
 
   assertLength(OPCODE_TABLES.hbc94, 192);
   assertNames(OPCODE_TABLES.hbc94, {

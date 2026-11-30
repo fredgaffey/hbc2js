@@ -12,8 +12,8 @@ function sentinel(v: number): number | null {
   return v === NONE ? null : v;
 }
 
-/** Reads the per-function DebugOffsets sub-section. `size` is 4 (v>=97), 8 (v<=83)
- *  or 12 (v84-96) — docs/HBC-FORMAT.md §4. Advances the reader past it. */
+/** Reads the per-function DebugOffsets sub-section. `size` is 4 (v>=97), 8
+ *  (v<=90) or 12 (v91-96) — docs/HBC-FORMAT.md §4. Advances the reader past it. */
 export function readDebugOffsets(r: BinaryReader, size: 4 | 8 | 12): DebugOffsets {
   if (size === 4) {
     const sourceLocations = r.u32();
@@ -39,27 +39,32 @@ export function readDebugOffsets(r: BinaryReader, size: 4 | 8 | 12): DebugOffset
  *    - class A/B (<=86, commit c2cd9e38 for v84): 5 fields, ending in a single
  *      `lexicalDataOffset` — `{filenameCount, filenameStorageSize, fileRegionCount,
  *      lexicalDataOffset, debugDataSize}`.
- *    - class C (87-96, commit 1c717488 for v94): 7 fields — the `lexicalDataOffset`
+ *    - class C (91-96, commit 1c717488 for v94; 87-90 are still "legacy"): 7 fields — the `lexicalDataOffset`
  *      field is replaced by three: `scopeDescDataOffset`, `textifiedCalleeOffset`,
  *      `stringTableOffset`.
  *    - class D/E (>=97, commit 913d31acd10a for v99-mar2026): back down to 4 fields
  *      — `{filenameCount, filenameStorageSize, fileRegionCount, debugDataSize}`,
  *      matching the per-function struct's own shrink at the static_h fork. */
 type DebugHeaderShape = "legacy" | "classic" | "static";
-function debugHeaderShape(layoutClass: LayoutClass): DebugHeaderShape {
+function debugHeaderShape(layoutClass: LayoutClass, version: number): DebugHeaderShape {
   if (layoutClass === "A" || layoutClass === "B") return "legacy";
+  // Class C's first versions (87-90) still have the 5-field header: the
+  // textifiedCallee/stringTable offsets arrived with the v91 bump (facebook/hermes
+  // 498596068, "Add the TextifiedCallee debug info table") — finding
+  // hbc90-debuginfo-overrun, tests/gate/parse/hbc90.test.ts.
+  if (layoutClass === "C" && version <= 90) return "legacy";
   if (layoutClass === "C") return "classic";
   return "static";
 }
 
 /** docs/HBC-FORMAT.md §10 — header + filename table + file regions. `null` when the
  *  file has no debug info (`header.debugInfoOffset === 0`). */
-export function parseDebugInfo(bytes: Uint8Array, sections: SectionMap, debugInfoOffset: number, layoutClass: LayoutClass): DebugInfo | null {
+export function parseDebugInfo(bytes: Uint8Array, sections: SectionMap, debugInfoOffset: number, layoutClass: LayoutClass, version: number): DebugInfo | null {
   if (debugInfoOffset === 0) return null;
 
   const footer = sections.span("footer");
   const r = new BinaryReader(bytes.subarray(debugInfoOffset, footer.offset), "debugInfo");
-  const shape = debugHeaderShape(layoutClass);
+  const shape = debugHeaderShape(layoutClass, version);
 
   const filenameCount = r.u32();
   const filenameStorageSize = r.u32();

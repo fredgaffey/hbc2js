@@ -1,0 +1,8 @@
+tableId: hbc90
+hermesCommit: b34632e6c603fb375ac4c8f423b2ee9cc45bed97
+fetchedAt: 2026-11-30T03:02:49Z
+files:
+  BytecodeList.def: cf37ff6c748f593b9da5e81e9fb7673ba7e4a82112a68e2e2058ec4e291d302a
+  Builtins.def: 2b6d39e7b4dcc2b62a8d2dc4f93946846d5d0d61f5bc326f51736fde0640c8f1
+  BytecodeVersion.h: 70b82c34f28728e72bc2157a66d5b64963a9b55e1aeba5d8657535e7278cfa0d
+  LICENSE: da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93

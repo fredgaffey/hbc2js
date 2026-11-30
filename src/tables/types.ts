@@ -7,6 +7,7 @@
  *  choice, not an assumption (D8). */
 export const OpcodeTableId = {
   hbc84: "hbc84",
+  hbc90: "hbc90",
   hbc94: "hbc94",
   hbc96: "hbc96",
   hbc98_2024: "hbc98-2024",
@@ -18,6 +19,7 @@ export type OpcodeTableId = (typeof OpcodeTableId)[keyof typeof OpcodeTableId];
 
 export const ALL_OPCODE_TABLE_IDS: readonly OpcodeTableId[] = [
   "hbc84",
+  "hbc90",
   "hbc94",
   "hbc96",
   "hbc98-2024",

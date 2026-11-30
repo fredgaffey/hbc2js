@@ -243,7 +243,9 @@ export function classLayoutConstants(layoutClass: LayoutClass, version: number):
       return { smallFuncHeaderSize: 16, largeFuncHeaderSize: 31, debugOffsetsSize: 8, funcKindInFlags: false, hasBigIntTable: o.hasBigInt, hasShapeTable: o.hasShapeTable, hasFunctionSourceTable: o.hasFunctionSourceCount, hasStringSwitchImms: o.hasStringSwitchImms, hasNumCacheNewObjectField: false };
     case "B":
     case "C":
-      return { smallFuncHeaderSize: 16, largeFuncHeaderSize: 31, debugOffsetsSize: 12, funcKindInFlags: false, hasBigIntTable: o.hasBigInt, hasShapeTable: o.hasShapeTable, hasFunctionSourceTable: o.hasFunctionSourceCount, hasStringSwitchImms: o.hasStringSwitchImms, hasNumCacheNewObjectField: false };
+      // DebugOffsets grew `textifiedCallees` (8 -> 12 bytes) at facebook/hermes
+      // 498596068, the v90 -> v91 bump (finding hbc90-debuginfo-overrun).
+      return { smallFuncHeaderSize: 16, largeFuncHeaderSize: 31, debugOffsetsSize: version <= 90 ? 8 : 12, funcKindInFlags: false, hasBigIntTable: o.hasBigInt, hasShapeTable: o.hasShapeTable, hasFunctionSourceTable: o.hasFunctionSourceCount, hasStringSwitchImms: o.hasStringSwitchImms, hasNumCacheNewObjectField: false };
     case "D":
       return { smallFuncHeaderSize: 12, largeFuncHeaderSize: 23, debugOffsetsSize: 4, funcKindInFlags: true, hasBigIntTable: o.hasBigInt, hasShapeTable: o.hasShapeTable, hasFunctionSourceTable: o.hasFunctionSourceCount, hasStringSwitchImms: o.hasStringSwitchImms, hasNumCacheNewObjectField: false };
     case "E": {

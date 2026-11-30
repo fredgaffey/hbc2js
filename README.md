@@ -13,7 +13,7 @@ Working: bytecode → runnable, VM-checked JavaScript; library/app segregation w
 
 | Component | State |
 |---|---|
-| Parser — HBC 84, 94, 96, 98, 99 | ✅ verified on every fixture |
+| Parser — HBC 84, 90, 94, 96, 98, 99 | ✅ verified on every fixture |
 | Disassembler (`hbc2js disasm`) | ✅ 100% match against `hermesc -dump-bytecode` |
 | Baseline decompiler (`hbc2js <in.hbc> <out.js>`) | ✅ every fixture → runnable JS, checked vs the Hermes VM; proven on-device on a Metro-bundled RN app |
 | Equivalence harness | ✅ mutation-tested; Hermes VM ground truth for the traceable versions, compiler and VM matched per version |

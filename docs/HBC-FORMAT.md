@@ -78,7 +78,14 @@ The file header is always **128 bytes** in every class — the padding array abs
 difference. That is a useful sanity check.
 
 **Which classes are evidenced.** Gate fixtures only cover versions 84, 94, 96, 98,
-99 — classes B, C, D/E (98's ambiguity window) and E. Class A (51–83) and the
+99 — classes B, C, D/E (98's ambiguity window) and E. Version 90 (class C, RN
+0.71) also has an opcode table (`hbc90`, pinned to the RNv0.71.19 Hermes tag;
+every `hermes-*-RNv0.71.*` tag has the same `BytecodeList.def`) and one parse
+fixture, `tests/fixtures/hbc90/`, checked against that compiler's own
+`-dump-bytecode`; it is not in the per-construct fixture matrix. Caveat: the
+first v90 commit `906b5cff3` still had `GetArgumentsPropByValLoose/Strict` and
+`ReifyArgumentsLoose/Strict` (192 opcodes) before they were merged without a
+version bump, so a v90 file from a pre-RN-0.71 snapshot would misdecode. Class A (51–83) and the
 84–86 slice of class B other than 84 itself have no fixture and no opcode table
 generated for them (`candidatesForVersion` in `src/parse/layout.ts` returns
 `opcodeTables: []`); `requireOpcodeTable` in `src/disasm/decode.ts` refuses with
@@ -395,9 +402,13 @@ At `infoOffset`, in this order, each sub-section 4-byte aligned:
    `start` is inclusive, `end` exclusive, both relative to the *function's* bytecode
    start; `target` is the handler entry, also function-relative.
 3. **`DebugOffsets`** — present iff `flags.hasDebugInfo`:
-   * v≤v83: `uint32 sourceLocations; uint32 lexicalData;` (8 bytes)
-   * v84–v96: `uint32 sourceLocations; uint32 scopeDescData; uint32 textifiedCallees;`
-     (12 bytes)
+   * v≤v90: `uint32 sourceLocations; uint32 lexicalData;` (8 bytes)
+   * v91–v96: `uint32 sourceLocations; uint32 scopeDescData; uint32 textifiedCallees;`
+     (12 bytes). The third field arrived with the v91 bump (facebook/hermes
+     `498596068`, "Add the TextifiedCallee debug info table"); before 2026-11-30
+     hbc2js read 12 bytes from v84/v90 too, which over-read 4 junk bytes into
+     `textifiedCallees` (harmless for decoding, wrong in the parse snapshot;
+     finding `hbc90-debuginfo-overrun`).
    * v97+: `uint32 sourceLocations;` (**4 bytes**)
 
    `0xFFFFFFFF` is the "no offset" sentinel.
@@ -607,9 +618,9 @@ DebugInfoHeader:
   uint32 filenameCount
   uint32 filenameStorageSize
   uint32 fileRegionCount
-  [v≤96 only] uint32 scopeDescDataOffset
-  [v≤96 only] uint32 textifiedCalleeOffset
-  [v≤96 only] uint32 stringTableOffset
+  [v≤96 only] uint32 scopeDescDataOffset   (v≤90: named lexicalDataOffset)
+  [v91–96 only] uint32 textifiedCalleeOffset
+  [v91–96 only] uint32 stringTableOffset
   uint32 debugDataSize
 then:
   StringTableEntry filenameTable[filenameCount]   (8 bytes each: offset, length)

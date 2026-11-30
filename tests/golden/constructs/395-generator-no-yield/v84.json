@@ -10,10 +10,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 0,
-        "textifiedCallees": 463
+        "textifiedCallees": null
       },
       "exceptionHandlers": [
         {
@@ -50,10 +50,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 463,
-        "textifiedCallees": 491
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -171,10 +171,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 491,
-        "textifiedCallees": 498
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -234,10 +234,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 498,
-        "textifiedCallees": 508
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -268,10 +268,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 508,
-        "textifiedCallees": 515
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -360,10 +360,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 515,
-        "textifiedCallees": 522
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -423,10 +423,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 522,
-        "textifiedCallees": 529
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -457,10 +457,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 529,
-        "textifiedCallees": 536
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -520,10 +520,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 536,
-        "textifiedCallees": 555
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -612,10 +612,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 555,
-        "textifiedCallees": 562
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -704,10 +704,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 562,
-        "textifiedCallees": 611
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -796,10 +796,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 611,
-        "textifiedCallees": 624
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -830,10 +830,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 624,
-        "textifiedCallees": 638
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -864,10 +864,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 638,
-        "textifiedCallees": 652
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -898,10 +898,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 652,
-        "textifiedCallees": 663
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {
@@ -932,10 +932,10 @@
     {
       "bodyShared": false,
       "debugOffsets": {
-        "lexicalData": null,
-        "scopeDescData": 0,
+        "lexicalData": 0,
+        "scopeDescData": null,
         "sourceLocations": 663,
-        "textifiedCallees": 1
+        "textifiedCallees": null
       },
       "exceptionHandlers": [],
       "header": {

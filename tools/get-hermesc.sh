@@ -4,7 +4,7 @@
 # to the repo.
 #
 # Usage:
-#   tools/get-hermesc.sh [84|94|96|98|99|all]   (default: all)
+#   tools/get-hermesc.sh [84|90|94|96|98|99|all]   (default: all)
 #
 # Binaries land in tools/hermesc/v<N>/hermesc (gitignored). See docs/TOOLCHAIN.md
 # for the version table, provenance, and known caveats (esp. v99 not being
@@ -27,6 +27,10 @@ OUT_ROOT="${HERMESC_OUT_DIR:-$SCRIPT_DIR/hermesc}"
 # The "OS dir" token is substituted with osx-bin / linux64-bin below.
 version_84_pkg="hermes-engine-cli@0.8.1"
 version_84_bindir="package/OSDIR_TOKEN"
+
+# v90: RN 0.71 line (Hermes tag hermes-2024-04-26-RNv0.71.19-b34632e6).
+version_90_pkg="react-native@0.71.19"
+version_90_bindir="package/sdks/hermesc/OSDIR_TOKEN"
 
 version_94_pkg="react-native@0.72.17"
 version_94_bindir="package/sdks/hermesc/OSDIR_TOKEN"
@@ -105,7 +109,7 @@ NOTE
 }
 
 usage() {
-  echo "Usage: $0 [84|94|96|98|99|all]" >&2
+  echo "Usage: $0 [84|90|94|96|98|99|all]" >&2
   exit 1
 }
 
@@ -181,12 +185,14 @@ main() {
   local requested="${1:-all}"
   case "$requested" in
     84) fetch_one 84 "$version_84_pkg" "$version_84_bindir" ;;
+    90) fetch_one 90 "$version_90_pkg" "$version_90_bindir" ;;
     94) fetch_one 94 "$version_94_pkg" "$version_94_bindir" ;;
     96) fetch_one 96 "$version_96_pkg" "$version_96_bindir" ;;
     98) fetch_one 98 "$version_98_pkg" "$version_98_bindir" ;;
     99) fetch_one 99 "$version_99_pkg" "$version_99_bindir" ;;
     all)
       fetch_one 84 "$version_84_pkg" "$version_84_bindir"
+      fetch_one 90 "$version_90_pkg" "$version_90_bindir"
       fetch_one 94 "$version_94_pkg" "$version_94_bindir"
       fetch_one 96 "$version_96_pkg" "$version_96_bindir"
       fetch_one 98 "$version_98_pkg" "$version_98_bindir"
