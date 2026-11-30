@@ -76,11 +76,11 @@ test("spec 36 #37603: equiv --boot enables the probe only for a webpack EXPORT.j
   }
 });
 
-// #37608 (corpus a02): rspack's runtime never assigns `__webpack_require__.m`
+// #37610 (corpus a02): rspack's runtime never assigns `__webpack_require__.m`
 // when nothing reads it, so the probe's `req.m[mod.id] === f` shape saw no
 // factory at all. The call's own shape identifies it: `this` and the second
 // argument are `module.exports` of a `{ id, loaded, exports }` module object.
-test("spec 36 #37608: the webpack probe sees factories of a runtime without __webpack_require__.m", (t) => {
+test("spec 36 #37610: the webpack probe sees factories of a runtime without __webpack_require__.m", (t) => {
   if (!vmOrSkip(t)) return;
   const r = bootTrace(RUNTIME.replace("__webpack_require__.m = __webpack_modules__;", ""), { seed: 0, webpack: true });
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError));
