@@ -171,6 +171,17 @@ function vmRefutedDivergence(ta: { readonly records: readonly TraceRecord[] }, c
   return n <= cap ? n : null;
 }
 
+/** Whether `cmp` (candidate vs source.js under Node) found a divergence
+ *  strictly before the candidate's own budget marker. A divergence *at* the
+ *  candidate's `limit` record (or past its end) is only the cut-off itself,
+ *  compared against a source.js run that was not cut off (t2flake-1130). */
+function divergesBeforeCandidateCutoff(ta: { readonly records: readonly TraceRecord[] }, cmp: TraceComparison): boolean {
+  if (cmp.verdict !== TRACE_VERDICT.DIVERGENT) return false;
+  if (cmp.divergence === null) return true;
+  const rec = ta.records.filter(isComparable)[cmp.divergence.index];
+  return rec !== undefined && rec.k !== "limit";
+}
+
 export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult> {
   const wanted = new Set(opts.oracles ?? DEFAULT_ORACLES);
   const started = Date.now();
@@ -362,6 +373,11 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
         // while the VM kept going. Only when neither side was allowed to
         // finish is an equal prefix evidence-free.
         const budgetHit = candidateBudgetHit && vmBudgetHit;
+        // Wall-clock only (the starved-candidate branch below): the record
+        // cap is deterministic and the engine ceiling has its own rule.
+        // A candidate with no print lines projects to `[""]`, an empty prefix.
+        const candidateWallClockHit = ta.timedOut === true || ta.records.some((r) => r.k === "limit" && (r.why === "timeout" || r.why === "sync-timeout"));
+        const candidateTrusted = candidateOut.length === 1 && candidateOut[0] === "" ? [] : candidateOut;
         // Which trailing line is actually suspect (docs/BUGS.md 2026-09-05,
         // fuzz fix-wave 4). The old rule dropped one line off the *shared*
         // cap whenever both sides were cut off, which for a program that
@@ -413,6 +429,29 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
           if (cmp.verdict !== TRACE_VERDICT.DIVERGENT || refutedAt !== null) {
             cmp = { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `${candidateCeiling ? "resource: the candidate hit an engine resource ceiling while the VM kept running; " : ""}${refutedAt !== null ? `the candidate-vs-source.js divergence is refuted by the Hermes VM inside the observed prefix (D14); ` : ""}Hermes VM cross-check truncated by a budget after ${cap} identical line(s); the rest was never observed`, evidence: cmp.evidence, records: cmp.records, divergence: null, context: null, maskedMatches: cmp.maskedMatches };
           }
+        } else if (
+          candidatePrint !== hermesPrint && !vmBudgetHit && candidateWallClockHit && !divergesBeforeCandidateCutoff(ta, cmp)
+          && candidateTrusted.length < vmOut.length && candidateTrusted.every((l, i) => vmOut[i] === l)
+        ) {
+          // Starved candidate (docs/EQUIVALENCE.md §2.5, t2flake-1130): the
+          // candidate's Node child was cut off by the *wall clock* (not its
+          // record cap, not an engine ceiling) after printing a prefix that
+          // is line-for-line the VM's own output, and the VM itself ran to
+          // completion. On a loaded host (deb at load 70-110) that is what a
+          // terminating gate fixture looks like when the scheduler starves
+          // the child past `timeoutMs` — a different random fixture on every
+          // T2 run. A wall-clock cut-off is a resource failure, never
+          // evidence: the part that was observed agrees, the rest was never
+          // observed, so INCONCLUSIVE (never PASS, HA-01). A candidate that
+          // printed something else first (not a prefix), that terminated
+          // short of the VM's output, or whose source.js comparison found a
+          // divergence *before* the candidate's own cut-off (rather than at
+          // it: the source.js run, not starved, is simply longer), still
+          // reaches the DIVERGENT branch.
+          caveats.push(
+            `${opts.fixture.name}: the candidate was cut off by the wall clock (${timeoutMs}ms) after ${candidateTrusted.length} line(s) identical to Hermes VM v${opts.reference.vm.hbcVersion}'s own trace, while the VM ran to completion (${vmOut.length} line(s)); a starved or slow candidate is a resource failure, not a divergence — INCONCLUSIVE, not DIVERGENT`,
+          );
+          cmp = { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `resource: candidate cut off by the wall clock (${timeoutMs}ms) after ${candidateTrusted.length} line(s) identical to the Hermes VM's completed trace; the rest was never observed`, evidence: cmp.evidence, records: cmp.records, divergence: null, context: null, maskedMatches: cmp.maskedMatches };
         } else if (candidatePrint !== hermesPrint) {
           // The candidate itself disagrees with the real Hermes VM's own
           // trace of the original bytecode: this is genuine evidence

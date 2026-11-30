@@ -50,6 +50,13 @@ function isBudgetTimeoutInconclusive(r: CheckResult): boolean {
   return r.verdict === VERDICT.INCONCLUSIVE && r.oracles.some((o) => o.oracle === "trace" && o.verdict === VERDICT.INCONCLUSIVE && o.detail?.includes("hit a budget") === true);
 }
 
+/** The ladder's starved-candidate INCONCLUSIVE (docs/EQUIVALENCE.md §2.5,
+ *  t2flake-1130): the candidate was cut off by the wall clock after a prefix
+ *  identical to a VM run that completed. Retried once with a longer clock. */
+function isCandidateStarvedInconclusive(r: CheckResult): boolean {
+  return r.verdict === VERDICT.INCONCLUSIVE && r.oracles.some((o) => o.oracle === "trace" && o.verdict === VERDICT.INCONCLUSIVE && o.detail?.includes("cut off by the wall clock") === true);
+}
+
 export interface DecompilerInput {
   readonly hbcBytes: Uint8Array;
   readonly version: number;
@@ -520,6 +527,9 @@ export async function runTier(o: RunnerOptions): Promise<TierReport> {
       // traces hitting the time/record budget: a single slow generator
       // under CI contention isn't evidence the fixture never finishes.
       if (isBudgetTimeoutInconclusive(first)) return await runOracleLadder(ladderOpts);
+      // t2flake-1130: a candidate starved past the wall clock on a loaded
+      // host (identical prefix, VM finished) gets one retry at 3x the clock.
+      if (isCandidateStarvedInconclusive(first)) return await runOracleLadder({ ...ladderOpts, timeoutMs: ladderOpts.timeoutMs * 3 });
       return first;
     } finally {
       rmSync(dir, { recursive: true, force: true });

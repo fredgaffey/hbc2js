@@ -194,6 +194,18 @@ child writes each record with `fs.writeSync` before continuing, the trace prefix
 emitted before the kill survives — so "diverges, then hangs" is still correctly
 reported DIVERGENT (`a divergence before a hang is still DIVERGENT`).
 
+The converse needs its own rule against the Hermes VM reference (D14). A
+candidate cut off by the **wall clock** whose printed lines so far are a
+strict prefix of the VM's output, while the VM itself ran to completion, is
+**INCONCLUSIVE**, not DIVERGENT: on a loaded host a terminating fixture's Node
+child can be starved past `timeoutMs`, and before this rule the truncated
+prefix was compared in full against the VM's complete output (t2flake-1130:
+on deb at load 70-110, T2 failed on a different random fixture every run).
+`runTier` retries that verdict once at three times the clock. A candidate that
+printed something else first, terminated short of the VM's output, or hit
+its record cap instead, stays DIVERGENT
+(`tests/gate/harness/ladder-candidate-starved.test.ts`).
+
 ### 2.6 Programs with no observable output
 
 Two empty programs trace identically. That is not evidence of anything, and a
