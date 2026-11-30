@@ -179,6 +179,9 @@ export function exprChildren(e: Expr): readonly Expr[] {
     case "func":
       return [];
   }
+  // Unreachable for a well-typed tree; a hand-built unit-test node of an
+  // unknown kind has no children here, as in every walker's old `default`.
+  return [];
 }
 
 /** One-level rebuild of exactly the children `exprChildren` lists, through
@@ -296,6 +299,7 @@ export function mapExprChildren(e: Expr, f: (e: Expr) => Expr): Expr {
     case "func":
       return e;
   }
+  return e; // unknown kind (hand-built test node): unchanged, see exprChildren
 }
 
 function mapPatternInits(p: Pattern, f: (e: Expr) => Expr): Pattern {
