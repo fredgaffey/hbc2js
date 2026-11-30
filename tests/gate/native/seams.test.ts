@@ -109,7 +109,10 @@ test("a linked seam's jsEvidence ids resolve in string-uses.jsonl AND its native
         );
         assert.ok(claimed.has(j.strings.get(sid) ?? ""), `${row.key} cites ${id} = ${JSON.stringify(j.strings.get(sid))}, which is neither its jsName nor its jsMethod`);
       }
-      assert.equal(row.jsEvidence!.resolved, "string-only");
+      // spec 27 §L3 receiver tracking: `points-to` exactly when the module
+      // name was read off a proven host (index/host-members.jsonl).
+      const backed = jsonl(j.dir, "index/host-members.jsonl").some((h) => j.strings.get((h as { sid: number }).sid) === row.jsName);
+      assert.equal(row.jsEvidence!.resolved, backed ? "points-to" : "string-only", row.key);
       // spec 27 §L4: `ingestNative`/`writeSeams` label `firstParty` from the
       // linked module's own label; every class in seams.apk sits under its
       // own manifest package com.example.seam, so a linked row is
