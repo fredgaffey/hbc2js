@@ -8,7 +8,8 @@
 // from `before` alone (it gets no access to this match's `data`) and so unit
 // tests can assert the exact refuse reason without going through the driver.
 import type { Expr, IdentUses, Stmt } from "../ast.ts";
-import { firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised } from "../ast.ts";
+import { expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised } from "../ast.ts";
+import { rewrite } from "./rewrite.ts";
 import { anyPassThroughBetween, nextRelevant, stmtInterest } from "./stmt-index.ts";
 
 const NO_USES = { reads: 0, writes: 0, nested: 0 } as const;
@@ -810,6 +811,38 @@ function isGeneratorFrame(ctx: PassContext): boolean {
   return info !== undefined && info.era === "opcode" && info.kind !== "normal";
 }
 
+/** `isDerivedCtorFrame` (check.ts) without the import cycle: a derived
+ *  constructor's frame does not carry live-in registers (`carryLiveIn`). */
+const derivedCtorFrameMemo = new WeakMap<object, boolean>();
+function derivedCtorFrame(ctx: PassContext): boolean {
+  const cfg = ctx.cfg as { readonly blocks?: readonly { readonly instructions?: readonly { readonly name: string }[] }[] } | null | undefined;
+  if (cfg === undefined || cfg === null) return false;
+  let v = derivedCtorFrameMemo.get(cfg);
+  if (v === undefined) {
+    v = (cfg.blocks ?? []).some((b) => (b.instructions ?? []).some((insn) => insn.name === "ThrowIfThisInitialized"));
+    derivedCtorFrameMemo.set(cfg, v);
+  }
+  return v;
+}
+
+/** Candidates already proven to fail the expression-only obligation, keyed
+ *  on the store statement and remembering the exact statement objects of
+ *  `[i, j]` it was judged against. A hit only ever SKIPS a candidate (never
+ *  accepts one), so a stale entry can cost a fold but never soundness. */
+const rejectedCandidates = new WeakMap<Stmt, readonly Stmt[]>();
+
+function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext): boolean {
+  const { i, j } = site.data;
+  const list = site.root;
+  const window = list.slice(i, Math.max(i, j) + 1);
+  const prior = rejectedCandidates.get(list[i]!);
+  if (prior !== undefined && prior.length === window.length && prior.every((s, k) => s === window[k])) return false;
+  const after = rewrite(site);
+  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx) }).ok) return true;
+  rejectedCandidates.set(list[i]!, window);
+  return false;
+}
+
 export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch | null {
   if (isGeneratorFrame(ctx)) return null; // refuse the whole function (§7 generator-frame)
   const fnBody = ctx.fnBody ?? list;
@@ -821,7 +854,18 @@ export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch
     const value = s.expr.value;
     const verdict = classifySite(list, fnBody, i, reg, value);
     if (verdict.ok) {
-      return { root: list, nodes: [list], data: { rule: verdict.rule, i, j: verdict.j, reg, value }, at: { functionIndex: ctx.functionIndex, offset: i } };
+      const site: ExprRebuildMatch = { root: list, nodes: [list], data: { rule: verdict.rule, i, j: verdict.j, reg, value }, at: { functionIndex: ctx.functionIndex, offset: i } };
+      // Skip-rejected (spec 02 section 10): the stage-B driver refuses the
+      // WHOLE list when `check` rejects one site, so a single candidate the
+      // checker's expression-only obligation cannot prove used to cost
+      // every later fold in the list. Pre-run exactly that obligation (pure,
+      // framework-owned) and move on to the next candidate instead. The
+      // driver still runs the full, independent `check` on what we return.
+      if (!candidatePassesEffectCheck(site, ctx)) {
+        ctx.refuse?.(s, "effect-check-prefilter");
+        continue;
+      }
+      return site;
     }
   }
   return null;

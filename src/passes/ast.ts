@@ -2097,6 +2097,13 @@ function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[
     if (violatingBefore.has(name) && bef !== undefined && aft !== undefined) {
       const fb = Math.min(...bef.defs);
       if (fb === Math.min(...aft.defs) && outside(fb)) continue;
+      // Prefix-only live-in (ladder-1130): every read that precedes the
+      // first def, in `before` and in `after`, lies in the unchanged
+      // prefix. The live-in value is then read by exactly the same
+      // statements in both, wherever the first def itself moved to (a dead
+      // first def deleted, a self-reading def folded into the next one).
+      const fa = Math.min(...aft.defs);
+      if (aKey !== undefined && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
     }
     return name;
   }
@@ -2144,6 +2151,10 @@ function readBeforeDefBruteForceReference(before: readonly Stmt[], after: readon
       const fb = Math.min(...b.defs);
       const carried = b.reads.some((r) => r < fb) && ((fb < headB && firstDef === fb) || (fb >= tailB && firstDef - tailA === fb - tailB));
       if (carried) continue;
+      // Prefix-only live-in (mirrors `incrementalReadBeforeDef`): head
+      // positions are identical in both walks (same prefix objects).
+      const prefixOnly = head < before.length && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
+      if (prefixOnly) continue;
     }
     return name;
   }
