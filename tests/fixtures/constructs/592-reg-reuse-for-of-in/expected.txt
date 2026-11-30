@@ -1,0 +1,17 @@
+l1 x12
+l2 y1
+n 3
+14
+a!
+n 7
+t?
+p=1
+q=2
+7
+r 4
+z 5
+12|3|
+keys of object
+A,B
+t 7
+azpq

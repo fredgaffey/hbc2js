@@ -107,8 +107,22 @@ function renameExpr(e: import("../ast.ts").Expr, fn: (name: string) => string): 
       const source = renameExpr(e.source, fn);
       return source === e.source ? e : { ...e, source };
     }
+    case "class": {
+      // The evaluated parts only (`extends`, computed keys, field
+      // initialisers); method bodies are separate frames.
+      const superClass = e.superClass === null ? null : renameExpr(e.superClass, fn);
+      let changed = superClass !== e.superClass;
+      const members = e.members.map((m) => {
+        const key = m.computed ? renameExpr(m.key, fn) : m.key;
+        const value = m.kind === "field" && m.value !== null ? renameExpr(m.value, fn) : m.value;
+        if (key === m.key && value === m.value) return m;
+        changed = true;
+        return { ...m, key, value };
+      });
+      return changed ? { ...e, superClass, members } : e;
+    }
     default:
-      return e; // lit, this, argumentsObject, func (separate frame)
+      return e; // lit, this, argumentsObject, func (separate frame), jsx (opt-in rung: an unstripped name is a refusal)
   }
 }
 
@@ -145,6 +159,9 @@ function stripStmts(list: readonly Stmt[]): readonly Stmt[] {
           update: s.update === null ? null : renameExpr(s.update, stripName),
           body: stripStmts(s.body),
         };
+      case "for-in":
+      case "for-of":
+        return { ...s, left: renameExpr(s.left, stripName), right: renameExpr(s.right, stripName), body: stripStmts(s.body) };
       case "labeled":
         return { ...s, body: stripStmts(s.body) };
       case "return":
@@ -152,7 +169,9 @@ function stripStmts(list: readonly Stmt[]): readonly Stmt[] {
       case "throw":
         return { ...s, arg: renameExpr(s.arg, stripName) };
       case "try":
-        return { ...s, block: stripStmts(s.block), handler: stripStmts(s.handler) };
+        return s.finalizer === undefined
+          ? { ...s, block: stripStmts(s.block), handler: stripStmts(s.handler) }
+          : { ...s, block: stripStmts(s.block), handler: stripStmts(s.handler), finalizer: stripStmts(s.finalizer) };
       case "switch":
         return { ...s, disc: renameExpr(s.disc, stripName), cases: s.cases.map((c) => ({ ...c, test: c.test === null ? null : renameExpr(c.test, stripName), body: stripStmts(c.body) })) };
       case "iife":
@@ -540,7 +559,16 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
     // `for-in`/`for-of` headers, a header that also writes `reg`, and a loop
     // header as `d` stay conservative.
     const uLoop = isLoopStmt && i === uIdx && !uHeaderDefs && (st.k === "while" || st.k === "do-while" || st.k === "for");
-    if (isLoopStmt && (i === uIdx || i === dIdx) && !uLoop) { bail = true; return false; }
+    // A `for-in`/`for-of` whose binding (`left`) is a plain identifier: its
+    // `right` is evaluated once, at loop entry (so a header use is reached
+    // iff the flag is set there), and when the binding is `reg` itself it is
+    // a strong def at the top of every iteration (so the body is entered
+    // with the flag set iff that def is `d`). Any other `left` shape (a
+    // member or destructuring target) as `d`/`u` stays conservative.
+    const eachIdent = (st.k === "for-in" || st.k === "for-of") && st.left.k === "ident";
+    const bindsReg = eachIdent && st.left.k === "ident" && st.left.name === reg;
+    const eachOk = eachIdent && (i !== dIdx || bindsReg);
+    if (isLoopStmt && (i === uIdx || i === dIdx) && !uLoop && !eachOk) { bail = true; return false; }
     markTry(f);
     if (i === uIdx && f && st.k !== "do-while") { found = true; return false; }
     if (i === dIdx) { f = true; markTry(f); }
@@ -601,6 +629,15 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
       case "for":
       case "for-in":
       case "for-of": {
+        if (bindsReg) {
+          const t: Target = { label: st.label, kind: "loop", brk: false, cont: false };
+          targets.push(t);
+          const end = walk(st.body, i === dIdx);
+          targets.pop();
+          // Zero iterations keep the entry value; otherwise the body's end,
+          // a `continue` or a `break` leaves the last iteration's value.
+          return f || end || t.cont || t.brk;
+        }
         const t: Target = { label: st.label, kind: "loop", brk: false, cont: false };
         let entry = f;
         let end = false;

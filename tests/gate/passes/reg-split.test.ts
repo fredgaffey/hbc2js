@@ -13,6 +13,7 @@ import { repoRoot } from "../../support/paths.ts";
 import { decompile } from "../../../src/decompile.ts";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
+import { printProgram } from "../../../src/passes/ast.ts";
 import { check } from "../../../src/passes/reg-split/check.ts";
 import { regSplit } from "../../../src/passes/reg-split/index.ts";
 import { match } from "../../../src/passes/reg-split/match.ts";
@@ -391,8 +392,14 @@ test("iife wrapper (regsplit2-1130): a `return` inside the iife resumes after it
     iife([ifStmt(id("r1"), [set("r0", lit("2")), ret(null)]), set("r0", lit("3")), printCall(id("r0"))]),
     printCall(id("r0")),
   ];
-  const m = match(before, ctxFor(before));
-  if (m !== null) assert.deepEqual(check(before, rewrite(m), ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+  // The split match.ts used to propose (regsplit3-1130 fixed the matcher):
+  // the iife `return` as a frame exit, so `r0 = 2` got its own web and the
+  // last print read only `r0 = 3`. The checker must still refuse it.
+  const forged = rename(before, (_s, i) => i >= 3, "r0", "r0_3").map((s, i) =>
+    i === 3 && s.k === "iife" ? { ...s, body: s.body.map((b, j) => (j === 0 ? rename([b], () => true, "r0_3", "r0_2")[0]! : b)) } : s,
+  );
+  forged[0] = declStmt(["r0", "r0_2", "r0_3", "r1"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
 });
 
 test("iife wrapper (regsplit2-1130): an early `return` out of the iife that skips the redefinition keeps one web; a forged split is refused", () => {
@@ -406,6 +413,134 @@ test("iife wrapper (regsplit2-1130): an early `return` out of the iife that skip
   const forged = rename(before, (_s, i) => i >= 3, "r0", "r0_2");
   forged[0] = declStmt(["r0", "r0_2", "r1"]);
   assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+// Checker gap (regsplit3-1130): obligation 1's undo did not descend into
+// `for-in`/`for-of` statements, so every split touching one (its `right`, its
+// binding, or anything in its body) left a suffix behind and was refused as
+// "not a pure rename" — all 31 / 269 such refusals on rn-template /
+// react-navigation were this, none a real non-rename change.
+const forOf = (left: Expr, right: Expr, body: readonly Stmt[], decl: "let" | "const" | null = null): Stmt => ({ k: "for-of", label: null, decl, left, right, body });
+const forIn = (left: Expr, right: Expr, body: readonly Stmt[], decl: "let" | "const" | null = null): Stmt => ({ k: "for-in", label: null, decl, left, right, body });
+
+test("for-of/for-in undo (regsplit3-1130): a split whose later web is a for-of `right` and lives in its body is a pure rename", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1", "r2"]),
+    set("r1", lit("5")),
+    printCall(id("r1")),
+    set("r2", lit("1")),
+    printCall(id("r2")),
+    set("r1", id("arr")),
+    forOf(id("r0"), id("r1"), [set("r2", id("r0")), printCall(id("r2"))]),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r1", "r1_2", "r2", "r2_2"]);
+});
+
+test("for-of/for-in undo (regsplit3-1130): a split for-in `right` (head-declared binding) undoes byte-identically", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r1", lit("1")),
+    printCall(id("r1")),
+    set("r1", id("obj")),
+    forIn(id("r0"), id("r1"), [printCall(id("r0"))], "let"),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r1", "r1_2"]);
+});
+
+// pathReaches gap (regsplit3-1130): a `for-in`/`for-of` header as `d` or
+// `u` answered "related", and its binding was not a kill, so an earlier
+// value of the binding's register "reached" every body use and the split
+// was refused as `coarse-reach-crosses-split` (fixture 592).
+test("for-of binding (regsplit3-1130): the head binding kills an earlier value of its register; the body's uses split from it", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    forOf(id("r0"), id("arr"), [printCall(id("r0"))], "let"),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2"]);
+});
+
+test("for-of binding (regsplit3-1130): zero iterations carry the earlier value past the loop; a forged split of the use after it is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    forOf(id("r0"), id("arr"), [printCall(id("r0"))]),
+    printCall(id("r0")),
+  ];
+  const forged = rename(before, (_s, i) => i >= 3, "r0", "r0_2");
+  forged[0] = declStmt(["r0", "r0_2"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+test("for-in header use (regsplit3-1130): an earlier value read by the head's `right` stays one web with it; a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r1", lit("1")),
+    printCall(id("r1")),
+    forIn(id("r0"), id("r1"), [printCall(id("r0"))]),
+  ];
+  const forged = rename(before, (_s, i) => i === 3, "r1", "r1_2");
+  forged[0] = declStmt(["r0", "r1", "r1_2"]);
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+// Checker gap (regsplit3-1130): obligation 1's undo did not descend into a
+// `class` expression's `extends` (match.ts renames it, F24-1), so a split
+// register read as a superclass was refused as "not a pure rename" (the
+// remaining 111 / 269 such refusals on react-navigation).
+test("class extends undo (regsplit3-1130): a split register read in `extends` undoes byte-identically", () => {
+  const cls = (sup: Expr): Expr => ({ k: "class", name: "s", superClass: sup, members: [] });
+  const before: readonly Stmt[] = [
+    declStmt(["r1", "r2"]),
+    set("r1", lit("1")),
+    printCall(id("r1")),
+    set("r1", id("Base")),
+    set("r2", cls(id("r1"))),
+    printCall(id("r2")),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r1", "r1_2", "r2"]);
+});
+
+// Matcher imprecision (regsplit3-1130): match.ts treated a `return` inside
+// an `iife` as leaving the whole function, so the value live across an early
+// iife return was dropped and an unsound split was proposed (the checker then
+// refused it as `coarse-reach-crosses-split`). A return now resumes after the
+// iife in match's flow walk too.
+test("iife return (regsplit3-1130): an early `return` out of the iife that skips the redefinition is no longer proposed as a split", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    iife([ifStmt(id("r1"), [ret(null)]), set("r0", lit("3")), printCall(id("r0"))]),
+    printCall(id("r0")),
+  ];
+  assert.equal(match(before, ctxFor(before)), null);
+});
+
+test("iife return (regsplit3-1130): a redefinition before every iife `return` and on the fall-through splits, and the checker accepts it", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    iife([ifStmt(id("r1"), [set("r0", lit("2")), ret(null)]), set("r0", lit("3")), printCall(id("r0"))]),
+    printCall(id("r0")),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
+  const tail = printProgram(after.slice(4));
+  assert.match(tail, /\br0_2\b/);
+  assert.doesNotMatch(tail, /\br0\b/);
 });
 
 // Checker gap (regsplit2-1130, fixture 591 v98/v99 T2 divergence): the

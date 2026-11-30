@@ -313,6 +313,20 @@ re-running §4.2). Obligations, all mandatory:
      react-navigation 683 → 167; every remainder is a genuine "reaches"
      disagreement (e.g. match.ts treats `return` inside an `iife` as a
      frame exit — the checker refuses those splits).
+   * **Third refinement (regsplit3-1130).** "Not a pure rename" was never
+     a real non-rename change: all 31 (rn-template) / 269
+     (react-navigation) refusals were obligation 1's undo missing node
+     kinds that match.ts renames — `for-in`/`for-of` heads and bodies, and
+     a `class` expression's `extends`/computed keys/field initialisers (a
+     `try`'s `finally` is now stripped too). Exposed behind them,
+     `pathReaches` now models a `for-in`/`for-of` whose binding is a plain
+     identifier: `right` is read once at entry, and a binding that is
+     `reg` is a strong def at the top of every iteration (body entered with
+     the flag set iff that header is `d`; exit = entry ∪ end ∪ continue ∪
+     break, so zero iterations keep the old value). Separately, match.ts's
+     flow walk now resumes after an `iife` on a `return` inside it (it used
+     to treat it as leaving the frame, proposing splits the checker
+     refused). Census: see the landing commit.
    * Statement numbering descends into `for-in`/`for-of` bodies and
      `finally` blocks exactly as `defUse` does (it used to skip them,
      misaligning every later index).

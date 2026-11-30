@@ -693,6 +693,10 @@ export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
 
   const loopStack: LoopCtx[] = [];
   const tryAccums: FlowState[][] = [];
+  // One entry per enclosing inline `iife`: the states its `return`s carry.
+  // A `return` inside an iife resumes after the iife (the checker models it
+  // the same way), it never leaves the frame.
+  const iifeReturns: FlowState[][] = [];
 
   // `part` restricts processing to one field of a `for` header sharing this
   // `stmtIdx` (§4.2: `init` once, then `test`/body/`update` repeatedly —
@@ -784,6 +788,7 @@ export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
         case "return":
           processOccs(s, idx);
           observe(s);
+          if (iifeReturns.length > 0) iifeReturns[iifeReturns.length - 1]!.push(cloneState(s));
           s = new Map();
           break;
         case "throw":
@@ -817,7 +822,15 @@ export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
           break;
         }
         case "iife": {
-          s = walkList(cloneState(s), stmt.body);
+          const returns: FlowState[] = [];
+          iifeReturns.push(returns);
+          // Loop/label contexts outside the iife are not jump targets from
+          // inside it; hide them so an inner `break`/`continue` cannot bind.
+          const outer = loopStack.splice(0);
+          const bodyExit = walkList(cloneState(s), stmt.body);
+          loopStack.push(...outer);
+          iifeReturns.pop();
+          s = unionMany([bodyExit, ...returns]);
           break;
         }
         default:
