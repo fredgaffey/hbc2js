@@ -1,0 +1,181 @@
+; hbc2js disassembly of 533-generator-sloppy-this-entry-lead/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=6 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg  @0x000001fc size=480
+  0000  DeclareGlobalVar     s17 "api"
+  0005  DeclareGlobalVar     s13 "g"
+  000a  DeclareGlobalVar     s19 "h"
+  000f  DeclareGlobalVar     s11 "bare"
+  0014  DeclareGlobalVar     s10 "b"
+  0019  CreateEnvironment    r0
+  001b  NewObject            r1
+  001d  LoadConstUInt8       r2, 2
+  0020  PutNewOwnByIdShort   r1, r2, s15 "flag"
+  0024  CreateClosure        r2, r0, f1 "request"
+  0029  PutNewOwnByIdShort   r1, r2, s23 "request"
+  002d  CreateGeneratorClosure r2, r0, f2 "ask"
+  0032  PutNewOwnByIdShort   r1, r2, s12 "ask"
+  0036  CreateGeneratorClosure r0, r0, f4 "guarded"
+  003b  PutNewOwnByIdShort   r1, r0, s14 "guarded"
+  003f  GetGlobalObject      r0
+  0041  PutById              r0, r1, #c1, s17 "api"
+  0047  GetByIdShort         r3, r0, #c1, s17 "api"
+  004c  GetByIdShort         r2, r3, #c2, s12 "ask"
+  0051  LoadConstString      r1, s7 "cam"
+  0055  Call2                r1, r2, r3, r1
+  005a  PutById              r0, r1, #c2, s13 "g"
+  0060  TryGetById           r4, r0, #c3, s22 "print"
+  0066  TryGetById           r3, r0, #c4, s16 "JSON"
+  006c  GetByIdShort         r2, r3, #c5, s24 "stringify"
+  0071  GetByIdShort         r5, r0, #c6, s13 "g"
+  0076  GetByIdShort         r1, r5, #c7, s21 "next"
+  007b  Call1                r1, r1, r5
+  007f  Call2                r3, r2, r3, r1
+  0084  TryGetById           r5, r0, #c4, s16 "JSON"
+  008a  GetByIdShort         r2, r5, #c5, s24 "stringify"
+  008f  GetByIdShort         r7, r0, #c6, s13 "g"
+  0094  GetByIdShort         r6, r7, #c7, s21 "next"
+  0099  LoadConstString      r1, s9 "ok"
+  009d  Call2                r1, r6, r7, r1
+  00a2  Call2                r1, r2, r5, r1
+  00a7  LoadConstUndefined   r2
+  00a9  Call3                r1, r4, r2, r3, r1
+  00af  TryGetById           r3, r0, #c3, s22 "print"
+  00b5  TryGetById           r5, r0, #c4, s16 "JSON"
+  00bb  GetByIdShort         r4, r5, #c5, s24 "stringify"
+  00c0  GetByIdShort         r7, r0, #c1, s17 "api"
+  00c5  GetByIdShort         r6, r7, #c2, s12 "ask"
+  00ca  LoadConstString      r1, s6 "mic"
+  00ce  Call2                r7, r6, r7, r1
+  00d3  GetByIdShort         r6, r7, #c8, s20 "return"
+  00d8  LoadConstUInt8       r1, 4
+  00db  Call2                r1, r6, r7, r1
+  00e0  Call2                r1, r4, r5, r1
+  00e5  Call2                r1, r3, r2, r1
+  00ea  GetByIdShort         r4, r0, #c1, s17 "api"
+  00ef  GetByIdShort         r3, r4, #c9, s14 "guarded"
+  00f4  LoadConstUInt8       r1, 3
+  00f7  Call2                r1, r3, r4, r1
+  00fc  PutById              r0, r1, #c3, s19 "h"
+  0102  TryGetById           r4, r0, #c3, s22 "print"
+  0108  TryGetById           r5, r0, #c4, s16 "JSON"
+  010e  GetByIdShort         r3, r5, #c5, s24 "stringify"
+  0113  GetByIdShort         r6, r0, #c10, s19 "h"
+  0118  GetByIdShort         r1, r6, #c7, s21 "next"
+  011d  Call1                r1, r1, r6
+  0121  Call2                r3, r3, r5, r1
+  0126  TryGetById           r6, r0, #c4, s16 "JSON"
+  012c  GetByIdShort         r5, r6, #c5, s24 "stringify"
+  0131  GetByIdShort         r8, r0, #c10, s19 "h"
+  0136  GetByIdShort         r7, r8, #c7, s21 "next"
+  013b  LoadConstUInt8       r1, 10
+  013e  Call2                r1, r7, r8, r1
+  0143  Call2                r1, r5, r6, r1
+  0148  Call3                r1, r4, r2, r3, r1
+  014e  GetByIdShort         r1, r0, #c1, s17 "api"
+  0153  GetByIdShort         r1, r1, #c9, s14 "guarded"
+  0158  PutById              r0, r1, #c4, s11 "bare"
+  015e  GetByIdShort         r4, r0, #c11, s11 "bare"
+  0163  GetByIdShort         r3, r4, #c12, s18 "call"
+  0168  LoadConstNull        r1
+  016a  LoadConstUInt8       r7, 1
+  016d  Call3                r1, r3, r4, r1, r7
+  0173  PutById              r0, r1, #c5, s10 "b"
+  0179  TryGetById           r3, r0, #c3, s22 "print"
+  017f  TryGetById           r5, r0, #c4, s16 "JSON"
+  0185  GetByIdShort         r4, r5, #c5, s24 "stringify"
+  018a  GetByIdShort         r6, r0, #c13, s10 "b"
+  018f  GetByIdShort         r1, r6, #c7, s21 "next"
+  0194  Call1                r1, r1, r6
+  0198  Call2                r1, r4, r5, r1
+  019d  Call2                r1, r3, r2, r1
+  01a2  TryGetById           r1, r0, #c3, s22 "print"
+  01a8  TryGetById           r4, r0, #c4, s16 "JSON"
+  01ae  GetByIdShort         r3, r4, #c5, s24 "stringify"
+  01b3  GetByIdShort         r0, r0, #c1, s17 "api"
+  01b8  GetByIdShort         r6, r0, #c9, s14 "guarded"
+  01bd  GetByIdShort         r5, r6, #c12, s18 "call"
+  01c2  LoadConstUInt8       r0, 5
+  01c5  Call3                r5, r5, r6, r0, r7
+  01cb  GetByIdShort         r0, r5, #c7, s21 "next"
+  01d0  Call1                r0, r0, r5
+  01d4  Call2                r0, r3, r4, r0
+  01d9  Call2                r0, r1, r2, r0
+  01de  Ret                  r0
+
+function #1 "request"  params=2 frame=3 env=0 flags=dbg  @0x000003dc size=32
+  0000  LoadConstString      r1, s1 "req:"
+  0004  LoadParam            r0, 1
+  0007  Add                  r2, r1, r0
+  000b  LoadThisNS           r0
+  000d  GetByIdShort         r1, r0, #c1, s15 "flag"
+  0012  LoadConstString      r0, s2 ":"
+  0016  Add                  r0, r2, r0
+  001a  Add                  r0, r0, r1
+  001e  Ret                  r0
+
+function #2 "ask"  params=2 frame=1 env=0 flags=nc  @0x000003fc size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f3 "?anon_0_ask"
+  0007  Ret                  r0
+
+function #3 "?anon_0_ask"  params=2 frame=13 env=0 flags=dbg  @0x00000405 size=68
+  0000  StartGenerator
+  0001  LoadThisNS           r3
+  0003  ResumeGenerator      r0, r1
+  0006  JmpTrue              L3, r1
+  0009  GetGlobalObject      r1
+  000b  TryGetById           r4, r1, #c1, s22 "print"
+  0011  LoadConstUndefined   r2
+  0013  LoadConstString      r1, s5 "deprecated"
+  0017  Call2                r1, r4, r2, r1
+  001c  GetByIdShort         r2, r3, #c2, s23 "request"
+  0021  LoadParam            r1, 1
+  0024  Call2                r1, r2, r3, r1
+  0029  SaveGenerator        L1
+  002b  Ret                  r1
+L1:
+  002d  ResumeGenerator      r1, r2
+  0030  JmpTrue              L2, r2
+  0033  LoadConstString      r2, s9 "ok"
+  0037  StrictEq             r2, r1, r2
+  003b  CompleteGenerator
+  003c  Ret                  r2
+L2:
+  003e  CompleteGenerator
+  003f  Ret                  r1
+L3:
+  0041  CompleteGenerator
+  0042  Ret                  r0
+
+function #4 "guarded"  params=2 frame=1 env=0 flags=nc  @0x00000449 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f5 "?anon_0_guarded"
+  0007  Ret                  r0
+
+function #5 "?anon_0_guarded"  params=2 frame=4 env=0 flags=dbg  @0x00000452 size=57
+  0000  StartGenerator
+  0001  LoadThisNS           r2
+  0003  ResumeGenerator      r0, r1
+  0006  JmpTrue              L4, r1
+  0009  GetByIdShort         r1, r2, #c1, s15 "flag"
+  000e  JmpTrue              L1, r1
+  0011  LoadConstInt         r1, -1
+  0017  CompleteGenerator
+  0018  Ret                  r1
+L1:
+  001a  LoadParam            r1, 1
+  001d  SaveGenerator        L2
+  001f  Ret                  r1
+L2:
+  0021  ResumeGenerator      r1, r3
+  0024  JmpTrue              L3, r3
+  0027  GetByIdShort         r2, r2, #c1, s15 "flag"
+  002c  Add                  r2, r1, r2
+  0030  CompleteGenerator
+  0031  Ret                  r2
+L3:
+  0033  CompleteGenerator
+  0034  Ret                  r1
+L4:
+  0036  CompleteGenerator
+  0037  Ret                  r0

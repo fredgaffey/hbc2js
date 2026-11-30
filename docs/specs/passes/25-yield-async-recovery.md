@@ -915,3 +915,31 @@ definite-assignment analysis over the arm, which is a dataflow pass, not a
 matcher, and buys nothing the measured shapes need. Acceptance: fixture
 `530-generator-resume-lead-and-block-redef` and `26`'s `fibonacci` recover
 with no protocol residue (`tests/gate/passes/yield-loop.test.ts`).
+
+## 10. Must-define R-Y9, yields in a branch, the `this` lead — 2026-11-30 (yield-1130)
+
+Soundness first: the R-Y9 scan stopped at the first statement holding *any*
+write to `<retReg>`, so `if (c) r2 = 1; ... r2` was accepted although the path
+where the write did not run reads the deleted `__isReturn` value. Hermes'
+SSA-based register allocation never emits that (fixture `531`, five
+conditional-write shapes, was EQUIVALENT before and after), so no output was
+wrong; the scan is now a must-define analysis anyway (`scanList`/`scanStmt`):
+an `if` defines only when both arms do, a `try` (no `finally`) only when its
+block and its handler, scanned as entered undefined, both do, and a definition
+a `break`/`continue` can skip leaves the register undefined for what follows.
+Control leaving the continuation is not followed, as before. The `try` rule
+also recovers `531`'s `tryWrite`. Second, the largest `cyclic-dispatch` group
+was a suspend site in an `if`/`else` arm *below* the dispatcher's position in
+the same `try` (rn-template's 3 R-YL4 sites, `29`, `495`): the arm now runs
+inside that branch, so it is inlined only when its continuation cannot
+complete normally (it must not continue after the `if` instead of after the
+`switch`) and has no bare `break`/`continue` (which bound to the `switch`)
+(`branchArmInlinable`, fixture `532`). Rejected alternative: re-emitting the
+code that followed the `switch` after the branch, which duplicates code and
+is a structurer's job. Third, the emitter's `this === null || this ===
+undefined ? globalThis : Object(this)` runs no user code and is a pure entry
+lead (fixture `533`, rn-template's last site). Measured yield-family refusals
+(constructs v84/94/96, rn-template v94; yield-loop / yield-recovery):
+`cyclic-dispatch` 12/9 -> 3/8 (new fixtures 531-533 excluded), R-Y9 9/0 -> 6/0, R-Y4 6/6 -> 12/6 (`310`,
+`504` now get further and stop at a duplicated `finally`); rn-template
+yield-loop 5 -> 0 (every generator group recovers).

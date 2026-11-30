@@ -170,6 +170,12 @@ interface Prologue {
  *  first resume can throw, and being pure writes to dead registers they are
  *  unobservable if a `.throw()` arrives first, so they may stay where they are. */
 function isPureEntryLead(s: Stmt): boolean {
+  // yield-1130: the emitter's sloppy-mode `this` coercion (rn-template's
+  // PermissionsAndroid and Linking generators). `Object(this)` on the frame's
+  // own receiver runs no user code -- a wrapper for a primitive, the object
+  // itself otherwise -- so it is as unobservable as any pure register write.
+  const a = s.k === "expr" ? asAssign(s) : null;
+  if (a !== null && a.target.k === "ident" && isRegisterName(a.target.name) && isThisCoercion(a.value)) return true;
   if (!isPureStmt(s)) return false;
   if (s.k === "expr" && !(s.expr.k === "assign" && s.expr.target.k === "ident" && isRegisterName(s.expr.target.name))) return false;
   // It must not be part of the resume prologue itself: `<reg> = __sent` is a
@@ -177,6 +183,17 @@ function isPureEntryLead(s: Stmt): boolean {
   let protocol = false;
   walk([s], { expr: (e) => { if (e.k === "ident" && (RESIDUE as readonly string[]).includes(e.name)) protocol = true; } });
   return !protocol;
+}
+
+/** `this === null || this === undefined ? globalThis : Object(this)`, exactly
+ *  as the emitter prints `LoadThisNS` (either test order). */
+function isThisCoercion(e: Expr): boolean {
+  if (e.k !== "cond" || e.else.k !== "call" || e.else.args.length !== 1 || e.else.args[0]!.k !== "this") return false;
+  if (!isIdent(e.else.callee, "Object") || !isIdent(e.then, "globalThis")) return false;
+  const t = e.test;
+  if (t.k !== "logical" || t.op !== "||") return false;
+  const nullish = (x: Expr, lit: string): boolean => x.k === "bin" && x.op === "===" && x.left.k === "this" && isLit(x.right, lit);
+  return (nullish(t.left, "null") && nullish(t.right, "undefined")) || (nullish(t.left, "undefined") && nullish(t.right, "null"));
 }
 
 /** yield-1130 (R-Y9): how a statement list, entered at its top, treats the
@@ -330,6 +347,53 @@ interface Threader {
   failure: Refused | null;
 }
 
+/** yield-1130: is `site` the dispatcher's position `disp` followed only by
+ *  `if-then`/`if-else` segments -- no loop, switch case, `try` region or
+ *  (in the acyclic form) label in between? */
+function isBranchExtension(site: string, disp: string): boolean {
+  const rest = disp === "" ? site : site.startsWith(`${disp}/`) ? site.slice(disp.length + 1) : null;
+  return rest !== null && rest !== "" && rest.split("/").every((seg) => seg === "if-then" || seg === "if-else");
+}
+
+/** Can no path through `list` complete normally? Conservative: the last
+ *  statement must be a `return`/`throw`/labelled jump, or an `if`/`try` (no
+ *  `finally`) whose every arm is itself abrupt. */
+function endsAbruptly(list: readonly Stmt[]): boolean {
+  const last = list.filter((s) => s.k !== "comment").at(-1);
+  if (last === undefined) return false;
+  switch (last.k) {
+    case "return":
+    case "throw":
+      return true;
+    case "break":
+    case "continue":
+      return last.label !== null;
+    case "if":
+      return endsAbruptly(last.then) && endsAbruptly(last.else);
+    case "try":
+      return (last.finalizer ?? []).length === 0 && endsAbruptly(last.block) && endsAbruptly(last.handler);
+    default:
+      return false;
+  }
+}
+
+/** Does `list` hold an unlabelled `break`/`continue` that is not bound by a
+ *  loop or `switch` of its own? (Nested functions are not child lists.) */
+function hasBareJump(list: readonly Stmt[]): boolean {
+  for (const s of list) {
+    if ((s.k === "break" || s.k === "continue") && s.label === null) return true;
+    if (s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of" || s.k === "switch") continue;
+    for (const c of childLists(s)) if (hasBareJump(c.list)) return true;
+  }
+  return false;
+}
+
+/** yield-1130 (exported for the unit test): may an arm's continuation be
+ *  inlined into an if/else arm below the dispatcher? */
+export function branchArmInlinable(cont: readonly Stmt[]): boolean {
+  return endsAbruptly(cont) && !hasBareJump(cont);
+}
+
 function threadList(list: readonly Stmt[], key: string, t: Threader): readonly Stmt[] {
   const out: Stmt[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -354,6 +418,7 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
         t.failure ??= no("state-not-injective", `__state = ${state} is written at more than one suspend site (R-Y3)`);
         return list;
       }
+      let branchTail = false;
       // R-Y5/R-Y7: the arm may only be inlined where it sits inside exactly
       // the same labels, loops, branches and `try` regions it already did.
       if (key !== t.dispatchKey) {
@@ -363,7 +428,10 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
         // case, a branch arm -- would move code into or out of a handler's
         // reach or rebind a bare `break`, and is refused as before.
         const bare = (k: string): string => k.split("/").filter((seg) => !seg.startsWith("labeled:")).join("/");
-        if (!t.opts.loops || bare(key) !== bare(t.dispatchKey)) {
+        const sk = t.opts.loops ? bare(key) : key;
+        const dk = t.opts.loops ? bare(t.dispatchKey) : t.dispatchKey;
+        branchTail = sk !== dk && isBranchExtension(sk, dk);
+        if (sk !== dk && !branchTail) {
           const region = key.includes("try-") !== t.dispatchKey.includes("try-");
           t.failure ??= no(region ? "region-mismatch" : "cyclic-dispatch", `a suspend site at "${key}" resumes into an arm at "${t.dispatchKey}": inlining it would move code across a label or region boundary`);
           return list;
@@ -377,6 +445,15 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
       const pro = stripPrologue(arm, t.opts);
       if ("ok" in pro) {
         t.failure ??= pro;
+        return list;
+      }
+      // yield-1130: a suspend site in an if/else arm nested below the
+      // dispatcher's position. The arm's code now runs inside that branch, so
+      // it must not be able to fall out of it (it would continue after the
+      // `if` instead of after the dispatcher's `switch`) or use a bare
+      // `break`/`continue` (which bound to the `switch` itself).
+      if (branchTail && !branchArmInlinable(pro.cont)) {
+        t.failure ??= no("cyclic-dispatch", `a suspend site at "${key}" sits in a branch below its arm at "${t.dispatchKey}", and the arm can complete normally or uses a bare break/continue`);
         return list;
       }
       t.yields++;
