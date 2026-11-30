@@ -90,7 +90,11 @@ export function writeArtifact(opts: WriteArtifactOptions): WrittenArtifact {
   // §2.2a: the `require(N)` points-to pass. Decodes only the module factories
   // plus the readers of an environment slot it proved holds a module — never
   // the whole bundle — so it is additive in time as well as in content.
-  const resolvedCallRows = resolvePointsToCalls(module, analysis, opts.splitResult.modules).rows;
+  const pointsTo = resolvePointsToCalls(module, analysis, opts.splitResult.modules);
+  const resolvedCallRows = pointsTo.rows;
+  // spec 27 §L3 receiver tracking: deliberately NOT a semantic file (optional
+  // on read, so the pinned artifact hash is unchanged).
+  const hostMembersJsonl = toJsonl(indexHeader("host-members"), pointsTo.hostMembers);
 
   const functionsJsonl = toJsonl(indexHeader("functions"), functionRows);
   const modulesJson = JSON.stringify(modulesIndex, null, 2) + "\n";
@@ -141,6 +145,7 @@ export function writeArtifact(opts: WriteArtifactOptions): WrittenArtifact {
   writeFileSync(join(opts.outDir, "index", "string-uses.jsonl"), stringUsesJsonl);
   writeFileSync(join(opts.outDir, "index", "globals.jsonl"), globalsJsonl);
   writeFileSync(join(opts.outDir, "index", "native.jsonl"), nativeJsonl);
+  writeFileSync(join(opts.outDir, "index", "host-members.jsonl"), hostMembersJsonl);
 
   const unknownCallees: Record<string, number> = {};
   for (const c of callRows) {

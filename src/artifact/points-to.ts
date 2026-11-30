@@ -58,7 +58,8 @@ import { siteKey } from "../cfg/types.ts";
 import type { BlockId, EnvNodeId, FunctionCfg, ModuleAnalysis } from "../cfg/types.ts";
 import type { Instruction } from "../disasm/decode.ts";
 import type { HbcModule } from "../parse/types.ts";
-import type { ResolvedCallRow } from "./schema.ts";
+import type { HostMemberRow, ResolvedCallRow } from "./schema.ts";
+import { buildHostMemberRows, HOSTS, TURBO_LOOKUPS, TURBO_MARKER, type HostFact, type HostName } from "./host-members.ts";
 
 /** The one module fact this pass needs from `src/split` (`SplitResult.modules`
  *  rows, or the artifact's `modules.json`). */
@@ -84,6 +85,9 @@ export interface PointsToScan {
    *  exactly one closure in M's factory (the sound-refusal tail, spec 17
    *  §14.4 "what still escapes"). */
   readonly unresolvedExportCalls: number;
+  /** spec 27 §L3 receiver tracking (`src/artifact/host-members.ts`), from the
+   *  same final walk: members read off a proven native host value. */
+  readonly hostMembers: readonly HostMemberRow[];
 }
 
 /** Rounds of the slot fixed point before giving up. A chain longer than this
@@ -122,7 +126,12 @@ type Val =
   | { readonly t: "export"; readonly module: number; readonly name: string }
   | { readonly t: "param"; readonly slot: number }
   | { readonly t: "depIndex"; readonly index: number }
-  | { readonly t: "constInt"; readonly value: number };
+  | { readonly t: "constInt"; readonly value: number }
+  // spec 27 §L3 receiver tracking only (host-members.ts); no edge ever uses these.
+  | { readonly t: "globalObject" }
+  | { readonly t: "host"; readonly name: HostName }
+  | { readonly t: "hostMember"; readonly host: HostName; readonly member: string }
+  | { readonly t: "str"; readonly sid: number };
 
 interface Factory {
   readonly id: number;
@@ -544,6 +553,7 @@ interface WalkSink {
   readonly edges?: Map<string, ResolvedCallRow>; // `${fn}:${offset}` -> edge
   /** `[exportCalls, unresolvedExportCalls]`, accumulated while emitting. */
   readonly counts?: { exportCalls: number; unresolved: number };
+  readonly hostFacts?: HostFact[];
 }
 
 /**
@@ -611,6 +621,14 @@ function walkOne(
       }
       continue;
     }
+    if (name === "GetGlobalObject") {
+      if (dst !== undefined) vals.set(dst, { t: "globalObject" });
+      continue;
+    }
+    if (name === "LoadConstString" || name === "LoadConstStringLongIndex") {
+      if (dst !== undefined) vals.set(dst, { t: "str", sid: V(insn, 1) });
+      continue;
+    }
     if (LOAD_ENV.has(name)) {
       if (dst === undefined) continue;
       const env = resolvedAt.get(siteKey(fn, insn.offset));
@@ -630,7 +648,7 @@ function walkOne(
     if (GET_BY_ID.test(name)) {
       if (dst === undefined) continue;
       const base = valOf(V(insn, 1));
-      if (base !== undefined && base.t === "module") {
+      if (base !== undefined && (base.t === "module" || base.t === "globalObject" || base.t === "host")) {
         let text: string;
         try {
           text = mod.strings.get(V(insn, 3));
@@ -638,7 +656,17 @@ function walkOne(
           vals.delete(dst);
           continue;
         }
-        vals.set(dst, { t: "export", module: base.id, name: text });
+        if (base.t === "host") {
+          sink.hostFacts?.push({ kind: "host-read", fn, host: base.name, sid: V(insn, 3) });
+          vals.set(dst, { t: "hostMember", host: base.name, member: text });
+        } else if (HOSTS.has(text)) {
+          vals.set(dst, { t: "host", name: text as HostName });
+        } else if (base.t === "module") {
+          if (text === TURBO_MARKER) sink.hostFacts?.push({ kind: "module-read", fn, module: base.id, member: text });
+          vals.set(dst, { t: "export", module: base.id, name: text });
+        } else {
+          vals.delete(dst);
+        }
       } else {
         vals.delete(dst);
       }
@@ -646,6 +674,13 @@ function walkOne(
     }
     if (CALL_SMALL.has(name) || CALL_GENERIC.has(name)) {
       const callee = valOf(V(insn, 1));
+      if (sink.hostFacts !== undefined && CALL_SMALL.has(name) && name !== "Call1" && callee !== undefined) {
+        const arg = valOf(V(insn, 3));
+        if (arg !== undefined && arg.t === "str") {
+          if (callee.t === "hostMember") sink.hostFacts.push({ kind: "host-call", fn, host: callee.host, member: callee.member, argSid: arg.sid });
+          else if (callee.t === "export" && TURBO_LOOKUPS.has(callee.name)) sink.hostFacts.push({ kind: "module-call", fn, module: callee.module, member: callee.name, argSid: arg.sid });
+        }
+      }
       // `require(dependencyMap[i])` -> module value in `dst` (the same
       // recognition `semantic-walk.ts` uses for the call row itself).
       if (factory !== undefined && callee !== undefined && callee.t === "param" && callee.slot === factory.requireSlot && insn.operands.length === 4) {
@@ -756,7 +791,8 @@ export function resolvePointsToCalls(mod: HbcModule, analysis: ModuleAnalysis, m
 
   const edges = new Map<string, ResolvedCallRow>();
   const counts = { exportCalls: 0, unresolved: 0 };
-  for (const fn of walked) walkOne(mod, analysis, fn, factories.get(fn), resolved, exportsOf, { edges, counts });
+  const hostFacts: HostFact[] = [];
+  for (const fn of walked) walkOne(mod, analysis, fn, factories.get(fn), resolved, exportsOf, { edges, counts, hostFacts });
   const rows = [...edges.values()].sort((a, b) => a.caller - b.caller || a.site - b.site);
-  return { rows, walked: walked.size, resolvedSlots: resolved.size, rounds, exportCalls: counts.exportCalls, unresolvedExportCalls: counts.unresolved };
+  return { rows, walked: walked.size, resolvedSlots: resolved.size, rounds, exportCalls: counts.exportCalls, unresolvedExportCalls: counts.unresolved, hostMembers: buildHostMemberRows(hostFacts) };
 }
