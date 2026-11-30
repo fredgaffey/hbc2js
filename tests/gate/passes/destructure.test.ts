@@ -517,3 +517,17 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.doesNotMatch(captured, /__hbc_iterBegin\(/);
   });
 }
+
+// destr4-1130 (spec 16 §8.3): the destructure census's "destructure produced
+// unparseable output" abandons were a context-free parse check -- a loop or
+// label body leaving by a bare `continue` / `break L` never parses alone.
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`destructure: 523-destructure-loop-context (${version}) — sites in loop/label bodies are recovered`, () => {
+    const code = decompileFixture("523-destructure-loop-context", version);
+    const pairs = code.slice(code.indexOf("function pairs("), code.indexOf("function gradient("));
+    const gradient = code.slice(code.indexOf("function gradient("), code.indexOf("function skip("));
+    assert.match(pairs, /\[\w+, \w+\] = \w+;/);
+    assert.match(gradient, /\[, \w+, \w+\] = \w+;/);
+    assert.doesNotMatch(gradient, /__hbc_iterBegin\(/);
+  });
+}

@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { effectSequence, parses } from "../ast.ts";
+import { effectSequence, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -127,12 +127,29 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // The run becomes one destructure statement, preceded only by the
   // recomputed sentinel restores (`u = undefined`, still read after the run).
   const restore = site.kind === "array" ? site.restore : [];
-  if (tailAfter !== head + 1 + restore.length) return { ok: false, reason: "destructure did not replace the run with exactly one statement" };
+  // §8.3: a peeled lead must be the anchor block's own prefix up to its
+  // `__hbc_iterBegin`, free of breaks/continues to that label and of
+  // declarations, and re-emitted verbatim first.
+  const lead = site.kind === "array" ? (site.lead ?? []) : [];
+  if (lead.length > 0) {
+    const anchor = before[head]!;
+    if (anchor.k !== "labeled" || !sameJson(anchor.body.slice(0, lead.length), lead)) return { ok: false, reason: "the peeled lead is not the anchor block's prefix" };
+    const b = anchor.body[lead.length]!;
+    if (!(b.k === "expr" && b.expr.k === "assign" && b.expr.value.k === "call" && b.expr.value.callee.k === "ident" && b.expr.value.callee.name === "__hbc_iterBegin")) return { ok: false, reason: "the peeled lead does not end at the iterator begin" };
+    let leaves = false;
+    walk(lead, { stmt: (s) => {
+      if ((s.k === "break" || s.k === "continue") && s.label === anchor.label) leaves = true;
+    } });
+    if (leaves || lead.some((s) => s.k === "decl" || s.k === "init" || s.k === "func" || s.k === "classdecl" || s.k === "raw" || s.k === "labeled")) return { ok: false, reason: "the peeled lead cannot leave its label" };
+    if (!sameJson(after.slice(head, head + lead.length), lead)) return { ok: false, reason: "the peeled lead was not re-emitted verbatim" };
+  }
+  const ah = head + lead.length;
+  if (tailAfter !== ah + 1 + restore.length) return { ok: false, reason: "destructure did not replace the run with exactly one statement" };
   for (const [k, name] of restore.entries()) {
-    const r = after[head + k]!;
+    const r = after[ah + k]!;
     if (r.k !== "expr" || r.expr.k !== "assign" || r.expr.target.k !== "ident" || r.expr.target.name !== name || r.expr.value.k !== "lit" || r.expr.value.text !== "undefined") return { ok: false, reason: "destructure wrote something other than the sentinel restores before the pattern" };
   }
-  const written = after[head + restore.length]!;
+  const written = after[ah + restore.length]!;
   if (written.k !== "expr" || written.expr.k !== "destructure") return { ok: false, reason: "the replacement statement is not a destructure assignment" };
   const consumedLen = site.endIndex - site.startIndex;
   if (tailBefore - head !== consumedLen) return { ok: false, reason: "destructure consumed the wrong number of statements" };
@@ -147,7 +164,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // §8.1 R1: `__pc` stores are compared away on both sides — the recomputed
   // `match` above already proved them unobservable (pcStoresInert).
   const notPc = (e: { readonly k: string; readonly name?: string }): boolean => !(e.k === "assign" && e.name === "__pc");
-  const expected = JSON.stringify(effectSequence(expand(written.expr.pattern, written.expr.source, restTryGuarded(matchedRun))).filter(notPc));
+  const expected = JSON.stringify(effectSequence([...lead, ...expand(written.expr.pattern, written.expr.source, restTryGuarded(matchedRun))]).filter(notPc));
   const actual = JSON.stringify(effectSequence(matchedRun).filter(notPc));
   if (expected !== actual) return { ok: false, reason: "destructure changed the observable effect sequence" };
 
@@ -171,6 +188,6 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   scan(after);
   if (escapes) return { ok: false, reason: "label-escape" };
 
-  if (!parses(after)) return { ok: false, reason: "destructure produced unparseable output" };
+  if (!parsesInContextOf(before, after)) return { ok: false, reason: "destructure produced unparseable output" };
   return { ok: true };
 }

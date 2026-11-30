@@ -42,7 +42,7 @@
 // implemented — a nested object/array target is refused,
 // `non-register-target`) and the 3-argument rest form.
 import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
-import { defUse, identUses, isRegisterName } from "../ast.ts";
+import { defUse, identUses, isRegisterName, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
@@ -124,6 +124,10 @@ export interface ArrayPatternSite {
    *  rewrite deletes although code outside the run still reads them. The
    *  writer re-emits `u = undefined` for each, just before the pattern. */
   readonly restore: readonly string[];
+  /** §8.3: statements the anchor block ran before `__hbc_iterBegin`
+   *  (unrelated loads, TDZ checks) — peeled out of the label verbatim; the
+   *  writer re-emits them, in order, before the pattern. */
+  readonly lead?: readonly Stmt[];
 }
 
 /** Consumes the shared "iterNext -> value, new-iterator -> done" tail that
@@ -1000,7 +1004,38 @@ function nextFnAliases(run: readonly Stmt[], rNextFn: string): readonly string[]
   return [...out];
 }
 
+const isBeginStmt = (s: Stmt): boolean => {
+  const c = asCallAssign(s);
+  return c !== null && c.callee === "__hbc_iterBegin";
+};
+
+/** §8.3: the statements of a labeled anchor before its top-level
+ *  `__hbc_iterBegin`, when they can leave the label unchanged: none names
+ *  the label in a `break`/`continue` (a labeled block only intercepts its
+ *  own label's break) and none is a declaration (the block scopes them). */
+export function peelableLead(anchor: Stmt): readonly Stmt[] | null {
+  if (anchor.k !== "labeled") return null;
+  const b = anchor.body.findIndex(isBeginStmt);
+  if (b <= 0) return null;
+  const lead = anchor.body.slice(0, b);
+  let ok = true;
+  walk(lead, { stmt: (s) => {
+    if ((s.k === "break" || s.k === "continue") && s.label === anchor.label) ok = false;
+  } });
+  for (const s of lead) if (s.k === "decl" || s.k === "init" || s.k === "func" || s.k === "classdecl" || s.k === "raw" || s.k === "labeled" && s.label === anchor.label) ok = false;
+  return ok ? lead : null;
+}
+
 function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): ArrayPatternSite | null {
+  const site = matchArrayView(rawList, startIndex, fnBody, false);
+  if (site !== null) return site;
+  const lead = peelableLead(rawList[startIndex]!);
+  if (lead === null) return null;
+  const peeled = matchArrayView(rawList, startIndex, fnBody, true);
+  return peeled === null ? null : { ...peeled, lead };
+}
+
+function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[], peel: boolean): ArrayPatternSite | null {
   const raw0 = rawList[startIndex]!;
   if (raw0.k !== "labeled") return null;
   // §8.1 R1: view the run with its inert pc stores removed (indices unchanged).
@@ -1008,6 +1043,11 @@ function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readon
   if (hasPcStore(raw0.body)) {
     if (!pcStoresInert(rawList, startIndex, fnBody)) return null; // pc-tracked-region
     list = rawList.map((s, k) => (k >= startIndex && s.k === "labeled" ? { ...s, body: stripPcStores(s.body) } : s));
+  }
+  // §8.3: view the peelable lead out of the anchor (the caller re-checked it).
+  if (peel) {
+    const b0 = list[startIndex] as Extract<Stmt, { k: "labeled" }>;
+    list = list.map((s, k) => (k === startIndex ? { ...b0, body: b0.body.slice(b0.body.findIndex(isBeginStmt)) } : s));
   }
   // §8.1 R5: v84/v94/v96 hoist the rest loop's step constant (`rK = 1`) into
   // the prologue's leading loads; view it out, and only accept it back as
@@ -1402,5 +1442,6 @@ export function rewriteList(list: readonly Stmt[], site: DestructureSite): reado
   const pattern = buildPattern(site);
   const stmt: Stmt = { k: "expr", expr: { k: "destructure", pattern, source: site.source } };
   const restores: Stmt[] = (site.kind === "array" ? site.restore : []).map((name) => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name }, value: { k: "lit", text: "undefined" } } }) as Stmt);
-  return [...list.slice(0, site.startIndex), ...restores, stmt, ...list.slice(site.endIndex)];
+  const lead = site.kind === "array" ? (site.lead ?? []) : [];
+  return [...list.slice(0, site.startIndex), ...lead, ...restores, stmt, ...list.slice(site.endIndex)];
 }

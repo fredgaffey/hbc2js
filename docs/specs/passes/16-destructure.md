@@ -684,6 +684,35 @@ Measured (whole-bundle printed output, before → after): react-navigation
 example `= __hbc_iterBegin(` 426 → 393, `__hbc_iterNext(` 826 → 759, array
 patterns 53 → 86 (the alias alone: 426 → 425); rn-template 3/4/0 unchanged.
 
+## 8.3 Loop/label-body context and peeled leads (destr4-1130)
+
+**Census** (`tools/passes/destructure-refusals.ts`, react-navigation
+example; one record per *anchor*, a labeled statement whose own top-level
+body holds `__hbc_iterBegin`, so enclosing blocks are no longer counted):
+matched 199, anchor block runs other statements before the begin 264
+(unrelated loads, TDZ checks, lit loads), begin first but refused later 24;
+check failures: "unparseable output" 52, label-escape 19.
+
+**Unparseable output** was the context-free parse check: a loop or label
+body that leaves by a bare `continue` or `break L` to an enclosing label
+never parses alone. `check` now uses the framework's `parsesInContextOf`
+(the context is derived from `before`, so `after` gains no label or loop).
+
+**Peeled lead.** `L: { S...; it = __hbc_iterBegin(x); ... }` is
+`S...; L: { it = ...; ... }` when no `S` breaks or continues to `L` (a
+labeled block intercepts only its own label) and none is a declaration
+(the block scopes it). The matcher retries a failed anchor with that prefix
+viewed out; the writer re-emits it verbatim before the pattern; `check`
+re-verifies the prefix, the label/declaration conditions, the verbatim
+re-emission, and includes the lead in the expected effect sequence.
+Remaining: prologues whose loop-variable copies hermesc interleaves after
+the first step (`skip` in fixture `523-destructure-loop-context` stays
+lowered) and the now-dominant check refusal label-escape (58).
+
+Measured (whole-bundle printed output, before → after): react-navigation
+example `= __hbc_iterBegin(` 399 → 235, `__hbc_iterNext(` 756 → 397, array
+patterns 97 → 261; matched anchors 199 → 346.
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
