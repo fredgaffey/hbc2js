@@ -36,10 +36,10 @@ import type { FoldCeilingStats } from "../../../tools/passes/array-literal-fold-
 const BUNDLE_DIR = join(repoRoot(), "tests", "fixtures", "bundles", "react-navigation-example-0.85.3");
 
 function assertCeiling(stats: FoldCeilingStats, label: string): void {
-  assert.equal(stats.total, 926, `${label}: unfolded-site count drifted (was 926)`);
-  assert.equal(stats.closesWithFold, 3, `${label}: closes-with-fold count drifted (was 3)`);
-  assert.equal(stats.blocked, 892, `${label}: blocked count drifted (was 892)`);
-  assert.equal(stats.undecidable, 31, `${label}: undecidable count drifted (was 31)`);
+  assert.equal(stats.total, 563, `${label}: unfolded-site count drifted (was 563)`);
+  assert.equal(stats.closesWithFold, 0, `${label}: closes-with-fold count drifted (was 0)`);
+  assert.equal(stats.blocked, 552, `${label}: blocked count drifted (was 552)`);
+  assert.equal(stats.undecidable, 11, `${label}: undecidable count drifted (was 11)`);
   assert.equal(stats.closesWithFold + stats.blocked + stats.undecidable, stats.total, `${label}: buckets do not sum to the total`);
   // The whole point of I3 step 1: is the ceiling above the 30% threshold
   // step 2 is gated on? On this held-out app, no -- by a wide margin.

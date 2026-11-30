@@ -272,10 +272,15 @@ classifying every surviving `new Array(k)` site (the denominator) as:
 `tests/gate/passes/array-literal-fold-ceiling.test.ts`) — RELEASE
 (`react-navigation-example.hbc`) and DEBUG (`react-navigation-example.debug
 .hbc`) give the *identical* split: 926 unfolded sites, 3 close-with-fold
-(**0.3%**), 892 blocked (96.3%), 31 undecidable (3.3%).
+(**0.3%**), 892 blocked (96.3%), 31 undecidable (3.3%) as first measured
+(2026-09-29). **Re-measured 2026-11-30** after §4a element absorption and
+its multi-statement extension landed: 563 unfolded sites, 0 close-with-fold
+(**0%**), 552 blocked (98.0%), 11 undecidable (2.0%), again identical on
+both builds — absorption removed every site this ceiling counted as
+closable, and 363 sites in all.
 
 **Conclusion: the ceiling is well under the 30% threshold set for step
-2 (0.3%, not "> 30%") on the measured target.** Step 2 ("fold those
+2 (0.3% then, 0% now, not "> 30%") on the measured target.** Step 2 ("fold those
 definitions into the store's RHS in expr-rebuild") is **not warranted** by
 this data — the register-reuse hazard §7 already found ("Hermes's register
 allocator reuses a scratch register the moment it is freed") turns out to
