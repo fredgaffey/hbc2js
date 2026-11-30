@@ -207,3 +207,33 @@ test("L-T is a no-op where the typeof is not a mask expansion (R-T2/R-T3)", () =
     }
   }
 });
+
+// litforms-1130 (refusal census: 3,023 "after does not parse" on the
+// react-navigation bundle, 41 on rn-template). The driver offers every
+// stmt list, innermost first, so the list the checker sees can be a label
+// body holding `break L0` to a label outside it. That fragment parses only
+// inside its enclosing label; the check must judge `after` in the context
+// `before` needs, not standalone.
+test("check: a site inside a label body that breaks to an enclosing label is accepted (litforms-1130)", async () => {
+  const { check } = await rung();
+  const x: Any = { k: "ident", name: "r3" };
+  const mask: Any = { k: "unary", op: "!", arg: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: x }, right: { k: "lit", text: '"number"' } } };
+  const raised: Any = { k: "bin", op: "!==", left: { k: "unary", op: "typeof ", arg: x }, right: { k: "lit", text: '"number"' } };
+  const frag = (test: Any): Any[] => [
+    { k: "if", test, then: [{ k: "break", label: "L0" }], else: [] },
+    { k: "while", label: null, body: [{ k: "if", test: x, then: [{ k: "continue", label: "L9" }], else: [] }, { k: "break", label: null }] },
+  ];
+  assert.deepEqual(check(frag(mask), frag(raised)), { ok: true });
+  // The context is derived from `before`: a label `before` never leaves to stays undefined.
+  const bad: Any[] = [...frag(raised), { k: "break", label: "L7" }];
+  assert.equal(check(frag(mask), bad).ok, false);
+});
+
+test("570: no literal-forms abandonment inside labeled blocks, at every version (litforms-1130)", () => {
+  for (const v of ["v84", "v94", "v96", "v98", "v99"]) {
+    const r = decompile(readFileSync(join(CONSTRUCTS, "570-literal-forms-labeled-break", `${v}.hbc`)), { resolveV98Ambiguity: true });
+    const lf = r.diagnostics.filter((d) => /pass literal-forms /.test(d.message));
+    assert.deepEqual(lf.map((d) => d.message), [], v);
+    assert.equal(count(r.code, NEW_REGEXP), 0, v);
+  }
+});

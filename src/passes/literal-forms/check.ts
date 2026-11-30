@@ -8,7 +8,7 @@
 // is sound only because `new RegExp(p, f)` and `/p/f` both allocate a fresh
 // RegExp with the same `source`/`flags`/`lastIndex`.
 import type { Effect, Stmt } from "../ast.ts";
-import { effectSequence, freeNames, parses } from "../ast.ts";
+import { effectSequence, freeNames, parsesInContextOf } from "../ast.ts";
 import type { CheckResult } from "../types.ts";
 
 function sameEffect(a: Effect, b: Effect): boolean {
@@ -29,7 +29,9 @@ function isExactlyOneNewEffectDropped(before: readonly Effect[], after: readonly
 }
 
 export function check(before: readonly Stmt[], after: readonly Stmt[]): CheckResult {
-  if (!parses(after)) return { ok: false, reason: "after does not parse" };
+  // Judged in the context `before` needs: the list may be a label body that
+  // breaks to an enclosing label (litforms-1130).
+  if (!parsesInContextOf(before, after)) return { ok: false, reason: "after does not parse" };
   const be = effectSequence(before);
   const ae = effectSequence(after);
   const same = be.length === ae.length && be.every((e, i) => sameEffect(e, ae[i]!));
