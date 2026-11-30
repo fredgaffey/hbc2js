@@ -16,7 +16,7 @@
 // changes exactly that node's kind with nothing else in the printed source
 // moving — the comparison at "chain link kind mismatch" below rejects it.
 import type { Expr, Stmt } from "../ast.ts";
-import { walk } from "../ast.ts";
+import { identUses, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import type { ChainLink, NullishSite } from "./match.ts";
 import { match } from "./match.ts";
@@ -74,15 +74,40 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   }
 
   if (site.kind === "chain") {
+    // optcall-1130: hoisted sentinel writes, re-verified here: each is a
+    // `before` statement inside the run (reference-equal), a literal-null
+    // store to a register neither the chain's base nor any operand reads.
+    const hoisted = site.hoisted ?? [];
+    for (let k = 0; k < hoisted.length; k++) {
+      const h = after[head + k];
+      if (h === undefined || h !== hoisted[k] || !before.slice(site.startIndex, site.endIndex).includes(h)) return { ok: false, reason: "hoisted sentinel write is not the run's own statement" };
+      if (h.k !== "expr" || h.expr.k !== "assign" || h.expr.target.k !== "ident" || h.expr.value.k !== "lit" || h.expr.value.text !== "null") return { ok: false, reason: "hoisted statement is not a literal-null store" };
+      const w = after[head + hoisted.length];
+      if (w === undefined || w.k !== "expr" || identUses([w], h.expr.target.name).reads > 0) return { ok: false, reason: "hoisted sentinel register is read by the chain" };
+    }
+    head += hoisted.length;
     if (tailAfter - head !== 1) return { ok: false, reason: "optional-chain did not collapse the run to one statement" };
     const expectedHead = site.startIndex;
     const expectedTail = site.endIndex;
-    if (head !== expectedHead || tailBefore !== expectedTail) return { ok: false, reason: "optional-chain did not replace the recomputed run" };
+    if (head - hoisted.length !== expectedHead || tailBefore !== expectedTail) return { ok: false, reason: "optional-chain did not replace the recomputed run" };
     const written = after[head]!;
-    if (written.k !== "expr" || written.expr.k !== "assign" || written.expr.target.k !== "ident" || written.expr.target.name !== site.rRes) {
-      return { ok: false, reason: "optional-chain replacement is not `rRes = <chain>`" };
+    let chainExpr: Expr;
+    if (site.rRes === null) {
+      // optcall-1130: discarded-result optional call -> bare `<chain>;`. Its
+      // last link must be a call (the only effect that was not dead), and the
+      // written chain must not read any temp the rewrite stops assigning.
+      if (written.k !== "expr" || written.expr.k === "assign") return { ok: false, reason: "discarded optional call replacement is not a bare `<chain>;`" };
+      if (site.links.length === 0 || site.links[site.links.length - 1]!.kind !== "call") return { ok: false, reason: "discarded optional call does not end in a call" };
+      const baseName = site.base.k === "ident" ? site.base.name : null;
+      if (site.tempRegs.some((t) => identUses([written], t).reads > (t === baseName ? 1 : 0))) return { ok: false, reason: "discarded optional call reads a dropped temp" };
+      chainExpr = written.expr;
+    } else {
+      if (written.k !== "expr" || written.expr.k !== "assign" || written.expr.target.k !== "ident" || written.expr.target.name !== site.rRes) {
+        return { ok: false, reason: "optional-chain replacement is not `rRes = <chain>`" };
+      }
+      chainExpr = written.expr.value;
     }
-    const { base, links } = unwrapChain(written.expr.value);
+    const { base, links } = unwrapChain(chainExpr);
     if (!sameExpr(base, site.base)) return { ok: false, reason: "optional-chain base is not the recomputed base" };
     if (links.length !== site.links.length) return { ok: false, reason: "optional-chain link count mismatch" };
     for (let i = 0; i < links.length; i++) {

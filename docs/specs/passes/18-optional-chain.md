@@ -278,6 +278,31 @@ a guard's presence for, generalised to actually accept it: an unguarded
 opening link was previously indistinguishable from "no base guard, refuse
 the whole run" (`matchBaseGuard` required one); it no longer is.
 
+**D — discarded-result optional call** (optcall-1130, fixture
+`513-optional-call-discarded`). `x?.(a);`, `o.m?.(a);`, `o?.m(a);`,
+`a?.b.c();` as statements have no result register: no resets, no commit —
+bare guards (`if (X == N) { break L; }` or v99's spilled `rC = X == N`),
+link loads into temps, and a final call (`Reflect.apply(rM, rB, [...])`,
+`rT(args)` or `rT.p(args)`) into a dead temp or no register, then the tail
+`break L` ending L's own body (same `isOwnLabeledBody` rule as C). Written
+as the bare statement `<chain>;` (`ChainSite.rRes === null`). Receiver
+rules: `Reflect.apply` keeps precondition 5; a direct `rT.p(args)` becomes
+an unguarded member link plus an unguarded call (`rT?.p(args)` binds this =
+rT, as the method call did); a direct `rT(args)` is accepted only when `rT`
+was not itself loaded off an object (it would otherwise print as `o.m?.()`
+and bind this = o). The run may open with one unguarded load `rT = rB.p`
+(`o.m?.()`); the v84–v96 null-sentinel write the compiler places between that
+load and the first guard is hoisted, reference-equal, above the chain.
+Post-guard `rX = undefined` resets, link temps, spilled compares and an
+adjacent argument prep `rP = V` (folded into the args: any count of hits for
+an ident `V`; one hit, no writes in `V`, only idents/literals before it, and a
+register/`Reflect.apply` callee otherwise) are all temps: dead outside the
+run (`tempDeadAfter`) and never read by a key/argument. The checker
+re-derives the site, requires a bare (non-assign) statement whose last link
+is a call and which reads no dropped temp except its base, and re-checks
+each hoisted write. Residual: v98/v99 spill a call argument as several
+statements (callee load, reset, call) — left in block form.
+
 **N — nullish.** Anchor: `if (rX != N) { break L; }` where `N` as
 precondition 1, followed by a fallback body ending `break L` (or falling out
 of the block), assigning `rX` exactly once as its last write. Preconditions:

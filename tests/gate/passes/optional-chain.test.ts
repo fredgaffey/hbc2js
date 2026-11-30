@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { parses } from "../../../src/passes/ast.ts";
+import { printProgram } from "../../../src/emit/print.ts";
 import { check } from "../../../src/passes/optional-chain/check.ts";
 import { optionalChain } from "../../../src/passes/optional-chain/index.ts";
 import { match } from "../../../src/passes/optional-chain/match.ts";
@@ -498,4 +499,98 @@ test("optional-chain: refuses a nullish with statements after its tail `break L`
   const body: readonly Stmt[] = [asg(id("r4"), lit("null")), iff({ k: "bin", op: "!=", left: id("r6"), right: id("r4") }, [brk("L4")]), asg(id("r6"), id("r11")), brk("L4"), asg(id("r6"), lit("9"))];
   const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L4", body }, { k: "return", arg: id("r6") }];
   assert.equal(match(body, { ...ctx, fnBody }), null);
+});
+
+// ---------------------------------------------------------------------------
+// optcall-1130 (fixture 513): an optional call whose result is discarded —
+// `x?.(a);` / `o.m?.(a);` / `o?.m(a);` / `a?.b.c();` as a statement — has no
+// result register: no reset, no commit, just guards and a call into a dead
+// temp before the tail `break L`.
+// ---------------------------------------------------------------------------
+
+const apply = (callee: Expr, thisArg: Expr, args: readonly Expr[]): Expr => ({ k: "call", callee: mem(id("Reflect"), "apply"), args: [callee, thisArg, { k: "array", elements: args }] });
+const eqNull = (x: string): Expr => ({ k: "bin", op: "==", left: id(x), right: lit("null") });
+const own = (body: readonly Stmt[]): readonly Stmt[] => [{ k: "labeled", label: "L0", body }, { k: "return", arg: lit("undefined") }];
+
+function discardedCases(): ReadonlyArray<readonly [string, readonly Stmt[], RegExp]> {
+  return [
+    ["fn?.(a)", [asg(id("r2"), id("a1")), iff(eqNull("r2"), [brk("L0")]), asg(id("r1"), { k: "call", callee: id("r2"), args: [id("a2")] }), brk("L0")], /^r2\?\.\(a2\);$/],
+    ["o.m?.(a) via Reflect.apply", [asg(id("r3"), id("a1")), asg(id("r5"), mem(id("r3"), "m")), iff(eqNull("r5"), [brk("L0")]), asg(id("r6"), apply(id("r5"), id("r3"), [id("a2")])), brk("L0")], /^r3\.m\?\.\(a2\);$/],
+    ["o?.m(a)", [asg(id("r3"), id("a1")), iff(eqNull("r3"), [brk("L0")]), asg(id("r5"), { k: "call", callee: mem(id("r3"), "m"), args: [id("a2")] }), brk("L0")], /^r3\?\.m\(a2\);$/],
+    ["a?.b.c(n)", [asg(id("r1"), id("a1")), iff(eqNull("r1"), [brk("L0")]), asg(id("r7"), mem(id("r1"), "b")), asg(id("r8"), { k: "call", callee: mem(id("r7"), "c"), args: [lit("4")] }), brk("L0")], /^r1\?\.b\.c\(4\);$/],
+    ["o?.m?.(a, a) with a pure arg prep", [asg(id("r3"), id("a1")), iff(eqNull("r3"), [brk("L0")]), asg(id("r5"), mem(id("r3"), "m")), iff(eqNull("r5"), [brk("L0")]), asg(id("r1"), id("a2")), asg(id("r6"), apply(id("r5"), id("r3"), [id("r1"), id("r1")])), brk("L0")], /^r3\?\.m\?\.\(a2, a2\);$/],
+  ];
+}
+
+for (const [name, inner, want] of discardedCases()) {
+  test(`optional-chain: discarded optional call folds to a statement (${name})`, () => {
+    const fnBody = own(inner);
+    const m = match(inner, { ...ctx, fnBody });
+    assert.ok(m !== null, name);
+    const after = rewrite(m!);
+    assert.equal(check(inner, after, { ...ctx, fnBody }).ok, true);
+    const last = after[after.length - 1]!;
+    assert.equal(last.k, "expr");
+    const printed = printProgram([last]).trim();
+    assert.match(printed, want);
+    assert.ok(parses([{ k: "labeled", label: "L0", body: after }]));
+  });
+}
+
+test("optional-chain: discarded call never rebinds `this` for a direct call on a member-loaded callee", () => {
+  // `m = r3.m; if (m == null) break; r1 = m(a2)` calls with this = undefined;
+  // `r3.m?.(a2)` would call with this = r3 — only `r5?.(a2)` is sound.
+  const inner: readonly Stmt[] = [asg(id("r3"), id("a1")), iff(eqNull("r3"), [brk("L0")]), asg(id("r5"), mem(id("r3"), "m")), iff(eqNull("r5"), [brk("L0")]), asg(id("r1"), { k: "call", callee: id("r5"), args: [id("a2")] }), brk("L0")];
+  const fnBody = own(inner);
+  const m = match(inner, { ...ctx, fnBody });
+  assert.ok(m !== null);
+  const after = rewrite(m!);
+  assert.equal(check(inner, after, { ...ctx, fnBody }).ok, true);
+  assert.equal(printProgram([after[after.length - 1]!]).trim(), "r5?.(a2);");
+  assert.equal(after[2], inner[2]); // `r5 = r3.m` (and the r3 guard) stay in place
+});
+
+test("optional-chain: discarded call refuses when the call's result temp is read after the block", () => {
+  const inner: readonly Stmt[] = [iff(eqNull("r2"), [brk("L0")]), asg(id("r1"), { k: "call", callee: id("r2"), args: [] }), brk("L0")];
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L0", body: inner }, { k: "return", arg: id("r1") }];
+  assert.equal(match(inner, { ...ctx, fnBody }), null);
+});
+
+test("optional-chain: discarded call refuses a tail break that exits an outer block", () => {
+  const inner: readonly Stmt[] = [iff(eqNull("r2"), [brk("L0")]), asg(id("r1"), { k: "call", callee: id("r2"), args: [] }), brk("L0")];
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L0", body: [iff(id("r8"), inner), asg(id("r6"), lit("9"))] }, { k: "return", arg: id("r6") }];
+  assert.equal(match(inner, { ...ctx, fnBody }), null);
+});
+
+test("optional-chain: discarded call refuses a pure arg prep whose register is read again later", () => {
+  const inner: readonly Stmt[] = [iff(eqNull("r3"), [brk("L0")]), asg(id("r5"), mem(id("r3"), "m")), iff(eqNull("r5"), [brk("L0")]), asg(id("r1"), id("a2")), asg(id("r6"), apply(id("r5"), id("r3"), [id("r1")])), brk("L0")];
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L0", body: inner }, { k: "return", arg: id("r1") }];
+  assert.equal(match(inner, { ...ctx, fnBody }), null);
+});
+
+test("optional-chain: check rejects a discarded call whose ?.() was downgraded to a plain call", () => {
+  const [, inner] = discardedCases()[0]!;
+  const fnBody = own(inner);
+  const m = match(inner, { ...ctx, fnBody });
+  assert.ok(m !== null);
+  const after = rewrite(m!);
+  const last = after[after.length - 1] as Extract<Stmt, { k: "expr" }>;
+  const oc = last.expr as Extract<Expr, { k: "optcall" }>;
+  const mutated: Stmt = { k: "expr", expr: { k: "call", callee: oc.callee, args: oc.args } };
+  assert.equal(check(inner, [...after.slice(0, -1), mutated], { ...ctx, fnBody }).ok, false);
+});
+
+test("optional-chain: 513-optional-call-discarded — every discarded optional call folds, at every version", () => {
+  for (const v of ["v84", "v94", "v96", "v98", "v99"]) {
+    const code = decompileFixture("513-optional-call-discarded", v);
+    // Residual: v98/v99 spill f6's argument `side(1)` as three statements
+    // (callee load, sentinel reset, call) before the apply — not folded
+    // into the argument list, so that site keeps its (correct) block form.
+    const fns = v === "v98" || v === "v99" ? ["f1", "f2", "f3", "f4", "f5"] : ["f1", "f2", "f3", "f4", "f5", "f6"];
+    for (const fn of fns) {
+      const body = code.slice(code.indexOf(`function ${fn}(`), code.indexOf("return length;", code.indexOf(`function ${fn}(`)));
+      assert.doesNotMatch(body, /break L\d+;/, `${v} ${fn}:\n${body}`);
+      assert.match(body, /\?\./, `${v} ${fn}`);
+    }
+  }
 });

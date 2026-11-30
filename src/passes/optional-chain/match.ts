@@ -42,7 +42,14 @@ export interface ChainLink {
 
 export interface ChainSite {
   readonly kind: "chain";
-  readonly rRes: string;
+  /** `null` for a discarded-result optional call (optcall-1130, fixture
+   *  513): the run is rewritten to the bare expression statement `<chain>;`
+   *  instead of `rRes = <chain>;`. */
+  readonly rRes: string | null;
+  /** Discarded rule only: literal `rS = null` sentinel writes the compiler
+   *  placed between the run's unguarded opening load and its first guard;
+   *  the writer emits them (reference-equal) just before the chain. */
+  readonly hoisted?: readonly Stmt[];
   readonly base: Expr; // ident of B0
   readonly links: readonly ChainLink[];
   readonly startIndex: number;
@@ -680,6 +687,200 @@ function parseNullishAt(list: readonly Stmt[], start: number, fnBody: readonly S
 }
 
 // ---------------------------------------------------------------------------
+// Discarded-result optional call (optcall-1130, fixture 513).
+// ---------------------------------------------------------------------------
+//
+// `x?.(a);` / `o.m?.(a);` / `o?.m(a);` / `a?.b.c();` as a statement: no
+// result register exists, so there are no resets of one and no commit —
+// only bare guards `if (X == N) { break L; }` (or v99's spilled `rC = X ==
+// N; ...; if (rC) { break L; }`), link loads into temps, and a final call
+// whose value lands in a dead temp (or nowhere) right before the tail
+// `break L`. Short-circuit is the same: every guard leaves L, skipping every
+// later link and the call's argument evaluation, which `<chain>;` keeps.
+
+/** A bare guard on `expectedReg` (`null` = discover it): `[dead resets]
+ *  if (X == N) { break L; }`, or `rC = X == N; [dead resets] if (rC) {
+ *  break L; }`. `spill` is `rC`, which must be dead outside the run. */
+function matchBareGuard(list: readonly Stmt[], idx: number, fnBody: readonly Stmt[], expectedReg: Expr | null, expectedLabel: string | null): { readonly tested: Expr; readonly label: string; readonly consumed: number; readonly spill: string | null } | null {
+  const j = skipDeadResets(list, idx, fnBody);
+  const okTested = (x: Expr): boolean => (expectedReg === null ? x.k === "ident" && isRegisterName(x.name) : sameRegOrExpr(x, expectedReg));
+  const g = matchGuardIf(list[j], expectedLabel);
+  if (g !== null) {
+    const eq = looseEqNull(g.test, "==");
+    if (eq !== null && okTested(eq.left) && isNullSentinelAt(eq.right, fnBody, list, j)) return { tested: eq.left, label: g.label, consumed: j - idx + 1, spill: null };
+    return null;
+  }
+  const s0 = list[j];
+  if (s0 === undefined || s0.k !== "expr" || s0.expr.k !== "assign" || s0.expr.target.k !== "ident" || !isRegisterName(s0.expr.target.name)) return null;
+  const eq = looseEqNull(s0.expr.value, "==");
+  if (eq === null || !okTested(eq.left) || !isNullSentinelAt(eq.right, fnBody, list, j)) return null;
+  const rC = s0.expr.target.name;
+  const k = skipDeadResets(list, j + 1, fnBody);
+  const g2 = matchGuardIf(list[k], expectedLabel);
+  if (g2 === null || g2.test.k !== "ident" || g2.test.name !== rC) return null;
+  return { tested: eq.left, label: g2.label, consumed: k - idx + 1, spill: rC };
+}
+
+function isReflectApply(v: Expr): boolean {
+  return v.k === "call" && v.callee.k === "member" && !v.callee.computed && v.callee.obj.k === "ident" && v.callee.obj.name === "Reflect" && v.callee.prop.k === "lit" && v.callee.prop.text === "apply" && v.args.length === 3;
+}
+
+/** One link statement's value for the discarded rule: everything
+ *  `matchLinkExpr` takes, plus a direct call — `current(args)` (this =
+ *  undefined, so only when `current` was not itself loaded off an object:
+ *  `o.m?.()` would bind this = o) and `current.p(args)` (a member link plus
+ *  an unguarded call link: `current?.p(args)` binds this = current, exactly
+ *  as the plain method call does). */
+function matchDiscardLink(value: Expr, current: Expr, currentBase: Expr | null, currentFromMember: boolean): ReadonlyArray<Omit<ChainLink, "guarded">> | null {
+  const read = matchLinkExpr(value, current, currentBase);
+  if (read !== null) return [read.link];
+  if (value.k !== "call" || isReflectApply(value)) return null;
+  if (value.callee.k === "ident" && sameRegOrExpr(value.callee, current)) {
+    return currentFromMember ? null : [{ kind: "call", computed: false, prop: null, args: value.args }];
+  }
+  if (value.callee.k === "member" && sameRegOrExpr(value.callee.obj, current)) {
+    return [{ kind: "member", computed: value.callee.computed, prop: value.callee.prop, args: null }, { kind: "call", computed: false, prop: null, args: value.args }];
+  }
+  return null;
+}
+
+/** True when `e` (not entering nested functions) contains an assignment or
+ *  update — an inlined argument must not write anything the call reads. */
+function writesAnything(e: Expr): boolean {
+  let hit = false;
+  walk([{ k: "expr", expr: e }], { expr: (x) => { if (x.k === "assign" || x.k === "destructure") hit = true; } });
+  return hit;
+}
+
+/** An argument prep `rP = V` right before a call link whose reads of `rP`
+ *  inside that link are all top-level argument elements; substitutes `V`
+ *  into them. `rP` joins the run's temps (dead-outside check). Sound when
+ *  moving `V` past nothing observable: `V` is a plain ident (any count of
+ *  hits), or — one hit only — any expression with no writes, provided every
+ *  argument before it is an ident/literal and the callee/receiver are
+ *  already-evaluated registers (`Reflect.apply` / direct register call;
+ *  `x.p(V)` would move `V` before the `.p` read, so refused). */
+function substitutePrep(prep: Stmt | undefined, link: Stmt | undefined): { readonly reg: string; readonly value: Expr } | null {
+  if (prep === undefined || link === undefined || prep.k !== "expr" || prep.expr.k !== "assign" || prep.expr.target.k !== "ident" || !isRegisterName(prep.expr.target.name)) return null;
+  const src = prep.expr.value;
+  const reg = prep.expr.target.name;
+  if (link.k !== "expr" || link.expr.k !== "assign") return null;
+  const v = link.expr.value;
+  if (v.k !== "call") return null;
+  const viaApply = isReflectApply(v);
+  if (viaApply && v.args[2]!.k !== "array") return null;
+  const arr: readonly Expr[] = viaApply ? (v.args[2] as Extract<Expr, { k: "array" }>).elements : v.args;
+  const hitIdx = arr.flatMap((e, i) => (e.k === "ident" && e.name === reg ? [i] : []));
+  if (hitIdx.length === 0 || identUses([link], reg).reads !== hitIdx.length) return null;
+  if (src.k === "ident") {
+    if (src.name === reg || identUses([link], src.name).writes !== 0) return null;
+  } else {
+    if (hitIdx.length !== 1 || writesAnything(src)) return null;
+    if (!viaApply && v.callee.k !== "ident") return null;
+    if (!arr.slice(0, hitIdx[0]).every((e) => e.k === "ident" || e.k === "lit")) return null;
+  }
+  const sub = arr.map((e) => (e.k === "ident" && e.name === reg ? src : e));
+  const value: Expr = viaApply ? { ...v, args: [v.args[0]!, v.args[1]!, { k: "array", elements: sub }] } : { ...v, args: sub };
+  return { reg, value };
+}
+
+function parseDiscardedAt(list: readonly Stmt[], start: number, fnBody: readonly Stmt[]): ChainSite | null {
+  const links: ChainLink[] = [];
+  const temps: string[] = [];
+  const hoisted: Stmt[] = [];
+  let label: string | null = null;
+  let base: Expr | null = null;
+  let current: Expr | null = null;
+  let currentBase: Expr | null = null;
+  let currentFromMember = false;
+  let guards = 0;
+  let cursor = start;
+  for (;;) {
+    // v84-v96 `o.m?.()`: the null-sentinel write sits between the opening
+    // load and the first guard; it is hoisted (unchanged) above the chain —
+    // the load it moves past cannot read it.
+    if (guards === 0 && links.length === 1) {
+      const sn = list[cursor];
+      if (sn !== undefined && sn.k === "expr" && sn.expr.k === "assign" && sn.expr.target.k === "ident" && isRegisterName(sn.expr.target.name) && sn.expr.value.k === "lit" && sn.expr.value.text === "null" && !sameRegOrExpr(sn.expr.target, base!) && !sameRegOrExpr(sn.expr.target, current!)) {
+        hoisted.push(sn);
+        cursor++;
+      }
+    }
+    const g = matchBareGuard(list, cursor, fnBody, current, label);
+    let guarded = false;
+    if (g !== null) {
+      guarded = true;
+      guards++;
+      if (label === null) label = g.label;
+      if (current === null) current = base = g.tested;
+      if (g.spill !== null) temps.push(g.spill);
+      cursor += g.consumed;
+    }
+    if (current === null) {
+      // `o.m?.(a)`: the run may open with one unguarded member load off a
+      // plain register (`rT = rB.p`), the callee the first guard tests.
+      const s0 = list[cursor];
+      if (s0 === undefined || s0.k !== "expr" || s0.expr.k !== "assign" || s0.expr.target.k !== "ident" || !isRegisterName(s0.expr.target.name)) return null;
+      const v = s0.expr.value;
+      if (v.k !== "member" || v.obj.k !== "ident" || !isRegisterName(v.obj.name)) return null;
+      links.push({ kind: "member", computed: v.computed, prop: v.prop, args: null, guarded: false });
+      temps.push(s0.expr.target.name);
+      base = v.obj;
+      currentBase = v.obj;
+      currentFromMember = true;
+      current = { k: "ident", name: s0.expr.target.name };
+      cursor++;
+      continue;
+    }
+    if (label === null) return null; // no guard yet: nothing optional here
+    // Resets after a guard (`rX = undefined`; v99 reuses the sentinel
+    // register) only ran on the not-short-circuited path: dropped, so `rX`
+    // joins the temps and must be dead after the block.
+    while (matchReset(list[cursor]) !== null) temps.push(matchReset(list[cursor++])!.reg);
+    let stmt = list[cursor];
+    let value: Expr | null = null;
+    const prep = substitutePrep(stmt, list[cursor + 1]);
+    if (prep !== null) {
+      temps.push(prep.reg);
+      stmt = list[++cursor];
+      value = prep.value;
+    }
+    if (stmt === undefined || stmt.k !== "expr") return null;
+    let target: string | null = null;
+    if (stmt.expr.k === "assign") {
+      if (stmt.expr.target.k !== "ident" || !isRegisterName(stmt.expr.target.name)) return null;
+      target = stmt.expr.target.name;
+      value ??= stmt.expr.value;
+    } else {
+      value ??= stmt.expr;
+    }
+    const read = matchDiscardLink(value, current, currentBase, currentFromMember);
+    if (read === null) return null;
+    read.forEach((l, k) => links.push({ ...l, guarded: k === 0 && guarded }));
+    cursor++;
+    if (target !== null) temps.push(target);
+    const last = read[read.length - 1]!;
+    if (last.kind === "call" && matchTailBreak(list[cursor], label)) {
+      const endIndex = cursor + 1;
+      if (guards === 0 || !labelExclusive(list, label, start, endIndex)) return null;
+      const span = list.slice(start, endIndex);
+      const operands: Stmt[] = links.flatMap((l) => [...(l.prop !== null ? [l.prop] : []), ...(l.args ?? [])].map((e): Stmt => ({ k: "expr", expr: e })));
+      for (const t of temps) {
+        const all = identUses(fnBody, t);
+        if (all.nested > 0) return null;
+        if (identUses(operands, t).reads > 0) return null; // a key/argument reads a temp the rewrite no longer assigns
+        if (all.reads > identUses(span, t).reads && !tempDeadAfter(fnBody, list, endIndex, t)) return null;
+      }
+      return { kind: "chain", rRes: null, base: base!, links, startIndex: start, endIndex, label, tempRegs: temps, hoisted };
+    }
+    if (target === null) return null;
+    currentBase = read.length === 1 && last.kind === "member" ? current : null;
+    currentFromMember = read.length === 1 && last.kind === "member";
+    current = { k: "ident", name: target };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Entry point.
 // ---------------------------------------------------------------------------
 
@@ -706,6 +907,10 @@ export function match(list: readonly Stmt[], ctx: PassContext): OptionalChainMat
     const nullish = parseNullishAt(list, i, fnBody);
     if (nullish !== null && nullish.endIndex === list.length && isOwnLabeledBody(fnBody, list, nullish.label)) {
       return { root: list, nodes: [list], data: nullish, at: { functionIndex: ctx.functionIndex, offset: nullish.startIndex } };
+    }
+    const discarded = parseDiscardedAt(list, i, fnBody);
+    if (discarded !== null && discarded.endIndex === list.length && isOwnLabeledBody(fnBody, list, discarded.label)) {
+      return { root: list, nodes: [list], data: discarded, at: { functionIndex: ctx.functionIndex, offset: discarded.startIndex } };
     }
   }
   return null;

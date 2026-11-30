@@ -1,0 +1,290 @@
+; hbc2js disassembly of 513-optional-call-discarded/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=12 strings=27 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=strict,dbg,overflowed  @0x0000024c size=642
+  0000  DeclareGlobalVar     s7 "log"
+  0005  DeclareGlobalVar     s16 "cb"
+  000a  DeclareGlobalVar     s18 "f1"
+  000f  DeclareGlobalVar     s19 "f2"
+  0014  DeclareGlobalVar     s20 "f3"
+  0019  DeclareGlobalVar     s21 "f4"
+  001e  DeclareGlobalVar     s22 "f5"
+  0023  DeclareGlobalVar     s25 "side"
+  0028  DeclareGlobalVar     s23 "f6"
+  002d  DeclareGlobalVar     s13 "obj"
+  0032  DeclareGlobalVar     s24 "getterHits"
+  0037  DeclareGlobalVar     s8 "g"
+  003c  GetGlobalObject      r3
+  003e  LoadConstUndefined   r1
+  0040  CreateClosure        r4, r1, f1 "cb"
+  0045  PutByIdStrict        r3, r4, #c0, s16 "cb"
+  004b  CreateClosure        r4, r1, f2 "f1"
+  0050  PutByIdStrict        r3, r4, #c1, s18 "f1"
+  0056  CreateClosure        r4, r1, f3 "f2"
+  005b  PutByIdStrict        r3, r4, #c2, s19 "f2"
+  0061  CreateClosure        r4, r1, f4 "f3"
+  0066  PutByIdStrict        r3, r4, #c3, s20 "f3"
+  006c  CreateClosure        r4, r1, f5 "f4"
+  0071  PutByIdStrict        r3, r4, #c4, s21 "f4"
+  0077  CreateClosure        r4, r1, f6 "f5"
+  007c  PutByIdStrict        r3, r4, #c5, s22 "f5"
+  0082  CreateClosure        r4, r1, f7 "side"
+  0087  PutByIdStrict        r3, r4, #c6, s25 "side"
+  008d  CreateClosure        r4, r1, f8 "f6"
+  0092  PutByIdStrict        r3, r4, #c7, s23 "f6"
+  0098  NewArray             r4, 0
+  009c  PutByIdStrict        r3, r4, #c8, s7 "log"
+  00a2  NewObjectWithBuffer  r4, sh0(numProps=3), lit@0x0000
+  00a8  CreateClosure        r5, r1, f9 "m"
+  00ad  PutOwnBySlotIdx      r4, r5, 1
+  00b1  NewObjectWithBuffer  r5, sh1(numProps=2), lit@0x0004
+  00b7  CreateClosure        r6, r1, f10 "c"
+  00bc  PutOwnBySlotIdx      r5, r6, 1
+  00c0  PutOwnBySlotIdx      r4, r5, 2
+  00c4  PutByIdStrict        r3, r4, #c9, s13 "obj"
+  00ca  LoadConstZero        r0
+  00cc  PutByIdStrict        r3, r0, #c10, s24 "getterHits"
+  00d2  NewObject            r4
+  00d4  LoadConstString      r6, s9 "m"
+  00d8  CreateClosure        r5, r1, f11 "get m"
+  00dd  DefineOwnGetterSetterByVal r4, r6, r5, r1, 1
+  00e3  LoadConstString      r5, s8 "g"
+  00e7  DefineOwnById        r4, r5, #c11, 11
+  00ed  PutByIdStrict        r3, r4, #c12, s8 "g"
+  00f3  TryGetById           r5, r3, #c0, s10 "print"
+  00f9  GetByIdShort         r6, r3, #c1, s18 "f1"
+  00fe  GetByIdShort         r4, r3, #c2, s16 "cb"
+  0103  LoadConstUInt8       r0, 1
+  0106  Call3                r4, r6, r1, r4, r0
+  010c  NewArray             r7, 18
+  0110  DefineOwnInDenseArray r7, r4, 0
+  0114  GetByIdShort         r4, r3, #c1, s18 "f1"
+  0119  LoadConstUInt8       r0, 2
+  011c  LoadConstNull        r2
+  011e  Call3                r4, r4, r1, r2, r0
+  0124  DefineOwnInDenseArray r7, r4, 1
+  0128  GetByIdShort         r4, r3, #c1, s18 "f1"
+  012d  LoadConstUInt8       r0, 3
+  0130  Call3                r4, r4, r1, r1, r0
+  0136  DefineOwnInDenseArray r7, r4, 2
+  013a  GetByIdShort         r6, r3, #c3, s19 "f2"
+  013f  GetByIdShort         r4, r3, #c4, s13 "obj"
+  0144  LoadConstUInt8       r0, 4
+  0147  Call3                r4, r6, r1, r4, r0
+  014d  DefineOwnInDenseArray r7, r4, 3
+  0151  GetByIdShort         r6, r3, #c3, s19 "f2"
+  0156  LoadConstUInt8       r0, 5
+  0159  NewObject            r4
+  015b  Call3                r4, r6, r1, r4, r0
+  0161  DefineOwnInDenseArray r7, r4, 4
+  0165  GetByIdShort         r6, r3, #c3, s19 "f2"
+  016a  LoadConstUInt8       r0, 6
+  016d  NewObjectWithBuffer  r4, sh2(numProps=2), lit@0x0007
+  0173  Call3                r4, r6, r1, r4, r0
+  0179  DefineOwnInDenseArray r7, r4, 5
+  017d  GetByIdShort         r6, r3, #c3, s19 "f2"
+  0182  GetByIdShort         r4, r3, #c5, s8 "g"
+  0187  LoadConstUInt8       r0, 7
+  018a  Call3                r4, r6, r1, r4, r0
+  0190  DefineOwnInDenseArray r7, r4, 6
+  0194  GetByIdShort         r6, r3, #c6, s20 "f3"
+  0199  GetByIdShort         r4, r3, #c4, s13 "obj"
+  019e  LoadConstUInt8       r0, 8
+  01a1  Call3                r4, r6, r1, r4, r0
+  01a7  DefineOwnInDenseArray r7, r4, 7
+  01ab  GetByIdShort         r4, r3, #c6, s20 "f3"
+  01b0  LoadConstUInt8       r0, 9
+  01b3  Call3                r4, r4, r1, r2, r0
+  01b9  DefineOwnInDenseArray r7, r4, 8
+  01bd  GetByIdShort         r6, r3, #c7, s21 "f4"
+  01c2  GetByIdShort         r4, r3, #c4, s13 "obj"
+  01c7  Call2                r4, r6, r1, r4
+  01cc  DefineOwnInDenseArray r7, r4, 9
+  01d0  GetByIdShort         r4, r3, #c7, s21 "f4"
+  01d5  Call2                r4, r4, r1, r2
+  01da  DefineOwnInDenseArray r7, r4, 10
+  01de  GetByIdShort         r4, r3, #c7, s21 "f4"
+  01e3  Call2                r4, r4, r1, r1
+  01e8  DefineOwnInDenseArray r7, r4, 11
+  01ec  GetByIdShort         r6, r3, #c8, s22 "f5"
+  01f1  GetByIdShort         r4, r3, #c4, s13 "obj"
+  01f6  LoadConstUInt8       r0, 10
+  01f9  Call3                r4, r6, r1, r4, r0
+  01ff  DefineOwnInDenseArray r7, r4, 12
+  0203  GetByIdShort         r4, r3, #c8, s22 "f5"
+  0208  LoadConstUInt8       r0, 11
+  020b  Call3                r4, r4, r1, r2, r0
+  0211  DefineOwnInDenseArray r7, r4, 13
+  0215  GetByIdShort         r6, r3, #c8, s22 "f5"
+  021a  LoadConstUInt8       r0, 12
+  021d  NewObject            r4
+  021f  Call3                r4, r6, r1, r4, r0
+  0225  DefineOwnInDenseArray r7, r4, 14
+  0229  GetByIdShort         r6, r3, #c9, s23 "f6"
+  022e  GetByIdShort         r4, r3, #c4, s13 "obj"
+  0233  Call2                r4, r6, r1, r4
+  0238  DefineOwnInDenseArray r7, r4, 15
+  023c  GetByIdShort         r4, r3, #c9, s23 "f6"
+  0241  Call2                r4, r4, r1, r2
+  0246  DefineOwnInDenseArray r7, r4, 16
+  024a  GetByIdShort         r4, r3, #c10, s24 "getterHits"
+  024f  DefineOwnInDenseArray r7, r4, 17
+  0253  GetByIdShort         r4, r7, #c11, s14 "join"
+  0258  LoadConstString      r6, s2 ","
+  025c  Call2                r4, r4, r7, r6
+  0261  Call2                r4, r5, r1, r4
+  0266  TryGetById           r4, r3, #c0, s10 "print"
+  026c  GetByIdShort         r5, r3, #c12, s7 "log"
+  0271  GetByIdShort         r3, r5, #c11, s14 "join"
+  0276  Call2                r3, r3, r5, r6
+  027b  Call2                r3, r4, r1, r3
+  0280  Ret                  r3
+
+function #1 "cb"  params=2 frame=13 env=0 flags=strict,dbg,overflowed  @0x000004ce size=30
+  0000  LoadParam            r0, 1
+  0003  GetGlobalObject      r1
+  0005  GetByIdShort         r3, r1, #c0, s7 "log"
+  000a  GetByIdShort         r2, r3, #c1, s26 "push"
+  000f  LoadConstString      r1, s16 "cb"
+  0013  Add                  r1, r1, r0
+  0017  Call2                r1, r2, r3, r1
+  001c  Ret                  r0
+
+function #2 "f1"  params=3 frame=12 env=0 flags=strict,dbg,overflowed  @0x000004ec size=33
+  0000  LoadParam            r2, 1
+  0003  LoadConstNull        r0
+  0005  JEqual               L1, r2, r0
+  0009  LoadParam            r1, 2
+  000c  LoadConstUndefined   r0
+  000e  Call2                r1, r2, r0, r1
+L1:
+  0013  GetGlobalObject      r1
+  0015  GetByIdShort         r1, r1, #c0, s7 "log"
+  001a  GetByIdShort         r1, r1, #c1, s12 "length"
+  001f  Ret                  r1
+
+function #3 "f2"  params=3 frame=13 env=0 flags=strict,dbg,overflowed  @0x0000050d size=36
+  0000  LoadParam            r3, 1
+  0003  GetByIdShort         r2, r3, #c0, s9 "m"
+  0008  LoadConstNull        r0
+  000a  JEqual               L1, r2, r0
+  000e  LoadParam            r1, 2
+  0011  Call2                r1, r2, r3, r1
+L1:
+  0016  GetGlobalObject      r1
+  0018  GetByIdShort         r1, r1, #c1, s7 "log"
+  001d  GetByIdShort         r1, r1, #c2, s12 "length"
+  0022  Ret                  r1
+
+function #4 "f3"  params=3 frame=13 env=0 flags=strict,dbg,overflowed  @0x00000531 size=36
+  0000  LoadParam            r3, 1
+  0003  LoadConstNull        r0
+  0005  JEqual               L1, r3, r0
+  0009  LoadParam            r2, 2
+  000c  GetByIdShort         r1, r3, #c0, s9 "m"
+  0011  Call2                r1, r1, r3, r2
+L1:
+  0016  GetGlobalObject      r1
+  0018  GetByIdShort         r1, r1, #c1, s7 "log"
+  001d  GetByIdShort         r1, r1, #c2, s12 "length"
+  0022  Ret                  r1
+
+function #5 "f4"  params=2 frame=13 env=0 flags=strict,dbg,overflowed  @0x00000555 size=50
+  0000  LoadParam            r1, 1
+  0003  LoadConstNull        r0
+  0005  JEqual               L1, r1, r0
+  0009  GetByIdShort         r3, r1, #c0, s17 "b"
+  000e  GetByIdShort         r2, r3, #c1, s15 "c"
+  0013  GetGlobalObject      r1
+  0015  GetByIdShort         r1, r1, #c2, s7 "log"
+  001a  GetByIdShort         r1, r1, #c3, s12 "length"
+  001f  Call2                r1, r2, r3, r1
+L1:
+  0024  GetGlobalObject      r1
+  0026  GetByIdShort         r1, r1, #c2, s7 "log"
+  002b  GetByIdShort         r1, r1, #c3, s12 "length"
+  0030  Ret                  r1
+
+function #6 "f5"  params=3 frame=14 env=0 flags=strict,dbg,overflowed  @0x00000587 size=41
+  0000  LoadParam            r3, 1
+  0003  LoadConstNull        r0
+  0005  JEqual               L1, r3, r0
+  0009  GetByIdShort         r2, r3, #c0, s9 "m"
+  000e  JEqual               L1, r2, r0
+  0012  LoadParam            r1, 2
+  0015  Call3                r1, r2, r3, r1, r1
+L1:
+  001b  GetGlobalObject      r1
+  001d  GetByIdShort         r1, r1, #c1, s7 "log"
+  0022  GetByIdShort         r1, r1, #c2, s12 "length"
+  0027  Ret                  r1
+
+function #7 "side"  params=2 frame=13 env=0 flags=strict,dbg,overflowed  @0x000005b0 size=30
+  0000  LoadParam            r0, 1
+  0003  GetGlobalObject      r1
+  0005  GetByIdShort         r3, r1, #c0, s7 "log"
+  000a  GetByIdShort         r2, r3, #c1, s26 "push"
+  000f  LoadConstString      r1, s25 "side"
+  0013  Add                  r1, r1, r0
+  0017  Call2                r1, r2, r3, r1
+  001c  Ret                  r0
+
+function #8 "f6"  params=2 frame=14 env=0 flags=strict,dbg,overflowed  @0x000005ce size=50
+  0000  LoadParam            r4, 1
+  0003  LoadConstNull        r1
+  0005  JEqual               L1, r4, r1
+  0009  GetByIdShort         r3, r4, #c0, s9 "m"
+  000e  GetGlobalObject      r2
+  0010  GetByIdShort         r2, r2, #c1, s25 "side"
+  0015  LoadConstUInt8       r0, 1
+  0018  LoadConstUndefined   r1
+  001a  Call2                r2, r2, r1, r0
+  001f  Call2                r2, r3, r4, r2
+L1:
+  0024  GetGlobalObject      r2
+  0026  GetByIdShort         r2, r2, #c2, s7 "log"
+  002b  GetByIdShort         r2, r2, #c3, s12 "length"
+  0030  Ret                  r2
+
+function #9 "m"  params=3 frame=16 env=0 flags=strict,dbg,overflowed  @0x00000600 size=67
+  0000  LoadParam            r6, 2
+  0003  GetGlobalObject      r1
+  0005  GetByIdShort         r3, r1, #c0, s7 "log"
+  000a  GetByIdShort         r2, r3, #c1, s26 "push"
+  000f  LoadParam            r1, 0
+  0012  GetByIdShort         r4, r1, #c2, s11 "tag"
+  0017  LoadConstString      r1, s3 ":"
+  001b  Add                  r4, r4, r1
+  001f  LoadParam            r1, 1
+  0022  Add                  r4, r4, r1
+  0026  LoadConstString      r1, s0 ""
+  002a  LoadConstUndefined   r0
+  002c  JStrictEqual         L1, r6, r0
+  0030  LoadConstString      r5, s2 ","
+  0034  Add                  r1, r5, r6
+L1:
+  0038  AddS                 r1, r4, r1
+  003c  Call2                r1, r2, r3, r1
+  0041  Ret                  r0
+
+function #10 "c"  params=2 frame=14 env=0 flags=strict,dbg,overflowed  @0x00000643 size=44
+  0000  GetGlobalObject      r1
+  0002  GetByIdShort         r3, r1, #c0, s7 "log"
+  0007  GetByIdShort         r2, r3, #c1, s26 "push"
+  000c  LoadParam            r1, 0
+  000f  GetByIdShort         r4, r1, #c2, s11 "tag"
+  0014  LoadConstString      r1, s1 "#"
+  0018  Add                  r4, r4, r1
+  001c  LoadParam            r1, 1
+  001f  Add                  r1, r4, r1
+  0023  Call2                r1, r2, r3, r1
+  0028  LoadConstUndefined   r0
+  002a  Ret                  r0
+
+function #11 "get m"  params=1 frame=2 env=0 flags=strict,dbg,overflowed  @0x0000066f size=28
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r1, r0, #c0, s24 "getterHits"
+  0007  Inc                  r1, r1
+  000a  PutByIdStrict        r0, r1, #c0, s24 "getterHits"
+  0010  GetByIdShort         r0, r0, #c1, s13 "obj"
+  0015  GetByIdShort         r0, r0, #c2, s9 "m"
+  001a  Ret                  r0

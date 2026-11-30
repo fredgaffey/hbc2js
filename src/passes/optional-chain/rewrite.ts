@@ -20,6 +20,8 @@ function buildChainExpr(site: ChainSite): Expr {
 }
 
 function buildChain(site: ChainSite): readonly Stmt[] {
+  // optcall-1130: a discarded-result optional call is the bare `<chain>;`.
+  if (site.rRes === null) return [...(site.hoisted ?? []), { k: "expr", expr: buildChainExpr(site) }];
   const commit: Stmt = { k: "expr", expr: { k: "assign", target: { k: "ident", name: site.rRes }, value: buildChainExpr(site) } };
   return [commit];
 }
