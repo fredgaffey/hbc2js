@@ -1,0 +1,374 @@
+; hbc2js disassembly of 536-generator-try-ladder-small/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=4 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x000001e0 size=171
+  0000  DeclareGlobalVar     s9 "steps"
+  0005  DeclareGlobalVar     s12 "run"
+  000a  GetGlobalObject      r5
+  000c  CreateFunctionEnvironment r6, 0
+  000f  CreateClosure        r6, r6, f1 "steps"
+  0014  PutByIdLoose         r5, r6, #c0, s9 "steps"
+  001a  LoadConstUndefined   r4
+  001c  CreateClosure        r6, r4, f2 "run"
+  0021  PutByIdLoose         r5, r6, #c1, s12 "run"
+  0027  TryGetById           r7, r5, #c0, s10 "print"
+  002d  GetByIdShort         r6, r5, #c1, s12 "run"
+  0032  LoadConstInt         r2, -1
+  0038  Call3                r6, r6, r4, r2, r2
+  003e  Call2                r6, r7, r4, r6
+  0043  TryGetById           r7, r5, #c0, s10 "print"
+  0049  GetByIdShort         r6, r5, #c1, s12 "run"
+  004e  LoadConstUInt8       r1, 3
+  0051  LoadConstUInt8       r0, 1
+  0054  Call3                r6, r6, r4, r0, r1
+  005a  Call2                r6, r7, r4, r6
+  005f  TryGetById           r7, r5, #c0, s10 "print"
+  0065  GetByIdShort         r6, r5, #c1, s12 "run"
+  006a  LoadConstUInt8       r1, 2
+  006d  Call3                r6, r6, r4, r1, r0
+  0073  Call2                r6, r7, r4, r6
+  0078  TryGetById           r7, r5, #c0, s10 "print"
+  007e  GetByIdShort         r6, r5, #c1, s12 "run"
+  0083  LoadConstUInt8       r3, 4
+  0086  LoadConstZero        r0
+  0088  Call3                r6, r6, r4, r0, r3
+  008e  Call2                r6, r7, r4, r6
+  0093  TryGetById           r6, r5, #c0, s10 "print"
+  0099  GetByIdShort         r5, r5, #c1, s12 "run"
+  009e  Call3                r5, r5, r4, r2, r1
+  00a4  Call2                r5, r6, r4, r5
+  00a9  Ret                  r5
+
+function #1 "steps"  params=2 frame=3 env=0 flags=nc  @0x0000028b size=31
+  0000  CreateFunctionEnvironment r1, 12
+  0003  LoadParam            r2, 1
+  0006  StoreToEnvironment   r1, 0, r2
+  000a  LoadConstZero        r0
+  000c  StoreNPToEnvironment r1, 10, r0
+  0010  StoreNPToEnvironment r1, 11, r0
+  0014  StoreNPToEnvironment r1, 8, r0
+  0018  CreateGenerator      r1, r1, f3 "steps"
+  001d  Ret                  r1
+
+function #2 "run"  params=3 frame=25 env=0 flags=dbg,overflowed  @0x000002aa size=129
+  0000  LoadParam            r11, 2
+  0003  GetGlobalObject      r10
+  0005  GetByIdShort         r7, r10, #c0, s9 "steps"
+  000a  LoadConstUndefined   r5
+  000c  LoadParam            r6, 1
+  000f  Call2                r9, r7, r5, r6
+  0014  GetByIdShort         r6, r9, #c1, s14 "next"
+  0019  Call1                r6, r6, r9
+  001d  GetByIdShort         r7, r6, #c2, s13 "done"
+  0022  LoadConstString      r8, s8 "p"
+  0026  LoadConstUInt8       r3, 3
+  0029  LoadConstUInt8       r4, 1
+  002c  LoadConstZero        r0
+  002e  JmpTrue              L4, r7
+L1:
+  0031  AddN                 r1, r0, r4
+  0035  JStrictEqual         L2, r1, r11
+  0039  GetByIdShort         r7, r9, #c1, s14 "next"
+  003e  MulN                 r2, r1, r3
+  0042  Call2                r12, r7, r9, r2
+  0047  Jmp                  L3
+L2:
+  0049  GetByIdShort         r13, r9, #c3, s15 "throw"
+  004e  TryGetById           r15, r10, #c4, s11 "Error"
+  0054  CreateThisForNew     r14, r15, 5
+  0058  Add                  r16, r8, r1
+  005c  Mov                  r17, r14
+  005f  Construct            r7, r15, 2
+  0063  SelectObject         r7, r14, r7
+  0067  Call2                r12, r13, r9, r7
+L3:
+  006c  GetByIdShort         r7, r12, #c2, s13 "done"
+  0071  Mov                  r6, r12
+  0074  Mov                  r0, r1
+  0077  JmpFalse             L1, r7
+L4:
+  007a  GetByIdShort         r6, r6, #c6, s19 "value"
+  007f  Ret                  r6
+
+function #3 "steps"  params=2 frame=30 env=0 flags=exc,dbg,overflowed  @0x0000032b size=895
+  .try T1..T2 -> L22 ; handler 0
+  .try T3..T4 -> L22 ; handler 1
+  .try T5..T6 -> L22 ; handler 2
+  .try T7..T8 -> L22 ; handler 3
+  .try T9..T10 -> L22 ; handler 4
+  .try T11..T12 -> L22 ; handler 5
+  .try T13..T14 -> L22 ; handler 6
+  .try T15..T16 -> L22 ; handler 7
+  .try T17..T18 -> L22 ; handler 8
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r0, r1, 11
+  0007  Mov                  r2, r0
+  000a  LoadConstUInt8       r4, 2
+  000d  JStrictEqualLong     L29, r0, r4
+  0014  LoadParam            r0, 2
+  0017  LoadParam            r3, 1
+  001a  Mov                  r18, r2
+  001d  LoadConstUInt8       r7, 3
+  0020  LoadConstUInt8       r5, 1
+  0023  LoadConstUInt8       r17, 4
+  0026  LoadConstZero        r16
+  0028  LoadConstUInt8       r15, 5
+  002b  LoadConstString      r14, s3 "c"
+  002f  LoadConstUInt8       r13, 6
+  0032  GetGlobalObject      r12
+  0034  LoadConstString      r11, s4 "f0"
+  0038  LoadConstString      r10, s1 ","
+  003c  LoadConstString      r9, s5 "f1"
+  0040  LoadConstString      r8, s6 "f2"
+  0044  JStrictEqualLong     L26, r18, r7
+T1:
+L1:
+  004b  Mov                  r2, r4
+  004e  StoreNPToEnvironment r1, 11, r4
+  0052  LoadFromEnvironment  r18, r1, 10
+  0056  JStrictEqualLong     L19, r16, r18
+  005d  JStrictEqualLong     L17, r5, r18
+  0064  JStrictEqualLong     L15, r4, r18
+  006b  JStrictEqualLong     L11, r7, r18
+  0072  JStrictEqualLong     L9, r17, r18
+  0079  JStrictEqual         L5, r15, r18
+  007d  JStrictEqual         L4, r3, r5
+  0081  JStrictEqual         L3, r3, r4
+  0085  LoadFromEnvironment  r20, r1, 1
+  0089  LoadFromEnvironment  r19, r1, 2
+  008d  LoadFromEnvironment  r18, r1, 5
+  0091  Call2                r19, r20, r19, r0
+  0096  LoadFromEnvironment  r18, r18, 0
+  009a  JStrictEqual         L2, r18, r4
+  009e  StoreNPToEnvironment r1, 8, r16
+  00a2  JmpLong              L10
+L2:
+  00a7  TryGetById           r18, r12, #c0, s11 "Error"
+  00ad  CreateThisForNew     r19, r18, 1
+  00b1  Mov                  r22, r19
+  00b4  Mov                  r21, r8
+  00b7  Construct            r18, r18, 2
+  00bb  SelectObject         r18, r19, r18
+  00bf  Throw                r18
+L3:
+  00c1  StoreNPToEnvironment r1, 8, r16
+  00c5  Mov                  r2, r7
+  00c8  StoreNPToEnvironment r1, 11, r7
+T2:
+  00cc  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0000
+  00d2  PutOwnBySlotIdx      r18, r0, 0
+  00d6  Ret                  r18
+T3:
+L4:
+  00d8  Mov                  r2, r7
+  00db  StoreNPToEnvironment r1, 11, r7
+  00df  Throw                r0
+L5:
+  00e1  JStrictEqual         L8, r3, r5
+  00e5  JStrictEqual         L7, r3, r4
+  00e9  LoadFromEnvironment  r20, r1, 3
+  00ed  LoadFromEnvironment  r19, r1, 4
+  00f1  LoadFromEnvironment  r18, r1, 5
+  00f5  Call2                r19, r20, r19, r0
+  00fa  LoadFromEnvironment  r18, r18, 0
+  00fe  JStrictEqual         L6, r18, r5
+  0102  StoreNPToEnvironment r1, 8, r16
+  0106  JmpLong              L16
+L6:
+  010b  TryGetById           r18, r12, #c0, s11 "Error"
+  0111  CreateThisForNew     r19, r18, 1
+  0115  Mov                  r22, r19
+  0118  Mov                  r21, r9
+  011b  Construct            r18, r18, 2
+  011f  SelectObject         r18, r19, r18
+  0123  Throw                r18
+L7:
+  0125  StoreNPToEnvironment r1, 8, r16
+  0129  Mov                  r2, r7
+  012c  StoreNPToEnvironment r1, 11, r7
+T4:
+  0130  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0000
+  0136  PutOwnBySlotIdx      r18, r0, 0
+  013a  Ret                  r18
+T5:
+L8:
+  013c  Mov                  r2, r7
+  013f  StoreNPToEnvironment r1, 11, r7
+  0143  Throw                r0
+L9:
+  0145  LoadFromEnvironment  r18, r1, 5
+  0149  LoadFromEnvironment  r19, r1, 9
+  014d  Mov                  r6, r19
+  0150  StoreNPToEnvironment r1, 8, r16
+  0154  StoreToEnvironment   r18, 4, r19
+  0158  LoadFromEnvironment  r20, r18, 1
+  015c  GetByIdShort         r19, r20, #c2, s18 "push"
+  0161  LoadFromEnvironment  r18, r18, 4
+  0165  GetByIdShort         r18, r18, #c3, s17 "message"
+  016a  Add                  r18, r14, r18
+  016e  Call2                r18, r19, r20, r18
+L10:
+  0173  LoadFromEnvironment  r18, r1, 5
+  0177  LoadFromEnvironment  r19, r18, 1
+  017b  GetByIdShort         r18, r19, #c4, s16 "join"
+  0180  Call2                r19, r18, r19, r10
+  0185  Mov                  r2, r7
+  0188  StoreNPToEnvironment r1, 11, r7
+T6:
+  018c  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0000
+  0192  PutOwnBySlotIdx      r18, r19, 0
+  0196  Ret                  r18
+T7:
+L11:
+  0198  JStrictEqual         L14, r3, r5
+  019c  JStrictEqual         L13, r3, r4
+  01a0  LoadFromEnvironment  r20, r1, 7
+  01a4  LoadFromEnvironment  r19, r1, 6
+  01a8  LoadFromEnvironment  r18, r1, 5
+  01ac  Call2                r19, r20, r19, r0
+  01b1  LoadFromEnvironment  r18, r18, 0
+  01b5  JStrictEqual         L12, r18, r16
+  01b9  StoreNPToEnvironment r1, 8, r16
+  01bd  JmpLong              L18
+L12:
+  01c2  TryGetById           r18, r12, #c0, s11 "Error"
+  01c8  CreateThisForNew     r19, r18, 1
+  01cc  Mov                  r22, r19
+  01cf  Mov                  r21, r11
+  01d2  Construct            r18, r18, 2
+  01d6  SelectObject         r18, r19, r18
+  01da  Throw                r18
+L13:
+  01dc  StoreNPToEnvironment r1, 8, r16
+  01e0  Mov                  r2, r7
+  01e3  StoreNPToEnvironment r1, 11, r7
+T8:
+  01e7  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0000
+  01ed  PutOwnBySlotIdx      r18, r0, 0
+  01f1  Ret                  r18
+T9:
+L14:
+  01f3  Mov                  r2, r7
+  01f6  StoreNPToEnvironment r1, 11, r7
+  01fa  Throw                r0
+L15:
+  01fc  LoadFromEnvironment  r18, r1, 5
+  0200  LoadFromEnvironment  r19, r1, 9
+  0204  Mov                  r6, r19
+  0207  StoreNPToEnvironment r1, 8, r16
+  020b  StoreToEnvironment   r18, 3, r19
+  020f  LoadFromEnvironment  r20, r18, 1
+  0213  GetByIdShort         r19, r20, #c2, s18 "push"
+  0218  LoadFromEnvironment  r18, r18, 3
+  021c  GetByIdShort         r18, r18, #c3, s17 "message"
+  0221  Add                  r18, r14, r18
+  0225  Call2                r18, r19, r20, r18
+L16:
+  022a  LoadFromEnvironment  r18, r1, 5
+  022e  StoreNPToEnvironment r1, 8, r7
+  0232  LoadFromEnvironment  r18, r18, 1
+  0236  StoreToEnvironment   r1, 2, r18
+  023a  GetByIdShort         r18, r18, #c2, s18 "push"
+  023f  StoreToEnvironment   r1, 1, r18
+  0243  StoreNPToEnvironment r1, 10, r13
+  0247  Mov                  r2, r5
+  024a  StoreNPToEnvironment r1, 11, r5
+T10:
+  024e  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0010
+  0254  Ret                  r18
+T11:
+L17:
+  0256  LoadFromEnvironment  r18, r1, 5
+  025a  LoadFromEnvironment  r19, r1, 9
+  025e  Mov                  r6, r19
+  0261  StoreNPToEnvironment r1, 8, r16
+  0265  StoreToEnvironment   r18, 2, r19
+  0269  LoadFromEnvironment  r20, r18, 1
+  026d  GetByIdShort         r19, r20, #c2, s18 "push"
+  0272  LoadFromEnvironment  r18, r18, 2
+  0276  GetByIdShort         r18, r18, #c3, s17 "message"
+  027b  Add                  r18, r14, r18
+  027f  Call2                r18, r19, r20, r18
+L18:
+  0284  LoadFromEnvironment  r18, r1, 5
+  0288  StoreNPToEnvironment r1, 8, r4
+  028c  LoadFromEnvironment  r18, r18, 1
+  0290  StoreToEnvironment   r1, 4, r18
+  0294  GetByIdShort         r18, r18, #c2, s18 "push"
+  0299  StoreToEnvironment   r1, 3, r18
+  029d  StoreNPToEnvironment r1, 10, r15
+  02a1  Mov                  r2, r5
+  02a4  StoreNPToEnvironment r1, 11, r5
+T12:
+  02a8  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x000a
+  02ae  Ret                  r18
+T13:
+L19:
+  02b0  JStrictEqual         L21, r3, r5
+  02b4  JStrictEqual         L20, r3, r4
+  02b8  CreateTopLevelEnvironment r19, 5
+  02be  StoreToEnvironment   r1, 5, r19
+  02c2  LoadFromEnvironment  r18, r1, 0
+  02c6  StoreToEnvironment   r19, 0, r18
+  02ca  NewArray             r18, 0
+  02ce  StoreToEnvironment   r19, 1, r18
+  02d2  StoreNPToEnvironment r1, 8, r5
+  02d6  StoreToEnvironment   r1, 6, r18
+  02da  GetByIdShort         r18, r18, #c2, s18 "push"
+  02df  StoreToEnvironment   r1, 7, r18
+  02e3  StoreNPToEnvironment r1, 10, r7
+  02e7  Mov                  r2, r5
+  02ea  StoreNPToEnvironment r1, 11, r5
+T14:
+  02ee  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0004
+  02f4  Ret                  r18
+T15:
+L20:
+  02f6  Mov                  r2, r7
+  02f9  StoreNPToEnvironment r1, 11, r7
+T16:
+  02fd  NewObjectWithBuffer  r18, sh0(numProps=2), lit@0x0000
+  0303  PutOwnBySlotIdx      r18, r0, 0
+  0307  Ret                  r18
+T17:
+L21:
+  0309  Mov                  r2, r7
+  030c  StoreNPToEnvironment r1, 11, r7
+  0310  Throw                r0
+T18:
+L22:
+  0312  Catch                r18
+  0314  Mov                  r6, r18
+  0317  StoreToEnvironment   r1, 9, r18
+  031b  LoadFromEnvironment  r18, r1, 8
+  031f  JStrictEqual         L25, r16, r18
+  0323  JStrictEqual         L24, r5, r18
+  0327  JStrictEqual         L23, r4, r18
+  032b  StoreNPToEnvironment r1, 10, r17
+  032f  JmpLong              L1
+L23:
+  0334  StoreNPToEnvironment r1, 10, r4
+  0338  JmpLong              L1
+L24:
+  033d  StoreNPToEnvironment r1, 10, r5
+  0341  JmpLong              L1
+L25:
+  0346  Mov                  r2, r7
+  0349  StoreNPToEnvironment r1, 11, r7
+  034d  Throw                r6
+L26:
+  034f  JStrictEqual         L28, r3, r5
+  0353  JStrictEqual         L27, r3, r4
+  0357  NewObjectWithBuffer  r3, sh0(numProps=2), lit@0x0002
+  035d  Ret                  r3
+L27:
+  035f  NewObjectWithBuffer  r3, sh0(numProps=2), lit@0x0000
+  0365  PutOwnBySlotIdx      r3, r0, 0
+  0369  Ret                  r3
+L28:
+  036b  Throw                r0
+L29:
+  036d  LoadConstUInt8       r0, 3
+  0370  Mov                  r2, r0
+  0373  StoreNPToEnvironment r1, 11, r0
+  0377  LoadConstString      r21, s2 "Generator functions may not be c…"
+  037b  CallBuiltin          r0, b44 "throwTypeError", 2
