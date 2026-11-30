@@ -400,7 +400,8 @@ test("v94 shape: 01-if-else-chain — a member-read callee folds into its call s
   // would change `this` from `undefined` to `r1.check`'s object, `r1`);
   // call-shape's R3f prints the receiverless call `(0, r1.check)(r8)`.
   assert.match(code, /\(0, r1\.check\)\(r8\)/);
-  // The pre-rung baseline: also skip `call-shape` (not just `expr-rebuild`)
+  // The pre-rung baseline: also skip `call-shape` and its R3k rerun
+  // `call-shape-late` (not just `expr-rebuild`)
   // to isolate expr-rebuild's own contribution here. Since the scoped-
   // `identUses` fix (the work log), call-shape alone — before
   // expr-rebuild folds `r1.check`'s member-read into the call site — already
@@ -409,7 +410,7 @@ test("v94 shape: 01-if-else-chain — a member-read callee folds into its call s
   // materialised callee value called with an undefined `this` has no
   // receiver to preserve, unlike the member-callee case above), which would
   // otherwise mask what this test means to demonstrate.
-  const baseline = decompile(loadFixture("01-if-else-chain", 94, ""), { moduleName: "x", passes: { skip: ["expr-rebuild", "call-shape"] } }).code;
+  const baseline = decompile(loadFixture("01-if-else-chain", 94, ""), { moduleName: "x", passes: { skip: ["expr-rebuild", "call-shape", "call-shape-late"] } }).code;
   // reg-split may give r6 its own web (r6_k); the shape is what matters.
   assert.match(baseline, /r6(?:_\d+)? = r1\.check;/);
   assert.match(baseline, /r6(?:_\d+)? = Reflect\.apply\(r6(?:_\d+)?, r3, \[r8\]\);/);
