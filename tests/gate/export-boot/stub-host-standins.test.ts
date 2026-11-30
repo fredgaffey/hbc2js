@@ -137,9 +137,9 @@ test("bootgaps-1130 a23: a NativeModules.X bind whose fallback names the linking
   assert.ok(!("ReactLocalization" in deriveNativeManifest(LOCALIZATION_LINK_HINT.replace(/Did you run[^"]*/, "ok")).present));
 });
 
-test("bootgaps-1130 a21/a23: localization modules answer with a device locale (constants and sync getters)", (t) => {
+test("bootgaps-1130 a21/a23: localization modules answer with a device locale (constants and sync getters); PerformanceObserver entry types", (t) => {
   if (!vmOrSkip(t)) return;
-  const natives = { schema: "boot-native/1", present: deriveNativeManifest(`requireNativeModule("ExpoModulesCore"); requireNativeModule("ExpoLocalization"); getEnforcing("RNLocalize"); ${LOCALIZATION_LINK_HINT}`).present } as unknown as NativeManifest;
+  const natives = { schema: "boot-native/1", present: deriveNativeManifest(`requireNativeModule("ExpoModulesCore"); requireNativeModule("ExpoLocalization"); getEnforcing("RNLocalize"); getEnforcing("NativePerformanceObserverCxx"); ${LOCALIZATION_LINK_HINT}`).present } as unknown as NativeManifest;
   const src = `
     globalThis.__turboModuleProxy("ExpoModulesCore").installModules();
     var L = globalThis.expo.modules.ExpoLocalization;
@@ -149,6 +149,8 @@ test("bootgaps-1130 a21/a23: localization modules answer with a device locale (c
     if (globalThis.nativeModuleProxy.ReactLocalization.language.replace(/_/g, "-") !== "en-US") throw new Error("language");
     var R = globalThis.__turboModuleProxy("RNLocalize");
     if (R.getConstants().locales[0].languageTag !== "en-US" || R.getLocales()[0].countryCode !== "US") throw new Error("RNLocalize");
+    // RN core's PerformanceObserver maps its supported entry types at module eval (a21).
+    if (globalThis.__turboModuleProxy("NativePerformanceObserverCxx").getSupportedPerformanceEntryTypes().map(String).join() !== "1,2,3") throw new Error("entry types");
   `;
   const r = bootTrace(src, { seed: 0, natives });
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));

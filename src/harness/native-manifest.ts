@@ -108,15 +108,25 @@ const RNL_CONSTANTS = { calendar: "gregorian", country: "US", currencies: ["USD"
  *  is a recording host function, which \`getLocales()[0]\` cannot index).
  *  Keyed by module, then method; the value is returned as a fresh copy. */
 export const SYNC_METHODS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  // RN core's PerformanceObserver (0.72-0.74) freezes
+  // \`getSupportedPerformanceEntryTypes().map(…)\` at module eval (corpus
+  // a21): raw entry types MARK, MEASURE, EVENT.
+  NativePerformanceObserverCxx: { getSupportedPerformanceEntryTypes: [1, 2, 3] },
   ExpoLocalization: { getLocales: [EXPO_LOCALE], getCalendars: [EXPO_CALENDAR] },
   RNLocalize: { getLocales: [RNL_LOCALE], getCurrencies: ["USD"], getCountry: "US", getCalendar: "gregorian", getTimeZone: "UTC", getTemperatureUnit: "fahrenheit", getNumberFormatSettings: RNL_NUMBERS, uses24HourClock: false, usesMetricSystem: false, usesAutoDateAndTime: true, usesAutoTimeZone: true },
 };
 
+const APP_FILES = "file:///data/user/0/com.hbc2js.boot/files/";
 /** Constants for well-known third-party modules once they are present. */
 const KNOWN_CONSTANTS: Readonly<Record<string, NativeConstants>> = {
   ExpoLocalization: { currency: "USD", decimalSeparator: ".", digitGroupingSeparator: ",", isoCurrencyCodes: ["USD"], isMetric: false, isRTL: false, locale: "en-US", locales: ["en-US"], timezone: "UTC", region: "US" },
   RNLocalize: RNL_CONSTANTS,
   ReactLocalization: { language: "en_US" },
+  // The app sandbox's directories, which Expo storage modules read as
+  // constants and string-process at module eval or first use (expo-sqlite's
+  // \`defaultDatabaseDirectory.replace(…)\`, corpus a21).
+  ExpoSQLite: { defaultDatabaseDirectory: `${APP_FILES}SQLite` },
+  ExponentFileSystem: { documentDirectory: APP_FILES, cacheDirectory: APP_FILES.replace(/files\/$/, "cache/"), bundleDirectory: "asset:///", bundledAssets: null },
   // expo-constants, bare workflow, no embedded manifest (the app.config is
   // only embedded by expo's build scripts; null is what a bare app reads).
   ExponentConstants: { executionEnvironment: "bare", appOwnership: null, isHeadless: false, statusBarHeight: 24, deviceName: "stub", systemFonts: [], sessionId: "00000000-0000-0000-0000-000000000000", manifest: null, platform: { android: {} } },

@@ -177,3 +177,13 @@ test("export-boot apps: the stub host provides an Intl namespace for module-eval
   const r = bootTrace(src, { seed: 0, natives: deriveNativeManifest("") });
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError));
 });
+
+// bootgaps-1130 (corpus a21): expo-sqlite's createDatabasePath string-processes
+// ExpoSQLite.defaultDatabaseDirectory; served by the stub as a recording
+// function, `.replace` was undefined. Storage modules get sandbox paths.
+test("bootgaps-1130 a21: Expo storage modules carry app-sandbox directory constants", () => {
+  const m = deriveNativeManifest(`requireNativeModule("ExpoSQLite"); requireNativeModule("ExponentFileSystem");`);
+  assert.match(String(m.present.ExpoSQLite?.defaultDatabaseDirectory), /^file:\/\/\/.*\/SQLite$/);
+  assert.match(String(m.present.ExponentFileSystem?.documentDirectory), /^file:\/\/\/.*\/$/);
+  assert.match(String(m.present.ExponentFileSystem?.cacheDirectory), /\/cache\/$/);
+});
