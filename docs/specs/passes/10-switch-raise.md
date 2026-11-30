@@ -312,10 +312,20 @@ value (labels, breaks, `if` tests on `d`, `switch` with fall-through, all
 other statements as opaque atoms that must not jump inside the site) and
 requires identical atom sequences and completions.
 
-Not raised yet: the inverted last link `if (K !== d) break L; arm` hermesc
-emits when the last case's body is laid out inline, temps stored more than
-one statement before their compare, and arms with a jump to a site label
-inside an opaque statement (checker: `atom jumps inside the site`).
+Since the first landing C1 also takes the inverted last link
+`if (K !== d) X; R`, statements carried between links, and constant temps
+stored more than one statement before their compare (per-store reaching
+definitions); C2b copies a short tail into the runs that reach it; the
+checker forks opaque `if`/`switch` statements that jump. Fixture 540 raises
+8/8 switches at every version.
+
+**Measured 2026-11-30 (rn-template-0.72, v94 bundle, switch-chain off -> on):**
+`switch` statements 15 -> 72; literal compare chains (runs of >= 2
+`if (x ===/!== K)` links on one subject in one block, `K` a literal or a
+temp holding one) 79 -> 39, links in them 534 -> 144. (An earlier census
+with a different chain definition read 60 -> 48 chains, 556 links off,
+15 -> 42 switches before the follow-up rules.) The residual chains are the
+`docs/BUGS.md` row "Compare-chain switches not yet raised".
 
 ## 5. Writer
 
