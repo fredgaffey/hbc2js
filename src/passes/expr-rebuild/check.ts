@@ -13,7 +13,7 @@
 // sees.
 import type { Expr, Stmt } from "../ast.ts";
 import type { IdentUses } from "../ast.ts";
-import { exceptionLiveRegisters, expressionOnlyCheck, isPure, isRegisterName, noteRegisterUsesSplice, registerUses } from "../ast.ts";
+import { continuationAfter, exceptionLiveRegisters, expressionOnlyCheck, handlerEndsAbruptly, isPure, isRegisterName, noteRegisterUsesSplice, registerUses } from "../ast.ts";
 
 const NO_USES = { reads: 0, writes: 0, nested: 0 } as const;
 import type { CheckResult, PassContext } from "../types.ts";
@@ -135,6 +135,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // there, whatever the normal path does next (pcclean-1130, fixture 610).
   const selfMove = value.k === "ident" && value.name === reg;
   if (!selfMove && exceptionLiveRegisters(fnBody, before).has(reg)) return { ok: false, reason: "not-dead" };
+  if (!selfMove && readAfterEnclosingHandler(fnBody, before, reg)) return { ok: false, reason: "not-dead" };
   const verdict = classifySite(before, fnBody, i, reg, value);
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
 
@@ -179,4 +180,51 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   noteStmtIndexSplice(before, after, i, hiBefore, hiAfter);
 
   return { ok: true };
+}
+
+/**
+ * Independent of `exceptionLiveRegisters`: is `reg` read on the exceptional
+ * path out of any `try` block enclosing `list` -- in the handler before a
+ * top-level plain store of it, or, when the handler can finish normally or
+ * `continue`/`break` (a state-machine `catch` re-entering its dispatch loop),
+ * anywhere in what runs after the handler? A store there is not dead even if
+ * the normal path overwrites it (fuzz2-1130, fixture 690).
+ */
+export function readAfterEnclosingHandler(fnBody: readonly Stmt[], list: readonly Stmt[], reg: string): boolean {
+  const tries: Array<Extract<Stmt, { k: "try" }>> = [];
+  const find = (l: readonly Stmt[]): boolean => {
+    if (l === list) return true;
+    for (const s of l) {
+      const kids: Array<readonly Stmt[]> = [];
+      switch (s.k) {
+        case "if": kids.push(s.then, s.else); break;
+        case "while": case "do-while": case "for": case "for-in": case "for-of": case "labeled": case "iife": kids.push(s.body); break;
+        case "switch": for (const c of s.cases) kids.push(c.body); break;
+        case "try":
+          tries.push(s);
+          if (find(s.block)) return true;
+          tries.pop();
+          kids.push(s.handler, s.finalizer ?? []);
+          break;
+        default: break;
+      }
+      for (const k of kids) if (find(k)) return true;
+    }
+    return false;
+  };
+  if (list === fnBody || !find(fnBody)) return false;
+  for (const t of tries) {
+    if (t.hasCatch === false) continue;
+    let defined = false;
+    for (const h of t.handler) {
+      const u = registerUses([h]).get(reg);
+      const isDef = h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident" && h.expr.target.name === reg;
+      if (isDef) { if (registerUses([{ k: "expr", expr: h.expr.value }]).get(reg)?.reads) return true; defined = true; break; }
+      if (u !== undefined && u.reads > 0) return true;
+    }
+    if (defined || handlerEndsAbruptly(t.handler)) continue;
+    const u = registerUses(continuationAfter(fnBody, t.handler)).get(reg);
+    if (u !== undefined && u.reads > 0) return true;
+  }
+  return false;
 }

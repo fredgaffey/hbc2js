@@ -279,6 +279,20 @@ a write on its own, before re-running `classifySite`. Fixture
 610-try-tail-overreach (`plain`) pinned it; unit test
 `tests/gate/passes/expr-rebuild-try-handler-live.test.ts`.
 
+Widened the same day (fuzz2-1130, app fuzzer, noReturn shape at HBC 94):
+the live-in of a handler that can finish normally, or `continue`/`break`
+out of itself, also includes every register read in what runs after it
+(`continuationAfter(fnBody, handler)`, minus the handler's own top-level
+plain stores). The motivating shapes are `try { h = mix(h, a()); h =
+mix(h, b()); } catch {}` followed by a read of `h`, and the state-machine
+lowering whose `catch` sets `__state` and re-enters the dispatch loop, so
+the read sits in another `case`. A handler ending in `return`/`throw` (not
+a same-frame resume) adds nothing. The checker does not rely on the shared
+helper for this: `readAfterEnclosingHandler` walks from `fnBody` to the
+enclosing `try` blocks and scans each handler and its continuation itself.
+Fixture 690-catch-reads-prior-store; unit test
+`tests/gate/passes/expr-rebuild-handler-continuation.test.ts`.
+
 ## 12. Amendment 2026-11-30 — sound prefilter classes (exprpre-1130)
 
 Classifying the section-9 skips (throwaway instrumentation on the

@@ -667,6 +667,15 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
       }
       return r;
     };
+    const handlerLiveIn = (t: Extract<Stmt, { k: "try" }>): Set<string> => {
+      const handler = t.handler;
+      const r = readsOf(handler);
+      if (t.hasCatch === false || handlerEndsAbruptly(handler)) return r;
+      const defined = new Set<string>();
+      for (const h of handler) if (h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident") defined.add(h.expr.target.name);
+      for (const [name, u] of registerUses(continuationAfter(fnBody, handler))) if (u.reads > 0 && !defined.has(name)) r.add(name);
+      return r;
+    };
     const union = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> => (b.size === 0 ? a : a.size === 0 ? b : new Set([...a, ...b]));
     const visit = (l: readonly Stmt[], live: ReadonlySet<string>): void => {
       if (live.size > 0) out.set(l, live);
@@ -692,7 +701,12 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
             break;
           case "try": {
             const fin = readsOf(s.finalizer ?? []);
-            visit(s.block, union(live, union(readsOf(s.handler), fin)));
+            // A handler that can finish normally (or `continue`/`break` out,
+            // e.g. a state-machine `catch` that sets `__state` and re-enters
+            // the dispatch loop) hands the exception path to whatever runs
+            // after it, so those reads are live into the block too
+            // (fuzz2-1130, fixture 690).
+            visit(s.block, union(live, union(handlerLiveIn(s), fin)));
             visit(s.handler, union(live, fin));
             visit(s.finalizer ?? [], live);
             break;
@@ -710,6 +724,11 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
     exceptionLiveMemo.set(fnBody, m);
   }
   return m.get(list) ?? NO_REGS;
+}
+/** Last top-level statement of `handler` leaves the frame (return/throw). */
+export function handlerEndsAbruptly(handler: readonly Stmt[]): boolean {
+  const last = handler[handler.length - 1];
+  return last !== undefined && ((last.k === "return" && sameFrameBody(last) === null) || last.k === "throw");
 }
 const NO_REGS: ReadonlySet<string> = new Set();
 const exceptionLiveMemo = new WeakMap<readonly Stmt[], Map<readonly Stmt[], ReadonlySet<string>>>();
