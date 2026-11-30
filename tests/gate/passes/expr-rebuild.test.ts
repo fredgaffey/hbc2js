@@ -410,8 +410,9 @@ test("v94 shape: 01-if-else-chain — a member-read callee folds into its call s
   // receiver to preserve, unlike the member-callee case above), which would
   // otherwise mask what this test means to demonstrate.
   const baseline = decompile(loadFixture("01-if-else-chain", 94, ""), { moduleName: "x", passes: { skip: ["expr-rebuild", "call-shape"] } }).code;
-  assert.match(baseline, /r6 = r1\.check;/);
-  assert.match(baseline, /r6 = Reflect\.apply\(r6, r3, \[r8\]\);/);
+  // reg-split may give r6 its own web (r6_k); the shape is what matters.
+  assert.match(baseline, /r6(?:_\d+)? = r1\.check;/);
+  assert.match(baseline, /r6(?:_\d+)? = Reflect\.apply\(r6(?:_\d+)?, r3, \[r8\]\);/);
 });
 
 // ---------------------------------------------------------------------------
