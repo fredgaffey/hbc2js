@@ -226,3 +226,42 @@ and the `F2:` unit tests in `tests/gate/passes/expr-rebuild.test.ts`. Found by
 the construct fuzzer (docs/BUGS.md family-F2 row): the real v96 bytecode of a
 dead `AddEmptyString` in front of a loop limit folded `r4 < 2` into
 `r4 < "" + outer`, i.e. `0 < "0"`, and the loop never ran.
+
+## 9. Amendment 2026-11-30 — skip a checker-rejected candidate (ladder-1130)
+
+The stage-B driver refuses a pass's whole statement list when `check` rejects
+one site (`applyAstPasses`, `refused.add(list)`), and the matcher always
+offered the *first* candidate in a list. So one candidate `classifySite`
+accepted but `expressionOnlyCheck` could not prove (the emitter's
+`Reflect.apply(...)` argument folds, live-in self-reads) left every later fold
+in that list undone, often a whole function body. Measured with
+`tools/passes/refusal-census.ts` (W_PASS_REFUSED/W_PASS_ABANDONED by pass and
+reason): rn-template 0.72 had 1,404 abandoned expr-rebuild lists, and
+react-navigation-example 0.85.3 about 3,500.
+
+**Rule.** For each accepted candidate, `match` now pre-runs exactly the
+checker's expression-only obligation (`expressionOnlyCheck` from `../ast.ts`,
+same `carryLiveIn` as `check`). When it fails, the candidate is refused as
+`effect-check-prefilter` and the scan moves on to the next one. A WeakMap keyed
+on the store statement remembers the exact `[i, j]` statement objects it was
+judged against. A hit can only skip a candidate, never accept one. The driver
+still runs the full `check` on whatever `match` returns, so the checker stays
+independent.
+
+**Checker change (framework, `src/passes/ast.ts`).** The read-before-def
+obligation also carries a register that is read before its first def in both
+`before` and `after` when the rewrite deleted its first def (so `after`'s
+first def is an unchanged suffix statement) and every such read lies in the
+unchanged prefix. Then the same prefix statements read the live-in value both
+times. A first def that is itself rewritten stays refused (rt-fcall4), so the
+self-reading fold `r5 = r5.RegExp; r5 = r5.prototype` is still skipped by the
+prefilter, not carried. This is the rn-template fn#26 shape
+`r3 = r0.p; r0 = globalThis; r0 = H; ...`. The brute-force reference applies
+the same rule, and the differential test holds. A read moved ahead of the first
+def outside the prefix is still refused (unit test).
+
+After: rn-template has 0 lists abandoned for those two reasons. 1,894
+candidates in 826 functions are skipped one by one instead. The 16
+`rewrite did not remove the expected read` abandons are unchanged (that is
+`check`'s own delta obligation, which is not pre-run). Tests:
+`tests/gate/passes/expr-rebuild-skip-rejected.test.ts`.

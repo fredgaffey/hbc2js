@@ -838,7 +838,7 @@ function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext): b
   const prior = rejectedCandidates.get(list[i]!);
   if (prior !== undefined && prior.length === window.length && prior.every((s, k) => s === window[k])) return false;
   const after = rewrite(site);
-  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx) }).ok) return true;
+  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx), dryRun: true }).ok) return true;
   rejectedCandidates.set(list[i]!, window);
   return false;
 }
