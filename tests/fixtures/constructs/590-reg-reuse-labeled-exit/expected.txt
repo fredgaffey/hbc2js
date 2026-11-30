@@ -1,0 +1,19 @@
+a 1
+label yes:1
+n 4
+9
+a 3
+label other:4
+n 8
+15
+a 5
+label no
+n 12
+14
+v 1
+5
+v 1
+caught with 40
+40
+acc0 1
+7

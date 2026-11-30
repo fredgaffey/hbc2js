@@ -230,3 +230,67 @@ test("idempotence: re-matching an already-split frame finds no further splits (P
   const ctx2 = ctxFor(after);
   assert.equal(match(after, ctx2), null, "a second match on the split output must find nothing left to split");
 });
+
+// ---------------------------------------------------------------------------
+// Checker R-seq refinement (labeled-block exits, try bypass, geometry
+// alignment): the refusal census's `coarse-reach-crosses-split` sites.
+// ---------------------------------------------------------------------------
+
+const labeled = (label: string, body: readonly Stmt[]): Stmt => ({ k: "labeled", label, body });
+const brk = (label: string | null): Stmt => ({ k: "break", label });
+const rename = (list: readonly Stmt[], pick: (s: Stmt, i: number) => boolean, from: string, to: string): Stmt[] =>
+  list.map((s, i) => (pick(s, i) ? (JSON.parse(JSON.stringify(s).replaceAll(`"${from}"`, `"${to}"`)) as Stmt) : s));
+
+test("labeled-block exit: a value redefined on every path out of `L: { … break L; … }` splits from the earlier one", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    labeled("L0", [ifStmt(id("r1"), [set("r0", lit("2")), brk("L0")]), set("r0", lit("3"))]),
+    printCall(id("r0")),
+  ];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
+});
+
+test("labeled-block exit: a `break L` that skips the redefinition keeps one web, and a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0", "r1"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    labeled("L0", [ifStmt(id("r1"), [brk("L0")]), set("r0", lit("3"))]),
+    printCall(id("r0")),
+  ];
+  assert.equal(match(before, ctxFor(before)), null);
+  const forged = rename(before, (_s, i) => i >= 3, "r0", "r0_2");
+  forged[0] = declStmt(["r0", "r0_2", "r1"]);
+  const verdict = check(before, forged, ctxFor(before));
+  assert.deepEqual(verdict, { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+test("try bypass: an exception before the in-block redefinition carries the old value past the try; a forged split is refused", () => {
+  const before: readonly Stmt[] = [
+    declStmt(["r0"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    tryStmt([printCall(lit("2")), set("r0", lit("3"))], "e", []),
+    printCall(id("r0")),
+  ];
+  const forged: Stmt[] = [
+    declStmt(["r0", "r0_2"]),
+    set("r0", lit("1")),
+    printCall(id("r0")),
+    tryStmt([printCall(lit("2")), set("r0_2", lit("3"))], "e", []),
+    printCall(id("r0_2")),
+  ];
+  assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
+});
+
+test("checker statement numbering descends into for-in bodies (aligned with defUse): a split after one is accepted", () => {
+  const forIn: Stmt = { k: "for-in", label: null, decl: null, left: id("k"), right: id("r1"), body: [printCall(id("k")), printCall(id("k"))] };
+  const before: readonly Stmt[] = [declStmt(["r0", "r1"]), forIn, set("r0", lit("1")), printCall(id("r0")), set("r0", lit("2")), printCall(id("r0"))];
+  const { after, matched } = runOnce(before);
+  assert.ok(matched);
+  assert.deepEqual(names(after), ["r0", "r0_2", "r1"]);
+});

@@ -202,6 +202,7 @@ interface Geometry {
   readonly tryHandlerOf: ReadonlyMap<number, number>; // idx -> the nearest try whose handler contains it
   readonly tryBlockOf: ReadonlyMap<number, ReadonlySet<number>>; // idx -> tries whose block contains it
   readonly statements: ReadonlyMap<number, Stmt>;
+  readonly idxOf: ReadonlyMap<Stmt, number> | null; // inverse of `statements`; null if a node object repeats in the tree
 }
 
 function buildGeometry(fnBody: readonly Stmt[]): Geometry {
@@ -226,7 +227,9 @@ function buildGeometry(fnBody: readonly Stmt[]): Geometry {
           break;
         case "while":
         case "do-while":
-        case "for": {
+        case "for":
+        case "for-in":
+        case "for-of": {
           isLoop.add(myIdx);
           const nextLoops = new Set(loops);
           nextLoops.add(myIdx);
@@ -245,6 +248,10 @@ function buildGeometry(fnBody: readonly Stmt[]): Geometry {
           handlerTries.add(myIdx);
           const handlerStart = idx;
           visit(s.handler, [...ancestors, myIdx], loops, handlerTries);
+          // A `finally` body runs after the block and after the handler:
+          // for R-catch it is treated as part of the handler (every block
+          // def reaches it), and it sits outside the try for `intercepts`.
+          visit(s.finalizer ?? [], [...ancestors, myIdx], loops, tries);
           for (let h = handlerStart; h < idx; h++) tryHandlerOf.set(h, myIdx);
           break;
         }
@@ -257,7 +264,9 @@ function buildGeometry(fnBody: readonly Stmt[]): Geometry {
     }
   };
   visit(fnBody, [], new Set(), new Set());
-  return { chain, isLoop, enclosingLoops, enclosingTries, tryHandlerOf, tryBlockOf: new Map(), statements };
+  const idxOf = new Map<Stmt, number>();
+  for (const [i, st] of statements) idxOf.set(st, i);
+  return { chain, isLoop, enclosingLoops, enclosingTries, tryHandlerOf, tryBlockOf: new Map(), statements, idxOf: idxOf.size === statements.size ? idxOf : null };
 }
 
 /** `tryBlockOf` (which try(s)' own `block` list contains each idx, at any
@@ -282,6 +291,8 @@ function markTryBlocks(fnBody: readonly Stmt[], tryBlockOf: Map<number, Set<numb
         case "while":
         case "do-while":
         case "for":
+        case "for-in":
+        case "for-of":
         case "labeled":
         case "iife":
           visit(s.body, activeBlocks);
@@ -289,6 +300,7 @@ function markTryBlocks(fnBody: readonly Stmt[], tryBlockOf: Map<number, Set<numb
         case "try":
           visit(s.block, [...activeBlocks, myIdx]);
           visit(s.handler, activeBlocks);
+          visit(s.finalizer ?? [], activeBlocks);
           break;
         case "switch":
           for (const c of s.cases) visit(c.body, activeBlocks);
@@ -461,6 +473,131 @@ function reachesSeq(geo: Geometry, defPositions: readonly number[], reg: string,
   return true;
 }
 
+/** R-seq refinement, consulted only when the index/spine arithmetic above
+ *  relates a (d, u) pair the rewrite gave different names: a plain
+ *  structured may-reach walk of `before` for that one pair. One boolean
+ *  flag — "d's value may still be in `reg` here" — is carried forward
+ *  through the statement tree: set after `d`, cleared by a statement-level
+ *  strong def, joined (OR) at `if`/`switch` joins, labeled-block exits
+ *  (`break L` contributions), loop exits and back edges (iterated to a
+ *  fixpoint), and carried into a `catch` handler from *every* point of the
+ *  `try` block. Reaching `u` with the flag set means `R(d, u)`. Anything
+ *  this walk does not model exactly — a loop header, `iife`, `finally`,
+ *  `classdecl`/`raw`, an unresolved jump target, a repeated node — answers
+ *  "related" (the conservative side). Different algorithm from match.ts's
+ *  reaching-definitions fixpoint by design: it follows one pair, not sets. */
+function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: number, uIdx: number): boolean {
+  const idxOf = geo.idxOf;
+  if (idxOf === null) return true;
+  interface Target { readonly label: string | null; readonly kind: "loop" | "switch" | "block"; brk: boolean; cont: boolean }
+  const targets: Target[] = [];
+  const tryLive: boolean[] = [];
+  let found = false;
+  let bail = false;
+  const markTry = (f: boolean): void => {
+    if (f) for (let i = 0; i < tryLive.length; i++) tryLive[i] = true;
+  };
+  const resolve = (label: string | null, isContinue: boolean): Target | undefined => {
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const t = targets[i]!;
+      if (label !== null ? t.label === label : t.kind === "loop" || (!isContinue && t.kind === "switch")) return isContinue && t.kind !== "loop" ? undefined : t;
+    }
+    return undefined;
+  };
+  const walk = (list: readonly Stmt[], flag: boolean): boolean => {
+    let f = flag;
+    for (const st of list) {
+      if (found || bail) return false;
+      f = step(st, f);
+    }
+    return f;
+  };
+  const step = (st: Stmt, flag: boolean): boolean => {
+    let f = flag;
+    const i = idxOf.get(st);
+    if (i === undefined) { bail = true; return false; }
+    const isLoopStmt = st.k === "while" || st.k === "do-while" || st.k === "for" || st.k === "for-in" || st.k === "for-of";
+    if (isLoopStmt && (i === uIdx || i === dIdx)) { bail = true; return false; }
+    markTry(f);
+    if (i === uIdx && f) { found = true; return false; }
+    if (i === dIdx) { f = true; markTry(f); }
+    switch (st.k) {
+      case "expr":
+      case "init":
+        return i !== dIdx && isStrongDefOf(st, reg) ? false : f;
+      case "decl":
+      case "func":
+      case "comment":
+      case "directive":
+        return f;
+      case "return":
+      case "throw":
+        return false; // a throw inside a try already reached its handler via markTry
+      case "if": {
+        const a = walk(st.then, f);
+        const b = walk(st.else, f);
+        return a || b;
+      }
+      case "labeled": {
+        const t: Target = { label: st.label, kind: "block", brk: false, cont: false };
+        targets.push(t);
+        const end = walk(st.body, f);
+        targets.pop();
+        return end || t.brk;
+      }
+      case "break":
+      case "continue": {
+        const t = resolve(st.label, st.k === "continue");
+        if (t === undefined) { bail = true; return false; }
+        if (st.k === "break") t.brk ||= f;
+        else t.cont ||= f;
+        return false;
+      }
+      case "switch": {
+        const t: Target = { label: null, kind: "switch", brk: false, cont: false };
+        targets.push(t);
+        let fall = false;
+        for (const c of st.cases) fall = walk(c.body, f || fall);
+        targets.pop();
+        return fall || t.brk || f;
+      }
+      case "while":
+      case "do-while":
+      case "for":
+      case "for-in":
+      case "for-of": {
+        const t: Target = { label: st.label, kind: "loop", brk: false, cont: false };
+        let entry = f;
+        let end = false;
+        for (let n = 0; n < 4; n++) {
+          targets.push(t);
+          end = walk(st.body, entry);
+          targets.pop();
+          const next = f || end || t.cont;
+          if (next === entry) break;
+          entry = next;
+        }
+        if (entry !== (f || end || t.cont)) { bail = true; return false; }
+        return entry || end || t.cont || t.brk;
+      }
+      case "try": {
+        if (st.finalizer !== undefined || st.hasCatch === false) { bail = true; return false; }
+        tryLive.push(f);
+        const blockEnd = walk(st.block, f);
+        const live = tryLive.pop()!;
+        markTry(live);
+        const handlerEnd = walk(st.handler, live);
+        return blockEnd || handlerEnd;
+      }
+      default:
+        bail = true; // iife, classdecl, raw, anything unmodelled
+        return false;
+    }
+  };
+  walk(fnBody, dIdx === -1);
+  return found || bail;
+}
+
 /** Every register whose split must be validated: those `after`'s `decl`
  *  introduced a suffixed name for. */
 function splitRegisters(before: readonly Stmt[], after: readonly Stmt[]): Set<string> | null {
@@ -555,9 +692,9 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
       const dNames = nameOfDef(dIdx);
       for (const uIdx of uses) {
         const uNames = (occIndexOfUse.get(uIdx) ?? []).map((i) => nameAt[i]!);
-        const related = sharesLoop(geo2, dIdx, uIdx) || reachesCatch(geo2, dIdx, uIdx) || reachesSeq(geo2, defPositions, reg, dIdx, uIdx);
-        if (!related) continue;
-        for (const dn of dNames) for (const un of uNames) if (dn !== un) return { ok: false, reason: "coarse-reach-crosses-split" };
+        if (dNames.every((dn) => uNames.every((un) => un === dn))) continue; // same name: nothing to prove
+        const related = sharesLoop(geo2, dIdx, uIdx) || reachesCatch(geo2, dIdx, uIdx) || (reachesSeq(geo2, defPositions, reg, dIdx, uIdx) && pathReaches(geo2, before, reg, dIdx, uIdx));
+        if (related) return { ok: false, reason: "coarse-reach-crosses-split" };
       }
     }
   }
