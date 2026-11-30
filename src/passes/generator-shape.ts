@@ -179,6 +179,28 @@ function isPureEntryLead(s: Stmt): boolean {
   return !protocol;
 }
 
+/** yield-1130 (R-Y9): does `list`, entered at its top, write `reg` with a
+ *  value that does not read it before any statement reads `reg` or can leave
+ *  the list sideways (`break`/`continue`, at any depth; a `return`/`throw` ends
+ *  the resumption, so nothing after it reads `reg`)? Only plain
+ *  straight-line statements are walked past, so the write is unconditional on
+ *  every path that reaches a later read. */
+function definedFirst(list: readonly Stmt[], reg: string): boolean {
+  for (const s of list) {
+    const a = s.k === "expr" ? asAssign(s) : null;
+    if (a !== null && isIdent(a.target, reg)) {
+      const v = identUses([{ k: "expr", expr: a.value }], reg);
+      return v.reads === 0 && v.nested === 0;
+    }
+    const u = identUses([s], reg);
+    if (u.reads > 0 || u.nested > 0 || u.writes > 0) return false;
+    let exits = false;
+    walk([s], { stmt: (t) => { if (t.k === "break" || t.k === "continue") exits = true; } });
+    if (exits) return false;
+  }
+  return false;
+}
+
 function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = false): Prologue | Refused {
   const lead: Stmt[] = [];
   let i = 0;
@@ -251,7 +273,13 @@ function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = fals
   if (sentReg === retReg) return no("sent-value-aliased", "the sent and forced-return registers are the same register (R-Y9)");
   for (const s of [...interlude, ...contArm]) {
     const u = identUses([s], retReg);
-    if (u.reads > 0 || u.nested > 0) return no("sent-value-aliased", "the forced-return register is read before it is redefined (R-Y9)");
+    if (u.reads > 0 || u.nested > 0) {
+      // yield-1130: a destructuring swap opens the continuation with a
+      // labelled block whose straight-line prefix redefines <retReg> before
+      // anything reads it (26's fibonacci). Same obligation, one level down.
+      if (s.k === "labeled" && definedFirst(s.body, retReg)) break;
+      return no("sent-value-aliased", "the forced-return register is read before it is redefined (R-Y9)");
+    }
     if (u.writes > 0) break;
   }
   return { sentReg, retReg, lead: [...lead, ...interlude], cont: contArm };
