@@ -170,11 +170,11 @@ same stub host. Each source commit is the one F-Droid built from.
 | Folder Player | MIT | Expo | 0.86.3 | 98 | 6,953 | 34 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Drag Tree | MIT | Expo | 0.81.5 | 96 | 11,671 | 23 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Duetto | GPL-3.0 | bare | 0.76.5 | 96 | 10,071 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| VaultX | MIT | Expo | 0.85 (inferred) | 98 | 12,618 | 220 s | ✓ | ✗ ERESOLVE | n/a | INCONCLUSIVE: original needs native module `ExpoFetchModule` |
-| FocusBuddy | GPL-3.0 | Expo | 0.78 (inferred) | 96 | 25,076 | 308 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original boot killed by SIGTERM, no trace (loaded host) |
-| Fediplan | GPL-3.0 | Expo | 0.76 (inferred) | 96 | 19,744 | 84 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `Cannot read property 'map' of undefined` under the stub host |
-| Do The Thing | GPL-3.0 | Expo | 0.85 (inferred) | 98 | 12,171 | 66 s | ✓ | ✗ ERESOLVE | n/a | INCONCLUSIVE: original needs native module `ExpoFetchModule` |
-| SilverDict | GPL-3.0 | Expo | 0.72 (inferred) | 96 | 12,164 | 25 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `Cannot read property 'language' of undefined` under the stub host |
+| VaultX | MIT | Expo | 0.85 (inferred) | 98 | 12,618 | 220 s | ✓ | ✗ ERESOLVE | n/a | INCONCLUSIVE: original needs native module `ExpoFetchModule` (original boots since bootgaps-1130; export side still blocked by the install) |
+| FocusBuddy | GPL-3.0 | Expo | 0.78 (inferred) | 96 | 25,076 | 308 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original boot killed by SIGTERM, no trace (loaded host) (EQUIVALENT after bootgaps-1130: the boot timeout, 669 factories) |
+| Fediplan | GPL-3.0 | Expo | 0.76 (inferred) | 96 | 19,744 | 84 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `Cannot read property 'map' of undefined` under the stub host (EQUIVALENT after bootgaps-1130, 1,841 factories) |
+| Do The Thing | GPL-3.0 | Expo | 0.85 (inferred) | 98 | 12,171 | 66 s | ✓ | ✗ ERESOLVE | n/a | INCONCLUSIVE: original needs native module `ExpoFetchModule` (original boots since bootgaps-1130; export side still blocked by the install) |
+| SilverDict | GPL-3.0 | Expo | 0.72 (inferred) | 96 | 12,164 | 25 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `Cannot read property 'language' of undefined` under the stub host (EQUIVALENT after bootgaps-1130, 663 factories) |
 
 The two parse failures and the a11 divergence are filed as findings (clusters
 `boot-divergent-missing-factories-a11`, `hbc62-unsupported-layout`,
@@ -187,6 +187,22 @@ wrong. RN versions marked inferred are the exporter's dependency inference
 (its numbers can differ from the real one: Folder Player infers 0.85.3 for a
 true 0.86.3); the others come from the app's repo. Every row here exported
 and parsed; 6 of 13 booted EQUIVALENT, 1 is DIVERGENT (fixed since).
+
+Follow-up (bootgaps-1130): the five a19-a23 boot gaps were stub-host gaps
+and one harness bug, fixed generally. a19/a22: Expo's `export const X =
+requireNativeModule("X")` decompiles with the name hoisted into a register
+statements before the call, so the manifest never saw the module; the lookup
+now resolves the register's last literal. a23: a legacy `NativeModules.X`
+bind whose fallback only logs "Did you run 'react-native link'?" is now
+evidence of a required module, and localization modules answer with an en-US
+device locale (constants plus sync getters such as `getLocales()`). a21:
+locale constants, RN core's `getSupportedPerformanceEntryTypes()` and Expo
+sandbox directory constants (`defaultDatabaseDirectory`). a20: the SIGTERM was
+the boot timeout; `runHermes` never recognised `execFileSync`'s timeout
+(`code: "ETIMEDOUT"`, no `killed` flag), so the reason read as a bare signal,
+and the fixed 10 s budget was shorter than the 18 MB decompile needs on a
+loaded host (24 s). The budget is now 10 s + 2 s per MB of boot source
+(`HBC2JS_BOOT_TIMEOUT_MS` overrides) and a timeout says so.
 
 Also EQUIVALENT outside the corpus: Ignite (MIT, Expo, both phases) and
 BlueWallet (MIT, bare RN 0.88, register phase). Every decompiler bug the
