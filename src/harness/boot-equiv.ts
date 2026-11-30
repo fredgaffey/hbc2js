@@ -475,6 +475,10 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   var __hbcInstallGlobals = ${JSON.stringify(natives === null ? [] : (natives.installGlobals ?? []))};
   var __hbcJsiGlobals = ${JSON.stringify(natives === null ? [] : (natives.jsiGlobals ?? []))};
   for (var __hbcJi = 0; __hbcJi < __hbcJsiGlobals.length; __hbcJi++) if (globalThis[__hbcJsiGlobals[__hbcJi]] === undefined) globalThis[__hbcJsiGlobals[__hbcJi]] = hostStub(__hbcJsiGlobals[__hbcJi], true, undefined, true);
+  // …and JSI globals with a value (manifest \`jsiValues\`: reanimated 3's
+  // \`_REANIMATED_VERSION_CPP\`, the bundle's own jsVersion, corpus a15).
+  var __hbcJsiValues = ${JSON.stringify(natives === null ? {} : (natives.jsiValues ?? {}))};
+  for (var __hbcJv in __hbcJsiValues) if (globalThis[__hbcJv] === undefined) globalThis[__hbcJv] = __hbcJsiValues[__hbcJv];
 
   // VM stand-in (spec 31 §4.2): the Hermes RN ships since 0.74 has a native
   // UTF-8 TextEncoder that bundles read bare (Expo's runtime builds

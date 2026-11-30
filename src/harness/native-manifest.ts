@@ -53,6 +53,10 @@ export interface NativeManifest {
    *  `global.getStringMMKV(...)`). The stub host defines each as a recording
    *  function on the first `install()` call. See `installGlobalEvidence`. */
   readonly installGlobals?: readonly string[];
+  /** JSI globals with a value the native side defines and the bundle checks
+   *  against its own JS (reanimated 3's `_REANIMATED_VERSION_CPP` must equal
+   *  its `jsVersion` module, corpus a15). See `jsiValueEvidence`. */
+  readonly jsiValues?: Readonly<Record<string, string>>;
 }
 
 /** The per-app override file, looked for next to the original bundle. */
@@ -145,6 +149,7 @@ export interface NativeOverride {
   readonly absent?: readonly string[];
 }
 
+const INSTALLER_WINDOW = 200;
 const LOOKUP = /(getEnforcing|\.get|requireNativeModule\)?|requireOptionalNativeModule\)?)\(\s*["']([A-Z][\w$]*)["']\s*\)/g;
 
 /** Rules 3 and 4 over a Metro bundle source (exported for tests). */
@@ -201,6 +206,15 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
     if (/^\s*\??\.\s*install\w*\(/.test(after)) required.add(name);
     // …the same installer decompiled: \`(u=…get("X"))==(t=null)?t:u.installModules()\`.
     if (/^\s*\)\s*==\s*\(?\s*(?:[\w$]+\s*=\s*)?null\s*\)?\s*\?\s*[\w$]+\s*:\s*[\w$]+\.install\w*\(/.test(source.slice(m.index + m[0].length, m.index + m[0].length + 80))) required.add(name);
+    // …and the lookup stored in a local whose installer the next statements
+    // call (\`R = b.NativeModules.ReanimatedModule; R?.installTurboModule();\`,
+    // or null-guarded first; reanimated 3, corpus a15).
+    const lhs = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*$/.exec(before);
+    if (lhs !== null && /^\s*[;,]/.test(after)) {
+      const v = lhs[1]!.replace(/\$/g, "\\$");
+      const next = source.slice(m.index + m[0].length, m.index + m[0].length + INSTALLER_WINDOW);
+      if (new RegExp(`(?<![\\w$.])${v}\\s*\\??\\.\\s*install\\w*\\(`).test(next)) required.add(name);
+    }
     // expo-modules-core in the bundle at all: its native half (the JSI
     // installer of \`globalThis.expo\`) is autolinked with it, and every
     // Expo module is reached only through it.
@@ -347,7 +361,8 @@ export function deriveNativeManifest(source: string, override: NativeOverride | 
   for (const k of Object.keys(present).sort()) sorted[k] = present[k]!;
   const jsi = jsiGlobalEvidence(source);
   const inst = installGlobalEvidence(source);
-  return { schema: "boot-native/1", present: sorted, ...(jsi.length > 0 ? { jsiGlobals: jsi } : {}), ...(inst.length > 0 ? { installGlobals: inst } : {}) };
+  const vals = jsiValueEvidence(source);
+  return { schema: "boot-native/1", present: sorted, ...(jsi.length > 0 ? { jsiGlobals: jsi } : {}), ...(inst.length > 0 ? { installGlobals: inst } : {}), ...(vals !== undefined ? { jsiValues: vals } : {}) };
 }
 
 /** `global.__<x>ModuleProxy` read (not assigned) by the bundle, when the bundle
@@ -398,5 +413,18 @@ export function installGlobalEvidence(source: string): string[] {
 }
 
 const INSTALL_WINDOW = 3000;
+
+/** Corpus a15: reanimated 3's native part defines `_REANIMATED_VERSION_CPP`
+ *  (its own version) and the JS throws unless it equals the bundle's
+ *  `jsVersion` module (`e.jsVersion="3.3.0"`, or decompiled `r1 = "3.3.0";
+ *  r2.jsVersion = r1;`): the native half ships with that same JS, so the
+ *  stand-in is the bundle's jsVersion. Only when the bundle reads the global. */
+export function jsiValueEvidence(source: string): Record<string, string> | undefined {
+  if (!/\._REANIMATED_VERSION_CPP(?![\w$])(?!\s*=[^=])/.test(source)) return undefined;
+  const lit = /\.jsVersion\s*=\s*["']([0-9][\w.+-]*)["']/.exec(source);
+  if (lit !== null) return { _REANIMATED_VERSION_CPP: lit[1]! };
+  const reg = /(?<![\w$.])([\w$]+)\s*=\s*["']([0-9][\w.+-]*)["']\s*;\s*[\w$]+\.jsVersion\s*=\s*\1\s*;/.exec(source);
+  return reg !== null ? { _REANIMATED_VERSION_CPP: reg[2]! } : undefined;
+}
 
 const HOST_GLOBALS = new Set(["g", "atob", "btoa", "fetch", "URL", "NitroModulesProxy", "location", "navigator", "document", "window", "self", "process", "performance", "crypto", "localStorage", "sessionStorage", "indexedDB", "chrome", "Deno", "Bun", "HermesInternal", "nativeCallSyncHook", "nativeFabricUIManager", "nativeModuleProxy", "nativePerformanceNow", "nativeLoggingHook", "__fbBatchedBridge", "__turboModuleProxy", "RN$Bridgeless", "RN$AppRegistry", "ErrorUtils", "expo", "__DEV__", "__REACT_DEVTOOLS_GLOBAL_HOOK__"]);

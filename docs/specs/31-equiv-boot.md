@@ -198,7 +198,9 @@ list, present (with fixed constants: PlatformConstants, DeviceInfo,
 I18nManager, StatusBarManager, ...) or absent (iOS-only: ActionSheetManager,
 LinkingManager, ...); (3) bundle evidence of a required module:
 `getEnforcing('X')`, an Expo `requireNativeModule('X')` outside a `try`, a
-lookup called as a JSI installer (`get('X')?.installModules()`), or the last
+lookup called as a JSI installer (`get('X')?.installModules()`, also through a local the next
+statements install: `R = NativeModules.ReanimatedModule; R?.installTurboModule()`,
+reanimated 3, corpus a15), or the last
 alternative of a lookup chain `get(A) || get(B)`; (4) a library's own spec
 module: a lookup that is the last expression of its Metro factory; (5)
 everything else is absent. `equiv --boot` and `exportBootProof` derive it

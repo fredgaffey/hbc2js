@@ -338,3 +338,83 @@ test("corpus a02: a webpack spec module whose default getter is a named function
   // A named function returning something else is not the getter.
   assert.ok(!bundleEvidence(REPACK_SPEC.replace("return _e2980_2;", "return other;")).spec.has("ScriptManager"));
 });
+
+// corpus a15 (reanimated 3, RN 0.71, finding
+// boot-stub-missing-reanimated-native-part-a15): the original's decompile
+// stores the legacy-bridge lookup in a local and calls the JSI installer on
+// it in the next statement (`R = b.NativeModules.ReanimatedModule;
+// R?.installTurboModule();`), then throws "The native part of Reanimated
+// doesn't seem to be initialized" when `global.__reanimatedModuleProxy` is
+// still undefined. The installer's module is present, so the host's
+// installTurboModule hook stands the proxy in.
+const REANIMATED3_INSTALL = `__d(function _fn16000(a1, a2, a3, a4, a5, a6, a7) {
+  const _e1872_0 = globalThis;
+  const _e1872_5 = {NativeModules: nativeModuleProxyShim()};
+  L1: {
+    let r4_2 = _e1872_0.__reanimatedModuleProxy;
+    if (r4_2 !== undefined) {
+      break L1;
+    }
+    let ReanimatedModule = _e1872_5.NativeModules.ReanimatedModule;
+    ReanimatedModule?.installTurboModule();
+  }
+  if (_e1872_0.__reanimatedModuleProxy === undefined) throw new Error("[Reanimated] The native part of Reanimated doesn't seem to be initialized.");
+  globalThis.__reanimatedOk = typeof _e1872_0.__reanimatedModuleProxy.installCoreFunctions;
+}, 1600, []);`;
+
+test("corpus a15: a lookup stored in a local and installed next statement (reanimated 3) is present", () => {
+  assert.ok(bundleEvidence(REANIMATED3_INSTALL).required.has("ReanimatedModule"));
+  // …the readable decompile's null-guarded form.
+  const guarded = REANIMATED3_INSTALL.replace("ReanimatedModule?.installTurboModule();", "if (ReanimatedModule == null) {\n      break L1;\n    }\n    ReanimatedModule.installTurboModule();");
+  assert.ok(bundleEvidence(guarded).required.has("ReanimatedModule"));
+  // A local that is merely read, never installed: not evidence.
+  assert.ok(!bundleEvidence(REANIMATED3_INSTALL.replace("ReanimatedModule?.installTurboModule();", "use(ReanimatedModule);")).required.has("ReanimatedModule"));
+  // Another local's installer does not make this lookup required.
+  assert.ok(!bundleEvidence(REANIMATED3_INSTALL.replace("ReanimatedModule?.installTurboModule();", "Other?.installTurboModule();")).required.has("ReanimatedModule"));
+});
+
+test("corpus a15: with the installer's module present the stub host installs __reanimatedModuleProxy, so reanimated 3 boots", (t) => {
+  if (!vmOrSkip(t)) return;
+  const src = `
+    var NativeModules = globalThis.nativeModuleProxy;
+    var ReanimatedModule = NativeModules.ReanimatedModule;
+    ReanimatedModule?.installTurboModule();
+    if (globalThis.__reanimatedModuleProxy === undefined) throw new Error("[Reanimated] The native part of Reanimated doesn't seem to be initialized.");
+    globalThis.__reanimatedModuleProxy.installCoreFunctions(function () {});
+  `;
+  const r = bootTrace(src, { seed: 0, natives: deriveNativeManifest(REANIMATED3_INSTALL) });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+  assert.ok(JSON.stringify(r.trace).includes("__reanimatedModuleProxy.installCoreFunctions"), "the call is recorded");
+});
+
+// corpus a15, next stop: reanimated 3's checkCppVersion reads
+// `global._REANIMATED_VERSION_CPP` (the native part's version, set by its
+// installer) and throws when it is undefined or differs from the bundle's own
+// `jsVersion` module (`r2.jsVersion = r1;` with `r1 = "3.3.0"` hoisted). The
+// manifest carries the bundle's jsVersion as that global's value.
+const REANIMATED3_VERSION = `__d(function _fn8772(a1, a2, a3, a4, a5, a6, a7) {
+  let r2 = a6;
+  let r0 = undefined;
+  r2.jsVersion = r0;
+  let r1 = "3.3.0";
+  r2.jsVersion = r1;
+  return r0;
+}, 541, []);
+__d(function _fn8770(a1, a2, a3, a4, a5, a6, a7) {
+  let _REANIMATED_VERSION_CPP = globalThis._REANIMATED_VERSION_CPP;
+  if (_REANIMATED_VERSION_CPP === undefined) throw new Error("[Reanimated] Couldn't determine the version of the native part of Reanimated.");
+  if (_REANIMATED_VERSION_CPP !== a2(541).jsVersion) throw new Error("[Reanimated] Mismatch between JavaScript part and native part of Reanimated");
+}, 539, []);`;
+
+test("corpus a15: reanimated 3's native version global is the bundle's own jsVersion", (t) => {
+  assert.deepEqual(deriveNativeManifest(REANIMATED3_VERSION).jsiValues, { _REANIMATED_VERSION_CPP: "3.3.0" });
+  // Minified: \`e.jsVersion='3.2.1'\`.
+  assert.deepEqual(deriveNativeManifest(`e.jsVersion='3.2.1';var v=global._REANIMATED_VERSION_CPP;`).jsiValues, { _REANIMATED_VERSION_CPP: "3.2.1" });
+  // No read of the global (reanimated 2): nothing to stand in.
+  assert.equal(deriveNativeManifest(REANIMATED3_VERSION.replace(/globalThis\._REANIMATED_VERSION_CPP/, "x")).jsiValues, undefined);
+  if (!vmOrSkip(t)) return;
+  const src = `var __m = {}; __m.jsVersion = "3.3.0";
+    if (globalThis._REANIMATED_VERSION_CPP !== __m.jsVersion) throw new Error("[Reanimated] Couldn't determine the version of the native part of Reanimated.");`;
+  const r = bootTrace(src, { seed: 0, natives: deriveNativeManifest(REANIMATED3_VERSION) });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+});
