@@ -1,0 +1,128 @@
+; hbc2js disassembly of 670-reflect-apply-arg-fold/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=7 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=21 env=0 flags=dbg,overflowed  @0x000001b0 size=195
+  0000  DeclareGlobalVar     s11 "log"
+  0005  DeclareGlobalVar     s13 "o"
+  000a  DeclareGlobalVar     s19 "show"
+  000f  DeclareGlobalVar     s15 "nested"
+  0014  DeclareGlobalVar     s7 "boom"
+  0019  DeclareGlobalVar     s12 "guarded"
+  001e  GetGlobalObject      r3
+  0020  LoadConstUndefined   r2
+  0022  CreateClosure        r4, r2, f1 "show"
+  0027  PutByIdLoose         r3, r4, #c0, s19 "show"
+  002d  CreateClosure        r4, r2, f2 "nested"
+  0032  PutByIdLoose         r3, r4, #c1, s15 "nested"
+  0038  CreateClosure        r4, r2, f3 "boom"
+  003d  PutByIdLoose         r3, r4, #c2, s7 "boom"
+  0043  CreateClosure        r4, r2, f4 "guarded"
+  0048  PutByIdLoose         r3, r4, #c3, s12 "guarded"
+  004e  NewArray             r4, 0
+  0052  PutByIdLoose         r3, r4, #c4, s11 "log"
+  0058  NewObjectWithBuffer  r4, sh0(numProps=2), lit@0x0000
+  005e  CreateClosure        r5, r2, f5 "m"
+  0063  PutOwnBySlotIdx      r4, r5, 1
+  0067  LoadConstString      r6, s10 "g"
+  006b  CreateClosure        r5, r2, f6 "get g"
+  0070  DefineOwnGetterSetterByVal r4, r6, r5, r2, 1
+  0076  PutByIdLoose         r3, r4, #c5, s13 "o"
+  007c  TryGetById           r7, r3, #c0, s16 "print"
+  0082  GetByIdShort         r4, r3, #c1, s19 "show"
+  0087  LoadConstUInt8       r0, 2
+  008a  LoadConstUInt8       r1, 1
+  008d  Call3                r6, r4, r2, r1, r0
+  0093  GetByIdShort         r5, r3, #c2, s15 "nested"
+  0098  LoadConstString      r4, s6 "q"
+  009c  Call2                r11, r5, r2, r4
+  00a1  GetByIdShort         r4, r3, #c3, s12 "guarded"
+  00a6  Call1                r10, r4, r2
+  00aa  GetByIdShort         r8, r3, #c4, s11 "log"
+  00af  GetByIdShort         r3, r8, #c5, s14 "join"
+  00b4  Call1                r9, r3, r8
+  00b8  LoadConstUndefined   r13
+  00ba  Mov                  r12, r6
+  00bd  Call                 r3, r7, 5
+  00c1  Ret                  r3
+
+function #1 "show"  params=3 frame=15 env=0 flags=dbg,overflowed  @0x00000273 size=39
+  0000  GetGlobalObject      r1
+  0002  GetByIdShort         r4, r1, #c0, s13 "o"
+  0007  GetByIdShort         r3, r4, #c1, s8 "m"
+  000c  TryGetById           r2, r1, #c2, s9 "String"
+  0012  LoadConstUndefined   r0
+  0014  LoadParam            r1, 1
+  0017  Call2                r2, r2, r0, r1
+  001c  LoadParam            r1, 2
+  001f  Call3                r1, r3, r4, r2, r1
+  0025  Ret                  r1
+
+function #2 "nested"  params=2 frame=17 env=0 flags=dbg,overflowed  @0x0000029a size=66
+  0000  LoadParam            r6, 1
+  0003  GetGlobalObject      r1
+  0005  GetByIdShort         r4, r1, #c0, s13 "o"
+  000a  GetByIdShort         r3, r4, #c1, s8 "m"
+  000f  GetByIdShort         r5, r1, #c0, s13 "o"
+  0014  GetByIdShort         r2, r5, #c1, s8 "m"
+  0019  LoadConstUInt8       r0, 1
+  001c  Call3                r2, r2, r5, r6, r0
+  0022  GetByIdShort         r1, r1, #c0, s13 "o"
+  0027  GetByIdShort         r5, r1, #c2, s10 "g"
+  002c  GetByIdShort         r1, r5, #c1, s8 "m"
+  0031  LoadConstUInt8       r0, 2
+  0034  Call3                r1, r1, r5, r6, r0
+  003a  Call3                r1, r3, r4, r2, r1
+  0040  Ret                  r1
+
+function #3 "boom"  params=1 frame=12 env=0 flags=dbg,overflowed  @0x000002dc size=27
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c0, s11 "log"
+  0007  GetByIdShort         r1, r2, #c1, s18 "push"
+  000c  LoadConstString      r0, s7 "boom"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadConstString      r0, s1 "b"
+  0019  Throw                r0
+
+function #4 "guarded"  params=1 frame=14 env=0 flags=exc,dbg,overflowed  @0x000002f7 size=51
+  .try T1..T2 -> L1 ; handler 0
+T1:
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r1, r0, #c0, s13 "o"
+  0007  GetByIdShort         r3, r1, #c1, s10 "g"
+  000c  GetByIdShort         r2, r3, #c2, s8 "m"
+  0011  GetByIdShort         r1, r0, #c3, s7 "boom"
+  0016  LoadConstUndefined   r0
+  0018  Call1                r1, r1, r0
+  001c  LoadConstUInt8       r0, 3
+  001f  Call3                r0, r2, r3, r1, r0
+T2:
+  0025  Ret                  r0
+L1:
+  0027  Catch                r1
+  0029  LoadConstString      r0, s2 "caught "
+  002d  Add                  r0, r0, r1
+  0031  Ret                  r0
+
+function #5 "m"  params=3 frame=12 env=0 flags=dbg,overflowed  @0x0000032a size=52
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c0, s11 "log"
+  0007  GetByIdShort         r1, r2, #c1, s18 "push"
+  000c  LoadConstString      r0, s8 "m"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadThisNS           r0
+  0017  GetByIdShort         r1, r0, #c2, s17 "tag"
+  001c  LoadParam            r0, 1
+  001f  Add                  r1, r1, r0
+  0023  LoadConstString      r0, s0 ","
+  0027  Add                  r1, r1, r0
+  002b  LoadParam            r0, 2
+  002e  Add                  r0, r1, r0
+  0032  Ret                  r0
+
+function #6 "get g"  params=1 frame=12 env=0 flags=dbg,overflowed  @0x0000035e size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c0, s11 "log"
+  0007  GetByIdShort         r1, r2, #c1, s18 "push"
+  000c  LoadConstString      r0, s10 "g"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadThisNS           r0
+  0017  Ret                  r0

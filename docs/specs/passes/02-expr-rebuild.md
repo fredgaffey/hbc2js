@@ -278,3 +278,32 @@ already counts those reads. The checker refuses any R1a/R1b removal of such
 a write on its own, before re-running `classifySite`. Fixture
 610-try-tail-overreach (`plain`) pinned it; unit test
 `tests/gate/passes/expr-rebuild-try-handler-live.test.ts`.
+
+## 12. Amendment 2026-11-30 — sound prefilter classes (exprpre-1130)
+
+Classifying the section-9 skips (throwaway instrumentation on the
+`effect-check-prefilter` refusals, counted as rejection events since a candidate can be judged more than once): on rn-template, 2,617 of the 3,624
+rejections changed the effect sequence and 1,007 were read-before-def. Almost
+none had any statement between def and use. Two classes were sound folds.
+
+| class | rn-template | rule |
+|---|---|---|
+| fold into a `Reflect.apply`/`Reflect.construct` argument list (the outer callee read moves ahead of the folded call) | 2,616 | the emitter's own callee is not a program read |
+| live-in register whose first def is the folded store (`r1 = _e13_0; r1 = r1[r4]`, `r1` read earlier) | 804 | rewritten first def carried |
+| left: 203 read-before-def (mostly the self-reading `r5 = r5.RegExp; r5 = r5.prototype`), 1 effect reorder | 204 | still refused |
+
+**Effect model (framework).** `effectSequence` no longer records the callee
+read of an emitter `Reflect.apply`/`Reflect.construct` (`isEmitterReflectCallee`:
+an unmarked bare `Reflect`). It stands for a `Call`/`Construct` instruction, so
+the original program never performs that read. A program's own `Reflect`
+(`globalThis.Reflect`, or `global: true` after global-access) is still a
+member read. **Read-before-def.** The section-9 carry also covers a first def
+in the changed middle of both lists, when every read ahead of it, in `before`
+and in `after`, is in the unchanged prefix. Section 9's "rewritten first def
+stays refused" is lifted for carry frames. Derived-constructor frames keep the
+strict form. The brute-force reference mirrors the rule.
+
+After: `effect-check-prefilter` 2,516 → 191 (rn-template), 4,490 → 1,502
+(react-navigation). `rN` mentions 79,261 → 78,516 and 251,339 → 249,091.
+Tests: `tests/gate/passes/expr-rebuild-prefilter-classes.test.ts`, fixtures
+670-reflect-apply-arg-fold and 671-livein-first-def-fold.

@@ -1,0 +1,79 @@
+; hbc2js disassembly of 671-livein-first-def-fold/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=3 strings=14 globalCodeIndex=0
+function #0 "global"  params=1 frame=20 env=0 flags=dbg,overflowed  @0x00000164 size=156
+  0000  DeclareGlobalVar     s9 "table"
+  0005  DeclareGlobalVar     s11 "pick"
+  000a  DeclareGlobalVar     s13 "walk"
+  000f  GetGlobalObject      r3
+  0011  LoadConstUndefined   r2
+  0013  CreateClosure        r4, r2, f1 "pick"
+  0018  PutByIdLoose         r3, r4, #c0, s11 "pick"
+  001e  CreateClosure        r4, r2, f2 "walk"
+  0023  PutByIdLoose         r3, r4, #c1, s13 "walk"
+  0029  NewObjectWithBuffer  r4, sh0(numProps=2), lit@0x0000
+  002f  NewArrayWithBuffer   r5, 3, 3, lit@0x0001
+  0037  PutOwnBySlotIdx      r4, r5, 0
+  003b  NewArrayWithBuffer   r5, 3, 3, lit@0x000e
+  0043  PutOwnBySlotIdx      r4, r5, 1
+  0047  PutByIdLoose         r3, r4, #c2, s9 "table"
+  004d  TryGetById           r6, r3, #c0, s8 "print"
+  0053  GetByIdShort         r5, r3, #c1, s11 "pick"
+  0058  LoadConstUInt8       r1, 2
+  005b  LoadConstZero        r0
+  005d  LoadConstString      r4, s5 "a"
+  0061  Call4                r5, r5, r2, r4, r0, r1
+  0068  GetByIdShort         r7, r3, #c1, s11 "pick"
+  006d  LoadConstUInt8       r0, 1
+  0070  LoadConstString      r4, s6 "b"
+  0074  Call4                r4, r7, r2, r4, r0, r0
+  007b  GetByIdShort         r8, r3, #c2, s13 "walk"
+  0080  GetByIdShort         r7, r3, #c3, s9 "table"
+  0085  NewArrayWithBuffer   r3, 3, 3, lit@0x001b
+  008d  Call3                r3, r8, r2, r7, r3
+  0093  Call4                r3, r6, r2, r5, r4, r3
+  009a  Ret                  r3
+
+function #1 "pick"  params=4 frame=4 env=0 flags=dbg,overflowed  @0x00000200 size=46
+  0000  LoadParam            r2, 1
+  0003  LoadConstString      r0, s0 "!"
+  0007  Add                  r1, r2, r0
+  000b  GetGlobalObject      r0
+  000d  GetByIdShort         r0, r0, #c0, s9 "table"
+  0012  GetByVal             r3, r0, r2
+  0016  LoadParam            r0, 2
+  0019  GetByVal             r2, r3, r0
+  001d  LoadParam            r0, 3
+  0020  GetByVal             r0, r3, r0
+  0024  Add                  r0, r2, r0
+  0028  Add                  r0, r1, r0
+  002c  Ret                  r0
+
+function #2 "walk"  params=3 frame=21 env=0 flags=dbg,overflowed  @0x0000022e size=94
+  0000  LoadParam            r9, 1
+  0003  LoadParam            r8, 2
+  0006  NewArray             r7, 0
+  000a  GetByIdShort         r5, r8, #c0, s10 "length"
+  000f  LoadConstZero        r0
+  0011  Less                 r3, r0, r5
+  0015  LoadConstUInt8       r2, 1
+  0018  LoadConstString      r6, s1 "-"
+  001c  LoadConstUndefined   r4
+  001e  JmpFalse             L3, r3
+L1:
+  0021  GetByVal             r5, r8, r0
+  0025  GetByVal             r11, r9, r5
+  0029  GetByIdShort         r10, r7, #c1, s12 "push"
+  002e  Mov                  r1, r0
+  0031  Mov                  r5, r6
+  0034  JStrictEqual         L2, r11, r4
+  0038  GetByIndex           r5, r11, 0
+L2:
+  003c  Call2                r5, r10, r7, r5
+  0041  AddN                 r0, r1, r2
+  0045  GetByIdShort         r5, r8, #c0, s10 "length"
+  004a  JLess                L1, r0, r5
+L3:
+  004e  GetByIdShort         r6, r7, #c2, s7 "join"
+  0053  LoadConstString      r5, s2 "/"
+  0057  Call2                r5, r6, r7, r5
+  005c  Ret                  r5

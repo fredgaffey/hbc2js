@@ -1840,6 +1840,14 @@ function calleeShape(e: Expr): string {
   return e.k === "member" || e.k === "optmember" ? (e.computed ? "member[computed]" : `member.${(e.prop as { readonly text: string }).text}`) : e.k;
 }
 
+/** `Reflect.apply`/`Reflect.construct` exactly as `src/emit/lower.ts` emits
+ *  it for a call/construct instruction: an unmarked bare `Reflect` (a
+ *  program's own `Reflect` reads as `globalThis.Reflect`, or `global: true`
+ *  once global-access folded it). */
+export function isEmitterReflectCallee(c: Expr): boolean {
+  return c.k === "member" && !c.computed && c.obj.k === "ident" && c.obj.name === "Reflect" && c.obj.global !== true && c.prop.k === "lit" && (c.prop.text === "apply" || c.prop.text === "construct");
+}
+
 /**
  * The ordered, observable effects of `stmts`: every `call`/`new` (by callee
  * shape + arity), every member write and every member **read**, `delete`,
@@ -1869,7 +1877,13 @@ export function effectSequence(stmts: readonly Stmt[]): readonly Effect[] {
   const visitExpr = (e: Expr): void => {
     switch (e.k) {
       case "call":
-        visitExpr(e.callee);
+        // exprpre-1130 (spec 02 section 12): the emitter's own
+        // `Reflect.apply`/`Reflect.construct` callee is not a read the
+        // original program performs (it stands for a `Call`/`Construct`
+        // instruction), so it is no effect to keep ordered against the
+        // arguments. A program-level `Reflect` (`global: true`, or any other
+        // callee) is still a real member read.
+        if (!isEmitterReflectCallee(e.callee)) visitExpr(e.callee);
         e.args.forEach(visitExpr);
         out.push(withDepth({ k: "call", callee: calleeShape(e.callee), arity: e.args.length }, e));
         return;
@@ -2324,6 +2338,13 @@ function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stm
       // is itself rewritten stays refused (rt-fcall4).
       const fa = Math.min(...aft.defs);
       if (aKey !== undefined && bKey !== undefined && fa >= bKey && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
+      // Rewritten first def (exprpre-1130, spec 02 section 12): the same
+      // argument with the first def in the changed middle, in both `before`
+      // and `after`. Every read ahead of it is an unchanged prefix read (no
+      // def precedes it in either list), so it sees the live-in value both
+      // times; a read the rewrite placed ahead of the new first def outside
+      // the prefix still refuses.
+      if (aKey !== undefined && fb >= aKey && fa >= aKey && bef.reads.every((k) => k >= fb || k < aKey) && aft.reads.every((k) => k >= fa || k < aKey)) continue;
     }
     return name;
   }
@@ -2375,6 +2396,9 @@ function readBeforeDefBruteForceReference(before: readonly Stmt[], after: readon
       // positions are identical in both walks (same prefix objects).
       const prefixOnly = head < before.length && ta < after.length && firstDef >= tailA && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
       if (prefixOnly) continue;
+      // Rewritten first def (mirrors `incrementalReadBeforeDef`).
+      const rewrittenFirst = fb >= headB && firstDef >= headB && b.reads.some((r) => r < fb) && b.reads.every((r) => r >= fb || r < headB) && reads.every((r) => r >= firstDef || r < headB);
+      if (rewrittenFirst) continue;
     }
     return name;
   }
