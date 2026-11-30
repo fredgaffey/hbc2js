@@ -633,6 +633,34 @@ Measured (whole-bundle printed output, before → after):
 react-navigation example `= __hbc_iterBegin(` 432 → 426, array patterns
 47 → 53; rn-template 3 → 3 (all top-level, R6).
 
+## 8.2 Captured-binding targets and next-method aliases (destr3-1130)
+
+**Refusal census** (react-navigation example, instrumented matcher, one
+record per anchor block): no prologue shape at all 270 (mostly enclosing
+blocks that merely contain a site, plus prologues preceded by unrelated
+loads), *tail shape* 56, OK 57, non-register target 35, pc-region not
+inert 9, close shape 9, hoisted constant 3, other 9. rn-template's three
+sites are `for…of` loops, not patterns (not this rung's domain).
+
+**Captured-binding targets.** An element whose commit stores into a named
+binding the emitter declared (a closure-captured `_eN_k`, a named local;
+never an emitter `__` name) is matched like a register target. JS
+`[a, b] = it` performs each element's PutValue after that element's step
+(and default) and before the next step; hermesc's staged commit
+(`a = rStage` at the head of the following block, or in the close block
+before `IteratorClose`) is exactly that order. A named store is visible
+to closures a user `next()` could call, so `check`'s expansion emits the
+element's assignment at its protocol position and the effect diff compares
+it; for a register target the store is invisible and the diff is
+unchanged. The rest element's target stays register-only (its array is
+filled after the binding would be written). Fixture
+`522-destructure-captured-targets`.
+
+**Next-method alias.** hermesc may copy the next-method register into a
+scratch register for one step (`rX = rNext; __t = __hbc_iterNext(rIt,
+rX)`). The copy is a register move read only by that step; `rX` joins the
+state-escapes set (no read after the run before a redefinition).
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
@@ -650,7 +678,8 @@ react-navigation example `= __hbc_iterBegin(` 432 → 426, array patterns
    printed result is uglier. Diagnose the v99 refusal (file the reason under
    its own `docs/BUGS.md` row if it is a default-params bug) before calling
    `39`'s output done.
-3. **Member-expression targets** (`[o.a] = x`, `({ a: o.b } = y)`) — never
+3. **Member-expression targets** (`[o.a] = x`, `({ a: o.b } = y)`) — named
+   *binding* targets are answered by §8.2; member targets are still
    observed in the fixtures; the `non-register-target` refusal records them.
    If the RN template bundle shows them, extend `pid` with a member form
    then, with the getter/setter ordering re-checked in `expand`.

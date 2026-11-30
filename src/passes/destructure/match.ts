@@ -229,10 +229,20 @@ function asDiscardedTupleRead(s: Stmt | undefined, tmp: string): boolean {
 }
 function parseTail(body: readonly Stmt[], i0: number, rIter: string, rNextFn: string, allowDiscard = false): TailResult | null {
   let i = skipResets(body, i0);
+  // §8.2: hermesc may copy the next-method register into a scratch register
+  // for exactly this one step (`rX = rNext; __t = iterNext(rIter, rX)`).
+  // The copy is a pure register move read only by the step; the caller adds
+  // `rX` to its state-escapes set (`nextFnAliases`).
+  const alias = body[i] === undefined ? null : asCopy(body[i]!);
+  let stepNext = rNextFn;
+  if (alias !== null && alias.from === rNextFn && isRegisterName(alias.to) && alias.to !== rIter && alias.to !== rNextFn) {
+    stepNext = alias.to;
+    i++;
+  }
   const step = asCallAssign(body[i]!);
   if (step === null || step.callee !== "__hbc_iterNext") return null;
   if (step.args.length !== 2 || !isIdent(step.args[0]!) || !isIdent(step.args[1]!)) return null;
-  if (step.args[0]!.name !== rIter || step.args[1]!.name !== rNextFn) return null; // broken-threading
+  if (step.args[0]!.name !== rIter || step.args[1]!.name !== stepNext) return null; // broken-threading
   const tmp = step.to;
   i++;
   const valueAt = i;
@@ -933,6 +943,37 @@ function noPcOrTry(body: readonly Stmt[]): boolean {
   return true;
 }
 
+/** §8.2: the scratch registers a run copies its next-method register into
+ *  (`rX = rNext`, at most one step each); written by the run, so a stale
+ *  read after it is a state escape like any other internal register. */
+/** §8.2: an element target is a register or a plain named binding the
+ *  emitter declared (a closure-captured `_eN_k`, a named local) — never an
+ *  emitter-internal `__` name. A named binding's commit is a visible store,
+ *  so `check`'s expansion emits it at its position in the protocol. */
+function isBindingTarget(name: string): boolean {
+  return isRegisterName(name) || (/^[A-Za-z_$][\w$]*$/.test(name) && !name.startsWith("__") && name !== "undefined" && name !== "arguments" && name !== "eval");
+}
+
+function nextFnAliases(run: readonly Stmt[], rNextFn: string): readonly string[] {
+  const out = new Set<string>();
+  const walk = (xs: readonly Stmt[]): void => {
+    for (const [k, x] of xs.entries()) {
+      if (x.k === "labeled") walk(x.body);
+      else if (x.k === "if") {
+        walk(x.then);
+        walk(x.else);
+      } else {
+        const c = asCopy(x);
+        const next = xs[k + 1];
+        const step = next === undefined ? null : asCallAssign(next);
+        if (c !== null && c.from === rNextFn && step !== null && step.callee === "__hbc_iterNext" && step.args.length === 2 && isIdent(step.args[1]!) && step.args[1].name === c.to) out.add(c.to);
+      }
+    }
+  };
+  walk(run);
+  return [...out];
+}
+
 function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): ArrayPatternSite | null {
   const raw0 = rawList[startIndex]!;
   if (raw0.k !== "labeled") return null;
@@ -1052,7 +1093,7 @@ function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readon
     elements.push(finalPending);
   }
   if (!threadingIntact(list.slice(startIndex, idx + 1), rIter, rNextFn)) return null; // broken-threading
-  for (const el of elements) if (el.hole !== true && (el.target === undefined || !isRegisterName(el.target))) return null; // non-register-target
+  for (const el of elements) if (el.hole !== true && (el.target === undefined || !(el.rest === true ? isRegisterName(el.target) : isBindingTarget(el.target)))) return null; // non-register-target
   const endIndex = idx + 1;
   // state-escapes: none of the internal state registers may be *read* after
   // the whole unit *before being freshly redefined* — registers are
@@ -1062,7 +1103,7 @@ function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readon
   // would observe the *matched run's* stale value is a real escape.
   const after = list.slice(endIndex);
   const afterDefUse = defUse(after);
-  for (const reg of [rIter, rNextFn, ...prevDone]) {
+  for (const reg of [rIter, rNextFn, ...prevDone, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
@@ -1083,7 +1124,7 @@ function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex:
     elements.push(pending);
   }
   elements.push({ rest: true, target: rest.target });
-  for (const el of elements) if (el.hole !== true && (el.target === undefined || !isRegisterName(el.target))) return null; // non-register-target
+  for (const el of elements) if (el.hole !== true && (el.target === undefined || !(el.rest === true ? isRegisterName(el.target) : isBindingTarget(el.target)))) return null; // non-register-target
   // The loop steps last, so no earlier block may rewrite rNextFn (the
   // run-relative recycle allowance does not apply): check the element
   // blocks with the loop's step appended.
@@ -1099,7 +1140,7 @@ function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex:
   }
   const endIndex = idx + 1;
   const afterDefUse = defUse(list.slice(endIndex));
-  for (const reg of [rIter, rNextFn, ...rest.scratch]) {
+  for (const reg of [rIter, rNextFn, ...rest.scratch, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     const du = afterDefUse.get(reg);
     if (du === undefined) continue;
     const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);

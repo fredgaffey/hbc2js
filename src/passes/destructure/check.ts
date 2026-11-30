@@ -59,6 +59,9 @@ function expand(pattern: Pattern, source: Expr): readonly Stmt[] {
       }
       out.push(...tupleCall("__hbc_iterNext", [X, X]));
       if (el.init !== undefined) out.push({ k: "expr", expr: el.init });
+      // §8.2: the element's own PutValue, after its step (and default) and
+      // before the next step. Invisible for a register target.
+      if (el.target.k === "pid") out.push({ k: "expr", expr: { k: "assign", target: { k: "ident", name: el.target.name }, value: X } });
     }
     out.push({ k: "expr", expr: { k: "call", callee: { k: "ident", name: "__hbc_iterClose" }, args: [X, { k: "lit", text: "false" }] } });
     return out;

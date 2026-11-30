@@ -495,3 +495,16 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.equal(code.match(/= __hbc_iterBegin\(/g)?.length ?? 0, 2);
   });
 }
+
+// destr3-1130 (spec 16 §8.2): array targets that are closure-captured
+// bindings (`_eN_k`) — the matcher used to refuse every non-register target.
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`destructure: 522-destructure-captured-targets (${version}) — captured-binding targets are recovered`, () => {
+    const code = decompileFixture("522-destructure-captured-targets", version);
+    const captured = code.slice(code.indexOf("function captured("), code.indexOf("function reuse("));
+    // v84/v94 stage through registers and store the bindings afterwards;
+    // v96+ commit straight into the captured bindings inside the protocol.
+    assert.match(captured, version === "v84" || version === "v94" ? /\[\w+, \w+\] = a1;/ : /\[_e\d+_0, _e\d+_1\] = a1;/);
+    assert.doesNotMatch(captured, /__hbc_iterBegin\(/);
+  });
+}
