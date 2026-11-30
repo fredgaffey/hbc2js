@@ -173,9 +173,9 @@ statement lists: the labelled statement is replaced in its list by its body,
 minus tail-position `break L`s (§4's tail set: last statement, through `if`
 arms). It refuses (`scoped-declaration`) when the body declares a `let`/
 `const`/class/function at its top level, since unwrapping would widen that
-binding's scope. L3 (loop labels) and L4 (seq-of-one) have no stage-B
-analogue worth a rung: the printer already omits a loop label nothing uses
-and the AST has no one-element `seq`. The checker re-derives the edit with
+binding's scope. L3 (loop labels) is not rerun: labelled loops are rare in final output (41
+in react-navigation's) and stay stage A's job; L4 (seq-of-one) has no
+stage-B analogue, the AST has no `seq` statement. The checker re-derives the edit with
 its own walk: one labelled statement replaced, the run equal to its body
 minus tail breaks, no surviving use of the label, no widened binding,
 `parses`, no new free name. **Rejected:** making label-clean stage-agnostic —
