@@ -33,7 +33,6 @@ import { hermesInternalDeadStore } from "./hermes-internal-dead-store/index.ts";
 import { closureInline } from "./closure-inline/index.ts";
 import { ifChain } from "./if-chain/index.ts";
 import { labelClean } from "./label-clean/index.ts";
-import { callShapeLate } from "./call-shape-late/index.ts";
 import { labelCleanLate } from "./label-clean-late/index.ts";
 import { loopCond } from "./loop-cond/index.ts";
 import { regSplit } from "./reg-split/index.ts";
@@ -112,6 +111,22 @@ import { yieldRecovery } from "./yield-recovery/index.ts";
  *  already in its collision set, and needs `call-shape` to have turned a
  *  disguised call back into a real callee so its call-result heuristic
  *  sees one. */
+/** docs/specs/passes/04-call-shape.md section 4 R3k: `call-shape` rerun after
+ *  `reg-split`. The R3a/R3f/R3h undefined-receiver proof is a census of every
+ *  write of the `this` register's name; before `reg-split` one name spans
+ *  every live range hermesc packed into the register, so a receiver that is
+ *  `undefined` at every call but scratch elsewhere refuses `unproven-this`.
+ *  After the split the same census (unchanged, still sound) proves it. No new
+ *  rule: same match/rewrite/check objects (D12a rerun note). */
+export const callShapeLate: Pass = {
+  ...(callShape as Pass),
+  name: "call-shape-late",
+  rerunOf: "call-shape",
+  targets: ["660-call-shape-late"],
+  after: ["call-shape", "reg-split"],
+  before: ["web-dead-store", "var-naming"],
+};
+
 export const REGISTRY: readonly Pass[] = [
   // 00-LADDER section 4.2: `finally-dedup` opens the block, before `loop-cond`
   // -- fixture 16's duplicated finalizer sits inside a loop whose tail guard
@@ -214,7 +229,7 @@ export const REGISTRY: readonly Pass[] = [
   // docs/specs/passes/04-call-shape.md R3k: call-shape rerun once every
   // register web has its own name, so the undefined-receiver census sees
   // one live range per name.
-  callShapeLate as Pass,
+  callShapeLate,
   // R19 (docs/specs/passes/35-web-dead-store.md): once every register web has
   // its own name, an effect-free store to an unread one is dead outright.
   webDeadStore as Pass,

@@ -14,8 +14,7 @@ import { repoRoot } from "../../support/paths.ts";
 import { decompile } from "../../../src/decompile.ts";
 import { hbc2jsDecompiler, runTier } from "../../../src/harness/tiers.ts";
 import { VERDICT } from "../../../src/harness/ladder.ts";
-import { REGISTRY } from "../../../src/passes/registry.ts";
-import { callShapeLate } from "../../../src/passes/call-shape-late/index.ts";
+import { REGISTRY, callShapeLate } from "../../../src/passes/registry.ts";
 import { check } from "../../../src/passes/call-shape/check.ts";
 import { match } from "../../../src/passes/call-shape/match.ts";
 import { rewrite } from "../../../src/passes/call-shape/rewrite.ts";
@@ -48,6 +47,7 @@ test("call-shape-late reuses call-shape's own match/rewrite/check and runs after
   assert.equal(callShapeLate.match, match);
   assert.equal(callShapeLate.rewrite, rewrite);
   assert.equal(callShapeLate.check, check);
+  assert.equal(callShapeLate.rerunOf, "call-shape");
   const names = REGISTRY.map((p) => p.name);
   const at = names.indexOf("call-shape-late");
   assert.ok(at > names.indexOf("reg-split") && at > names.indexOf("call-shape"), names.join(","));

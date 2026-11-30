@@ -113,6 +113,14 @@ export interface Pass<TNode = unknown, TData = unknown> {
   readonly after?: readonly string[];
   readonly before?: readonly string[];
   /**
+   * D12a/D23 late rerun (docs/DECISIONS.md D12a note 2026-11-30): this entry
+   * is the named registered pass re-applied later in the order, with the
+   * same `match`/`rewrite`/`check` objects (identity, checked by
+   * tests/gate/passes/imports.test.ts). It has no directory of its own; the
+   * rerun pass's directory is the code. Set only in `src/passes/registry.ts`.
+   */
+  readonly rerunOf?: string;
+  /**
    * Stage B only (docs/specs/passes/00-LADDER.md "Resumable bodies"): this
    * rung has been audited as sound inside a `sameFrame` resume closure (the
    * v84/94/96 generator/async state machine, `src/emit/ast.ts`'s

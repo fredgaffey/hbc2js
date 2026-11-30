@@ -58,8 +58,11 @@ function passDirs(): string[] {
 }
 
 test("D12a: every registered pass is a directory under src/passes, and vice versa", () => {
-  assert.deepEqual(passDirs().filter((d) => !DISABLED_PASSES.has(d)), [...REGISTRY.map((p) => p.name)].sort());
-  for (const p of REGISTRY) {
+  // A late rerun (`rerunOf: X`, DECISIONS D12a note 2026-11-30) has no
+  // directory: X's directory is its code. The rerun test below pins that it
+  // really is X's code.
+  assert.deepEqual(passDirs().filter((d) => !DISABLED_PASSES.has(d)), [...REGISTRY.filter((p) => p.rerunOf === undefined).map((p) => p.name)].sort());
+  for (const p of REGISTRY.filter((q) => q.rerunOf === undefined)) {
     for (const f of ["index.ts", "match.ts", "rewrite.ts", "check.ts"]) {
       assert.ok(statSync(join(passesDir, p.name, f)).isFile(), `${p.name}/${f} is missing`);
     }
@@ -68,6 +71,23 @@ test("D12a: every registered pass is a directory under src/passes, and vice vers
     // for-header's landed alongside this fix.
     assert.ok(statSync(join(repoRoot(), "tests", "gate", "passes", `${p.name}.test.ts`)).isFile(), `tests/gate/passes/${p.name}.test.ts is missing`);
   }
+});
+
+test("D12a rerun: a `rerunOf` entry is a registered self-contained pass's own match/rewrite/check, nothing else", () => {
+  const reruns = REGISTRY.filter((p) => p.rerunOf !== undefined);
+  for (const p of reruns) {
+    const base = REGISTRY.find((q) => q.name === p.rerunOf);
+    assert.ok(base, `${p.name}: rerunOf ${String(p.rerunOf)} is not a registered pass`);
+    assert.equal(base.rerunOf, undefined, `${p.name}: rerunOf must name a pass with its own directory, not another rerun`);
+    for (const f of ["index.ts", "match.ts", "rewrite.ts", "check.ts"]) assert.ok(statSync(join(passesDir, base.name, f)).isFile(), `${base.name}/${f} is missing`);
+    assert.equal(p.match, base.match, `${p.name}.match is not ${base.name}'s`);
+    assert.equal(p.rewrite, base.rewrite, `${p.name}.rewrite is not ${base.name}'s`);
+    assert.equal(p.check, base.check, `${p.name}.check is not ${base.name}'s`);
+    assert.equal(p.stage, base.stage, `${p.name}: a rerun keeps its pass's stage`);
+    assert.ok(REGISTRY.indexOf(p) > REGISTRY.indexOf(base), `${p.name} must run after ${base.name}`);
+    assert.ok(statSync(join(repoRoot(), "tests", "gate", "passes", `${p.name}.test.ts`)).isFile(), `tests/gate/passes/${p.name}.test.ts is missing`);
+  }
+  assert.deepEqual(reruns.map((p) => p.name), ["call-shape-late"]);
 });
 
 test("D12a import boundary: a pass reaches only the framework and src/structure's public IR", () => {
