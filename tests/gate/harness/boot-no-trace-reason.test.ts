@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bootVmMemoryMb, noTraceReason } from "../../../src/harness/boot-equiv.ts";
+import { bootTimeoutMs, bootVmMemoryMb, noTraceReason } from "../../../src/harness/boot-equiv.ts";
 import { findAllHermesVms, runHermes } from "../../../src/harness/hermes-vm.ts";
 
 test("boot no-trace reason names a kill signal and never ends empty", () => {
@@ -61,5 +61,39 @@ test("runHermes under a memory cap: a run that outgrows it fails alone (Linux, w
     assert.equal(ok.stdout.trim(), "42");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bootgaps-1130, corpus a20 (25k-function HBC96 original): the original side
+// "produced no boot trace at all: killed by SIGTERM; no output". It was the
+// boot timeout: execFileSync reports one as `code: "ETIMEDOUT"` +
+// SIGTERM with no `killed` flag, so runHermes never set `timedOut`, and the
+// fixed 10 s default is shorter than a large decompile's parse on a loaded host.
+test("corpus a20: runHermes reports a timeout as timedOut, capped or not", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-vmtimeout-"));
+  try {
+    const vm = join(dir, "slow-vm.sh");
+    writeFileSync(vm, "#!/bin/sh\nexec sleep 5\n", { mode: 0o755 });
+    for (const memoryLimitMb of [0, 4096]) {
+      const r = runHermes(vm, join(dir, "boot.js"), { timeout: 300, quiet: true, memoryLimitMb });
+      assert.equal(r.timedOut, true, `memoryLimitMb ${memoryLimitMb}: ${JSON.stringify(r)}`);
+      assert.match(noTraceReason(r, 300), /^timed out after 300 ms \(HBC2JS_BOOT_TIMEOUT_MS\)/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("corpus a20: the boot timeout scales with the source size; HBC2JS_BOOT_TIMEOUT_MS overrides", () => {
+  const saved = process.env.HBC2JS_BOOT_TIMEOUT_MS;
+  try {
+    delete process.env.HBC2JS_BOOT_TIMEOUT_MS;
+    assert.equal(bootTimeoutMs(1000), 10000);
+    assert.ok(bootTimeoutMs(30e6) >= 60000, String(bootTimeoutMs(30e6)));
+    process.env.HBC2JS_BOOT_TIMEOUT_MS = "1234";
+    assert.equal(bootTimeoutMs(30e6), 1234);
+  } finally {
+    if (saved === undefined) delete process.env.HBC2JS_BOOT_TIMEOUT_MS;
+    else process.env.HBC2JS_BOOT_TIMEOUT_MS = saved;
   }
 });

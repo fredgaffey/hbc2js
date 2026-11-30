@@ -24,7 +24,7 @@ import type { HermesRunResult, HermesVm } from "./hermes-vm.ts";
 import { TRACE_VERDICT, compareTraces } from "./compare.ts";
 import type { TraceComparison, TraceVerdict } from "./compare.ts";
 import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
-import { PROMISE_METHODS, type NativeManifest } from "./native-manifest.ts";
+import { PROMISE_METHODS, SYNC_METHODS, type NativeManifest } from "./native-manifest.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
 export const DEFAULT_FIRST_NATIVE = 64;
@@ -203,6 +203,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
     };
   }
   var __hbcPromises = ${JSON.stringify(PROMISE_METHODS)};
+  var __hbcSync = ${JSON.stringify(SYNC_METHODS)};
   function consts(n) { return __hbcNatives !== null && Object.prototype.hasOwnProperty.call(__hbcNatives, n) ? __hbcNatives[n] : null; }
   // Spec 33 §3 B2 / §4(c): null in B1 (schedules are only recorded, as in
   // spec 31); in B2 the host keeps callbacks and drains them on the virtual
@@ -358,6 +359,9 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
           // promise methods (PROMISE_METHODS) resolve, on both sides.
           var pmod = __hbcPromises[name.slice(name.lastIndexOf(".") + 1)];
           if (pmod && Object.prototype.hasOwnProperty.call(pmod, p)) return Promise.resolve(pmod[p]);
+          // …and its sync value getters (SYNC_METHODS: a device locale).
+          var smod = __hbcSync[name.slice(name.lastIndexOf(".") + 1)];
+          if (smod && Object.prototype.hasOwnProperty.call(smod, p)) return JSON.parse(JSON.stringify(smod[p]));
           // Spec 33 stub-host addition (spec 31 §4.2): a JSI library's
           // \`<X>TurboModule.installTurboModule()\` (worklets, reanimated)
           // natively installs \`globalThis.__<x>ModuleProxy\`, which the
@@ -1107,7 +1111,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
   let bundleSource = bundleSourceIn;
   const seed = opts.seed ?? 0;
   const firstNative = opts.firstNative ?? DEFAULT_FIRST_NATIVE;
-  const timeout = opts.timeoutMs ?? 10000;
+  const timeout = opts.timeoutMs ?? bootTimeoutMs(bundleSource.length);
   const vm = resolveVm(opts.vm);
   if (vm === null) {
     return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
@@ -1156,7 +1160,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
     vm,
     ran,
     lowered,
-    why: ran ? null : `hermes produced no boot trace at all: ${noTraceReason(raw)}`,
+    why: ran ? null : `hermes produced no boot trace at all: ${noTraceReason(raw, timeout)}`,
     raw,
   };
 }
@@ -1208,12 +1212,24 @@ export function bootVmMemoryMb(): number {
   return Number.isFinite(n) && n >= 0 ? n : 16384;
 }
 
+/** The boot VM's wall-clock budget in ms: \`HBC2JS_BOOT_TIMEOUT_MS\`, else
+ *  10 s plus 2 s per MB of source. A large decompiled original (corpus a20,
+ *  25k functions) takes longer than a fixed 10 s just to parse on a loaded
+ *  host, and was killed before printing a single record. */
+export function bootTimeoutMs(sourceLength: number): number {
+  const v = process.env.HBC2JS_BOOT_TIMEOUT_MS;
+  const n = v === undefined || v === "" ? NaN : Number(v);
+  if (Number.isFinite(n) && n > 0) return n;
+  return 10000 + Math.floor(sourceLength / 1e6) * 2000;
+}
+
 /** Why a VM run left no trace, never an empty string: the exit status or
  *  signal (a kernel OOM kill is a bare SIGKILL with no output), the timeout
  *  flag, and the tail of whatever it printed. */
-export function noTraceReason(raw: { readonly timedOut: boolean; readonly status?: number | null; readonly signal?: string | null; readonly stdout: string; readonly stderr: string }): string {
+export function noTraceReason(raw: { readonly timedOut: boolean; readonly status?: number | null; readonly signal?: string | null; readonly stdout: string; readonly stderr: string }, timeoutMs?: number): string {
   const parts: string[] = [];
-  if (raw.timedOut) parts.push("timed out");
+  if (raw.timedOut) parts.push(timeoutMs !== undefined ? `timed out after ${timeoutMs} ms (HBC2JS_BOOT_TIMEOUT_MS)` : "timed out");
+  else
   if (raw.signal !== undefined && raw.signal !== null) parts.push(`killed by ${raw.signal}${raw.signal === "SIGKILL" ? " (out of memory? check the kernel log)" : ""}`);
   if (raw.status !== undefined && raw.status !== null) parts.push(`exit status ${raw.status}`);
   if (/\bOOM\b|out of memory|Cannot allocate memory/i.test(raw.stderr)) parts.push(`ran out of memory (VM cap ${bootVmMemoryMb()} MiB, HBC2JS_BOOT_VM_MEMORY_MB)`);

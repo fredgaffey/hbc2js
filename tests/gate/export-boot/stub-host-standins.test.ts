@@ -83,3 +83,73 @@ test("0.1.2 apps: a decompiled lookup called through a register alias is rule-3 
   // The optional lookup through an alias stays a probe, not a requirement.
   assert.ok(!("ExpoFontLoader" in deriveNativeManifest(src.replace("requireNativeModule", "requireOptionalNativeModule")).present));
 });
+
+// bootgaps-1130 (corpus a19, a22): Expo's `export const ExpoFetchModule =
+// requireNativeModule("ExpoFetchModule")`, decompiled: the name is hoisted
+// into a register that first serves as the defineProperty key, several
+// statements before the call. Rule 3 never saw the literal, so the module
+// was absent and requireNativeModule threw at boot.
+const EXPO_FETCH_READABLE = `__d(function _fn271(a1, a2, a3, a4, a5, a6, a7) {
+      let r6 = a6;
+      let r4 = "__esModule";
+      Object.defineProperty(r6, r4, {value: true});
+      let r5 = Object;
+      let obj = {enumerable: true, get: function get() { return _e337_0; }};
+      let r3 = "ExpoFetchModule";
+      r5.defineProperty(r6, r3, obj);
+      let r4_2 = a7[0];
+      let r0 = undefined;
+      let requireNativeModule = a2(r4_2).requireNativeModule;
+      let requireNativeModule2 = requireNativeModule(r3);
+      _e337_0 = requireNativeModule2;
+      return r0;
+}, 269, [270]);`;
+
+test("bootgaps-1130 a19/a22: requireNativeModule(reg) with the name hoisted statements earlier is rule-3 evidence", () => {
+  assert.ok("ExpoFetchModule" in deriveNativeManifest(EXPO_FETCH_READABLE).present);
+  // A register reassigned to something else before the call is not that name.
+  const re = EXPO_FETCH_READABLE.replace("let r4_2 = a7[0];", "r3 = a7[1];");
+  assert.ok(!("ExpoFetchModule" in deriveNativeManifest(re).present));
+});
+
+// bootgaps-1130 (corpus a23): a localization library binds
+// `NativeModules.ReactLocalization`, only logs "Did you run 'react-native
+// link'?" when it is missing, then reads `.language` at module eval: a
+// library that names its own linking step needs its module. (corpus a21):
+// expo-localization's ExpoLocalization is present but its locale constants
+// (`locales`, `locale`, ...) and sync getters (`getLocales()`) were undefined.
+const LOCALIZATION_LINK_HINT = `__d(function _fn8810(a1, a2, a3, a4, a5, a6, a7) {
+      L2: {
+        r5 = r5.NativeModules.ReactLocalization;
+        _e2904_0 = r5;
+        if (r5) {
+          break L2;
+        }
+        r6 = console;
+        r4 = "Something went wrong initializing the native ReactNativeLocalization module.\\nPlease check your configuration.\\nDid you run 'react-native link'?";
+        r4 = r6.error(r4);
+        break L2;
+      }
+}, 885, [1]);`;
+
+test("bootgaps-1130 a23: a NativeModules.X bind whose fallback names the linking step is required", () => {
+  assert.ok("ReactLocalization" in deriveNativeManifest(LOCALIZATION_LINK_HINT).present);
+  assert.ok(!("ReactLocalization" in deriveNativeManifest(LOCALIZATION_LINK_HINT.replace(/Did you run[^"]*/, "ok")).present));
+});
+
+test("bootgaps-1130 a21/a23: localization modules answer with a device locale (constants and sync getters)", (t) => {
+  if (!vmOrSkip(t)) return;
+  const natives = { schema: "boot-native/1", present: deriveNativeManifest(`requireNativeModule("ExpoModulesCore"); requireNativeModule("ExpoLocalization"); getEnforcing("RNLocalize"); ${LOCALIZATION_LINK_HINT}`).present } as unknown as NativeManifest;
+  const src = `
+    globalThis.__turboModuleProxy("ExpoModulesCore").installModules();
+    var L = globalThis.expo.modules.ExpoLocalization;
+    var tags = L.locales.map(function (x) { return x; });
+    if (tags[0] !== "en-US" || L.locale !== "en-US" || L.isoCurrencyCodes.length < 1) throw new Error("expo constants " + JSON.stringify(tags));
+    if (L.getLocales()[0].languageCode !== "en" || L.getCalendars()[0].calendar !== "gregory") throw new Error("expo getters");
+    if (globalThis.nativeModuleProxy.ReactLocalization.language.replace(/_/g, "-") !== "en-US") throw new Error("language");
+    var R = globalThis.__turboModuleProxy("RNLocalize");
+    if (R.getConstants().locales[0].languageTag !== "en-US" || R.getLocales()[0].countryCode !== "US") throw new Error("RNLocalize");
+  `;
+  const r = bootTrace(src, { seed: 0, natives });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+});

@@ -95,8 +95,28 @@ export const PROMISE_METHODS: Readonly<Record<string, Readonly<Record<string, un
   IntentAndroid: { getInitialURL: null, canOpenURL: false, openURL: null },
   LinkingManager: { getInitialURL: null, canOpenURL: false, openURL: null },
 };
+/** The stub device's locale (en-US, UTC), as each localization module
+ *  reports it: a device always has one, and libraries read it at module eval
+ *  (\`Localization.locales.map(…)\`, corpus a21; \`language.replace(…)\`, a23). */
+const EXPO_LOCALE = { languageTag: "en-US", languageCode: "en", regionCode: "US", languageRegionCode: "US", textDirection: "ltr", digitGroupingSeparator: ",", decimalSeparator: ".", measurementSystem: "us", currencyCode: "USD", currencySymbol: "$", languageCurrencyCode: "USD", languageCurrencySymbol: "$", temperatureUnit: "fahrenheit" };
+const EXPO_CALENDAR = { calendar: "gregory", timeZone: "UTC", uses24hourClock: false, firstWeekday: 1 };
+const RNL_LOCALE = { languageCode: "en", countryCode: "US", languageTag: "en-US", isRTL: false };
+const RNL_NUMBERS = { decimalSeparator: ".", groupingSeparator: "," };
+const RNL_CONSTANTS = { calendar: "gregorian", country: "US", currencies: ["USD"], locales: [RNL_LOCALE], numberFormatSettings: RNL_NUMBERS, temperatureUnit: "fahrenheit", timeZone: "UTC", uses24HourClock: false, usesMetricSystem: false, usesAutoDateAndTime: true, usesAutoTimeZone: true };
+
+/** Synchronous methods a device answers with a value (the stub's default
+ *  is a recording host function, which \`getLocales()[0]\` cannot index).
+ *  Keyed by module, then method; the value is returned as a fresh copy. */
+export const SYNC_METHODS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  ExpoLocalization: { getLocales: [EXPO_LOCALE], getCalendars: [EXPO_CALENDAR] },
+  RNLocalize: { getLocales: [RNL_LOCALE], getCurrencies: ["USD"], getCountry: "US", getCalendar: "gregorian", getTimeZone: "UTC", getTemperatureUnit: "fahrenheit", getNumberFormatSettings: RNL_NUMBERS, uses24HourClock: false, usesMetricSystem: false, usesAutoDateAndTime: true, usesAutoTimeZone: true },
+};
+
 /** Constants for well-known third-party modules once they are present. */
 const KNOWN_CONSTANTS: Readonly<Record<string, NativeConstants>> = {
+  ExpoLocalization: { currency: "USD", decimalSeparator: ".", digitGroupingSeparator: ",", isoCurrencyCodes: ["USD"], isMetric: false, isRTL: false, locale: "en-US", locales: ["en-US"], timezone: "UTC", region: "US" },
+  RNLocalize: RNL_CONSTANTS,
+  ReactLocalization: { language: "en_US" },
   // expo-constants, bare workflow, no embedded manifest (the app.config is
   // only embedded by expo's build scripts; null is what a bare app reads).
   ExponentConstants: { executionEnvironment: "bare", appOwnership: null, isHeadless: false, statusBarHeight: 24, deviceName: "stub", systemFonts: [], sessionId: "00000000-0000-0000-0000-000000000000", manifest: null, platform: { android: {} } },
@@ -133,7 +153,15 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
     .replace(HOISTED_STMT, (_m, _reg: string, name: string, call: string) => `${call}("${name}")`)
     // …and a call through a register alias of the lookup function
     // (\`r3 = a2(a7[0]).requireNativeModule;\n r1 = r3("ExpoFontLoader");\`).
-    .replace(ALIASED_CALL, (m, _reg: string, kind: string, lhs: string, name: string) => `${m.slice(0, m.indexOf(";") + 1)} ${lhs} = ${kind}(${name})`);
+    .replace(ALIASED_CALL, (m, _reg: string, kind: string, lhs: string, name: string) => `${m.slice(0, m.indexOf(";") + 1)} ${lhs} = ${kind}(${name})`)
+    // …and a name hoisted statements before the call, its register serving
+    // other uses first (Expo's \`export const ExpoFetchModule =
+    // requireNativeModule("ExpoFetchModule")\`: \`let r3 = "ExpoFetchModule";
+    // r5.defineProperty(r6, r3, obj); … requireNativeModule(r3)\`, corpus a19).
+    .replace(REG_ARG_CALL, (m: string, call: string, reg: string, off: number, whole: string) => {
+      const name = hoistedName(whole, off, reg);
+      return name === null ? m : `${call}("${name}")`;
+    });
   // A legacy-bridge read (`NativeModules.X`, `(R=b.NativeModules).X`, or the
   // readable decompile's `NativeModules = a2(a7[0]).NativeModules; r1 =
   // NativeModules.X`) is a lookup too: as `.get("X")` the chain rules below
@@ -224,6 +252,11 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
   // (netinfo, device-info, async-storage…): it throws without X.
   IS_NULL_MSG.lastIndex = 0;
   while ((m = IS_NULL_MSG.exec(source)) !== null) required.add(m[1]!);
+  // A legacy-bridge bind whose missing-module fallback names the linking
+  // step ("Did you run 'react-native link'?", a localization library, corpus
+  // a23): the library only logs, then reads the module at module eval anyway.
+  LINK_HINT.lastIndex = 0;
+  while ((m = LINK_HINT.exec(source)) !== null) required.add(m[1]!);
   // An app's own module bound once and dereferenced with no guard anywhere
   // in its factory (`n=r(d[2]).NativeModules.BootSplash; … n.logoSizeRatio`
   // at module-eval time): without it the factory throws on a device too.
@@ -250,6 +283,19 @@ const UNGUARDED_BIND = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.NativeModules\.(
 const NM_REG_PROP = /(?<![\w$.])([\w$]+)\s*=\s*([\w$.()[\]]*\.NativeModules)\s*;\s*([\w$]+)\s*=\s*\1\.([A-Z][\w$]*)\s*;/g;
 const NM_PROP = /((?:\.|(?<![\w$.]))NativeModules\)?)\.([A-Z][\w$]*)(?![\w$(])(?!\s*=[^=])/g;
 const NATIVE_MODULE_NAME = /\bnativeModuleName\s*[:=]\s*(?:[\w$]+\s*=\s*)?"([A-Z][\w$]*)"|(?<![\w$.])([\w$]+)\s*=\s*"([A-Z][\w$]*)"\s*[;,]\s*[\w$]+\.nativeModuleName\s*=\s*\2(?![\w$])/g;
+const LINK_HINT = /NativeModules\)?\.([A-Z][\w$]*)(?![\w$(])(?:(?!NativeModules\)?\.)[\s\S]){0,400}?(?:react-native link|pod install|rebuild the app|is not linked|isn't linked)/g;
+const REG_ARG_CALL = /(\b(?:getEnforcing|requireNativeModule|requireOptionalNativeModule)\)?)\(\s*([A-Za-z_$][\w$]*)\s*\)/g;
+/** The string a register last held before \`off\` (within one statement
+ *  window), or null when its last assignment there is anything else. */
+function hoistedName(source: string, off: number, reg: string): string | null {
+  const win = source.slice(Math.max(0, off - 600), off);
+  const re = new RegExp(`(?<![\\w$.])${reg.replace(/\$/g, "\\$")}\\s*=(?!=)\\s*([^;\\n]*)`, "g");
+  let last: string | undefined;
+  let a: RegExpExecArray | null;
+  while ((a = re.exec(win)) !== null) last = a[1];
+  const lit = last === undefined ? null : /^"([A-Z][\w$]*)"\s*$/.exec(last);
+  return lit === null ? null : lit[1]!;
+}
 const IS_NULL_MSG = /NativeModule\.([A-Z][\w$]*) is null\. To fix/g;
 const LINKED_OR_THROW = /\.([A-Z][\w$]*)\s*\?\s*[\w$.]*\.\1\s*:\s*new\s+Proxy\s*\(/g;
 

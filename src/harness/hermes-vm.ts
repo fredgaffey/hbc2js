@@ -182,7 +182,9 @@ export function runHermes(vmPath: string, file: string, opts: HermesRunOptions =
     return { ok: true, timedOut: false, lines: splitLines(out), raw: out, stdout: out, stderr: "" };
   } catch (e) {
     const err = e as { killed?: boolean; stdout?: string; stderr?: string; status?: number | null; signal?: string | null; code?: string };
-    if (err.killed === true) return { ok: false, timedOut: true, lines: splitLines(err.stdout ?? ""), raw: err.stdout ?? "", stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+    // execFileSync reports its own timeout as \`code: "ETIMEDOUT"\` (+ the
+    // kill signal), with no \`killed\` flag (corpus a20, bootgaps-1130).
+    if (err.killed === true || err.code === "ETIMEDOUT") return { ok: false, timedOut: true, lines: splitLines(err.stdout ?? ""), raw: err.stdout ?? "", stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
     const raw = (err.stdout ?? "") + (err.stderr ?? "");
     const signal = err.signal ?? (typeof err.code === "string" ? err.code : null);
     return { ok: false, timedOut: false, lines: splitLines(raw), raw, status: err.status ?? null, signal, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
