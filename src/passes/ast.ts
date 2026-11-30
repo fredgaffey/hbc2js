@@ -92,6 +92,232 @@ export function classParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
   return out;
 }
 
+
+// ---------------------------------------------------------------------------
+// Canonical one-level child enumeration (walkaudit-1130).
+//
+// A pass's private expression walker that lists children by hand is how the
+// a21 miscompile happened: object-literal folds `{[rN.State.X]: v}` and a
+// walker that only read `p.value` never saw the key (fixture 681). Private
+// walkers handle the kinds they care about and fall back to these two for
+// every other kind, so a new field or kind is seen everywhere at once.
+// `tests/gate/passes/expr-children.test.ts` checks both against a sentinel
+// in every sub-expression slot of every kind.
+// ---------------------------------------------------------------------------
+
+/** One object-literal property's evaluated sub-expressions, in order: a
+ *  spread's argument, or a computed key's expression and then the value. */
+export function propParts(p: ObjectPropLike): readonly Expr[] {
+  if ("k" in p) return [p.arg];
+  return p.keyExpr === undefined ? [p.value] : [p.keyExpr, p.value];
+}
+type ObjectPropLike = Extract<Expr, { k: "object" }>["props"][number];
+
+function patternParts(p: Pattern, out: Expr[]): void {
+  const el = (x: PatternElement): void => {
+    if (x.k === "hole") return;
+    patternParts(x.target, out);
+    if (x.k === "pel" && x.init !== undefined) out.push(x.init);
+  };
+  if (p.k === "pid") out.push({ k: "ident", name: p.name });
+  else if (p.k === "parr") p.elements.forEach(el);
+  else p.props.forEach((prop) => el(prop.value));
+}
+
+/** Every direct sub-expression of `e` evaluated in `e`'s own frame, in
+ *  evaluation order. A `func` contributes nothing (its params and body run
+ *  in a separate frame); a `class` contributes `classParts` (no method
+ *  bodies); a `jsx` its `jsxParts`; a `destructure` its source, then each
+ *  pattern target (a synthetic `ident`, the `walkPattern` convention -- a
+ *  write, so a read-counting caller over-counts, never under-counts) and
+ *  default initialiser. */
+export function exprChildren(e: Expr): readonly Expr[] {
+  switch (e.k) {
+    case "member":
+    case "optmember":
+      return [e.obj, e.prop];
+    case "call":
+    case "optcall":
+    case "new":
+      return [e.callee, ...e.args];
+    case "bin":
+    case "logical":
+      return [e.left, e.right];
+    case "unary":
+    case "spread":
+    case "await":
+      return [e.arg];
+    case "yield":
+      return e.arg === null ? [] : [e.arg];
+    case "assign":
+      return [e.target, e.value];
+    case "cond":
+      return [e.test, e.then, e.else];
+    case "array":
+      return e.elements;
+    case "object":
+      return e.props.flatMap((p) => propParts(p));
+    case "seq":
+    case "template":
+      return e.exprs;
+    case "tagged":
+      return [e.tag, e.quasi];
+    case "jsx":
+      return e.tagDisplay === undefined ? jsxParts(e) : [...jsxParts(e), e.tagDisplay];
+    case "destructure": {
+      const out: Expr[] = [e.source];
+      patternParts(e.pattern, out);
+      return out;
+    }
+    case "class":
+      return classParts(e);
+    case "ident":
+    case "lit":
+    case "regex":
+    case "this":
+    case "argumentsObject":
+    case "func":
+      return [];
+  }
+}
+
+/** One-level rebuild of exactly the children `exprChildren` lists, through
+ *  `f` (which recurses itself if it wants to); identity kept when nothing
+ *  changed. A `destructure`'s pattern targets are write positions and are
+ *  never rebuilt here (a read-replacing caller must not substitute them);
+ *  rename them with `mapPattern`. */
+export function mapExprChildren(e: Expr, f: (e: Expr) => Expr): Expr {
+  const all = (xs: readonly Expr[]): readonly Expr[] => {
+    const ys = xs.map(f);
+    return ys.every((y, i) => y === xs[i]) ? xs : ys;
+  };
+  switch (e.k) {
+    case "member":
+    case "optmember": {
+      const obj = f(e.obj), prop = f(e.prop);
+      return obj === e.obj && prop === e.prop ? e : { ...e, obj, prop };
+    }
+    case "call":
+    case "optcall":
+    case "new": {
+      const callee = f(e.callee), args = all(e.args);
+      return callee === e.callee && args === e.args ? e : { ...e, callee, args };
+    }
+    case "bin":
+    case "logical": {
+      const left = f(e.left), right = f(e.right);
+      return left === e.left && right === e.right ? e : { ...e, left, right };
+    }
+    case "unary":
+    case "spread":
+    case "await": {
+      const arg = f(e.arg);
+      return arg === e.arg ? e : { ...e, arg };
+    }
+    case "yield": {
+      const arg = e.arg === null ? null : f(e.arg);
+      return arg === e.arg ? e : { ...e, arg };
+    }
+    case "assign": {
+      const target = f(e.target), value = f(e.value);
+      return target === e.target && value === e.value ? e : { ...e, target, value };
+    }
+    case "cond": {
+      const test = f(e.test), then = f(e.then), els = f(e.else);
+      return test === e.test && then === e.then && els === e.else ? e : { ...e, test, then, else: els };
+    }
+    case "array": {
+      const elements = all(e.elements);
+      return elements === e.elements ? e : { ...e, elements };
+    }
+    case "object": {
+      let changed = false;
+      const props = e.props.map((p) => {
+        if ("k" in p) {
+          const arg = f(p.arg);
+          if (arg === p.arg) return p;
+          changed = true;
+          return { ...p, arg };
+        }
+        const keyExpr = p.keyExpr === undefined ? undefined : f(p.keyExpr);
+        const value = f(p.value);
+        if (keyExpr === p.keyExpr && value === p.value) return p;
+        changed = true;
+        return { ...p, value, ...(keyExpr === undefined ? {} : { keyExpr }) };
+      });
+      return changed ? { ...e, props } : e;
+    }
+    case "seq":
+    case "template": {
+      const exprs = all(e.exprs);
+      return exprs === e.exprs ? e : { ...e, exprs };
+    }
+    case "tagged": {
+      const tag = f(e.tag), quasi = f(e.quasi);
+      return tag === e.tag && quasi === e.quasi ? e : { ...e, tag, quasi };
+    }
+    case "jsx": {
+      let changed = false;
+      const sub = (x: Expr): Expr => {
+        const y = f(x);
+        if (y !== x) changed = true;
+        return y;
+      };
+      const fct = e.factory;
+      const factory: JsxFactory = fct.runtime === "automatic" ? { ...fct, callee: sub(fct.callee), key: fct.key === null ? null : sub(fct.key), rest: fct.rest.map(sub) } : { ...fct, callee: sub(fct.callee), nullProps: fct.nullProps === null ? null : sub(fct.nullProps) };
+      const tag = sub(e.tag);
+      const attrs = e.attrs.map((a) => ("spread" in a ? { spread: sub(a.spread) } : { name: a.name, value: a.value === null ? null : sub(a.value) }));
+      const children = e.children.map((c) => (c.k === "expr" ? { k: "expr" as const, expr: sub(c.expr) } : { k: "text" as const, lit: sub(c.lit) }));
+      const tagDisplay = e.tagDisplay === undefined ? undefined : sub(e.tagDisplay);
+      return changed ? { ...e, tag, ...(tagDisplay === undefined ? {} : { tagDisplay }), attrs, children, factory } : e;
+    }
+    case "destructure": {
+      const source = f(e.source);
+      const pattern = mapPatternInits(e.pattern, f);
+      return source === e.source && pattern === e.pattern ? e : { ...e, source, pattern };
+    }
+    case "class": {
+      const superClass = e.superClass === null ? null : f(e.superClass);
+      let changed = superClass !== e.superClass;
+      const members = e.members.map((m) => {
+        const key = m.computed ? f(m.key) : m.key;
+        const value = m.kind === "field" && m.value !== null ? f(m.value) : m.value;
+        if (key === m.key && value === m.value) return m;
+        changed = true;
+        return { ...m, key, value };
+      });
+      return changed ? { ...e, superClass, members } : e;
+    }
+    case "ident":
+    case "lit":
+    case "regex":
+    case "this":
+    case "argumentsObject":
+    case "func":
+      return e;
+  }
+}
+
+function mapPatternInits(p: Pattern, f: (e: Expr) => Expr): Pattern {
+  const el = (x: PatternElement): PatternElement => {
+    if (x.k === "hole") return x;
+    const target = mapPatternInits(x.target, f);
+    if (x.k === "prest") return target === x.target ? x : { ...x, target };
+    const init = x.init === undefined ? undefined : f(x.init);
+    if (target === x.target && init === x.init) return x;
+    return init === undefined ? { k: "pel", target } : { k: "pel", target, init };
+  };
+  if (p.k === "pid") return p;
+  if (p.k === "parr") {
+    const elements = p.elements.map(el);
+    return elements.every((x, i) => x === p.elements[i]) ? p : { ...p, elements };
+  }
+  const props = p.props.map((prop) => {
+    const value = el(prop.value);
+    return value === prop.value ? prop : { ...prop, value };
+  });
+  return props.every((x, i) => x === p.props[i]) ? p : { ...p, props };
+}
 /** F16 (docs/specs/passes/16-destructure.md §3): read-only recursion into a
  *  pattern's own expressions. A `pid` leaf is reported to `onExpr` as a
  *  synthetic `{k:"ident"}` node (never a real tree node, never recursed into
@@ -204,7 +430,7 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         e.elements.forEach(walkExpr);
         return;
       case "object":
-        e.props.forEach((p) => { if (!("k" in p) && p.keyExpr !== undefined) walkExpr(p.keyExpr); walkExpr("k" in p ? p.arg : p.value); });
+        e.props.forEach((p) => propParts(p).forEach(walkExpr));
         return;
       case "spread": // F17
         walkExpr(e.arg);
@@ -227,6 +453,9 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         return;
       case "jsx": // D20
         jsxParts(e).forEach(walkExpr);
+        // The printer shows `tagDisplay` in place of the tag (jsx-recover):
+        // its names are read by the printed program (walkaudit-1130).
+        if (e.tagDisplay !== undefined) walkExpr(e.tagDisplay);
         return;
       case "destructure": // F16
         walkExpr(e.source);
@@ -1324,7 +1553,7 @@ function countUses(stmts: readonly Stmt[], wanted: (name: string) => boolean, fo
         e.elements.forEach((x) => visitExpr(x, inNested));
         return;
       case "object":
-        e.props.forEach((p) => { if (!("k" in p) && p.keyExpr !== undefined) visitExpr(p.keyExpr, inNested); visitExpr("k" in p ? p.arg : p.value, inNested); });
+        e.props.forEach((p) => propParts(p).forEach((x) => visitExpr(x, inNested)));
         return;
       case "spread": // F17
         visitExpr(e.arg, inNested);
@@ -1355,6 +1584,7 @@ function countUses(stmts: readonly Stmt[], wanted: (name: string) => boolean, fo
         return;
       case "jsx": // D20
         jsxParts(e).forEach((x) => visitExpr(x, inNested));
+        if (e.tagDisplay !== undefined) visitExpr(e.tagDisplay, inNested); // printed in place of the tag (walkaudit-1130)
         return;
       case "destructure": {
         // Sweep 2026-11-24 S3: a pattern default can assign a register
@@ -1573,7 +1803,7 @@ function defUseWalk(stmts: readonly Stmt[], nextAt: (s: Stmt) => number): Map<st
         e.elements.forEach((x) => visitExpr(x, at));
         return;
       case "object":
-        e.props.forEach((p) => { if (!("k" in p) && p.keyExpr !== undefined) visitExpr(p.keyExpr, at); visitExpr("k" in p ? p.arg : p.value, at); });
+        e.props.forEach((p) => propParts(p).forEach((x) => visitExpr(x, at)));
         return;
       case "spread": // F17
         visitExpr(e.arg, at);
@@ -1604,9 +1834,31 @@ function defUseWalk(stmts: readonly Stmt[], nextAt: (s: Stmt) => number): Map<st
         return;
       case "jsx": // D20
         jsxParts(e).forEach((x) => visitExpr(x, at));
+        if (e.tagDisplay !== undefined) visitExpr(e.tagDisplay, at); // printed in place of the tag (walkaudit-1130)
         return;
+      case "destructure": {
+        // walkaudit-1130: a destructure and a class were invisible here, so
+        // `expressionOnlyCheck`'s read-before-def check could not see a
+        // register read by a pattern source/default or a computed class key,
+        // or written by a pattern target. Source, then per element its
+        // default and the binding it writes (countUses' order).
+        visitExpr(e.source, at);
+        const pat = (p: Pattern): void => {
+          if (p.k === "pid") rec(p.name, "defs", at);
+          else if (p.k === "parr") p.elements.forEach(el);
+          else p.props.forEach((x) => el(x.value));
+        };
+        const el = (x: PatternElement): void => {
+          if (x.k === "hole") return;
+          if (x.k === "pel" && x.init !== undefined) visitExpr(x.init, at);
+          pat(x.target);
+        };
+        pat(e.pattern);
+        return;
+      }
       default:
-        return; // lit, this, argumentsObject, func (separate frame)
+        exprChildren(e).forEach((x) => visitExpr(x, at)); // class: classParts; nothing for lit, this, argumentsObject, func (separate frame)
+        return;
     }
   };
   const visitStmts = (list: readonly Stmt[]): void => {
