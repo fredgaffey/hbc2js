@@ -768,6 +768,45 @@ export function parses(stmts: readonly Stmt[]): boolean {
   }
 }
 
+/**
+ * `parses(after)`, judged in the syntactic context `before` itself needs.
+ * The driver offers every stmt list of a function, innermost first, so a
+ * list can be a label/loop body that holds `break L0`/`continue L0` to a
+ * label outside it, or a bare `break`/`continue` for an enclosing loop --
+ * a fragment that never parses standalone. The context is derived from
+ * `before` only: one enclosing statement per label `before` leaves to (a
+ * labeled loop when some `continue` names it, else a labeled block), plus
+ * one unlabeled `while (true)` iff `before` still does not parse without
+ * it. That context is accepted only when `before` parses in it, so `after`
+ * gains no label or loop `before` did not already sit inside.
+ */
+export function parsesInContextOf(before: readonly Stmt[], after: readonly Stmt[]): boolean {
+  if (parses(after)) return true;
+  const wrap = enclosingContext(before);
+  return wrap !== null && parses(wrap(after));
+}
+
+function enclosingContext(before: readonly Stmt[]): ((stmts: readonly Stmt[]) => readonly Stmt[]) | null {
+  const declared = new Set<string>();
+  const broken = new Set<string>();
+  const continued = new Set<string>();
+  walk(before, {
+    stmt: (s) => {
+      if (s.k === "labeled") declared.add(s.label);
+      else if ((s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") && s.label !== null) declared.add(s.label);
+      else if (s.k === "break" && s.label !== null) broken.add(s.label);
+      else if (s.k === "continue" && s.label !== null) continued.add(s.label);
+    },
+  });
+  const free = [...new Set([...broken, ...continued])].filter((l) => !declared.has(l)).sort();
+  const labels = (stmts: readonly Stmt[]): readonly Stmt[] =>
+    free.reduce<readonly Stmt[]>((body, label) => [continued.has(label) ? { k: "while", label, body } : { k: "labeled", label, body }], stmts);
+  const loop = (stmts: readonly Stmt[]): readonly Stmt[] => labels([{ k: "while", label: null, body: stmts }]);
+  if (free.length > 0 && parses(labels(before))) return labels;
+  if (parses(loop(before))) return loop;
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Uses of one register/name.
 // ---------------------------------------------------------------------------

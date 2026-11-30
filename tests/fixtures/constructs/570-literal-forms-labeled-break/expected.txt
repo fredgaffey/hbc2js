@@ -1,0 +1,5 @@
+word!
+word:nonnum:obj!
+none:nonnum:obj!
+word:nonnum
+none
