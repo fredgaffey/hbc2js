@@ -689,7 +689,10 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   // Spec 36 (#37603): a webpack runtime calls each factory as
   // \`__webpack_modules__[id].call(module.exports, module, module.exports,
   // __webpack_require__)\`. Recognised by shape only: \`this\` is the
-  // function stored at \`req.m[mod.id]\` of the third argument. Every call
+  // function stored at \`req.m[mod.id]\` of the third argument, or (rspack
+  // never assigns \`.m\` when nothing reads it, #37608) the receiver and the
+  // second argument are \`exports\` of an \`{ id, loaded, exports }\` module
+  // object. Every call
   // is forwarded unchanged through Reflect.apply.
   if (__hbcWebpack && __hbcWrapFactories) {
     var __hbcWpCall = function call(thisArg) {
@@ -698,8 +701,10 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
       var args = Array.prototype.slice.apply(arguments, [1]);
       var isFactory = false;
       try {
-        isFactory = typeof f === "function" && typeof req === "function" && req.m !== null && typeof req.m === "object" &&
-          mod !== null && typeof mod === "object" && mod.id !== undefined && req.m[mod.id] === f;
+        isFactory = typeof f === "function" && typeof req === "function" &&
+          mod !== null && typeof mod === "object" && mod.id !== undefined &&
+          (req.m !== null && typeof req.m === "object" && req.m[mod.id] === f ||
+            "loaded" in mod && "exports" in mod && thisArg === mod.exports && arguments[2] === mod.exports);
       } catch (e) {
         isFactory = false;
       }
@@ -866,7 +871,9 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
     } else {
       message = typeof e === "string" ? e : String(e);
     }
-    emit({ k: "err", phase: "boot", name: name, message: message });
+    var rec = { k: "err", phase: "boot", name: name, message: message };
+    if (__hbcThrowStack && e !== null && typeof e === "object" && e.stack !== undefined) rec.stack = String(e.stack).slice(0, 4000);
+    emit(rec);
   };
 
   emit({ k: "meta", v: 1, engine: "hermes", seed: __hbcSeed });
