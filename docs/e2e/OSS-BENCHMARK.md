@@ -129,7 +129,7 @@ host. Run on the Linux box (32 cores), release-0.1.2 code.
 | SyncUp | MPL-2.0 | Expo | 98 | 11,026 | 37 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Spix | AGPL-3.0 | Expo | 96 | 34,742 | 106 s | ✓ | ✓ | ✓ | EQUIVALENT |
 
-9 of 10 boot EQUIVALENT; none DIVERGENT; the tenth (Notesnook) is a
+9 of 10 boot EQUIVALENT in the 0.1.2 run (see "Re-run on 6c11702" below for the 23-app count: 18 of 23); the tenth (Notesnook) is a
 Re.Pack/rspack bundle. Since spec 36 (`repack-1129`) export splits it: 3,718
 webpack factories, 18 startup ids from the runtime, 0 files that fail to
 parse, `npm install` and the offline Metro bundle both succeed. `equiv --boot`
@@ -208,3 +208,33 @@ Also EQUIVALENT outside the corpus: Ignite (MIT, Expo, both phases) and
 BlueWallet (MIT, bare RN 0.88, register phase). Every decompiler bug the
 corpus exposed on the way (about twenty) has a construct fixture and a gate
 test; see `CHANGELOG.md`.
+
+### Re-run on 6c11702 (2026-11-30)
+
+All 23 corpus apps re-run through export, `npm install`, offline bundle and `equiv --boot --phase register` on the Linux box with main 6c11702 (`HBC2JS_WORKERS=3`, one app at a time). **18 of 23 EQUIVALENT, 4 INCONCLUSIVE, 1 FAIL at parse, none DIVERGENT.** Every app exported, parsed (0 bad files), installed and bundled except Controlloid (parse fail). Two INCONCLUSIVE rows are regressions against the earlier run (stub-host gaps on the original, not evidence against the export). a19 and a22 now install and boot EQUIVALENT; a20 (previously INCONCLUSIVE) is EQUIVALENT.
+
+| app | bytecode | functions | export | parses | install | bundle | boot (register) |
+|---|---|---|---|---|---|---|---|
+| Standard Notes | 96 | 16,532 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Notesnook | 96 | 48,680 | 124 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `TypeError: undefined is not a function` under the stub host (Re.Pack; finding `corpus3-boot-original-undefined-not-fn-a02-repack`) |
+| Breathly | 98 | 8,591 | 37 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| LessPass | 96 | 10,971 | 27 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Colota | 98 | 18,758 | 106 s | ✓ | ✓ | ✓ | INCONCLUSIVE (REGRESSION, was EQUIVALENT): original throws `TypeError: undefined is not a function` under the stub host (finding `corpus3-regress-boot-original-undefined-not-fn-a05`) |
+| Formulus | 96 | 25,403 | 89 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| AwakeOnLAN | 96 | 7,099 | 14 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Bangumi | 84 | 34,285 | 237 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| SyncUp | 98 | 11,026 | 58 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Spix | 96 | 34,742 | 151 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Paperless Native | 96 | 16,866 | 28 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Demodulate | 96 | 17,994 | 174 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Sidecoin | 96 | 19,216 | 131 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Controlloid | 62 | n/a | n/a | n/a | n/a | n/a | FAIL at parse: bytecode version 62 has no layout (`E_LAYOUT_NO_CANDIDATE`), unchanged |
+| elfeed-cljsrn | 90 | 13,316 | 447 s | ✓ | ✓ | ✓ | INCONCLUSIVE: HBC 90 now parses, exports, installs and bundles; original stops at `[Reanimated] The native part of Reanimated doesn't seem to be initialized` (finding `boot-stub-missing-reanimated-native-part-a15`) |
+| Folder Player | 98 | 6,953 | 20 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Drag Tree | 96 | 11,671 | 19 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Duetto | 96 | 10,071 | 28 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| VaultX | 98 | 12,618 | 219 s | ✓ | ✓ | ✓ | EQUIVALENT (ERESOLVE fixed) |
+| FocusBuddy | 96 | 25,076 | 133 s | ✓ | ✓ | ✓ | EQUIVALENT |
+| Fediplan | 96 | 19,744 | 83 s | ✓ | ✓ | ✓ | INCONCLUSIVE (REGRESSION, was EQUIVALENT): original throws `Cannot read property 'UNDETERMINED' of undefined` under the stub host (finding `corpus3-regress-boot-original-UNDETERMINED-undefined-a21`) |
+| Do The Thing | 98 | 12,171 | 79 s | ✓ | ✓ | ✓ | EQUIVALENT (ERESOLVE fixed) |
+| SilverDict | 96 | 12,164 | 30 s | ✓ | ✓ | ✓ | EQUIVALENT |
