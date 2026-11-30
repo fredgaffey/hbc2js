@@ -41,14 +41,15 @@ function parseArgs(argv) {
     else if (a === "--hermes") o.hermes = argv[++i];
     else if (a === "--reduce") o.reduce = argv[++i];
     else if (a === "--budget") o.budget = Number(argv[++i]);
+    else if (a === "--hbcs") o.hbcs = argv[++i].split(",").map(Number);
   }
   return o;
 }
 
 /** Per-seed build config from the profile (deterministic in the seed). */
-export function seedConfig(seed, profile) {
+export function seedConfig(seed, profile, hbcs = [96, 98, 99]) {
   const r = makeRng(`appfuzz:${profile}:${seed}`);
-  const hbc = [96, 98, 99][r.int(3)];
+  const hbc = hbcs[r.int(hbcs.length)];
   const minify = r.int(4) === 0;
   if (profile === "ui") return { seed, profile, hbc, minify, obfuscate: false, headlessOnly: false, functions: 24, size: 1 };
   if (profile === "mixed") return { seed, profile, hbc, minify, obfuscate: r.int(5) === 0, headlessOnly: true, functions: 48, size: 1 };
@@ -307,7 +308,7 @@ function addFinding(o, row) {
 
 // ------------------------------------------------------------ one seed ---
 async function runSeed(seed, o, cov, seenClusters) {
-  const cfg = seedConfig(seed, o.profile);
+  const cfg = seedConfig(seed, o.profile, o.hbcs);
   const weights = guidedWeights(cov);
   const plan = planShapes(`${o.profile}:${seed}`, cfg.functions, { weights, size: cfg.size });
   const dir = join(o.root, "runs", `${o.profile}-${seed}`);

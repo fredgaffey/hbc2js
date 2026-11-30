@@ -85,8 +85,8 @@ function hermescFor(hbc, ws) {
     const os = platform() === "darwin" ? "osx-bin" : "linux64-bin";
     return { path: join(ws, "node_modules/react-native/sdks/hermesc", os, "hermesc"), compiler: "project-hermesc" };
   }
-  if (hbc === 98 || hbc === 99) return { path: join(ROOT, "tools/hermesc", `v${hbc}`, "hermesc"), compiler: "direct-hermesc" };
-  throw new Error(`--hbc ${hbc}: expected 96, 98 or 99`);
+  if ([84, 94, 98, 99].includes(hbc)) return { path: join(ROOT, "tools/hermesc", `v${hbc}`, "hermesc"), compiler: "direct-hermesc" };
+  throw new Error(`--hbc ${hbc}: expected 84, 94, 96, 98 or 99`);
 }
 
 function findHermesVm(hbc, explicit) {

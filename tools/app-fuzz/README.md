@@ -67,7 +67,8 @@ bounded, and avoids every Node/Hermes or strict/sloppy divergence we know of.
 The loop processes one seed at a time, so there is only ever one export.
 
 1. **Config.** The seed picks the HBC version (96 project hermesc, 98/99
-   direct hermesc) and whether to minify. `mixed` also obfuscates 1 in 5
+   direct hermesc; `--hbcs 84,94,96,98,99` widens the draw to the older
+   direct hermesc builds in `tools/hermesc/v84`, `v94`) and whether to minify. `mixed` also obfuscates 1 in 5
    seeds. `hard` and `mixed` bundle only the headless entry (core + generated
    code, no RN), which takes about 25 s per seed. `ui` bundles the full
    torture RN app.
