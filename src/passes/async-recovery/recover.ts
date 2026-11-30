@@ -80,6 +80,11 @@ function isOwnArguments(e: Expr): boolean {
   return e.k === "call" && isIdent(e.callee, "__hbc_arguments") && e.args.length === 1 && e.args[0]!.k === "argumentsObject";
 }
 
+/** The driver call's argument shape, independent of the callee (R-A0/R-A1). */
+function driverShaped(args: readonly Expr[], factoryName: string): boolean {
+  return args.length === 3 && isIdent(args[0]!, factoryName) && isOwnThis(args[1]!) && isOwnArguments(args[2]!);
+}
+
 /** §3.3: every `yield` the previous rung produced becomes an `await`. Nested
  *  closures are opaque -- a `yield` inside one belongs to that function. */
 function yieldsToAwaits(body: readonly Stmt[]): { readonly body: readonly Stmt[]; readonly awaits: number } | Refused {
@@ -149,7 +154,17 @@ export function recover(stub: FuncStmt): Recovery {
   // R-A6: the result of the driver call is returned and nothing else is done
   // with it -- it is the value of the last assignment the `return` reads.
   const callee = resolve(driverCall.callee);
-  if (callee.k !== "ident" || !DRIVERS.includes(callee.name)) return no("driver-name", "the called value is not __hbc_b_spawnAsync/__hbc_b_makeAsyncIterator resolved by name (R-A1)");
+  if (callee.k !== "ident" || !DRIVERS.includes(callee.name)) {
+    // R-A0 vs R-A1 (async-1130): a stub with one nested function that returns
+    // a call is everywhere -- `setTimeout(fn, 0)`, `cb(fn)`, a refused
+    // generator stub's `__hbc_makeGenerator(...)` -- and none of it is an
+    // async site. R-A1 is reserved for a call that has the driver's whole
+    // d(factory, ownThis, ownArgs) shape under a callee this rung will not
+    // trust; any other `__hbc_` callee is an emitter helper of known meaning.
+    const emitterHelper = callee.k === "ident" && callee.name.startsWith("__hbc_");
+    if (emitterHelper || !driverShaped(driverCall.args.map(resolve), factory.name)) return no("no-async-site", "the stub returns a call that is not the async driver's d(factory, this, arguments) (R-A0)");
+    return no("driver-name", "the call has the driver's d(factory, this, arguments) shape but the called value is not __hbc_b_spawnAsync/__hbc_b_makeAsyncIterator resolved by name (R-A1)");
+  }
   if (driverCall.args.length !== 3) return no("driver-name", `the driver call has ${driverCall.args.length} arguments, not d(factory, thisArg, args) (R-A1)`);
   const [aFactory, aThis, aArgs] = driverCall.args.map(resolve) as [Expr, Expr, Expr];
   if (!isIdent(aFactory, factory.name)) return no("driver-name", "the driver's first argument is not the group's factory (R-A1)");
