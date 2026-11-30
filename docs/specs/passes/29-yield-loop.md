@@ -305,3 +305,11 @@ segment), so it recovers nothing measured; and identical handlers still differ
 in which `__pc` values they accept. Alternative (b) as first posed ("every
 handler is the generator's forced-throw arm") is not what the emitter prints;
 the guard-disjointness test is the checkable form of it.
+
+Measured (`yield-loop.test.ts` "yield500-1130: ..."; constructs 23-26, 29, 54,
+310, 341, 495, 500, 504, 530-534, 536 at v84/94/96): yield-loop
+`cyclic-dispatch` 6 -> 0, recovered `function*` 78 -> 84 (`500`'s and `536`'s
+`steps`); every one `equiv --hbc` EQUIVALENT, as is `537` (yields in an inner
+region, after it in the outer region, and in a sibling, under body throws and
+`.throw()` at each yield). rn-template v94: no change (no yield-loop refusal
+there before). yield-recovery (acyclic, `loops: false`) is untouched.
