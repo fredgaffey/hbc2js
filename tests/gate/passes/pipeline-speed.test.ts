@@ -267,9 +267,15 @@ test("P-1: on rn-template, decompiling with every pass on costs at most 12x pass
 // before/after tree-text diff on this bundle: exactly one line differs --
 // fn#245's provenance lists `try-shape@360` once instead of twice; no
 // emitted code changes.
+//
+// Pin moved 2026-11-30 at the try-tail landing (pcclean-1130). Old hash
+// 0a3f9e23..., new hash 742a15c1.... Expected tree change: try-tail moves the
+// over-reaching tail of each matched try (30 of rn-template's 52 guards go)
+// to directly after it, and those sites gain `try-tail` provenance; the
+// emitted-code effect is measured in spec 22 section 8 (stores 645 -> 301).
 test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts register-delta rewrite", () => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
   const text = decompileTree(bytes, { passes: {}, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
   const hash = createHash("sha256").update(text).digest("hex");
-  assert.equal(hash, "0a3f9e23ed0feee092606ffb990d305ed65f1a56f3260b65b788870ea1e74b83");
+  assert.equal(hash, "742a15c11207a03a0e38b3bd5ccf1452fbfe1ce28177415886549f27b7a6fdba");
 });
