@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { findAllHermesVms, findHermesVm } from "../../../src/harness/hermes-vm.ts";
 import { bootTrace, unicodePropertyTables } from "../../../src/harness/boot-equiv.ts";
-import { installGlobalEvidence } from "../../../src/harness/native-manifest.ts";
+import { bundleEvidence, installGlobalEvidence } from "../../../src/harness/native-manifest.ts";
 import type { NativeManifest } from "../../../src/harness/native-manifest.ts";
 
 function vmOrSkip(t: TestContext): boolean {
@@ -93,4 +93,19 @@ test("#37613: a fatal reported through ErrorUtils during boot ends the boot as t
   const r = bootTrace(src, { seed: 0 });
   assert.equal(r.reachedEnd, false);
   assert.equal(r.bootError?.message, "factory boom");
+});
+
+test("#37620: an unguarded NativeModules bind in a webpack factory (no __d trailer) is required", () => {
+  // Readable decompile of a Re.Pack factory: registers are reused, so a
+  // guard on the same register name far away in the bundle is not this bind's.
+  const factory = `
+          r6 = r3.NativeModules.RNKeychainManager;
+          _e6640_1 = r6;
+          _e6640_2 = Object.freeze((r3 = {ANY: r6.SECURITY_LEVEL_ANY}, r6 = r6.SECURITY_LEVEL_SECURE_HARDWARE, r3.SECURE_HARDWARE = r6, r3));
+          r6 = foo();
+  `;
+  const elsewhere = " ".repeat(5000) + "if (r6) { r6.x(); }";
+  assert.ok(bundleEvidence(factory + elsewhere).required.has("RNKeychainManager"));
+  // Guarded within the factory: still not required.
+  assert.ok(!bundleEvidence(factory.replace("_e6640_1 = r6;", "if (r6) { _e6640_1 = r6; }") + elsewhere).required.has("RNKeychainManager"));
 });

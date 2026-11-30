@@ -308,8 +308,15 @@ export function bundleEvidence(text: string): { required: Set<string>; spec: Set
   while ((m = UNGUARDED_BIND.exec(source)) !== null) {
     const v = m[1]!;
     const end = source.indexOf("__d(", m.index);
-    const body = source.slice(m.index + m[0].length, end < 0 ? undefined : end);
     const e = v.replace(/\$/g, "\\$");
+    // No Metro trailer ahead (a webpack bundle, #37620): the readable
+    // decompile reuses register names across factories, so the bind's scope
+    // ends at the register's next plain assignment (capped), not the file's end.
+    let body = source.slice(m.index + m[0].length, end < 0 ? m.index + m[0].length + UNGUARDED_WINDOW : end);
+    if (end < 0) {
+      const re = new RegExp(`(?<![\\w$.])${e}\\s*=(?!=)`).exec(body);
+      if (re !== null) body = body.slice(0, re.index);
+    }
     const deref = new RegExp(`(?<![\\w$.])${e}\\.[A-Za-z_$]`).test(body);
     const guard = new RegExp(`(?<![\\w$.])${e}\\s*(?:\\?|&&|\\|\\||[!=]=)|(?:!|[!=]=\\s*|&&\\s*|\\?\\s*|if\\s*\\(\\s*)${e}(?![\\w$])`).test(body);
     // …or guarded only to throw when it is missing (`!t&&(…)throw new
@@ -326,6 +333,7 @@ const ALIASED_CALL = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.(requireNativeModu
 const HOISTED_NAME = /(?<![\w$.])([\w$]+)="([A-Z][\w$]*)",([\w$]+=[\w$.()[\]]*\.(?:getEnforcing|get))\(\1\)/g;
 const REG_ENFORCING = /\.getEnforcing\(\s*([\w$]+)\s*\)/g;
 const REG_LOOKBACK = 4000;
+const UNGUARDED_WINDOW = 3000;
 const UNGUARDED_BIND = /(?<![\w$.])([\w$]+)\s*=\s*[\w$.()[\]]*\.NativeModules\.([A-Z][\w$]*)\s*[;,]/g;
 const NM_REG_PROP = /(?<![\w$.])([\w$]+)\s*=\s*([\w$.()[\]]*\.NativeModules)\s*;\s*([\w$]+)\s*=\s*\1\.([A-Z][\w$]*)\s*;/g;
 const NM_PROP = /((?:\.|(?<![\w$.]))NativeModules\)?)\.([A-Z][\w$]*)(?![\w$(])(?!\s*=[^=])/g;
