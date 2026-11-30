@@ -277,6 +277,24 @@ re-running §4.2). Obligations, all mandatory:
      containing *k* (else the back edge carries the old value around *k*
      — redundant with R-loop but stated for independence).
    * `d0` (the decl) participates as a def with index −1 and root spine.
+   * **R-seq refinement (2026-11-30).** The spine-prefix kill misses kills
+     reached on *every* path but not on `u`'s spine — dominantly Hermes's
+     labeled-block if/else lowering (`L: { if (c) { r = a; break L; }
+     r = b; } use(r)`: 89% of the 967 rn-template refusals had their kill
+     inside a `labeled` body). So when R-seq relates a pair the rewrite
+     named differently, `check` re-asks with `pathReaches`: a one-pair,
+     one-boolean structured may-reach walk (flag set after *d*, cleared by a
+     statement-level strong def, OR-joined at `if`/`switch`/labeled exits/
+     loop back edges to a fixpoint, and carried into a `catch` from every
+     point of its `try` block). It answers "related" for anything it does
+     not model exactly (a loop header as *d* or *u*, `iife`, `finally`,
+     `classdecl`/`raw`, an unresolved jump). R-loop and R-catch are
+     unchanged, so loop-carried values and try→catch flows still stay one
+     web. Census: rn-template 967 → 117, react-navigation 3,364 → see the
+     landing commit.
+   * Statement numbering descends into `for-in`/`for-of` bodies and
+     `finally` blocks exactly as `defUse` does (it used to skip them,
+     misaligning every later index).
 
    R is a dozen lines of index/spine arithmetic over the occurrence table —
    nothing like §4.2's fixpoint interpreter — which is the point: the two
