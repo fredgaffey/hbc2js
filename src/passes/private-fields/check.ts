@@ -10,15 +10,17 @@
 // third form to diff against), so this checker does not need
 // `effectSequence`.
 import type { Stmt } from "../ast.ts";
-import { freeNames, parses, walk } from "../ast.ts";
+import { deletedStoreLive, freeNames, parses, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { foldAll } from "./match.ts";
+import { ctorBody, foldAll, hasOwnCall, simpleStore } from "./match.ts";
 
 function sameStmt(a: Stmt, b: Stmt): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+  const live = droppedBrandStoreLive(before, after);
+  if (live !== null) return { ok: false, reason: `private-fields deleted a brand-test store of ${live} that a later read may still see` };
   const rebuilt = foldAll(before, { fnBody: ctx.fnBody });
   if (rebuilt.folded.length === 0) return { ok: false, reason: "private-fields produced no name to re-derive" };
   if (rebuilt.after.length !== after.length) return { ok: false, reason: "private-fields changed a statement count the re-derived fold does not account for" };
@@ -87,6 +89,43 @@ function fieldInitLeak(after: readonly Stmt[]): string | null {
         if (m.kind !== "field" || m.static || m.value === null) continue;
         walk([{ k: "expr", expr: m.value }], { expr: (x) => { if (found === null && x.k === "ident" && local.has(x.name)) found = x.name; } });
       }
+    },
+  });
+  return found;
+}
+
+/** liveaudit2-1130, independent of the matcher's `deadAfter`: a v98 brand
+ *  test store (`rT = Reflect.getOwnPropertyDescriptor(this, sym) !==
+ *  undefined`) the fold deleted with its double-init guard must be dead on
+ *  every path out of it -- the rest of its list, the continuation after a
+ *  nested list (an `if` arm, loop body, labelled block), a handler. A store
+ *  counts as deleted when no statement of `after` is (structurally) it and
+ *  its register is written fewer times in `after` than in `before`. */
+function droppedBrandStoreLive(before: readonly Stmt[], after: readonly Stmt[]): string | null {
+  const stores = (tree: readonly Stmt[]): Map<string, number> => {
+    const m = new Map<string, number>();
+    walk(tree, { stmt: (t) => { const st = simpleStore(t); if (st !== null) m.set(st.name, (m.get(st.name) ?? 0) + 1); } });
+    return m;
+  };
+  const kept = new Set<string>();
+  walk(after, { stmt: (t) => { if (simpleStore(t) !== null) kept.add(JSON.stringify(t)); } });
+  const was = stores(before);
+  const now = stores(after);
+  let found: string | null = null;
+  walk(before, {
+    expr: (e) => {
+      if (found !== null || e.k !== "class") return;
+      const body = ctorBody(e);
+      if (body === null) return;
+      const deleted = new Map<Stmt, string>();
+      walk(body, {
+        stmt: (t) => {
+          const st = simpleStore(t);
+          if (st === null || hasOwnCall(st.value) === null || kept.has(JSON.stringify(t))) return;
+          if ((now.get(st.name) ?? 0) < (was.get(st.name) ?? 0)) deleted.set(t, st.name);
+        },
+      });
+      found = deletedStoreLive(body, deleted);
     },
   });
   return found;

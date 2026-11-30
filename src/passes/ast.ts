@@ -2075,6 +2075,30 @@ export function exceptionLiveDeletion(fnBody: readonly Stmt[], deleted: Readonly
   return null;
 }
 
+/** liveaudit2-1130: may the value `reg` holds after `list[i]` (a store of
+ *  it) be read? The rest of `list`, then `continuationAfter` (a nested list's
+ *  own tail is never the rest of the frame), scanned with `liveOnEntry` (only
+ *  a sure top-level overwrite kills), plus the exception edge out of `list`
+ *  (`exceptionLiveRegisters`). The matcher-side form of `deletedStoreLive`. */
+export function storeLiveAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: number, reg: string): boolean {
+  if (liveOnEntry([...list.slice(i + 1), ...continuationAfter(fnBody, list)]).has(reg)) return true;
+  return exceptionLiveRegisters(fnBody, list).has(reg);
+}
+
+/** liveaudit2-1130, checker side: the first deleted register store
+ *  (statement -> register) of `fnBody`'s frame whose value a later read may
+ *  see (`storeLiveAfter`), or null. */
+export function deletedStoreLive(fnBody: readonly Stmt[], deleted: ReadonlyMap<Stmt, string>): string | null {
+  if (deleted.size === 0) return null;
+  for (const list of stmtLists(fnBody, { sameFrame: true })) {
+    for (let i = 0; i < list.length; i++) {
+      const reg = deleted.get(list[i]!);
+      if (reg !== undefined && storeLiveAfter(fnBody, list, i, reg)) return reg;
+    }
+  }
+  return null;
+}
+
 /** liveaudit-1130, checker side: a register with fewer writes in `after`
  *  than in `before` (a store was deleted or folded away) that an exception
  *  edge out of `before` can carry to a handler/finalizer read, or null. For a

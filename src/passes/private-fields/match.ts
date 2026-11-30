@@ -30,7 +30,7 @@
 // which would (wrongly) call a register that held a *different* private name
 // earlier in the same list an alias of this one too.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, walk } from "../ast.ts";
+import { identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, storeLiveAfter, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { brandSymbolName, foldMethods, methodFns } from "./methods.ts";
 
@@ -632,16 +632,13 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
     }
     return helperWithMsg && s.then[s.then.length - 1]!.k === "throw";
   }
-  /** `reg`'s first mention in `stmts[from..]` is a plain overwrite that does
-   *  not read it (or there is none): the value before `from` is dead. */
+  /** The value `reg` holds before `stmts[from]` is read by nothing: neither
+   *  later in `stmts` nor -- `stmts` may be an `if` arm, loop body or
+   *  labelled block `fold` recursed into -- in the continuation after it
+   *  ends, nor by a handler (liveaudit2-1130: the old form returned "dead"
+   *  at the end of a nested list). `stmts` is an original list of `body`. */
   function deadAfter(stmts: readonly Stmt[], from: number, reg: string): boolean {
-    for (let j = from; j < stmts.length; j++) {
-      const u = identUses([stmts[j]!], reg);
-      if (u.reads + u.writes + u.nested === 0) continue;
-      const store = simpleStore(stmts[j]!);
-      return store !== null && store.name === reg && u.reads === 0;
-    }
-    return true;
+    return !storeLiveAfter(body, stmts, from - 1, reg);
   }
   /** The guarded install follows, past nothing but silent stores (an
    *  identifier or literal copied into a register that is not an alias: no
