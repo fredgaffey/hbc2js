@@ -7,7 +7,7 @@
 // `expr-rebuild/check.ts` finds its one changed index — a common-prefix scan
 // — applied twice (once for the deletion, once for the shifted rewrite).
 import type { Effect, Expr, Stmt } from "../ast.ts";
-import { defUse, effectSequence, isSafeIdentifier, propParts, exprChildren } from "../ast.ts";
+import { defUse, effectSequence, isSafeIdentifier, newlyLiveOnEntry, propParts, exprChildren } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { hasLoopReentryClobber, hasPreGuardClobber, isLocallyProvenGlobal, isProvenGlobal, isShadowed, isTargetRead, recognizeGuard } from "./match.ts";
 import { substitute } from "./rewrite.ts";
@@ -172,19 +172,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // Only a register the rewrite *newly* reads early counts: a nested list
   // (the §4 condition 7 sites) legitimately reads registers defined outside
   // it, and `before` reads those just as early.
-  const readsEarly = (stmts: readonly Stmt[]): Set<string> => {
-    const out = new Set<string>();
-    for (const [regName, { defs, reads }] of defUse(stmts)) {
-      if (defs.length === 0) continue;
-      const firstDef = Math.min(...defs);
-      if (reads.some((r) => r < firstDef)) out.add(regName);
-    }
-    return out;
-  };
-  const earlyBefore = readsEarly(before);
-  for (const regName of readsEarly(after)) {
-    if (!earlyBefore.has(regName)) return { ok: false, reason: `${regName} is read before its first def in the rewrite` };
-  }
+  // liveaudit-1130: "read before its first def" by pre-order index took a
+  // def in an `if` arm as covering every later read; `newlyLiveOnEntry` only
+  // counts an unconditional redefinition as a kill.
+  const exposed = newlyLiveOnEntry(before, after);
+  if (exposed !== null) return { ok: false, reason: `${exposed} is read before its first def in the rewrite` };
 
   return { ok: true };
 }

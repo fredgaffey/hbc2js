@@ -130,7 +130,13 @@ enumeration and splice), `freeNames`/`parses`, `identUses`/`identUsesMany`/`regi
 def/use by pre-order statement index), `continuationAfter` (what runs in the
 same frame after a nested list ends: enclosing siblings, a whole loop for a loop
 body, a reconstructed IIFE's outer statements -- a nested list's own
-`slice(end)` is never the rest of the frame; #37634), `isPure`/`isPureStmt`,
+`slice(end)` is never the rest of the frame; #37634), `liveOnEntry` (#37732: registers a read may see on entry to a list; only an
+unconditional plain `rN = e;` that control certainly reaches is a kill, never a
+write in an `if` arm, loop body, `try`, `switch` case or IIFE) and its
+checker-side companions `newlyLiveOnEntry` (a rewrite exposed a read to an
+older value), `exceptionLiveDeletion`/`droppedExceptionLiveWrite` (a deleted
+store a `try` handler/finalizer can read: a later overwrite in the same `try`
+block is no kill, the code before it may throw; liveaudit-1130), `isPure`/`isPureStmt`,
 `isHelperCall`, `isSafeIdentifier`, `effectSequence`/
 `expressionOnlyCheck` — §4.3's ordered-effects comparison, the whole guard an
 expression-only rewrite (one that only changes *how* a value is computed,
