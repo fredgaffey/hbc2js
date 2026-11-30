@@ -14,7 +14,8 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+// @ts-expect-error untyped .mjs helper
+import { runGuarded } from "../../../tools/test/run-guarded.mjs";
 import { repoRoot } from "../../support/paths.ts";
 
 const ui = (...p: string[]): string => join(repoRoot(), "ui", ...p);
@@ -61,18 +62,16 @@ test(
         ? false
         : "Playwright's Chromium is not installed under its cache dir (run `npx playwright install chromium` in ui/) — this environment cannot run a real browser",
   },
-  () => {
-    // `npm run e2e` (ui/e2e/run.mjs) picks free ports + a mkdtemp root per run.
-    const r = spawnSync("npm", ["run", "e2e"], {
-      cwd: ui(),
-      encoding: "utf8",
-      shell: false,
-    });
+  async () => {
+    // `npm run e2e` (ui/e2e/run.mjs) picks free ports + a mkdtemp root per run. Guarded: the
+    // whole process tree (npm > playwright > ui-server) is killed on timeout; spawnSync would
+    // block forever on a surviving grandchild holding the pipes.
+    const r = (await runGuarded("npm", ["run", "e2e"], { cwd: ui(), capture: true, timeoutMs: 5 * 60_000, label: "npm run e2e" })) as { status: number; timedOut: boolean; stdout: string };
     const tail = (s: string): string => s.slice(Math.max(0, s.length - 4000));
     assert.equal(
       r.status,
       0,
-      `ui/e2e Playwright suite failed (exit ${String(r.status)}); last output:\n${tail((r.stdout ?? "") + (r.stderr ?? ""))}`,
+      `ui/e2e Playwright suite failed (exit ${String(r.status)}${r.timedOut ? ", TIMED OUT" : ""}); last output:\n${tail(r.stdout)}`,
     );
   },
 );
