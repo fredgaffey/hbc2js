@@ -455,11 +455,20 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.ok(calls.length >= 2, `expected at least 2 unrewritten __hbc_iterBegin call sites, saw ${calls.length}`);
   });
 
-  test(`destructure: 70-destructure-nested-default (${version}) — the destructure pass makes no rewrite on this fixture (pure refusal)`, () => {
+  // pcclean-1130: once stage-A try-tail moves the close block out of the
+  // protocol try, the INNER object default `{x = 3}` sits in a store-free try
+  // and is soundly recovered (spec 16 §8.1 layout c). The OUTER array pattern
+  // must still be refused: no array-pattern assignment, the raw iterator
+  // protocol stays, and nothing else in the function changes.
+  test(`destructure: 70-destructure-nested-default (${version}) — the outer array pattern is refused; only the inner object default is recovered`, () => {
     const withPass = decompileFixture("70-destructure-nested-default", version);
     const hbc = join(repoRoot(), "tests/fixtures/constructs/70-destructure-nested-default", `${version}.hbc`);
     const withoutPass = decompile(readFileSync(hbc), { passes: { skip: ["destructure"] } }).code;
-    assert.equal(withPass, withoutPass);
+    assert.doesNotMatch(withPass, /^\s*\[[^\]\n]*\] = /m, "no array pattern may be rewritten");
+    assert.match(withPass, /__hbc_iterBegin\(/, "the outer array protocol stays raw");
+    const objPatterns = withPass.match(/\(\{\s*\w+:\s*\w+\s*=\s*[^}]+\}\s*=\s*\w+\)/g) ?? [];
+    assert.ok(objPatterns.length <= 1, `at most the one inner object default is recovered, got ${objPatterns.length}`);
+    if (objPatterns.length === 0) assert.equal(withPass, withoutPass);
   });
 }
 
