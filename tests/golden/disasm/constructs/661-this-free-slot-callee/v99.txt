@@ -1,0 +1,252 @@
+; hbc2js disassembly of 661-this-free-slot-callee/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=4 strings=12 globalCodeIndex=0
+function #0 "global"  params=1 frame=14 env=0 flags=strict,dbg,overflowed  @0x00000134 size=94
+  0000  DeclareGlobalVar     s10 "outer"
+  0005  DeclareGlobalVar     s9 "f"
+  000a  GetGlobalObject      r2
+  000c  LoadConstUndefined   r1
+  000e  CreateClosure        r3, r1, f1 "outer"
+  0013  PutByIdStrict        r2, r3, #c0, s10 "outer"
+  0019  GetByIdShort         r3, r2, #c0, s10 "outer"
+  001e  LoadConstUInt8       r0, 10
+  0021  Call2                r3, r3, r1, r0
+  0026  PutByIdStrict        r2, r3, #c1, s9 "f"
+  002c  TryGetById           r4, r2, #c1, s11 "print"
+  0032  GetByIdShort         r3, r2, #c2, s9 "f"
+  0037  LoadConstUInt8       r0, 4
+  003a  Call2                r3, r3, r1, r0
+  003f  Call2                r3, r4, r1, r3
+  0044  TryGetById           r3, r2, #c1, s11 "print"
+  004a  GetByIdShort         r2, r2, #c2, s9 "f"
+  004f  LoadConstUInt8       r0, 7
+  0052  Call2                r2, r2, r1, r0
+  0057  Call2                r2, r3, r1, r2
+  005c  Ret                  r2
+
+function #1 "outer"  params=2 frame=2 env=0 flags=strict  @0x00000192 size=26
+  0000  CreateFunctionEnvironment r0, 2
+  0003  LoadParam            r1, 1
+  0006  StoreToEnvironment   r0, 0, r1
+  000a  CreateClosure        r1, r0, f2 "helper"
+  000f  StoreToEnvironment   r0, 1, r1
+  0013  CreateClosure        r0, r0, f3 "inner"
+  0018  Ret                  r0
+
+function #2 "helper"  params=2 frame=22 env=0 flags=strict,dbg,overflowed  @0x000001ac size=89
+  0000  GetParentEnvironment r8, 0
+  0003  LoadParam            r6, 1
+  0006  LoadConstZero        r5
+  0008  LoadConstUInt8       r2, 1
+  000b  LoadConstUInt8       r3, 3
+  000e  LoadConstZero        r0
+  0010  LoadConstZero        r7
+  0012  LoadConstZero        r9
+  0014  JNotLessN            L3, r9, r6
+L1:
+  0018  Mod                  r4, r0, r3
+  001c  Mov                  r1, r0
+  001f  Mov                  r11, r7
+  0022  Mov                  r10, r1
+  0025  JStrictNotEqual      L2, r4, r5
+  0029  LoadFromEnvironment  r10, r8, 0
+L2:
+  002d  Add                  r7, r11, r10
+  0031  AddN                 r0, r1, r2
+  0035  Mov                  r9, r7
+  0038  JLessN               L1, r0, r6
+L3:
+  003c  LoadConstUInt8       r0, 50
+  003f  Mov                  r7, r9
+  0042  JNotLessN            L4, r0, r6
+  0046  LoadFromEnvironment  r8, r8, 1
+  004a  SubN                 r0, r6, r0
+  004e  Call2                r8, r8, r5, r0
+  0053  Add                  r7, r8, r9
+L4:
+  0057  Ret                  r7
+
+function #3 "inner"  params=2 frame=37 env=0 flags=strict,dbg,overflowed  @0x00000205 size=542
+  0000  GetParentEnvironment r15, 0
+  0003  LoadParam            r11, 1
+  0006  LoadConstZero        r9
+  0008  Less                 r10, r9, r11
+  000c  LoadConstUInt8       r3, 1
+  000f  LoadConstUInt8       r5, 3
+  0012  LoadConstZero        r4
+  0014  LoadConstZero        r12
+  0016  LoadConstZero        r14
+  0018  JmpFalse             L3, r10
+L1:
+  001b  Mod                  r6, r4, r5
+  001f  Mov                  r8, r4
+  0022  Mov                  r16, r12
+  0025  Mov                  r13, r8
+  0028  JStrictNotEqual      L2, r6, r9
+  002c  LoadFromEnvironment  r13, r15, 0
+L2:
+  0030  Add                  r12, r16, r13
+  0034  AddN                 r4, r8, r3
+  0038  Mov                  r14, r12
+  003b  JLess                L1, r4, r11
+L3:
+  003f  LoadConstUInt8       r8, 50
+  0042  Mov                  r12, r14
+  0045  JNotGreater          L8, r11, r8
+  0049  Sub                  r4, r11, r8
+  004d  LoadConstZero        r6
+  004f  LoadConstZero        r13
+  0051  LoadConstZero        r17
+  0053  JNotLessN            L6, r9, r4
+L4:
+  0057  Mod                  r0, r6, r5
+  005b  Mov                  r1, r6
+  005e  Mov                  r18, r13
+  0061  Mov                  r16, r1
+  0064  JStrictNotEqual      L5, r0, r9
+  0068  LoadFromEnvironment  r16, r15, 0
+L5:
+  006c  Add                  r13, r18, r16
+  0070  AddN                 r6, r1, r3
+  0074  Mov                  r17, r13
+  0077  JLessN               L4, r6, r4
+L6:
+  007b  Mov                  r13, r17
+  007e  JNotLessN            L7, r8, r4
+  0082  LoadFromEnvironment  r16, r15, 1
+  0086  SubN                 r4, r4, r8
+  008a  Call2                r16, r16, r9, r4
+  008f  Add                  r13, r16, r17
+L7:
+  0093  Add                  r12, r13, r14
+L8:
+  0097  Less                 r10, r9, r11
+  009b  LoadConstString      r13, s0 ""
+  009f  LoadConstString      r14, s1 ","
+  00a3  LoadConstZero        r4
+  00a5  Mov                  r17, r13
+  00a8  JmpFalseLong         L18, r10
+L9:
+  00ae  Mov                  r6, r4
+  00b1  Mov                  r18, r13
+  00b4  LoadConstZero        r1
+  00b6  LoadConstZero        r16
+  00b8  LoadConstZero        r20
+  00ba  JNotLessN            L12, r9, r6
+L10:
+  00be  Mod                  r2, r1, r5
+  00c2  Mov                  r0, r1
+  00c5  Mov                  r21, r16
+  00c8  Mov                  r19, r0
+  00cb  JStrictNotEqual      L11, r2, r9
+  00cf  LoadFromEnvironment  r19, r15, 0
+L11:
+  00d3  Add                  r16, r21, r19
+  00d7  AddN                 r1, r0, r3
+  00db  Mov                  r20, r16
+  00de  JLessN               L10, r1, r6
+L12:
+  00e2  Mov                  r16, r20
+  00e5  JNotLessN            L17, r8, r6
+  00e9  SubN                 r1, r6, r8
+  00ed  LoadConstZero        r0
+  00ef  LoadConstZero        r19
+  00f1  LoadConstZero        r22
+  00f3  JNotLessN            L15, r9, r1
+L13:
+  00f7  Mod                  r7, r0, r5
+  00fb  Mov                  r2, r0
+  00fe  Mov                  r23, r19
+  0101  Mov                  r21, r2
+  0104  JStrictNotEqual      L14, r7, r9
+  0108  LoadFromEnvironment  r21, r15, 0
+L14:
+  010c  Add                  r19, r23, r21
+  0110  AddN                 r0, r2, r3
+  0114  Mov                  r22, r19
+  0117  JLessN               L13, r0, r1
+L15:
+  011b  Mov                  r19, r22
+  011e  JNotLessN            L16, r8, r1
+  0122  LoadFromEnvironment  r21, r15, 1
+  0126  SubN                 r1, r1, r8
+  012a  Call2                r21, r21, r9, r1
+  012f  Add                  r19, r21, r22
+L16:
+  0133  Add                  r16, r19, r20
+L17:
+  0137  Add                  r16, r16, r14
+  013b  AddS                 r13, r18, r16
+  013f  AddN                 r4, r6, r3
+  0143  Mov                  r17, r13
+  0146  JLessLong            L9, r4, r11
+L18:
+  014d  Less                 r10, r9, r11
+  0151  LoadConstString      r13, s5 "none"
+  0155  LoadConstZero        r4
+  0157  Mov                  r16, r13
+  015a  JmpFalse             L20, r10
+L19:
+  015d  Add                  r13, r13, r4
+  0161  AddN                 r4, r4, r3
+  0165  Mov                  r16, r13
+  0168  JLess                L19, r4, r11
+L20:
+  016c  LoadConstString      r14, s6 "|"
+  0170  Add                  r29, r12, r14
+  0174  GetGlobalObject      r12
+  0176  TryGetById           r12, r12, #c0, s7 "HermesInternal"
+  017c  GetByIdShort         r12, r12, #c1, s8 "concat"
+  0181  Mov                  r28, r17
+  0184  Mov                  r27, r14
+  0187  Mov                  r26, r16
+  018a  Mov                  r25, r14
+  018d  Call                 r12, r12, 5
+  0191  Add                  r13, r11, r3
+  0195  LoadConstZero        r4
+  0197  LoadConstZero        r11
+  0199  LoadConstZero        r14
+  019b  JNotLess             L23, r9, r13
+L21:
+  019f  Mod                  r1, r4, r5
+  01a3  Mov                  r6, r4
+  01a6  Mov                  r17, r11
+  01a9  Mov                  r16, r6
+  01ac  JStrictNotEqual      L22, r1, r9
+  01b0  LoadFromEnvironment  r16, r15, 0
+L22:
+  01b4  Add                  r11, r17, r16
+  01b8  AddN                 r4, r6, r3
+  01bc  Mov                  r14, r11
+  01bf  JLess                L21, r4, r13
+L23:
+  01c3  Mov                  r11, r14
+  01c6  JNotGreater          L28, r13, r8
+  01ca  Sub                  r4, r13, r8
+  01ce  LoadConstZero        r6
+  01d0  LoadConstZero        r13
+  01d2  LoadConstZero        r16
+  01d4  JNotLessN            L26, r16, r4
+L24:
+  01d8  Mod                  r0, r6, r5
+  01dc  Mov                  r1, r6
+  01df  Mov                  r18, r13
+  01e2  Mov                  r17, r1
+  01e5  JStrictNotEqual      L25, r0, r9
+  01e9  LoadFromEnvironment  r17, r15, 0
+L25:
+  01ed  Add                  r13, r18, r17
+  01f1  AddN                 r6, r1, r3
+  01f5  Mov                  r16, r13
+  01f8  JLessN               L24, r6, r4
+L26:
+  01fc  Mov                  r13, r16
+  01ff  JNotLessN            L27, r8, r4
+  0203  LoadFromEnvironment  r15, r15, 1
+  0207  SubN                 r4, r4, r8
+  020b  Call2                r15, r15, r9, r4
+  0210  Add                  r13, r15, r16
+L27:
+  0214  Add                  r11, r13, r14
+L28:
+  0218  Add                  r11, r12, r11
+  021c  Ret                  r11
