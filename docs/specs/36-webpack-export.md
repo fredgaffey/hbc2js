@@ -69,4 +69,4 @@ IIFE's environment, which a standalone file cannot recreate.
   stack on the boot-level error record.
 - rspack never assigns `__webpack_require__.m` when nothing reads it, so the
   probe also accepts the call's own shape: receiver and second argument are
-  `exports` of an `{ id, loaded, exports }` module object (#37608).
+  `exports` of an `{ id, loaded, exports }` module object (#37610).

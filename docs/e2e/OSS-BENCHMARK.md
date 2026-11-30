@@ -119,7 +119,7 @@ host. Run on the Linux box (32 cores), release-0.1.2 code.
 | app | licence | Expo/bare | bytecode | functions | export | parses | install | bundle | boot (register) |
 |---|---|---|---|---|---|---|---|---|---|
 | Standard Notes | AGPL-3.0 | bare | 96 | 16,532 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host (now stops at a `BackgroundSync` stub gap) |
+| Notesnook | GPL-3.0 | bare | 96 | 48,680 | 21 s | ✓ | ✓ | ✓ | INCONCLUSIVE: Re.Pack (rspack) build; export now splits it (spec 36, see below), but the original does not boot under the stub host (stops at `BackgroundSync` of undefined: Re.Pack's guarded require swallows two stub-host throws, a v96-VM regex property escape (#37611) and the MMKV JSI binding (#37612); spec 36 Open) |
 | Breathly | MPL-2.0 | Expo | 98 | 8,591 | 22 s | ✓ | ✓ | ✓ | EQUIVALENT (run phase too) |
 | LessPass | GPL-3.0 | bare | 96 | 10,971 | 14 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Colota | AGPL-3.0 | bare | 98 | 18,758 | 73 s | ✓ | ✓ | ✓ | EQUIVALENT |

@@ -690,7 +690,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   // \`__webpack_modules__[id].call(module.exports, module, module.exports,
   // __webpack_require__)\`. Recognised by shape only: \`this\` is the
   // function stored at \`req.m[mod.id]\` of the third argument, or (rspack
-  // never assigns \`.m\` when nothing reads it, #37608) the receiver and the
+  // never assigns \`.m\` when nothing reads it, #37610) the receiver and the
   // second argument are \`exports\` of an \`{ id, loaded, exports }\` module
   // object. Every call
   // is forwarded unchanged through Reflect.apply.
