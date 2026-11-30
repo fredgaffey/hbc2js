@@ -252,6 +252,13 @@ test("the .obf variants of 01/09/10 stay PASS with passes on (hardened tier)", a
 // `labeled` wrapper survives. The mean is the statistic that moves, so it is
 // the floor. Measured 2026-09-01: `} else {` 309 -> 93 at v94 (-69.9%; spec
 // floor -40%), 440 -> 94 at v99 (-78.6%; floor -30%).
+// Since `switch-chain` (spec 10 §4a, 2026-11-30) both runs skip it
+// (`measureIfChain`'s `baseSkip`): it raises if-chain's flat guard runs and
+// the baseline's un-flattened else-spines alike, so left on it flattened the
+// skip-if-chain baseline and the pinned v94 mean read 1.57 -> 1.60. With it
+// skipped in both, the pair measures if-chain alone again; the floors are
+// unchanged. `switch-chain` itself lowers whole-corpus mean depth (v94
+// all-on 1.63 vs skip switch-chain 1.65), so its output shape stays.
 test("corpus metric (spec §7 floors): `} else {` falls >=40% at v94, >=30% at v99; mean nesting depth falls", () => {
   const m = measureIfChain([94, 99]);
   const v94 = m.perVersion[94]!;

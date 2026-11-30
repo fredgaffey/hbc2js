@@ -156,7 +156,7 @@ export interface IfChainMetricsResult {
   readonly perVersion: Readonly<Record<number, IfChainVersionMetric>>;
 }
 
-export function measureIfChain(versions?: readonly number[]): IfChainMetricsResult;
+export function measureIfChain(versions?: readonly number[], opts?: { readonly baseSkip?: readonly string[] }): IfChainMetricsResult;
 
 // docs/specs/passes/10-switch-raise.md §7's corpus metric.
 export interface SwitchRaiseFixtureMetric {
