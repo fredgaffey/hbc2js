@@ -622,7 +622,9 @@ R4 its handler is exactly the protocol above, the close argument the
 threaded iterator (or a copy), the done test a flag of the loop's own
 step. R5 the step `one` is literal `1`, or a register written `= 1` in the
 rest block, or (v84/v94/v96) hoisted into the prologue's leading loads,
-written only `= 1` in the run and read nowhere outside it. R6 anything
+written only `= 1` in the run and read nowhere outside it. The in-block step register is a scratch
+register like the index: it must not be read after the run before a
+redefinition (fixture 631). R6 anything
 else stays `pc-tracked-region`: top-level sites (member targets; each
 target store has its own region, nested to the end of the module body),
 regions guarding a default or a nested compound element, and `[...t] =
