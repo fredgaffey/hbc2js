@@ -397,11 +397,14 @@ for (const version of ["v84", "v94", "v96"]) {
     assert.match(code, /\[\w+, , \w+\] = \w+;/);
   });
 }
+// destr-1130: the v98/v99 shape (a discarded `__t[0];` step block, no stage
+// register) is now recognised (`parseHoleBlock`), so the hole is recovered
+// there too.
 for (const version of ["v98", "v99"]) {
-  test(`destructure: 65-destructure-hole-rest (${version}) — skipMiddle's hole stays refused (different, unhandled shape)`, () => {
+  test(`destructure: 65-destructure-hole-rest (${version}) — skipMiddle's hole is recovered (discarded-value hole block)`, () => {
     const code = decompileFixture("65-destructure-hole-rest", version);
-    assert.doesNotMatch(code, /\[\w+, , \w+\] = \w+;/);
-    assert.match(code, /= __hbc_iterBegin\(/);
+    assert.match(code, /\[\w+, , \w+\] = \w+;/);
+    assert.match(code, /= __hbc_iterBegin\(/); // headAndTail's rest is still raw
   });
 }
 for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
@@ -447,5 +450,21 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     const hbc = join(repoRoot(), "tests/fixtures/constructs/70-destructure-nested-default", `${version}.hbc`);
     const withoutPass = decompile(readFileSync(hbc), { passes: { skip: ["destructure"] } }).code;
     assert.equal(withPass, withoutPass);
+  });
+}
+
+// destr-1130: holes at v98/v99. Those versions discard the elided element's
+// value (`__t[0];`, no stage register) behind a flag-copied early guard;
+// v84/v94/v96 stage it into a dead register. `520-destructure-holes-all-
+// versions` (leading, double, trailing and middle holes, logging iterables)
+// must be recovered at every version with no raw iterator call left.
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`destructure: 520-destructure-holes-all-versions (${version}) — every hole pattern is recovered`, () => {
+    const code = decompileFixture("520-destructure-holes-all-versions", version);
+    assert.match(code, /\[, \w+\] = \w+;/);
+    assert.match(code, /\[\w+, , , \w+\] = \w+;/);
+    assert.match(code, /\[\w+, ,\] = \w+;|\[\w+, , \] = \w+;/);
+    assert.match(code, /\[\w+, , \w+\] = \w+;/);
+    assert.doesNotMatch(code, /= __hbc_iterBegin\(/);
   });
 }

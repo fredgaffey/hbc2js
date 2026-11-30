@@ -1,0 +1,25 @@
+b=2
+next 1
+next 2
+return 2
+b=20
+next 1
+next 2
+b=undefined
+1/4
+next 1
+next 2
+next 3
+10/undefined
+next 1
+next 2
+return 2
+a=10
+a=undefined
+next 1
+next 2
+next 3
+return 3
+10:30
+next 1
+undefined:undefined

@@ -133,7 +133,11 @@ export interface ArrayPatternSite {
  *  name or `undefined` literal) once known, or `null` before the first
  *  `=== u` comparison establishes it. */
 interface TailResult {
-  readonly value: string;
+  /** `null` iff the step's value was discarded outright (`__t[0];`, the
+   *  v98/v99 hole lowering — only accepted when `allowDiscard`). */
+  readonly value: string | null;
+  /** Index of the value read inside the parsed body. */
+  readonly valueAt: number;
   /** Every register name so far observed to hold the same done-flag value
    *  as the comparison that established it (§2.6: v99 often re-threads the
    *  flag through one or more plain copies before *and* after the guard
@@ -216,7 +220,12 @@ function resolveViaSet(name: string, set: ReadonlySet<string>, body: readonly St
   return false;
 }
 
-function parseTail(body: readonly Stmt[], i0: number, rIter: string, rNextFn: string): TailResult | null {
+function asDiscardedTupleRead(s: Stmt | undefined, tmp: string): boolean {
+  if (s === undefined || s.k !== "expr") return false;
+  const e = s.expr;
+  return e.k === "member" && e.computed && e.obj.k === "ident" && e.obj.name === tmp && e.prop.k === "lit" && e.prop.text === "0";
+}
+function parseTail(body: readonly Stmt[], i0: number, rIter: string, rNextFn: string, allowDiscard = false): TailResult | null {
   let i = skipResets(body, i0);
   const step = asCallAssign(body[i]!);
   if (step === null || step.callee !== "__hbc_iterNext") return null;
@@ -224,14 +233,20 @@ function parseTail(body: readonly Stmt[], i0: number, rIter: string, rNextFn: st
   if (step.args[0]!.name !== rIter || step.args[1]!.name !== rNextFn) return null; // broken-threading
   const tmp = step.to;
   i++;
+  const valueAt = i;
   const value = asTupleRead(body[i]!, tmp, 0);
-  if (value === null) return null;
+  if (value === null && !(allowDiscard && asDiscardedTupleRead(body[i], tmp))) return null;
   i++;
   const rIterNew = asTupleRead(body[i]!, tmp, 1);
   if (rIterNew === null) return null;
   i++;
   i = skipResets(body, i);
   const iterEquiv = new Set<string>([rIterNew]);
+  i = growEquivSet(body, i, iterEquiv);
+  // v98/v99 may hoist the sentinel's own `u = undefined` between the
+  // iterator copy and the comparison (destr-1130, `twoHoles`); a reset of an
+  // iterator alias drops it from the class.
+  for (; i < body.length && isResetStmt(body[i]!); i++) iterEquiv.delete(asIdentAssign(body[i]!)!.name);
   i = growEquivSet(body, i, iterEquiv);
   // The comparison: `doneRaw = <lhs> === <u>` where `<lhs>` is (an
   // equivalent copy of) the freshly-read `rIterNew`.
@@ -244,7 +259,7 @@ function parseTail(body: readonly Stmt[], i0: number, rIter: string, rNextFn: st
   const doneSet = new Set<string>([cmpAssign.name]);
   i = skipResets(body, i);
   i = growEquivSet(body, i, doneSet);
-  return { value, doneSet, rIterNew, u, next: i };
+  return { value, valueAt, doneSet, rIterNew, u, next: i };
 }
 
 /** Parses one non-prologue element block's body from its start: an optional
@@ -469,7 +484,91 @@ function parseDefaultedElementBlock(body: readonly Stmt[], outerLabel: string, r
  *  name if a commit header was found, `null` otherwise (meaning `prevStage`
  *  itself is either already the real target, or a hole — the caller
  *  disambiguates via `resolvePending`). */
-function parseCloseBlock(body: readonly Stmt[], label: string, doneFinal: ReadonlySet<string>, prevStage: string): { readonly resolvedPrevTarget: string | null } | null {
+/** destr-1130, §2.3 at v98/v99: a hole is its own block that steps the
+ *  iterator and never stages the value — `[flag copies]; if (done) break L;
+ *  __t = __hbc_iterNext(it, next); __t[0]; it = __t[1]; [it copies];
+ *  done' = it === u; [flag copies]; break L;`. The value read is either a
+ *  bare discarded `__t[0];` or a write to a register that is provably dead
+ *  (`after` = the statements following this block in its list). */
+function parseHoleBlock(body: readonly Stmt[], label: string, rIter: string, rNextFn: string, prevDone: ReadonlySet<string>, after: readonly Stmt[]): { readonly doneSet: ReadonlySet<string>; readonly u: Expr } | null {
+  const prevDoneLocal = new Set(prevDone);
+  let i = skipResets(body, 0);
+  i = growEquivSet(body, i, prevDoneLocal);
+  const guard = asTailBreakGuard(body[i] ?? { k: "comment", text: "" }, label);
+  if (guard === null || !isIdent(guard) || !prevDoneLocal.has(guard.name)) return null;
+  i++;
+  const tail = parseTail(body, i, rIter, rNextFn, true);
+  if (tail === null || tail.rIterNew !== rIter) return null;
+  const doneSet = new Set(tail.doneSet);
+  i = growEquivSet(body, tail.next, doneSet);
+  const brk = body[i];
+  if (brk === undefined || brk.k !== "break" || brk.label !== label || i + 1 !== body.length) return null;
+  if (tail.value !== null && !isDeadFrom([...body.slice(tail.valueAt + 1), ...after], 0, tail.value)) return null;
+  return { doneSet, u: tail.u };
+}
+
+/** destr-1130, §2.3 at v98/v99: a *leading* hole (`[, b] = xs`) fuses into
+ *  the prologue — `__hbc_iterBegin`, a discarded first step, then element
+ *  1's whole element-block body (early guard, step, guard, commit) inside
+ *  the same labeled block. */
+function parseHolePrologueBlock(body: readonly Stmt[], label: string, after: readonly Stmt[]): (Omit<ElementResult, "resolvedPrevTarget"> & { readonly source: Expr; readonly rIter: string; readonly rNextFn: string; readonly u0: Expr }) | null {
+  let i = skipResets(body, 0);
+  const begin = asCallAssign(body[i]!);
+  if (begin === null || begin.callee !== "__hbc_iterBegin" || begin.args.length !== 1) return null;
+  const tmp = begin.to;
+  const rIter0 = asTupleRead(body[i + 1] ?? { k: "comment", text: "" }, tmp, 0);
+  const rNextFn = asTupleRead(body[i + 2] ?? { k: "comment", text: "" }, tmp, 1);
+  if (rIter0 === null || rNextFn === null) return null;
+  i += 3;
+  const tail = parseTail(body, i, rIter0, rNextFn, true);
+  if (tail === null || tail.rIterNew !== rIter0) return null;
+  const rest = body.slice(tail.next);
+  if (tail.value !== null && !isDeadFrom([...body.slice(tail.valueAt + 1), ...after], 0, tail.value)) return null;
+  const el = parseElementBlock(rest, label, rIter0, rNextFn, tail.doneSet, "");
+  if (el === null || el.rIterNew !== rIter0) return null;
+  return { source: begin.args[0]!, rIter: rIter0, rNextFn, rawTarget: el.rawTarget, doneSet: el.doneSet, rIterNew: el.rIterNew, u: el.u, u0: tail.u };
+}
+
+/** destr-1130: the threading registers may only be written where the
+ *  grammar says — `rIter` only by an `__hbc_iterBegin`/`__hbc_iterNext`
+ *  tuple read, `rNextFn` only by the prologue's tuple read or after the
+ *  run's last `__hbc_iterNext` (v98/v99 recycle it as scratch once no
+ *  further step can read it). */
+function threadingIntact(run: readonly Stmt[], rIter: string, rNextFn: string): boolean {
+  const leaves: Stmt[] = [];
+  const flat = (xs: readonly Stmt[]): void => {
+    for (const x of xs) {
+      if (x.k === "labeled") flat(x.body);
+      else if (x.k === "if") {
+        flat(x.then);
+        flat(x.else);
+      } else leaves.push(x);
+    }
+  };
+  flat(run);
+  let lastStep = -1;
+  leaves.forEach((x, k) => {
+    const c = asCallAssign(x);
+    if (c !== null && c.callee === "__hbc_iterNext") lastStep = k;
+  });
+  let nextFnSeen = false;
+  for (const [k, x] of leaves.entries()) {
+    const a = asIdentAssign(x);
+    if (a === null) continue;
+    const isTupleRead = a.value.k === "member" && a.value.computed && a.value.obj.k === "ident" && a.value.obj.name === "__t";
+    if (a.name === rIter && !isTupleRead) return false;
+    if (a.name === rNextFn) {
+      if (!nextFnSeen && isTupleRead) {
+        nextFnSeen = true;
+        continue;
+      }
+      if (k < lastStep) return false;
+    }
+  }
+  return true;
+}
+
+function parseCloseBlock(body: readonly Stmt[], label: string, doneFinal: ReadonlySet<string>, prevStage: string, rIter: string): { readonly resolvedPrevTarget: string | null } | null {
   let i = 0;
   let resolvedPrevTarget: string | null = null;
   const head = asIdentAssign(body[0] ?? { k: "comment", text: "" });
@@ -483,13 +582,21 @@ function parseCloseBlock(body: readonly Stmt[], label: string, doneFinal: Readon
   const guard = asTailBreakGuard(body[i] ?? { k: "comment", text: "" }, label);
   if (guard === null || !isIdent(guard) || !doneLocal.has(guard.name)) return null;
   i++;
+  // v98/v99 copy the iterator before closing it (`r0 = r1;
+  // __hbc_iterClose(r0, false)`); the closed value must be the threaded
+  // iterator itself (destr-1130: previously the argument went unchecked).
+  const iterEquiv = new Set<string>([rIter]);
+  i = growEquivSet(body, i, iterEquiv);
   const st = body[i];
   if (st === undefined) return null;
   const close = asCallAssign(st /* also matches a bare `expr` call stmt below */);
   // `__hbc_iterClose` is called for effect only; it may be a bare call
   // statement, not an assignment — handle both.
-  const isCloseCall = (close !== null && close.callee === "__hbc_iterClose") || (st.k === "expr" && st.expr.k === "call" && st.expr.callee.k === "ident" && st.expr.callee.name === "__hbc_iterClose");
-  if (!isCloseCall) return null;
+  const closeArgs = close !== null && close.callee === "__hbc_iterClose" ? close.args : st.k === "expr" && st.expr.k === "call" && st.expr.callee.k === "ident" && st.expr.callee.name === "__hbc_iterClose" ? st.expr.args : null;
+  if (closeArgs === null || closeArgs.length !== 2) return null;
+  const a0 = closeArgs[0]!;
+  const a1 = closeArgs[1]!;
+  if (!isIdent(a0) || !iterEquiv.has(a0.name) || a1.k !== "lit" || a1.text !== "false") return null;
   i++;
   const brk = body[i];
   if (brk === undefined || brk.k !== "break" || brk.label !== label) return null;
@@ -578,20 +685,31 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
   if (first.k !== "labeled") return null;
   let pro = parsePrologueBlock(first.body, first.label);
   let proInit: Expr | undefined;
+  const elements: ArrayElement[] = [];
+  const sentinels: Expr[] = [];
   if (pro === null) {
     const dpro = parseDefaultedPrologueBlock(first.body, first.label);
-    if (dpro === null) return null;
-    pro = dpro;
-    proInit = dpro.init;
+    if (dpro !== null) {
+      pro = dpro;
+      proInit = dpro.init;
+    } else {
+      const hpro = parseHolePrologueBlock(first.body, first.label, list.slice(startIndex + 1));
+      if (hpro === null) return null;
+      if (!isUndefinedSentinel(hpro.u0, fnBody)) return null; // not-undefined-guard
+      sentinels.push(hpro.u0);
+      elements.push({ hole: true });
+      pro = hpro;
+    }
   }
   if (!noPcOrTry(first.body)) return null; // pc-tracked-region
   if (!isRegisterName(pro.rawTarget)) return null; // non-register-target
   if (!isUndefinedSentinel(pro.u, fnBody)) return null; // not-undefined-guard
-  const elements: ArrayElement[] = [];
   let prevDone = pro.doneSet;
-  let prevStage = pro.rawTarget;
+  // `null` once the latest position is already resolved (a v98/v99 hole
+  // block binds nothing, so there is no staged value pending).
+  let prevStage: string | null = pro.rawTarget;
   let prevInit = proInit;
-  const sentinels: Expr[] = [pro.u];
+  sentinels.push(pro.u);
   let idx = startIndex + 1;
   const rIter = pro.rIter;
   const rNextFn = pro.rNextFn;
@@ -599,10 +717,26 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
     const s = list[idx];
     if (s === undefined || s.k !== "labeled") break;
     if (!noPcOrTry(s.body)) break;
-    let el: ElementResult | null = parseElementBlock(s.body, s.label, rIter, rNextFn, prevDone, prevStage);
+    let el: ElementResult | null = parseElementBlock(s.body, s.label, rIter, rNextFn, prevDone, prevStage ?? "");
     if (el === null) {
       const del = parseDefaultedElementBlock(s.body, s.label, rIter, rNextFn, prevDone);
-      if (del === null) break;
+      if (del === null) {
+        const hole = parseHoleBlock(s.body, s.label, rIter, rNextFn, prevDone, list.slice(idx + 1));
+        if (hole === null) break;
+        if (!isUndefinedSentinel(hole.u, fnBody)) break; // not-undefined-guard
+        sentinels.push(hole.u);
+        if (prevStage !== null) {
+          const pending = resolvePending(list, idx, prevStage, null, prevInit);
+          if (pending === null) return null; // broken-threading
+          elements.push(pending);
+        }
+        elements.push({ hole: true });
+        prevDone = hole.doneSet;
+        prevStage = null;
+        prevInit = undefined;
+        idx++;
+        continue;
+      }
       el = { ...del, resolvedPrevTarget: null };
     }
     if (!isUndefinedSentinel(el.u, fnBody)) break; // not-undefined-guard
@@ -610,9 +744,11 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
     // Resolve the previous position now that we know whether this block's
     // own head committed it, is a hole, or is a direct-commit target
     // (`resolvePending`, BUGS.md 2026-09-02).
-    const pending = resolvePending(list, idx, prevStage, el.resolvedPrevTarget, prevInit);
-    if (pending === null) return null; // broken-threading
-    elements.push(pending);
+    if (prevStage !== null) {
+      const pending = resolvePending(list, idx, prevStage, el.resolvedPrevTarget, prevInit);
+      if (pending === null) return null; // broken-threading
+      elements.push(pending);
+    }
     prevDone = el.doneSet;
     prevStage = el.rawTarget;
     prevInit = el.init;
@@ -624,12 +760,15 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
   // close block staged it away, is a hole, or is direct (`resolvePending`).
   const closeStmt = list[idx];
   if (closeStmt === undefined || closeStmt.k !== "labeled") return null; // close-shape
-  const closeParse = parseCloseBlock(closeStmt.body, closeStmt.label, prevDone, prevStage);
+  const closeParse = parseCloseBlock(closeStmt.body, closeStmt.label, prevDone, prevStage ?? "", rIter);
   if (closeParse === null) return null; // close-shape
   if (!noPcOrTry(closeStmt.body)) return null;
-  const finalPending = resolvePending(list, idx, prevStage, closeParse.resolvedPrevTarget, prevInit);
-  if (finalPending === null) return null; // broken-threading
-  elements.push(finalPending);
+  if (prevStage !== null) {
+    const finalPending = resolvePending(list, idx, prevStage, closeParse.resolvedPrevTarget, prevInit);
+    if (finalPending === null) return null; // broken-threading
+    elements.push(finalPending);
+  }
+  if (!threadingIntact(list.slice(startIndex, idx + 1), rIter, rNextFn)) return null; // broken-threading
   for (const el of elements) if (el.hole !== true && (el.target === undefined || !isRegisterName(el.target))) return null; // non-register-target
   const endIndex = idx + 1;
   // state-escapes: none of the internal state registers may be *read* after

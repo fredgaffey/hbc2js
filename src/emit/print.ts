@@ -12,7 +12,9 @@ function renderPattern(p: Pattern): string {
     case "pid":
       return p.name;
     case "parr":
-      return `[${p.elements.map(renderPatternElement).join(", ")}]`;
+      // A trailing hole needs its own comma: `[a, ,]` steps the iterator
+      // twice, `[a, ]` (== `[a]`) only once (destr-1130).
+      return `[${p.elements.map(renderPatternElement).join(", ")}${p.elements.length > 0 && p.elements[p.elements.length - 1]!.k === "hole" ? "," : ""}]`;
     case "pobj":
       return `{${p.props.map((prop) => renderProp(prop.key, prop.value)).join(", ")}}`;
   }

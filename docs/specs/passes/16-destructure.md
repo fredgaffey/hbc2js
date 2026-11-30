@@ -240,6 +240,26 @@ this rung does not parse — refused (`broken-threading`), not mis-rewritten.
 See `docs/lowering/destructuring.md`'s "Holes and rest at function-body
 scope" section for the measured IR.
 
+**v98/v99 holes (destr-1130).** The "different, unhandled shape" above is
+now matched. v98/v99 give a hole its own block that steps the iterator and
+**discards** the value — `[flag copies]; if (done) break L; __t =
+__hbc_iterNext(it, next); __t[0]; it = __t[1]; [it copies]; done' = it ===
+u; break L;` (or writes it to a register dead from there on) — with no
+second guard and no commit (`parseHoleBlock`). A *leading* hole fuses into
+the prologue: `__hbc_iterBegin`, the discarded first step, then element 1's
+full element-block body in the same labeled block (`parseHolePrologueBlock`).
+The close block may copy the iterator first (`r0 = r1;
+__hbc_iterClose(r0, false)`); its argument must now be the threaded
+iterator (or a copy) and `false` — previously unchecked. `threadingIntact`
+additionally refuses a run where `rIter` is written other than by a tuple
+read, or `rNextFn` is rewritten before the run's last `__hbc_iterNext`
+(v98/v99 recycle it as scratch after the last step). Fixture
+`520-destructure-holes-all-versions` (leading, double, trailing, middle
+holes over logging iterables) is recovered at all five versions. A trailing
+hole prints with its own comma (`[a, ,] = xs`): the printer previously
+emitted `[a, ] = xs`, i.e. `[a]`, one iterator step short — a miscompile at
+v84/v94/v96 for any pattern ending in a hole.
+
 ### 2.4 The rest element (this rung owns it — see §7)
 
 `...rest` is an **inline index-append loop**, not a helper call:
