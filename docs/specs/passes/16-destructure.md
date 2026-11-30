@@ -739,6 +739,31 @@ example `= __hbc_iterBegin(` 235 -> 145, `__hbc_iterNext(` 397 -> 209,
 array patterns 261 -> 351; matched anchors 346 -> 397; check refusals
 label-escape 58 -> 0 (one "unparseable: neither parses" remains).
 
+## 8.5 Single-element patterns: the fused first step (destr6-1130)
+
+**Census** (react-navigation example, refused anchors with samples): the
+largest "other prefix shape" group was not a prefix problem at all. A
+pattern with one element steps once, so hermesc keeps no next-method
+register: `__t = __hbc_iterBegin(x); __t = __hbc_iterNext(__t[0], __t[1]);
+v = __t[0]; rI = __t[1]` (every version, v84-v99). The prologue parser
+expected the two begin tuple reads and refused.
+
+**Fix.** The matcher views the fused step as the threaded form `rI =
+__t[0]; FUSED_NEXT = __t[1]; __t = iterNext(rI, FUSED_NEXT)` (`rI` is the
+step's own iterator read, so the extra early write is read only by the
+step; `FUSED_NEXT` is no register, so no later step can thread it and the
+site is necessarily single-element). `check` is unchanged and still
+compares the raw run's effects -- begin, two tuple reads, step -- with the
+canonical expansion, which has the same sequence. Fixture
+`525-destructure-single-element`.
+
+Measured (whole-bundle printed output, before -> after): react-navigation
+example `= __hbc_iterBegin(` 145 -> 98, `__hbc_iterNext(` 209 -> 162, array
+patterns 351 -> 398; matched anchors 397 -> 444. Remaining refused anchors
+(~30) are mostly try-wrapped defaults (§8 Q1), closes inlined into an
+enclosing block's tail, and `__pc`-tracked runs. rn-template's 3 begins are
+for-of loops, not destructure sites.
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
