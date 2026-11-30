@@ -43,7 +43,7 @@
 // the stand-in is never rewritten afterwards and never mentioned in a nested
 // frame (R-SC4/R-SC5), and the arguments are a plain list (R-SC7).
 import type { Expr, Param, Stmt } from "../ast.ts";
-import { deadCallStores, identUses, mapStmts, stmtLists, walk } from "../ast.ts";
+import { deadCallStores, identUses, mapStmts, stmtLists, walk, propParts, exprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type ClassExpr = Extract<Expr, { k: "class" }>;
@@ -325,7 +325,7 @@ function argumentsUses(stmts: readonly Stmt[]): number {
         e.elements.forEach((x) => visitExpr(x, ownFrame));
         return;
       case "object":
-        e.props.forEach((p) => visitExpr("k" in p ? p.arg : p.value, ownFrame));
+        e.props.forEach((p) => propParts(p).forEach((q) => visitExpr(q, ownFrame)));
         return;
       case "spread":
       case "seq":
@@ -351,7 +351,8 @@ function argumentsUses(stmts: readonly Stmt[]): number {
         return;
       }
       default:
-        return; // lit, this, class, jsx, destructure, yield, await: none forward `arguments`
+        exprChildren(e).forEach((x) => visitExpr(x, ownFrame)); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list (a computed class key or a pattern default can read `arguments`); nothing for lit, this
+        return;
     }
   };
   const visitStmts = (list: readonly Stmt[], ownFrame: boolean): void => {

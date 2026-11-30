@@ -8,7 +8,7 @@
 // `before` alone (spec 23 section 3.1's checker item 3), the same split
 // `global-access/match.ts`'s `classifySite` uses.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses } from "../ast.ts";
+import { identUses, exprChildren, propParts } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason = "already-bare" | "no-fn-params" | "helper-escapes" | "mapped-arguments" | "arguments-shadowed" | "nested-capture";
@@ -127,7 +127,7 @@ function scan(fnBody: readonly Stmt[], paramNames: ReadonlySet<string>): ScanRes
         e.elements.forEach((x) => visitExpr(x, "value"));
         return;
       case "object":
-        e.props.forEach((p) => visitExpr("k" in p ? p.arg : p.value, "value"));
+        e.props.forEach((p) => propParts(p).forEach((q) => visitExpr(q, "value")));
         return;
       case "spread":
         visitExpr(e.arg, "value");
@@ -157,7 +157,8 @@ function scan(fnBody: readonly Stmt[], paramNames: ReadonlySet<string>): ScanRes
         // was assigned into, which already sees into nested frames.
         return;
       default:
-        return; // ident, lit, this, argumentsObject
+        exprChildren(e).forEach((x) => visitExpr(x, "value")); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; nothing for ident, lit, this, argumentsObject
+        return;
     }
   };
 

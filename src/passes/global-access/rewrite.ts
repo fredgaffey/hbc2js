@@ -5,6 +5,7 @@
 // dead `rN = globalThis` store is left for a later pass (01 F10 / var-naming,
 // per §5) to prune.
 import type { Expr, Stmt } from "../ast.ts";
+import { mapExprChildren } from "../ast.ts";
 import { isTargetRead } from "./match.ts";
 import type { GlobalAccessMatch } from "./match.ts";
 
@@ -54,26 +55,12 @@ function replaceRead(e: Expr, global: Expr, name: string): Expr {
       const elements = e.elements.map((x) => replaceRead(x, global, name));
       return elements.every((x, i) => x === e.elements[i]) ? e : { ...e, elements };
     }
-    case "object": {
-      let changed = false;
-      const props = e.props.map((p) => {
-        if ("k" in p) {
-          const v = replaceRead(p.arg, global, name);
-          if (v !== p.arg) changed = true;
-          return v === p.arg ? p : { ...p, arg: v };
-        }
-        const v = replaceRead(p.value, global, name);
-        if (v !== p.value) changed = true;
-        return v === p.value ? p : { ...p, value: v };
-      });
-      return changed ? { ...e, props } : e;
-    }
     case "seq": {
       const exprs = e.exprs.map((x) => replaceRead(x, global, name));
       return exprs.every((x, i) => x === e.exprs[i]) ? e : { ...e, exprs };
     }
     default:
-      return e; // ident, lit, this, argumentsObject, func (separate frame)
+      return mapExprChildren(e, (x) => replaceRead(x, global, name)); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; identity for ident, lit, this, argumentsObject, func (separate frame)
   }
 }
 

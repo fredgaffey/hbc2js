@@ -10,7 +10,7 @@
 // so unit tests can assert the exact refuse reason without going through the
 // driver — the same split `expr-rebuild/match.ts` uses.
 import type { Expr, Stmt } from "../ast.ts";
-import { enclosingResumeBody, identUses, isRegisterName, isSafeIdentifier, sameFrameBody, walk } from "../ast.ts";
+import { enclosingResumeBody, identUses, isRegisterName, isSafeIdentifier, sameFrameBody, walk, propParts, exprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export interface GlobalAccessSite {
@@ -617,13 +617,14 @@ function countMatchingReads(exprs: readonly Expr[], global: Expr, name: string):
         e.elements.forEach(visit);
         return;
       case "object":
-        e.props.forEach((p) => visit("k" in p ? p.arg : p.value));
+        e.props.forEach((p) => propParts(p).forEach((q) => visit(q)));
         return;
       case "seq":
         e.exprs.forEach(visit);
         return;
       default:
-        return; // ident, lit, this, argumentsObject, func (separate frame)
+        exprChildren(e).forEach(visit); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; nothing for ident, lit, this, argumentsObject, func (separate frame)
+        return;
     }
   };
   exprs.forEach(visit);

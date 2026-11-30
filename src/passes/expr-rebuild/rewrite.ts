@@ -1,6 +1,6 @@
 // expr-rebuild writer — docs/specs/passes/02-expr-rebuild.md §5.
 import type { Expr, Stmt } from "../ast.ts";
-import { isPure } from "../ast.ts";
+import { isPure, mapExprChildren } from "../ast.ts";
 import type { ExprRebuildMatch } from "./match.ts";
 
 /** Rebuilds `s`'s one R1a-eligible field (mirrors `match.ts`'s
@@ -76,20 +76,6 @@ function replaceRead(e: Expr, reg: string, value: Expr): Expr {
       const elements = e.elements.map((x) => replaceRead(x, reg, value));
       return elements.every((x, i) => x === e.elements[i]) ? e : { ...e, elements };
     }
-    case "object": {
-      let changed = false;
-      const props = e.props.map((p) => {
-        if ("k" in p) {
-          const v = replaceRead(p.arg, reg, value);
-          if (v !== p.arg) changed = true;
-          return v === p.arg ? p : { ...p, arg: v };
-        }
-        const v = replaceRead(p.value, reg, value);
-        if (v !== p.value) changed = true;
-        return v === p.value ? p : { ...p, value: v };
-      });
-      return changed ? { ...e, props } : e;
-    }
     case "seq": {
       const exprs = e.exprs.map((x) => replaceRead(x, reg, value));
       return exprs.every((x, i) => x === e.exprs[i]) ? e : { ...e, exprs };
@@ -97,7 +83,7 @@ function replaceRead(e: Expr, reg: string, value: Expr): Expr {
     case "func":
       return e; // a different frame; match() already refused any reg mention here.
     default:
-      return e; // lit, this, argumentsObject
+      return mapExprChildren(e, (x) => replaceRead(x, reg, value)); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; identity for lit, this, argumentsObject
   }
 }
 

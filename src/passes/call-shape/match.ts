@@ -14,7 +14,7 @@
 // shape it always resolves to either a rule + replacement or one of the
 // named §7 refuse reasons.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, isHelperCall, isPure, isRegisterName } from "../ast.ts";
+import { identUses, isHelperCall, isPure, isRegisterName, propParts } from "../ast.ts";
 import { applyReplacement } from "./rewrite.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { ModuleView } from "../tree.ts";
@@ -575,7 +575,7 @@ function collectFromExpr(e: Expr, stmtIndex: number, out: CandidateSite[]): void
       e.elements.forEach((x) => collectFromExpr(x, stmtIndex, out));
       return;
     case "object":
-      e.props.forEach((p) => collectFromExpr("k" in p ? p.arg : p.value, stmtIndex, out));
+      e.props.forEach((p) => propParts(p).forEach((q) => collectFromExpr(q, stmtIndex, out)));
       return;
     case "spread": // F17
       collectFromExpr(e.arg, stmtIndex, out);

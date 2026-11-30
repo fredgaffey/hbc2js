@@ -13,6 +13,7 @@
 // parentheses; nothing here adds any. Exported so `check.ts` can rebuild the
 // exact expected output from `before` alone.
 import type { Expr, Stmt } from "../ast.ts";
+import { mapExprChildren } from "../ast.ts";
 import type { TemplateLiteralMatch, TemplateSite } from "./match.ts";
 import { escapeForTemplate } from "./match.ts";
 
@@ -57,20 +58,6 @@ export function replaceNode(e: Expr, target: Expr, replacement: Expr): Expr {
       const elements = e.elements.map((x) => replaceNode(x, target, replacement));
       return elements.every((x, i) => x === e.elements[i]) ? e : { ...e, elements };
     }
-    case "object": {
-      let changed = false;
-      const props = e.props.map((p) => {
-        if ("k" in p) {
-          const v = replaceNode(p.arg, target, replacement);
-          if (v !== p.arg) changed = true;
-          return v === p.arg ? p : { ...p, arg: v };
-        }
-        const v = replaceNode(p.value, target, replacement);
-        if (v !== p.value) changed = true;
-        return v === p.value ? p : { ...p, value: v };
-      });
-      return changed ? { ...e, props } : e;
-    }
     case "seq": {
       const exprs = e.exprs.map((x) => replaceNode(x, target, replacement));
       return exprs.every((x, i) => x === e.exprs[i]) ? e : { ...e, exprs };
@@ -85,7 +72,7 @@ export function replaceNode(e: Expr, target: Expr, replacement: Expr): Expr {
       return tag === e.tag && quasi === e.quasi ? e : { ...e, tag, quasi };
     }
     default:
-      return e; // ident, lit, this, argumentsObject, func (separate frame)
+      return mapExprChildren(e, (x) => replaceNode(x, target, replacement)); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; identity for ident, lit, this, argumentsObject, func (separate frame)
   }
 }
 

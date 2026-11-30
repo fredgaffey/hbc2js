@@ -7,7 +7,7 @@
 // `expr-rebuild/check.ts` finds its one changed index — a common-prefix scan
 // — applied twice (once for the deletion, once for the shifted rewrite).
 import type { Effect, Expr, Stmt } from "../ast.ts";
-import { defUse, effectSequence, isSafeIdentifier } from "../ast.ts";
+import { defUse, effectSequence, isSafeIdentifier, propParts, exprChildren } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { hasLoopReentryClobber, hasPreGuardClobber, isLocallyProvenGlobal, isProvenGlobal, isShadowed, isTargetRead, recognizeGuard } from "./match.ts";
 import { substitute } from "./rewrite.ts";
@@ -55,11 +55,11 @@ function countReads(e: Expr, global: Expr, name: string): number {
     case "array":
       return e.elements.reduce((n, x) => n + countReads(x, global, name), 0);
     case "object":
-      return e.props.reduce((n, p) => n + countReads("k" in p ? p.arg : p.value, global, name), 0);
+      return e.props.reduce((n, p) => n + propParts(p).reduce((n, q) => n + countReads(q, global, name), 0), 0);
     case "seq":
       return e.exprs.reduce((n, x) => n + countReads(x, global, name), 0);
     default:
-      return 0; // ident, lit, this, argumentsObject, func (separate frame)
+      return exprChildren(e).reduce((n, x) => n + countReads(x, global, name), 0); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; 0 for ident, lit, this, argumentsObject, func (separate frame)
   }
 }
 

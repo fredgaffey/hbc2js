@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from "../ast.ts";
+import { propParts } from "../ast.ts";
 
 export interface FrameVisitor {
   readonly stmt?: (s: Stmt) => void;
@@ -43,7 +44,7 @@ export function walkFrame(stmts: readonly Stmt[], visit: FrameVisitor): void {
         e.elements.forEach(walkExpr);
         return;
       case "object":
-        e.props.forEach((p) => { if (!("k" in p) && p.keyExpr !== undefined) walkExpr(p.keyExpr); walkExpr("k" in p ? p.arg : p.value); });
+        e.props.forEach((p) => propParts(p).forEach((q) => walkExpr(q)));
         return;
       case "class": // F24-1: superclass + computed keys run in this frame; member bodies do not
         if (e.superClass !== null) walkExpr(e.superClass);
@@ -252,7 +253,7 @@ export function frameOccurrences(stmts: readonly Stmt[], names: ReadonlySet<stri
         e.elements.forEach((x) => visitExpr(x, at));
         return;
       case "object":
-        e.props.forEach((p) => { if (!("k" in p) && p.keyExpr !== undefined) visitExpr(p.keyExpr, at); visitExpr("k" in p ? p.arg : p.value, at); });
+        e.props.forEach((p) => propParts(p).forEach((q) => visitExpr(q, at)));
         return;
       case "class": // F24-1: superclass + computed keys run in this frame; member bodies do not
         if (e.superClass !== null) visitExpr(e.superClass, at);

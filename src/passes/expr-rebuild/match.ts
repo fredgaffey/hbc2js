@@ -8,7 +8,7 @@
 // from `before` alone (it gets no access to this match's `data`) and so unit
 // tests can assert the exact refuse reason without going through the driver.
 import type { Expr, IdentUses, Stmt } from "../ast.ts";
-import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised } from "../ast.ts";
+import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised, propParts, exprChildren } from "../ast.ts";
 import { rewrite } from "./rewrite.ts";
 import { anyPassThroughBetween, nextRelevant, stmtInterest } from "./stmt-index.ts";
 
@@ -147,13 +147,14 @@ function topLevelReads(s: Stmt): ReadonlyMap<string, number> {
         x.elements.forEach(visit);
         return;
       case "object":
-        x.props.forEach((p) => visit("k" in p ? p.arg : p.value));
+        x.props.forEach((p) => propParts(p).forEach((q) => visit(q)));
         return;
       case "seq":
         x.exprs.forEach(visit);
         return;
       default:
-        return; // func (a nested body is never a top-level read), lit, this, argumentsObject
+        exprChildren(x).forEach(visit); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; nothing for func (a nested body is never a top-level read), lit, this, argumentsObject
+        return;
     }
   };
   const tl = topLevelExprOf(s);
@@ -210,7 +211,7 @@ export function exprCounts(e: Expr, reg: string): ExprCounts {
         x.elements.forEach(visit);
         return;
       case "object":
-        x.props.forEach((p) => visit("k" in p ? p.arg : p.value));
+        x.props.forEach((p) => propParts(p).forEach((q) => visit(q)));
         return;
       case "seq":
         x.exprs.forEach(visit);
@@ -228,7 +229,8 @@ export function exprCounts(e: Expr, reg: string): ExprCounts {
         return;
       }
       default:
-        return; // lit, this, argumentsObject
+        exprChildren(x).forEach(visit); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; nothing for lit, this, argumentsObject
+        return;
     }
   };
   visit(e);

@@ -45,7 +45,7 @@
 // histogram; `collectCalls` never enters a `jsx` node or a nested `func`, so
 // the rung is a structural fixed point (PL-08).
 import type { Expr, JsxAttr, JsxChild, JsxFactory, Stmt } from "../ast.ts";
-import { identUses, isPure, isPureStmt, isRegisterName, stmtLists } from "../ast.ts";
+import { identUses, isPure, isPureStmt, isRegisterName, stmtLists, propParts, exprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason =
@@ -174,7 +174,7 @@ function collectCalls(e: Expr, out: Expr[]): void {
       e.elements.forEach((x) => collectCalls(x, out));
       return;
     case "object":
-      e.props.forEach((p) => collectCalls("k" in p ? p.arg : p.value, out));
+      e.props.forEach((p) => propParts(p).forEach((q) => collectCalls(q, out)));
       return;
     case "seq":
     case "template":
@@ -229,20 +229,6 @@ function replaceNode(e: Expr, target: Expr, repl: Expr): Expr {
     case "array": {
       const elements = e.elements.map((x) => replaceNode(x, target, repl));
       return elements.every((x, i) => x === e.elements[i]) ? e : { ...e, elements };
-    }
-    case "object": {
-      let changed = false;
-      const props = e.props.map((p) => {
-        if ("k" in p) {
-          const v = replaceNode(p.arg, target, repl);
-          if (v !== p.arg) changed = true;
-          return v === p.arg ? p : { ...p, arg: v };
-        }
-        const v = replaceNode(p.value, target, repl);
-        if (v !== p.value) changed = true;
-        return v === p.value ? p : { ...p, value: v };
-      });
-      return changed ? { ...e, props } : e;
     }
     case "seq":
     case "template": {
@@ -338,7 +324,7 @@ function namesRead(e: Expr, out: Set<string>): void {
       e.elements.forEach((x) => namesRead(x, out));
       return;
     case "object":
-      e.props.forEach((p) => namesRead("k" in p ? p.arg : p.value, out));
+      e.props.forEach((p) => propParts(p).forEach((q) => namesRead(q, out)));
       return;
     case "seq":
     case "template":
@@ -362,7 +348,8 @@ function namesRead(e: Expr, out: Set<string>): void {
       return;
     }
     default:
-      return; // lit, this, argumentsObject, func
+      exprChildren(e).forEach((x) => namesRead(x, out)); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; nothing for lit, this, argumentsObject, func
+      return;
   }
 }
 
@@ -459,7 +446,7 @@ function fnFacts(fnBody: readonly Stmt[]): FnFacts {
         e.elements.forEach(visitExpr);
         return;
       case "object":
-        e.props.forEach((p) => visitExpr("k" in p ? p.arg : p.value));
+        e.props.forEach((p) => propParts(p).forEach((q) => visitExpr(q)));
         return;
       case "unary":
         visitExpr(e.arg);
@@ -1015,7 +1002,7 @@ export function countElementSites(fnBody: readonly Stmt[]): { readonly recovered
           e.elements.forEach(countJsx);
           return;
         case "object":
-          e.props.forEach((p) => countJsx("k" in p ? p.arg : p.value));
+          e.props.forEach((p) => propParts(p).forEach((q) => countJsx(q)));
           return;
         case "cond":
           countJsx(e.test);

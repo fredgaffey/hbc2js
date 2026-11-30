@@ -57,7 +57,7 @@
 //     likewise dropped: those writes precede `B` in both `before` and
 //     `after`. Every one of `44`'s three sites has such a load in between.
 import type { Expr, Stmt } from "../ast.ts";
-import { defUse, identUses, isPure, isPureStmt, isRegisterName, stmtLists, walk } from "../ast.ts";
+import { defUse, identUses, isPure, isPureStmt, isRegisterName, stmtLists, walk, propParts } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason =
@@ -493,7 +493,7 @@ function collectCalls(e: Expr, out: Expr[]): void {
       e.elements.forEach((x) => collectCalls(x, out));
       return;
     case "object":
-      e.props.forEach((p) => collectCalls("k" in p ? p.arg : p.value, out));
+      e.props.forEach((p) => propParts(p).forEach((q) => collectCalls(q, out)));
       return;
     case "seq":
       e.exprs.forEach((x) => collectCalls(x, out));

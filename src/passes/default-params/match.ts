@@ -31,7 +31,7 @@
 // the same defaults from `before` alone, and `rewrite.ts`/`check.ts` share
 // `buildFunc`.
 import type { Expr, Param, Stmt } from "../ast.ts";
-import { freeNames, identUses, isPureStmt, isRegisterName, walk } from "../ast.ts";
+import { freeNames, identUses, isPureStmt, isRegisterName, walk, propParts, exprChildren, mapExprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 /** A `func` node reached either directly (`{k:"func"}` statement) or
@@ -197,7 +197,7 @@ function exprRegisterReads(e: Expr): readonly string[] {
         x.elements.forEach(visit);
         return;
       case "object":
-        x.props.forEach((p) => visit("k" in p ? p.arg : p.value));
+        x.props.forEach((p) => propParts(p).forEach((q) => visit(q)));
         return;
       case "seq":
         x.exprs.forEach(visit);
@@ -210,7 +210,8 @@ function exprRegisterReads(e: Expr): readonly string[] {
         visit(x.quasi);
         return;
       default:
-        return; // lit, this, argumentsObject, func (separate frame), jsx
+        exprChildren(x).forEach(visit); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; nothing for lit, this, argumentsObject, func (separate frame)
+        return;
     }
   };
   visit(e);
@@ -273,10 +274,6 @@ function substituteConstants(e: Expr, values: ReadonlyMap<string, Expr>): Expr {
         const elements = x.elements.map(go);
         return elements.every((el, i) => el === x.elements[i]) ? x : { ...x, elements };
       }
-      case "object": {
-        const props = x.props.map((p) => ("k" in p ? { ...p, arg: go(p.arg) } : { ...p, value: go(p.value) }));
-        return props.every((p, i) => ("k" in p ? p.arg === (x.props[i] as { arg: unknown }).arg : p.value === (x.props[i] as { value: unknown }).value)) ? x : { ...x, props };
-      }
       case "seq": {
         const exprs = x.exprs.map(go);
         return exprs.every((e2, i) => e2 === x.exprs[i]) ? x : { ...x, exprs };
@@ -286,7 +283,7 @@ function substituteConstants(e: Expr, values: ReadonlyMap<string, Expr>): Expr {
         return exprs.every((e2, i) => e2 === x.exprs[i]) ? x : { ...x, exprs };
       }
       default:
-        return x; // lit, this, argumentsObject, func (separate frame), jsx, tagged
+        return mapExprChildren(x, go); // walkaudit-1130: every other kind (class, jsx, destructure, template, optional chain, ...) through the canonical child list; identity for lit, this, argumentsObject, func (separate frame)
     }
   };
   return go(e);

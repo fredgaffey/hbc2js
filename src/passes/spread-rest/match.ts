@@ -17,7 +17,7 @@
 // identity checks are built on: **every** run compares by resolved identity,
 // never by raw register name.
 import type { Expr, Param, Stmt } from "../ast.ts";
-import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, registerUses } from "../ast.ts";
+import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, registerUses, propParts } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type Element = { readonly kind: "lit"; readonly expr: Expr } | { readonly kind: "spread"; readonly source: Expr };
@@ -436,7 +436,7 @@ function findCopyRestArgsCalls(body: readonly Stmt[]): (Expr & { readonly k: "ca
         e.elements.forEach(visitExpr);
         return;
       case "object":
-        e.props.forEach((p) => visitExpr("k" in p ? p.arg : p.value));
+        e.props.forEach((p) => propParts(p).forEach((q) => visitExpr(q)));
         return;
       case "seq":
       case "template":
@@ -551,7 +551,7 @@ function freshRegisterName(F: FuncLike): string {
       const v = (e as unknown as Record<string, unknown>)[k];
       if (Array.isArray(v)) (v as Expr[]).forEach(walkE);
     }
-    if (e.k === "object") e.props.forEach((p) => walkE("k" in p ? p.arg : p.value));
+    if (e.k === "object") e.props.forEach((p) => propParts(p).forEach((q) => walkE(q)));
   };
   scan(F.body);
   return `r${max + 1}`;
