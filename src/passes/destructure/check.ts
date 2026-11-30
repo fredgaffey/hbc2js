@@ -42,11 +42,20 @@ function expand(pattern: Pattern, source: Expr): readonly Stmt[] {
   if (pattern.k === "parr") {
     const out: Stmt[] = [...tupleCall("__hbc_iterBegin", [source])];
     for (const el of pattern.elements) {
-      if (el.k === "hole" || el.k === "prest") {
-        // `prest`: v1 has no array-rest support in the matcher
-        // (docs/BUGS.md); kept for the `Pattern` type's completeness only.
+      if (el.k === "hole") {
         out.push(...tupleCall("__hbc_iterNext", [X, X]));
         continue;
+      }
+      if (el.k === "prest") {
+        // §8.1: one loop step, then the pc-tracked append and the standard
+        // abrupt-completion protocol (rethrow foreign pcs, close, rethrow).
+        // No close block follows: the loop runs the iterator to done.
+        out.push({ k: "expr", expr: { k: "assign", target: X, value: { k: "new", callee: { k: "ident", name: "Array" }, args: [{ k: "lit", text: "0" }] } } });
+        out.push(...tupleCall("__hbc_iterNext", [X, X]));
+        out.push({ k: "expr", expr: { k: "assign", target: { k: "member", obj: X, prop: X, computed: true }, value: X } });
+        out.push({ k: "throw", arg: X }, { k: "expr", expr: { k: "assign", target: { k: "ident", name: "__exc" }, value: X } });
+        out.push({ k: "expr", expr: { k: "call", callee: { k: "ident", name: "__hbc_iterClose" }, args: [X, { k: "lit", text: "true" }] } }, { k: "throw", arg: X });
+        return out;
       }
       out.push(...tupleCall("__hbc_iterNext", [X, X]));
       if (el.init !== undefined) out.push({ k: "expr", expr: el.init });
@@ -113,8 +122,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // §6 item 1: the canonical expansion of what was *written* must have the
   // same observable effect sequence as the matched run actually had.
   const matchedRun = before.slice(head, tailBefore);
-  const expected = JSON.stringify(effectSequence(expand(written.expr.pattern, written.expr.source)));
-  const actual = JSON.stringify(effectSequence(matchedRun));
+  // §8.1 R1: `__pc` stores are compared away on both sides — the recomputed
+  // `match` above already proved them unobservable (pcStoresInert).
+  const notPc = (e: { readonly k: string; readonly name?: string }): boolean => !(e.k === "assign" && e.name === "__pc");
+  const expected = JSON.stringify(effectSequence(expand(written.expr.pattern, written.expr.source)).filter(notPc));
+  const actual = JSON.stringify(effectSequence(matchedRun).filter(notPc));
   if (expected !== actual) return { ok: false, reason: "destructure changed the observable effect sequence" };
 
   // §6 item 5: no matched-run label survives as a break/continue target in

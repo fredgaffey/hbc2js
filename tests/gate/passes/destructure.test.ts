@@ -261,7 +261,19 @@ test("destructure: refuses a run containing a __pc write (pc-tracked-region)", (
   const L0 = body[0] as Extract<Stmt, { k: "labeled" }>;
   const withPc = { ...L0, body: [asg(id("__pc"), lit("0")), ...L0.body] };
   const patched = [withPc, ...body.slice(1)];
-  assert.equal(match(patched, { ...ctx, fnBody: patched }), null);
+  // §8.1 R1: the store is observable here — the run sits inside a try.
+  const fn: Stmt[] = [{ k: "try", block: patched, param: "e", handler: [] } as Stmt];
+  assert.equal(match(patched, { ...ctx, fnBody: fn }), null);
+});
+
+test("destructure: inert __pc stores (no enclosing try, every try has an entry store) are ignored (spec 16 §8.1 R1)", () => {
+  const body = firstTwoBody().slice();
+  const L0 = body[0] as Extract<Stmt, { k: "labeled" }>;
+  const patched = [{ ...L0, body: [asg(id("__pc"), lit("0")), ...L0.body] }, ...body.slice(1)];
+  assert.notEqual(match(patched, { ...ctx, fnBody: patched }), null);
+  // A try elsewhere without an entry store could observe the run's store: refuse.
+  const fn: Stmt[] = [...patched, { k: "try", block: [], param: "e", handler: [] } as Stmt];
+  assert.equal(match(patched, { ...ctx, fnBody: fn }), null);
 });
 
 test("destructure: refuses a plain-reads-only object run (no default, no rest)", () => {
@@ -404,18 +416,16 @@ for (const version of ["v98", "v99"]) {
   test(`destructure: 65-destructure-hole-rest (${version}) — skipMiddle's hole is recovered (discarded-value hole block)`, () => {
     const code = decompileFixture("65-destructure-hole-rest", version);
     assert.match(code, /\[\w+, , \w+\] = \w+;/);
-    assert.match(code, /= __hbc_iterBegin\(/); // headAndTail's rest is still raw
+    assert.doesNotMatch(code, /= __hbc_iterBegin\(/); // destr2-1130: headAndTail's rest is recovered too
   });
 }
 for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
-  test(`destructure: 65-destructure-hole-rest (${version}) — headAndTail's rest stays refused (pc-tracked-region, inherent to the append loop)`, () => {
+  test(`destructure: 65-destructure-hole-rest (${version}) — headAndTail's rest is recovered with its pc-tracked region (spec 16 §8.1)`, () => {
     const code = decompileFixture("65-destructure-hole-rest", version);
-    // Never a mis-rewrite: no `...ident] = ` array-rest pattern is ever
-    // written, and a raw, unrewritten `__hbc_iterBegin` call site survives
-    // (from `headAndTail`; `skipMiddle`'s own call is rewritten away at
-    // v84/v94/v96, so this is not double-counting that one).
-    assert.doesNotMatch(code, /\.\.\.\w+\] = /);
-    assert.match(code, /= __hbc_iterBegin\(/);
+    // destr2-1130: previously refused (pc-tracked-region); the append's
+    // try region is the standard close-on-abrupt-completion protocol.
+    assert.match(code, /\[\w+, \.\.\.\w+\] = \w+;/);
+    assert.doesNotMatch(code, /= __hbc_iterBegin\(/);
   });
 }
 
@@ -466,5 +476,22 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.match(code, /\[\w+, ,\] = \w+;|\[\w+, , \] = \w+;/);
     assert.match(code, /\[\w+, , \w+\] = \w+;/);
     assert.doesNotMatch(code, /= __hbc_iterBegin\(/);
+  });
+}
+
+// destr2-1130 (spec 16 §8.1): array rest is lowered with a pc-tracked try
+// region guarding only the append store (close-on-abrupt-completion); that
+// region is matched as part of the rest unit. Two leading holes fuse both
+// discarded steps into the v98/v99 prologue block. The top-level site in
+// the fixture stays refused (member targets, region spans past the pattern).
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`destructure: 521-destructure-pc-region (${version}) — rest after an element and double leading holes are recovered`, () => {
+    const code = decompileFixture("521-destructure-pc-region", version);
+    assert.match(code, /\[\w+, \.\.\.\w+\] = \w+;/);
+    assert.match(code, /\[\w+, , \.\.\.\w+\] = \w+;/);
+    assert.match(code, /\[, , \w+\] = \w+;/);
+    // Still lowered: the top-level site and `onlyRest`'s `[...t] = xs`
+    // (no element block at all: hermesc inlines the loop exit, §8.1 rule R6).
+    assert.equal(code.match(/= __hbc_iterBegin\(/g)?.length ?? 0, 2);
   });
 }

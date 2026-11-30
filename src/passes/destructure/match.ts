@@ -106,6 +106,8 @@ interface ArrayElement {
   readonly hole?: true;
   readonly target?: string; // absent iff `hole`
   readonly init?: Expr; // §2.2: a per-element default, direct-commit only
+  /** §2.4/§8.1: the trailing `...target` rest element. */
+  readonly rest?: true;
 }
 
 export interface ArrayPatternSite {
@@ -511,7 +513,7 @@ function parseHoleBlock(body: readonly Stmt[], label: string, rIter: string, rNe
  *  the prologue — `__hbc_iterBegin`, a discarded first step, then element
  *  1's whole element-block body (early guard, step, guard, commit) inside
  *  the same labeled block. */
-function parseHolePrologueBlock(body: readonly Stmt[], label: string, after: readonly Stmt[]): (Omit<ElementResult, "resolvedPrevTarget"> & { readonly source: Expr; readonly rIter: string; readonly rNextFn: string; readonly u0: Expr }) | null {
+function parseHolePrologueBlock(body: readonly Stmt[], label: string, after: readonly Stmt[]): (Omit<ElementResult, "resolvedPrevTarget"> & { readonly source: Expr; readonly rIter: string; readonly rNextFn: string; readonly u0: Expr; readonly secondHole?: true }) | null {
   let i = skipResets(body, 0);
   const begin = asCallAssign(body[i]!);
   if (begin === null || begin.callee !== "__hbc_iterBegin" || begin.args.length !== 1) return null;
@@ -525,7 +527,14 @@ function parseHolePrologueBlock(body: readonly Stmt[], label: string, after: rea
   const rest = body.slice(tail.next);
   if (tail.value !== null && !isDeadFrom([...body.slice(tail.valueAt + 1), ...after], 0, tail.value)) return null;
   const el = parseElementBlock(rest, label, rIter0, rNextFn, tail.doneSet, "");
-  if (el === null || el.rIterNew !== rIter0) return null;
+  if (el === null) {
+    // destr2-1130: `[, , c]` at v98/v99 — the second leading hole's whole
+    // hole-block body fuses into the prologue too.
+    const hole = parseHoleBlock(rest, label, rIter0, rNextFn, tail.doneSet, after);
+    if (hole === null) return null;
+    return { source: begin.args[0]!, rIter: rIter0, rNextFn, rawTarget: "", doneSet: hole.doneSet, rIterNew: rIter0, u: hole.u, u0: tail.u, secondHole: true };
+  }
+  if (el.rIterNew !== rIter0) return null;
   return { source: begin.args[0]!, rIter: rIter0, rNextFn, rawTarget: el.rawTarget, doneSet: el.doneSet, rIterNew: el.rIterNew, u: el.u, u0: tail.u };
 }
 
@@ -670,6 +679,250 @@ function liveSentinels(run: readonly Stmt[], us: readonly Expr[], fnBody: readon
   return out;
 }
 
+/** The emitter's pc range guard `if (!(__pc >= lo && __pc <= hi)) { throw p; }`
+ *  (re-derived here: a pass imports only the framework). */
+function pcGuardRange(s: Stmt | undefined, param: string): { readonly lo: string; readonly hi: string } | null {
+  if (s === undefined || s.k !== "if" || s.else.length !== 0) return null;
+  if (s.test.k !== "unary" || s.test.op !== "!") return null;
+  const inner = s.test.arg;
+  if (inner.k !== "logical" || inner.op !== "&&") return null;
+  const l = inner.left;
+  const r = inner.right;
+  if (l.k !== "bin" || l.op !== ">=" || !isIdent(l.left) || l.left.name !== "__pc" || l.right.k !== "lit") return null;
+  if (r.k !== "bin" || r.op !== "<=" || !isIdent(r.left) || r.left.name !== "__pc" || r.right.k !== "lit") return null;
+  if (s.then.length !== 1 || s.then[0]!.k !== "throw" || !isIdent(s.then[0]!.arg) || s.then[0]!.arg.name !== param) return null;
+  return { lo: l.right.text, hi: r.right.text };
+}
+
+function asPcStore(s: Stmt | undefined): string | null {
+  const a = s === undefined ? null : asIdentAssign(s);
+  return a !== null && a.name === "__pc" && a.value.k === "lit" ? a.value.text : null;
+}
+
+function isLitText(e: Expr, text: string): boolean {
+  return e.k === "lit" && e.text === text;
+}
+
+/** Every write of `name` in `stmts` (through labeled/if bodies) is `name = 1`,
+ *  and there is at least one. */
+function onlyWritesOne(stmts: readonly Stmt[], name: string): boolean {
+  let seen = 0;
+  let bad = false;
+  const walk = (xs: readonly Stmt[]): void => {
+    for (const x of xs) {
+      if (x.k === "labeled") walk(x.body);
+      else if (x.k === "if") {
+        walk(x.then);
+        walk(x.else);
+      } else {
+        const a = asIdentAssign(x);
+        if (a !== null && a.name === name) {
+          if (isLitText(a.value, "1")) seen++;
+          else bad = true;
+        } else if (identUses([x], name).writes > 0) bad = true;
+      }
+    }
+  };
+  walk(stmts);
+  return !bad && seen > 0;
+}
+
+/** The NewArray lowering: `new Array(0)` before `array-literal` runs, `[]` after. */
+function isFreshEmptyArray(e: Expr): boolean {
+  if (e.k === "array") return e.elements.length === 0;
+  return e.k === "new" && isIdent(e.callee) && e.callee.name === "Array" && e.args.length === 1 && isLitText(e.args[0]!, "0");
+}
+
+interface RestResult {
+  readonly target: string;
+  readonly resolvedPrevTarget: string | null;
+  readonly u: Expr;
+  /** The loop's scratch registers (index, index copy, value, done flags). */
+  readonly scratch: readonly string[];
+  /** The step register when it is not written `= 1` inside the rest block
+   *  itself (v84/v94 hoist it); the caller proves it from the run. */
+  readonly oneOutside: string | null;
+}
+
+/** destr2-1130, §8.1: the array rest unit (§2.4) including its pc-tracked
+ *  region. `Lr: { [real = prevStage;] arr = []; idx = 0; [one = 1;]
+ *  [flag copies] if (done) break Lr; while (true) { <tail>; [idx2 = idx;]
+ *  if (done') break Lr; [idx2 = idx;] try { __pc = k; arr[idx2] = v;
+ *  __pc = k2; idx = idx2 + one; continue; } catch (e) { if (!(__pc >= k &&
+ *  __pc <= k)) throw e; __exc = e; [rX = __exc;] Lc: { [rX = __exc;]
+ *  if (done') break Lc; [it copies] __hbc_iterClose(it, true); break Lc; }
+ *  throw rX; } } }`. The region guards exactly one statement — the append
+ *  onto the fresh array — and its handler is exactly the standard
+ *  close-if-not-done-then-rethrow protocol. */
+function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNextFn: string, prevDone: ReadonlySet<string>, prevStage: string): RestResult | null {
+  let i = 0;
+  let resolvedPrevTarget: string | null = null;
+  const head = asIdentAssign(body[0] ?? { k: "comment", text: "" });
+  if (prevStage !== "" && head !== null && isIdent(head.value) && head.value.name === prevStage) {
+    resolvedPrevTarget = head.name;
+    i = 1;
+  }
+  let arr: string | null = null;
+  let idx: string | null = null;
+  let one: string | null = null;
+  const doneLocal = new Set(prevDone);
+  for (; i < body.length; i++) {
+    const a = asIdentAssign(body[i]!);
+    if (a === null) break;
+    const c = asCopy(body[i]!);
+    if (c !== null && doneLocal.has(c.from)) doneLocal.add(c.to); // v96 interleaves the flag copy
+    else if (arr === null && isFreshEmptyArray(a.value)) arr = a.name;
+    else if (idx === null && isLitText(a.value, "0")) idx = a.name;
+    else if (one === null && isLitText(a.value, "1")) one = a.name;
+    else if (!isResetStmt(body[i]!)) break;
+  }
+  if (arr === null || idx === null) return null;
+  i = growEquivSet(body, i, doneLocal);
+  const g0 = asTailBreakGuard(body[i] ?? { k: "comment", text: "" }, label);
+  if (g0 === null || !isIdent(g0) || !doneLocal.has(g0.name)) return null;
+  const loop = body[i + 1];
+  if (loop === undefined || loop.k !== "while" || loop.label !== null || i + 2 !== body.length) return null;
+  if (loop.test !== undefined && !isLitText(loop.test, "true")) return null;
+  // The loop body carries pc stores of its own outside the try (§8.1 R1 view).
+  const lb = [...stripPcStores(loop.body.slice(0, -1)), ...loop.body.slice(-1)];
+  const tail = parseTail(lb, 0, rIter, rNextFn);
+  if (tail === null || tail.value === null || tail.rIterNew !== rIter) return null;
+  const doneSet = new Set(tail.doneSet);
+  let j = tail.next;
+  let idx2 = idx;
+  const takeIdxCopy = (): void => {
+    const c = asCopy(lb[j] ?? { k: "comment", text: "" });
+    if (idx2 === idx && c !== null && c.from === idx) {
+      idx2 = c.to;
+      j++;
+    }
+  };
+  takeIdxCopy();
+  const g1 = asTailBreakGuard(lb[j] ?? { k: "comment", text: "" }, label);
+  if (g1 === null || !isIdent(g1) || !doneSet.has(g1.name)) return null;
+  j++;
+  takeIdxCopy();
+  const tr = lb[j];
+  if (tr === undefined || tr.k !== "try" || j + 1 !== lb.length || tr.param === null || (tr.finalizer !== undefined && tr.finalizer.length > 0)) return null;
+  // Try block: exactly the append and the index bump, one pc store each.
+  const b = tr.block;
+  if (b.length !== 5) return null;
+  const k = asPcStore(b[0]);
+  if (k === null || asPcStore(b[2]) === null) return null;
+  const st = b[1]!;
+  if (st.k !== "expr" || st.expr.k !== "assign") return null;
+  const tgt = st.expr.target;
+  if (tgt.k !== "member" || !tgt.computed || !isIdent(tgt.obj) || tgt.obj.name !== arr || !isIdent(tgt.prop) || tgt.prop.name !== idx2) return null;
+  if (!isIdent(st.expr.value) || st.expr.value.name !== tail.value) return null;
+  const bump = asIdentAssign(b[3]!);
+  if (bump === null || bump.name !== idx || bump.value.k !== "bin" || bump.value.op !== "+" || !isIdent(bump.value.left) || bump.value.left.name !== idx2) return null;
+  const step = bump.value.right;
+  let oneOutside: string | null = null;
+  if (isIdent(step)) {
+    if (step.name !== one) oneOutside = step.name;
+  } else if (!isLitText(step, "1")) return null;
+  const cont = b[4]!;
+  if (cont.k !== "continue" || cont.label !== null) return null;
+  // Handler: guard on exactly [k, k], `__exc = e`, close-if-not-done, rethrow.
+  const h = stripPcStores(tr.handler);
+  const range = pcGuardRange(h[0], tr.param);
+  if (range === null || range.lo !== k || range.hi !== k) return null;
+  const exc = asIdentAssign(h[1] ?? { k: "comment", text: "" });
+  if (exc === null || exc.name !== "__exc" || !isIdent(exc.value) || exc.value.name !== tr.param) return null;
+  let hi = 2;
+  let rX: string | null = null;
+  const asExcRead = (s: Stmt | undefined): string | null => {
+    const a = s === undefined ? null : asIdentAssign(s);
+    return a !== null && isRegisterName(a.name) && isIdent(a.value) && a.value.name === "__exc" ? a.name : null;
+  };
+  const pre = asExcRead(h[hi]);
+  if (pre !== null) {
+    rX = pre;
+    hi++;
+  }
+  const lc = h[hi];
+  if (lc === undefined || lc.k !== "labeled" || hi + 2 !== h.length) return null;
+  const cb = lc.body;
+  let ci = 0;
+  if (rX === null) {
+    rX = asExcRead(cb[0]);
+    if (rX === null) return null;
+    ci = 1;
+  }
+  const g2 = asTailBreakGuard(cb[ci] ?? { k: "comment", text: "" }, lc.label);
+  if (g2 === null || !isIdent(g2) || !doneSet.has(g2.name)) return null;
+  ci++;
+  const iterEquiv = new Set<string>([rIter]);
+  ci = growEquivSet(cb, ci, iterEquiv);
+  const cl = cb[ci];
+  if (cl === undefined || cl.k !== "expr" || cl.expr.k !== "call" || !isIdent(cl.expr.callee) || cl.expr.callee.name !== "__hbc_iterClose") return null;
+  const ca = cl.expr.args;
+  if (ca.length !== 2 || !isIdent(ca[0]!) || !iterEquiv.has(ca[0]!.name) || !isLitText(ca[1]!, "true")) return null;
+  const cbk = cb[ci + 1];
+  if (cbk === undefined || cbk.k !== "break" || cbk.label !== lc.label || ci + 2 !== cb.length) return null;
+  const th = h[hi + 1]!;
+  if (th.k !== "throw" || !isIdent(th.arg) || th.arg.name !== rX) return null;
+  // Distinct roles: the rest array is never a loop scratch or threading register.
+  const scratch = [idx, idx2, tail.value, ...doneSet];
+  for (const r of [arr, idx, idx2, tail.value, ...(one !== null ? [one] : []), ...(oneOutside !== null ? [oneOutside] : [])]) {
+    if (!isRegisterName(r) || r === rIter || r === rNextFn) return null;
+  }
+  if ([idx, idx2, tail.value, one, oneOutside].includes(arr)) return null;
+  return { target: arr, resolvedPrevTarget, u: tail.u, scratch, oneOutside };
+}
+
+/** §8.1 R1: `__pc = n` stores are the emitter's exception-table cursor; a
+ *  store only matters to a handler that reads `__pc` before the next store.
+ *  Dropping the run's stores is sound iff the run is not nested inside any
+ *  try (block or handler) and every try in the function opens with its own
+ *  entry store (so no handler can observe a value written by the run). */
+function pcStoresInert(list: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): boolean {
+  const anchor = list[startIndex];
+  let ok = true;
+  const contains = (xs: readonly Stmt[]): boolean => {
+    for (const x of xs) {
+      if (x === anchor) return true;
+      for (const key of ["then", "else", "body", "block", "handler", "finalizer"] as const) {
+        const v = (x as unknown as Record<string, unknown>)[key];
+        if (Array.isArray(v) && contains(v as readonly Stmt[])) return true;
+      }
+      if (x.k === "switch") for (const c of x.cases) if (contains(c.body)) return true;
+    }
+    return false;
+  };
+  const walk = (xs: readonly Stmt[]): void => {
+    for (const x of xs) {
+      if (x.k === "try") {
+        if (asPcStore(x.block[0]) === null) ok = false;
+        if (contains(x.block) || contains(x.handler) || contains(x.finalizer ?? [])) ok = false;
+      }
+      for (const key of ["then", "else", "body", "block", "handler", "finalizer"] as const) {
+        const v = (x as unknown as Record<string, unknown>)[key];
+        if (Array.isArray(v)) walk(v as readonly Stmt[]);
+      }
+      if (x.k === "switch") for (const c of x.cases) walk(c.body);
+    }
+  };
+  walk(fnBody);
+  return ok;
+}
+
+/** Removes `__pc = n` stores from a block body (through labeled/if only). */
+function stripPcStores(body: readonly Stmt[]): readonly Stmt[] {
+  const out: Stmt[] = [];
+  for (const s of body) {
+    if (asPcStore(s) !== null) continue;
+    if (s.k === "labeled") out.push({ ...s, body: stripPcStores(s.body) });
+    else if (s.k === "if") out.push({ ...s, then: stripPcStores(s.then), else: stripPcStores(s.else) });
+    else out.push(s);
+  }
+  return out;
+}
+
+function hasPcStore(body: readonly Stmt[]): boolean {
+  return body.some((s) => asPcStore(s) !== null || (s.k === "labeled" && hasPcStore(s.body)) || (s.k === "if" && (hasPcStore(s.then) || hasPcStore(s.else))));
+}
+
 function noPcOrTry(body: readonly Stmt[]): boolean {
   for (const s of body) {
     if (s.k === "try") return false;
@@ -680,7 +933,32 @@ function noPcOrTry(body: readonly Stmt[]): boolean {
   return true;
 }
 
-function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): ArrayPatternSite | null {
+function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): ArrayPatternSite | null {
+  const raw0 = rawList[startIndex]!;
+  if (raw0.k !== "labeled") return null;
+  // §8.1 R1: view the run with its inert pc stores removed (indices unchanged).
+  let list = rawList;
+  if (hasPcStore(raw0.body)) {
+    if (!pcStoresInert(rawList, startIndex, fnBody)) return null; // pc-tracked-region
+    list = rawList.map((s, k) => (k >= startIndex && s.k === "labeled" ? { ...s, body: stripPcStores(s.body) } : s));
+  }
+  // §8.1 R5: v84/v94/v96 hoist the rest loop's step constant (`rK = 1`) into
+  // the prologue's leading loads; view it out, and only accept it back as
+  // the rest unit's own step register (finishRest).
+  const hoisted: string[] = [];
+  {
+    const b0 = list[startIndex] as Extract<Stmt, { k: "labeled" }>;
+    const kept: Stmt[] = [];
+    let h = 0;
+    for (; h < b0.body.length; h++) {
+      const x = b0.body[h]!;
+      const a = asIdentAssign(x);
+      if (a !== null && isRegisterName(a.name) && a.value.k === "lit" && /^[0-9]+$/.test(a.value.text)) hoisted.push(a.name);
+      else if (isResetStmt(x)) kept.push(x);
+      else break;
+    }
+    if (hoisted.length > 0) list = list.map((s, k) => (k === startIndex ? { ...b0, body: [...kept, ...b0.body.slice(h)] } : s));
+  }
   const first = list[startIndex]!;
   if (first.k !== "labeled") return null;
   let pro = parsePrologueBlock(first.body, first.label);
@@ -698,16 +976,18 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
       if (!isUndefinedSentinel(hpro.u0, fnBody)) return null; // not-undefined-guard
       sentinels.push(hpro.u0);
       elements.push({ hole: true });
+      if (hpro.secondHole === true) elements.push({ hole: true });
       pro = hpro;
     }
   }
   if (!noPcOrTry(first.body)) return null; // pc-tracked-region
-  if (!isRegisterName(pro.rawTarget)) return null; // non-register-target
+  const proResolved = elements.length === 2 && elements[1]!.hole === true;
+  if (!proResolved && !isRegisterName(pro.rawTarget)) return null; // non-register-target
   if (!isUndefinedSentinel(pro.u, fnBody)) return null; // not-undefined-guard
   let prevDone = pro.doneSet;
   // `null` once the latest position is already resolved (a v98/v99 hole
   // block binds nothing, so there is no staged value pending).
-  let prevStage: string | null = pro.rawTarget;
+  let prevStage: string | null = proResolved ? null : pro.rawTarget;
   let prevInit = proInit;
   sentinels.push(pro.u);
   let idx = startIndex + 1;
@@ -760,6 +1040,9 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
   // close block staged it away, is a hole, or is direct (`resolvePending`).
   const closeStmt = list[idx];
   if (closeStmt === undefined || closeStmt.k !== "labeled") return null; // close-shape
+  const rest = parseRestBlock(closeStmt.body, closeStmt.label, rIter, rNextFn, prevDone, prevStage ?? "");
+  if (rest !== null) return finishRest(list, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted);
+  if (hoisted.length > 0) return null; // broken-threading: a constant load the pattern does not own
   const closeParse = parseCloseBlock(closeStmt.body, closeStmt.label, prevDone, prevStage ?? "", rIter);
   if (closeParse === null) return null; // close-shape
   if (!noPcOrTry(closeStmt.body)) return null;
@@ -786,6 +1069,43 @@ function matchArray(list: readonly Stmt[], startIndex: number, fnBody: readonly 
     if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
   }
   return { kind: "array", startIndex, endIndex, source: pro.source, elements, rIter, rNextFn, restore: liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody) };
+}
+
+/** §8.1: completes an array site whose last unit is the rest block at
+ *  `list[idx]` (no close block follows: the loop exhausts the iterator). */
+function finishRest(list: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[]): ArrayPatternSite | null {
+  if (hoisted.some((h) => h !== rest.oneOutside)) return null; // broken-threading
+  if (!isUndefinedSentinel(rest.u, fnBody)) return null; // not-undefined-guard
+  const elements = [...elems];
+  if (prevStage !== null) {
+    const pending = resolvePending(list, idx, prevStage, rest.resolvedPrevTarget, prevInit);
+    if (pending === null) return null; // broken-threading
+    elements.push(pending);
+  }
+  elements.push({ rest: true, target: rest.target });
+  for (const el of elements) if (el.hole !== true && (el.target === undefined || !isRegisterName(el.target))) return null; // non-register-target
+  // The loop steps last, so no earlier block may rewrite rNextFn (the
+  // run-relative recycle allowance does not apply): check the element
+  // blocks with the loop's step appended.
+  const stepMarker: Stmt = { k: "expr", expr: { k: "assign", target: { k: "ident", name: "__t" }, value: { k: "call", callee: { k: "ident", name: "__hbc_iterNext" }, args: [] } } };
+  if (!threadingIntact([...list.slice(startIndex, idx), stepMarker], rIter, rNextFn)) return null; // broken-threading
+  // The step register hoisted out of the rest block must provably be 1
+  // within the run (every write in the earlier blocks is `= 1`).
+  // It is deleted with the run, so nothing outside the run may read it.
+  if (rest.oneOutside !== null) {
+    const rawRun = rawList.slice(startIndex, idx + 1);
+    if (!onlyWritesOne(rawList.slice(startIndex, idx), rest.oneOutside)) return null; // broken-threading
+    if (identUses(fnBody, rest.oneOutside).reads !== identUses(rawRun, rest.oneOutside).reads) return null; // state-escapes
+  }
+  const endIndex = idx + 1;
+  const afterDefUse = defUse(list.slice(endIndex));
+  for (const reg of [rIter, rNextFn, ...rest.scratch]) {
+    const du = afterDefUse.get(reg);
+    if (du === undefined) continue;
+    const firstDef = du.defs.length === 0 ? Infinity : Math.min(...du.defs);
+    if (du.reads.some((r) => r < firstDef)) return null; // state-escapes
+  }
+  return { kind: "array", startIndex, endIndex, source, elements, rIter, rNextFn, restore: liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1003,7 +1323,7 @@ export function match(list: readonly Stmt[], ctx: PassContext): DestructureMatch
 
 export function buildPattern(site: DestructureSite): Pattern {
   if (site.kind === "array") {
-    const elements: PatternElement[] = site.elements.map((e) => (e.hole === true ? { k: "hole" } : { k: "pel", target: { k: "pid", name: e.target! }, ...(e.init !== undefined ? { init: e.init } : {}) }));
+    const elements: PatternElement[] = site.elements.map((e) => (e.hole === true ? { k: "hole" } : e.rest === true ? { k: "prest", target: { k: "pid", name: e.target! } } : { k: "pel", target: { k: "pid", name: e.target! }, ...(e.init !== undefined ? { init: e.init } : {}) }));
     return { k: "parr", elements };
   }
   const propsOut: { readonly key: string; readonly value: PatternElement }[] = site.props.map((p) => ({ key: p.key, value: { k: "pel" as const, target: { k: "pid" as const, name: p.target }, ...(p.init !== undefined ? { init: p.init } : {}) } }));
