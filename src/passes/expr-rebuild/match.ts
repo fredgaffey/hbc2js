@@ -834,6 +834,19 @@ function derivedCtorFrame(ctx: PassContext): boolean {
  *  accepts one), so a stale entry can cost a fold but never soundness. */
 const rejectedCandidates = new WeakMap<Stmt, readonly Stmt[]>();
 
+/** The `after` the prefilter built and accepted for a returned site. The
+ *  pass's `rewrite` hands back this exact array (`rewrite` is a pure
+ *  function of the site, so it is the same tree), which lets the driver's
+ *  `check` reuse the prefilter's `expressionOnlyCheck` walk instead of
+ *  redoing it (`pendingDry` in src/passes/ast.ts, perf2-1130). */
+const prefilteredAfter = new WeakMap<ExprRebuildMatch, readonly Stmt[]>();
+export function rewritePrefiltered(site: ExprRebuildMatch): readonly Stmt[] {
+  const hit = prefilteredAfter.get(site);
+  if (hit === undefined) return rewrite(site);
+  prefilteredAfter.delete(site);
+  return hit;
+}
+
 function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext): boolean {
   const { i, j } = site.data;
   const list = site.root;
@@ -841,7 +854,10 @@ function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext): b
   const prior = rejectedCandidates.get(list[i]!);
   if (prior !== undefined && prior.length === window.length && prior.every((s, k) => s === window[k])) return false;
   const after = rewrite(site);
-  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx), dryRun: true, carryRewrittenFirstDef: true }).ok) return true;
+  if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx), dryRun: true, carryRewrittenFirstDef: true }).ok) {
+    prefilteredAfter.set(site, after);
+    return true;
+  }
   rejectedCandidates.set(list[i]!, window);
   return false;
 }

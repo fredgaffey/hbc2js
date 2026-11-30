@@ -2260,16 +2260,60 @@ function namesTouching(list: readonly Stmt[]): ReadonlySet<string> {
 function incrementalReadBeforeDef(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, dry = false, rewritten = false): string | null {
   if (!dry) return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, null, rewritten);
   const saved: Array<readonly [Stmt, number | undefined]> = [];
+  dryWalkResult = null;
   try {
     return incrementalReadBeforeDefIn(before, after, head, tailBefore, tailAfter, carry, saved, rewritten);
   } finally {
     const { posOf } = keyedDefUseCache.get(before)!;
+    const walked = dryWalkResult as DryWalk | null;
+    if (walked !== null) {
+      // Remember the keys the discarded walk assigned, so an accepting
+      // non-dry call on the very same pair can replay them (`pendingDry`).
+      const assigns: Array<readonly [Stmt, number]> = [];
+      for (const [st] of saved) assigns.push([st, posOf.get(st)!]);
+      dryWalkResult = { ...walked, saved, assigns };
+    }
     for (let k = saved.length - 1; k >= 0; k--) {
       const [st, old] = saved[k]!;
       if (old === undefined) posOf.delete(st);
       else posOf.set(st, old);
     }
   }
+}
+
+/** What a dry incremental walk computed for `after`, captured so the
+ *  expr-rebuild prefilter's accepted candidate need not be judged twice
+ *  (perf2-1130): the stage-B driver runs `check` -- the same
+ *  `expressionOnlyCheck`, non-dry -- on the very same `(before, after)`
+ *  array pair straight after `match` returns it. Both trees are immutable
+ *  and the verdict is a pure function of them; the only difference a
+ *  non-dry call makes is the cache state it leaves behind, which is exactly
+ *  `assigns` + `entry`, replayed by `commitPendingDry`. */
+interface DryWalk {
+  readonly beforeEntry: KeyedEntry;
+  readonly entry: KeyedEntry;
+  readonly saved: ReadonlyArray<readonly [Stmt, number | undefined]>;
+  readonly assigns: ReadonlyArray<readonly [Stmt, number]>;
+}
+let dryWalkResult: DryWalk | null = null;
+interface PendingDry extends DryWalk {
+  readonly before: readonly Stmt[];
+  readonly after: readonly Stmt[];
+  readonly carry: boolean;
+  readonly rewritten: boolean;
+}
+let pendingDry: PendingDry | null = null;
+
+/** Replays an accepted dry walk as if the non-dry walk had just run, when
+ *  the shared cache is provably still in the state the dry walk saw (same
+ *  `before` entry, every key it touched back at its saved value). */
+function commitPendingDry(p: PendingDry): boolean {
+  if (keyedDefUseCache.get(p.before) !== p.beforeEntry || keyedDefUseCache.has(p.after)) return false;
+  const { posOf } = p.beforeEntry;
+  for (const [st, old] of p.saved) if (posOf.get(st) !== old) return false;
+  for (const [st, key] of p.assigns) posOf.set(st, key);
+  keyedDefUseCache.set(p.after, p.entry);
+  return true;
 }
 
 function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stmt[], head: number, tailBefore: number, tailAfter: number, carry: boolean, saved: Array<readonly [Stmt, number | undefined]> | null, rewritten: boolean): string | null {
@@ -2356,6 +2400,7 @@ function incrementalReadBeforeDefIn(before: readonly Stmt[], after: readonly Stm
     if (entry !== undefined && isViolating(entry)) violating.add(name);
   }
   if (saved === null) keyedDefUseCache.set(after, { du: merged, posOf, violating }); // same lineage: `posOf` is carried forward, not copied
+  else dryWalkResult = { beforeEntry: keyedDefUseCache.get(before)!, entry: { du: merged, posOf, violating }, saved: [], assigns: [] };
   // Only a violation the rewrite introduced refuses (docs/specs/passes/
   // 04-call-shape.md section 10, >3-argument `f.call`): a name already read
   // before its first def in `before` (a register live into this list, then
@@ -2488,6 +2533,11 @@ export interface ExpressionOnlyOptions {
 
 export function expressionOnlyCheck(before: readonly Stmt[], after: readonly Stmt[], opts: ExpressionOnlyOptions = {}): CheckResult {
   const carry = opts.carryLiveIn ?? true;
+  const rewritten = carry && opts.carryRewrittenFirstDef === true;
+  const dry = opts.dryRun === true;
+  const pending = pendingDry;
+  pendingDry = null;
+  if (!dry && pending !== null && _expressionOnlyCheckDiffProbe === null && pending.before === before && pending.after === after && pending.carry === carry && pending.rewritten === rewritten && commitPendingDry(pending)) return { ok: true };
   // `effectSequence` is concatenative (`visitStmts` is a plain left-to-right
   // walk with no state carried between statements), so
   // `effectSequence(before) === effects(before[0,h)) ++ effects(before[h,tb))
@@ -2515,10 +2565,13 @@ export function expressionOnlyCheck(before: readonly Stmt[], after: readonly Stm
   const eb = JSON.stringify(effectSequence(before.slice(head, tailBefore)));
   const ea = JSON.stringify(effectSequence(after.slice(head, tailAfter)));
   if (eb !== ea) return { ok: false, reason: "the rewrite changed the observable effect sequence" };
-  const rewritten = carry && opts.carryRewrittenFirstDef === true;
-  const violation = incrementalReadBeforeDef(before, after, head, tailBefore, tailAfter, carry, opts.dryRun === true, rewritten);
+  if (dry) dryWalkResult = null;
+  const violation = incrementalReadBeforeDef(before, after, head, tailBefore, tailAfter, carry, dry, rewritten);
   if (_expressionOnlyCheckDiffProbe !== null) _expressionOnlyCheckDiffProbe(before, after, readBeforeDefBruteForceReference(before, after, carry, rewritten), violation);
   if (violation !== null) return { ok: false, reason: `${violation} is read before its first def in the rewrite` };
+  const walked = dryWalkResult as DryWalk | null;
+  if (dry && walked !== null && _expressionOnlyCheckDiffProbe === null) pendingDry = { ...walked, before, after, carry, rewritten };
+  dryWalkResult = null;
   return { ok: true };
 }
 

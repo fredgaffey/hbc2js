@@ -1,9 +1,8 @@
 import type { Stmt } from "../ast.ts";
 import type { Pass } from "../types.ts";
 import { check } from "./check.ts";
-import { match } from "./match.ts";
+import { match, rewritePrefiltered } from "./match.ts";
 import type { ExprRebuildSite } from "./match.ts";
-import { rewrite } from "./rewrite.ts";
 
 /** `rN = E; …; use(rN)` -> `…; use(E)` (and dead-store/self-move cleanup) —
  *  docs/LOWERING-CATALOGUE.md row R1. First in stage B (PL-11): every other
@@ -15,6 +14,6 @@ export const exprRebuild: Pass<readonly Stmt[], ExprRebuildSite> = {
   targets: ["19-var-hoisting", "02-while-loop", "01-if-else-chain"],
   catalogue: ["R1"],
   match,
-  rewrite,
+  rewrite: rewritePrefiltered,
   check,
 };
