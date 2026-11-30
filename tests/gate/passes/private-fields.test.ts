@@ -472,3 +472,53 @@ test("private-fields lift rule: an install becomes a field initialiser only when
   out = run([{ k: "if", test: id("c"), then: [install(lit("1"))], else: [] }]);
   assert.deepEqual(out.initExpr, id("undefined"));
 });
+
+// ---------------------------------------------------------------------------
+// Comma-expression copy of the symbol (spec 24 section 1.7, "comma copies",
+// 2026-11-30). hermesc loads the symbol into a register on the one branch
+// that reads the field, so the decompiled read is `a ?? (r2 = _e0_0,
+// __hbc_privGet(r3, r2))`: the copy is a sequence element, not a statement,
+// and `step`'s whole-statement alias rule never saw it -- the name refused as
+// an escape. Fixture 680 is that shape. The def-use rule for the copy
+// register: every read of it in the expression is a later element of the
+// same sequence, it is written nowhere else there, and no read after the
+// statement is reachable from the copy.
+// ---------------------------------------------------------------------------
+for (const version of ["v98", "v99"] as const) {
+  test(`private-fields comma copy: 680-private-field-comma-copy ${version} folds #fallback read inside \`??\``, () => {
+    const on = fixtureJs("680-private-field-comma-copy", version, "on");
+    assert.doesNotMatch(on, /Symbol\("#fallback"\)/, "#fallback must fold");
+    assert.doesNotMatch(on, /\(r\w+ = _e\d+_\d+, /, "the comma copy must be gone");
+    assert.match(on, /\?\? \w+\.#fallback/);
+  });
+  const expected = readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", "680-private-field-comma-copy", "expected.txt"), "utf8");
+  for (const mode of ["none", "on"] as const) {
+    test(`private-fields comma copy: 680 ${version} --passes=${mode} prints expected.txt`, async () => assert.equal(await runPrint(fixtureJs("680-private-field-comma-copy", version, mode)), expected));
+  }
+}
+
+test("private-fields comma copy: def-use for the copy register (folds only when no other read is reachable)", async () => {
+  const { foldInBody } = (await import("../../../src/passes/private-fields/match.ts")) as Any;
+  const priv = (obj: Any, key: Any): Any => ({ k: "call", callee: id("__hbc_privGet"), args: [obj, key] });
+  const seq = (...exprs: Any[]): Any => ({ k: "seq", exprs });
+  const read = (reg: string): Any => ({ k: "bin", op: "??", left: id("g"), right: seq(setReg(reg, id("_e0_0")).expr, priv(id("r3"), id(reg))) });
+  const ret = (e: Any): Any => ({ k: "return", arg: e });
+  const run = (body: Any[]): Any => foldInBody(body, "_e0_0", "#x", false);
+  // The fixture-680 shape, alone and with the register recycled afterwards.
+  for (const body of [[ret(read("r2"))], [setReg("r9", read("r2")), setReg("r2", id("q")), leak("r2"), ret(id("r9"))]]) {
+    const out = run(body);
+    assert.notEqual(out, null, "must fold");
+    const printed = JSON.stringify(out.body);
+    assert.equal(printed.includes('"_e0_0"'), false, "the copy must be gone");
+    assert.ok(printed.includes('"text":"#x"'), "the read must become .#x");
+  }
+  const refuse: Record<string, Any[]> = {
+    "register read after the statement": [setReg("r9", read("r2")), leak("r2")],
+    "read after the statement on a later path": [setReg("r9", read("r2")), { k: "if", test: id("c"), then: [leak("r2")], else: [] }],
+    "read in a loop body that re-enters": [{ k: "while", label: null, test: id("c"), body: [leak("r2"), setReg("r9", read("r2"))] }],
+    "read before the copy in the same expression": [ret({ k: "bin", op: "+", left: { k: "call", callee: id("f"), args: [id("r2")] }, right: read("r2") })],
+    "a second write in the sequence": [ret(seq(setReg("r2", id("_e0_0")).expr, setReg("r2", id("q")).expr, priv(id("r3"), id("r2"))))],
+    "a non-access read in the sequence": [ret(seq(setReg("r2", id("_e0_0")).expr, { k: "call", callee: id("leak"), args: [id("r2")] }))],
+  };
+  for (const [what, body] of Object.entries(refuse)) assert.equal(run(body), null, `${what}: must refuse`);
+});

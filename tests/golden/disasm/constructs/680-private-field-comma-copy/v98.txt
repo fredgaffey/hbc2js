@@ -1,0 +1,130 @@
+; hbc2js disassembly of 680-private-field-comma-copy/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=19 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=dbg,overflowed  @0x00000194 size=314
+  0000  CreateFunctionEnvironment r3, 2
+  0003  CreatePrivateName    r5, s11 "#fallback"
+  0009  StoreToEnvironment   r3, 0, r5
+  000d  CreatePrivateName    r9, s12 "#store"
+  0013  StoreToEnvironment   r3, 1, r9
+  0017  CreateBaseClass      r4, r6, r3, 1
+  001d  Mov                  r7, r6
+  0020  LoadConstString      r8, s17 "put"
+  0024  CreateClosure        r6, r3, f2 "put"
+  0029  DefineOwnByVal       r7, r6, r8, 0
+  002e  LoadConstString      r6, s10 "lookup"
+  0032  CreateClosure        r3, r3, f3 "lookup"
+  0037  DefineOwnByVal       r7, r3, r6, 0
+  003c  GetByIdShort         r3, r4, #c0, s16 "prototype"
+  0041  NewObjectWithParent  r6, r3
+  0044  PrivateIsIn          r1, r5, r6, r0
+  0049  JmpTrueLong          L2, r1
+  004f  LoadConstUndefined   r2
+  0051  AddOwnPrivateBySym   r6, r2, r5
+  0055  GetGlobalObject      r7
+  0057  TryGetById           r3, r7, #c1, s13 "Map"
+  005d  CreateThisForNew     r8, r3, 0
+  0061  Mov                  r17, r8
+  0064  Construct            r3, r3, 1
+  0068  SelectObject         r3, r8, r3
+  006c  AddOwnPrivateBySym   r6, r3, r9
+  0070  LoadConstString      r3, s7 "none"
+  0074  PutOwnPrivateBySym   r6, r3, 1, r5
+  0079  GetByIdShort         r3, r6, #c2, s17 "put"
+  007e  LoadConstUInt8       r0, 1
+  0081  LoadConstString      r10, s2 "a"
+  0085  Call3                r6, r3, r6, r10, r0
+  008b  GetByIdShort         r3, r6, #c2, s17 "put"
+  0090  LoadConstZero        r0
+  0092  LoadConstString      r8, s4 "b"
+  0096  Call3                r3, r3, r6, r8, r0
+  009c  TryGetById           r12, r7, #c3, s14 "print"
+  00a2  GetByIdShort         r6, r3, #c4, s10 "lookup"
+  00a7  Call2                r15, r6, r3, r10
+  00ac  GetByIdShort         r6, r3, #c4, s10 "lookup"
+  00b1  Call2                r14, r6, r3, r8
+  00b6  GetByIdShort         r8, r3, #c4, s10 "lookup"
+  00bb  LoadConstString      r6, s9 "z"
+  00bf  Call2                r13, r8, r3, r6
+  00c4  LoadConstString      r16, s6 "lookup:"
+  00c8  LoadConstUndefined   r17
+  00ca  Call                 r6, r12, 5
+  00ce  TryGetById           r6, r7, #c3, s14 "print"
+  00d4  GetByIdShort         r8, r4, #c0, s16 "prototype"
+  00d9  NewObjectWithParent  r8, r8
+  00dc  PrivateIsIn          r1, r5, r8, r2
+  00e1  JmpTrue              L1, r1
+  00e4  AddOwnPrivateBySym   r8, r2, r5
+  00e8  TryGetById           r7, r7, #c1, s13 "Map"
+  00ee  CreateThisForNew     r10, r7, 0
+  00f2  Mov                  r17, r10
+  00f5  Construct            r7, r7, 1
+  00f9  SelectObject         r7, r10, r7
+  00fd  AddOwnPrivateBySym   r8, r7, r9
+  0101  LoadConstUInt8       r0, 42
+  0104  PutOwnPrivateBySym   r8, r0, 1, r5
+  0109  GetByIdShort         r7, r8, #c4, s10 "lookup"
+  010e  LoadConstString      r5, s8 "q"
+  0112  Call2                r15, r7, r8, r5
+  0117  InstanceOf           r13, r3, r4
+  011b  LoadConstString      r16, s3 "again:"
+  011f  TypeOf               r14, r3
+  0122  LoadConstUndefined   r17
+  0124  Call                 r3, r6, 5
+  0128  Ret                  r3
+L1:
+  012a  LoadConstString      r16, s1 "Cannot initialize private field …"
+  012e  CallBuiltin          r3, b44 "throwTypeError", 2
+L2:
+  0132  LoadConstString      r16, s1 "Cannot initialize private field …"
+  0136  CallBuiltin          r3, b44 "throwTypeError", 2
+
+function #1 "Cache"  params=2 frame=16 env=0 flags=strict,dbg,overflowed,ctor  @0x000002ce size=80
+  0000  GetParentEnvironment r4, 0
+  0003  GetNewTarget         r1
+  0005  GetByIdShort         r1, r1, #c0, s16 "prototype"
+  000a  NewObjectWithParent  r1, r1
+  000d  LoadFromEnvironment  r3, r4, 0
+  0011  PrivateIsIn          r0, r3, r1, r0
+  0016  JmpTrue              L1, r0
+  0019  LoadParam            r2, 1
+  001c  LoadConstUndefined   r0
+  001e  AddOwnPrivateBySym   r1, r0, r3
+  0022  LoadFromEnvironment  r5, r4, 1
+  0026  GetGlobalObject      r4
+  0028  TryGetById           r4, r4, #c1, s13 "Map"
+  002e  CreateThisForNew     r6, r4, 0
+  0032  Mov                  r8, r6
+  0035  Construct            r4, r4, 1
+  0039  SelectObject         r4, r6, r4
+  003d  AddOwnPrivateBySym   r1, r4, r5
+  0041  PutOwnPrivateBySym   r1, r2, 1, r3
+  0046  Ret                  r1
+L1:
+  0048  LoadConstString      r7, s1 "Cannot initialize private field …"
+  004c  CallBuiltin          r1, b44 "throwTypeError", 2
+
+function #2 "put"  params=3 frame=15 env=0 flags=strict,dbg,overflowed,nc  @0x0000031e size=34
+  0000  LoadParam            r0, 0
+  0003  GetParentEnvironment r1, 0
+  0006  LoadFromEnvironment  r1, r1, 1
+  000a  GetOwnPrivateBySym   r4, r0, 0, r1
+  000f  GetByIdShort         r3, r4, #c0, s18 "set"
+  0014  LoadParam            r2, 2
+  0017  LoadParam            r1, 1
+  001a  Call3                r1, r3, r4, r1, r2
+  0020  Ret                  r0
+
+function #3 "lookup"  params=2 frame=15 env=0 flags=strict,dbg,overflowed,nc  @0x00000340 size=45
+  0000  LoadParam            r3, 0
+  0003  GetParentEnvironment r2, 0
+  0006  LoadFromEnvironment  r1, r2, 1
+  000a  GetOwnPrivateBySym   r5, r3, 0, r1
+  000f  GetByIdShort         r4, r5, #c0, s15 "get"
+  0014  LoadParam            r1, 1
+  0017  Call2                r1, r4, r5, r1
+  001c  LoadConstNull        r0
+  001e  JNotEqual            L1, r1, r0
+  0022  LoadFromEnvironment  r2, r2, 0
+  0026  GetOwnPrivateBySym   r1, r3, 1, r2
+L1:
+  002b  Ret                  r1

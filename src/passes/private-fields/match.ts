@@ -30,7 +30,7 @@
 // which would (wrongly) call a register that held a *different* private name
 // earlier in the same list an alias of this one too.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, identUsesMany, isHelperCall, mapStmts, walk } from "../ast.ts";
+import { identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { brandSymbolName, foldMethods, methodFns } from "./methods.ts";
 
@@ -309,7 +309,44 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
    *  the whole of any other statement's own expressions via `mapExpr`). Marks
    *  every recognised-shape key as consumed, flags an escape for any other
    *  reference to a live alias, and returns the rewritten node. */
-  function processExpr(e: Expr, aliases: ReadonlySet<string>, regs: ReadonlyMap<string, Expr>, assignTarget: Expr | null): Expr {
+  function processExpr(e0: Expr, aliasesIn: ReadonlySet<string>, regs: ReadonlyMap<string, Expr>, assignTarget0: Expr | null, stmt: Stmt | null = null): Expr {
+    // Comma copies (spec 24 section 1.7, "comma copies"): `(r = <alias>,
+    // ..., __hbc_privGet(o, r))` inside a plain statement `stmt`. The copy is
+    // dropped and `r` read as an alias in the rest of that sequence, when the
+    // def-use rule holds: `r` is written exactly once in the statement (the
+    // copy), every read of it there is a later element of the same sequence
+    // (so it runs after the copy and sees the symbol), and no read after the
+    // statement is reachable from the copy (`copyDead`).
+    const copyRegs = new Set<string>();
+    if (stmt !== null) {
+      walk([{ k: "expr", expr: e0 }], {
+        expr: (n) => {
+          if (n.k !== "seq") return;
+          for (let j = 0; j < n.exprs.length - 1; j++) {
+            const x = n.exprs[j]!;
+            if (x.k !== "assign" || !isIdent(x.target) || !isIdent(x.value) || !aliasesIn.has(x.value.name)) continue;
+            const r = x.target.name;
+            if (!isRegisterName(r) || aliasesIn.has(r)) continue;
+            const all = identUses([stmt], r);
+            const tail = identUses(n.exprs.slice(j + 1).map((t) => ({ k: "expr", expr: t }) as Stmt), r);
+            if (all.writes === 1 && tail.writes === 0 && all.reads === tail.reads && all.nested === 0 && copyDead(r)) copyRegs.add(r);
+          }
+        },
+      });
+    }
+    let e = e0;
+    let assignTarget = assignTarget0;
+    let aliases = aliasesIn;
+    if (copyRegs.size > 0) {
+      const isCopy = (x: Expr): boolean => x.k === "assign" && isIdent(x.target) && copyRegs.has(x.target.name) && isIdent(x.value) && aliasesIn.has(x.value.name);
+      e = mapExprFully(e0, (n) => {
+        if (n.k !== "seq" || !n.exprs.some(isCopy)) return n;
+        const kept = n.exprs.filter((x) => !isCopy(x));
+        return kept.length === 1 ? kept[0]! : { ...n, exprs: kept };
+      });
+      if (assignTarget0 !== null && e0.k === "assign" && e0.target === assignTarget0 && e.k === "assign") assignTarget = e.target;
+      aliases = new Set([...aliasesIn, ...copyRegs]);
+    }
     const consumed = new Set<Expr>();
     walk([{ k: "expr", expr: e }], {
       expr: (n) => {
@@ -422,19 +459,19 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
           return { stmt: s, aliasesOut: nextAliases, regsOut: nextRegs };
         }
       }
-      const expr = processExpr(s.expr, aliases, regs, assignTarget);
+      const expr = processExpr(s.expr, aliases, regs, assignTarget, s);
       return { stmt: expr === s.expr ? s : { ...s, expr }, aliasesOut: nextAliases, regsOut: nextRegs };
     }
     if (s.k === "init") {
-      const value = processExpr(s.value, aliases, regs, null);
+      const value = processExpr(s.value, aliases, regs, null, s);
       return { stmt: value === s.value ? s : { ...s, value }, aliasesOut: nextAliases, regsOut: nextRegs };
     }
     if (s.k === "return") {
-      const arg = s.arg === null ? null : processExpr(s.arg, aliases, regs, null);
+      const arg = s.arg === null ? null : processExpr(s.arg, aliases, regs, null, s);
       return { stmt: arg === s.arg ? s : { ...s, arg }, aliasesOut: nextAliases, regsOut: nextRegs };
     }
     if (s.k === "throw") {
-      const arg = processExpr(s.arg, aliases, regs, null);
+      const arg = processExpr(s.arg, aliases, regs, null, s);
       return { stmt: arg === s.arg ? s : { ...s, arg }, aliasesOut: nextAliases, regsOut: nextRegs };
     }
     // A function DECLARED in this body (spec 24 section 1.7, "nested
@@ -465,11 +502,21 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
     return { stmt: s, aliasesOut: nextAliases, regsOut: nextRegs };
   }
 
-  function fold(stmts: readonly Stmt[], aliasesIn: ReadonlySet<string>, regsIn: ReadonlyMap<string, Expr>): { readonly stmts: readonly Stmt[]; readonly aliasesOut: ReadonlySet<string>; readonly regsOut: ReadonlyMap<string, Expr> } {
+  function fold(stmts: readonly Stmt[], aliasesIn: ReadonlySet<string>, regsIn: ReadonlyMap<string, Expr>, loop: Stmt | null = null): { readonly stmts: readonly Stmt[]; readonly aliasesOut: ReadonlySet<string>; readonly regsOut: ReadonlyMap<string, Expr> } {
+    const frame = { stmts, at: -1, loop };
+    frames.push(frame);
+    try {
+      return foldList(stmts, aliasesIn, regsIn, frame);
+    } finally {
+      frames.pop();
+    }
+  }
+  function foldList(stmts: readonly Stmt[], aliasesIn: ReadonlySet<string>, regsIn: ReadonlyMap<string, Expr>, frame: { at: number }): { readonly stmts: readonly Stmt[]; readonly aliasesOut: ReadonlySet<string>; readonly regsOut: ReadonlyMap<string, Expr> } {
     let aliases = aliasesIn;
     let regs = regsIn;
     const out: Stmt[] = [];
     for (let i = 0; i < stmts.length; i++) {
+      frame.at = i;
       const s = stmts[i]!;
       // hermesc's own double-initialisation guard in front of a field's
       // install (`if (hasOwnProperty.call(this, sym)) throwTypeError("Cannot
@@ -519,7 +566,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
         const loopRegs = new Map([...regs].filter(([n]) => identUses([s], n).writes === 0));
         const installsBefore = installs;
         loopDepth++;
-        const inner = fold(s.body, aliases, loopRegs);
+        const inner = fold(s.body, aliases, loopRegs, s);
         loopDepth--;
         if (installs !== installsBefore) escaped = true;
         const test = s.test === undefined ? undefined : processExpr(s.test, aliases, loopRegs, null);
@@ -628,6 +675,46 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
       if (identUses([t], reg).writes > 0) return false; // a nested write: not a plain kill
     }
     return false;
+  }
+
+  /** The lists `fold` is inside, innermost last, each with the index of the
+   *  statement being folded and, for a loop body, the loop. */
+  const frames: { readonly stmts: readonly Stmt[]; at: number; readonly loop: Stmt | null }[] = [];
+  /** Def-use for a comma copy into `r` at the statement being folded: no read
+   *  of `r` after it is reachable from the copy. Walks the continuation
+   *  outwards (rest of this list, then the rest of each enclosing list). The
+   *  first mention must be a plain store that does not read `r` -- trusted
+   *  only if no `break`/`continue` was passed on the way, which could jump
+   *  around it. A loop body is circular: any other mention of `r` in the
+   *  loop (test, update, earlier statements) refuses; the exit is the
+   *  enclosing list's rest. No mention at all: the copy dies with the frame. */
+  function copyDead(r: string): boolean {
+    if (bodyHasTry) return false; // a `catch` may read `r` mid-stretch
+    let jumped = false;
+    const mentions = (list: readonly Stmt[]): boolean => { const u = identUses(list, r); return u.reads + u.writes + u.nested > 0; };
+    const hasJump = (list: readonly Stmt[]): boolean => { let j = false; walk(list, { stmt: (x) => { if (x.k === "break" || x.k === "continue") j = true; } }); return j; };
+    for (let d = frames.length - 1; d >= 0; d--) {
+      const f = frames[d]!;
+      const rest = f.stmts.slice(f.at + 1);
+      if (f.loop !== null) {
+        const l = f.loop as Extract<Stmt, { k: "while" | "do-while" | "for" }>;
+        const heads: Stmt[] = [];
+        if (l.test !== undefined) heads.push({ k: "expr", expr: l.test });
+        if (l.k === "for" && l.update !== null) heads.push({ k: "expr", expr: l.update });
+        const circle = [...rest, ...heads, ...f.stmts.slice(0, f.at)];
+        if (mentions(circle)) return false;
+        if (hasJump(circle)) jumped = true;
+        continue;
+      }
+      for (const t of rest) {
+        if (mentions([t])) {
+          const st = simpleStore(t);
+          return !jumped && st !== null && st.name === r && identUses([t], r).reads === 0;
+        }
+        if (hasJump([t])) jumped = true;
+      }
+    }
+    return true;
   }
 
   let loopDepth = 0;

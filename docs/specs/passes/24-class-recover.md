@@ -389,6 +389,21 @@ negative control `343-private-return-override-stamp`. The symbol
 representation still differs from the VM on a Proxy, on a frozen object, and
 in `Object.getOwnPropertySymbols` (docs/BUGS.md).
 
+**Comma copies (2026-11-30).** hermesc loads the symbol into a register only
+on the branch that reads the field, so `a ?? this.#x` decompiles to
+`a ?? (r2 = _e0_1, __hbc_privGet(r3, r2))`: an alias copy that is a sequence
+element, not a statement, which the statement-level alias rule never saw (the
+largest `instance-member-other-escape` shape on the real-app example). Inside
+a plain statement (expression, `let`, `return`, `throw`) the copy is dropped
+and `r` read as an alias in the rest of that sequence under the R-PF1 def-use
+rule applied to `r`: the statement writes `r` once (the copy), every read of
+`r` in it is a later element of the same sequence, and no read after the
+statement is reachable from the copy -- walking the continuation outwards, the
+first mention of `r` must be a plain store that does not read it with no
+`break`/`continue` passed on the way, any other mention in an enclosing loop
+(body, test, update) refuses, and a frame with a `try` refuses. Fixture
+`680-private-field-comma-copy`.
+
 ### 1.7.1 Private methods (2026-11-09, folded)
 
 **Problem.** The 46 react-navigation `defining-body-escape` refusals that

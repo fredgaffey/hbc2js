@@ -1,0 +1,2 @@
+lookup: 1 0 none
+again: 42 object true
