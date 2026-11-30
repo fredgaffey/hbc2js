@@ -402,6 +402,23 @@ it stays the open gap (those modules remain `native-only`, never guessed).
 Tested in `tests/gate/native/seams-get-enforcing.test.ts`. On 9 corpus APKs
 `linked` rose from 4-39 to 21-52 per app (13-36 of them via this anchor).
 
+**Receiver tracking (2026-11-30).** The NativeModules channel still made every
+property read in a function that mentions the host (`Error`, `Function`, method
+names) a candidate, so real apps showed 71-1128 `js-only` rows. The `require(N)`
+points-to walk (`src/artifact/points-to.ts`) now also tracks host values —
+`NativeModules`/`TurboModuleRegistry` read off the global object or off a proven
+module export — and records the members read off them, plus the string literal
+of a `.get`/`.getEnforcing("X")` call on a host or on any module whose
+`.getEnforcing` is read somewhere (a bare `.get` elsewhere stays ignored:
+`Map#get`). `src/artifact/host-members.ts` writes these as
+`index/host-members.jsonl` (`{fn, host, sid, n}`; not a semantic file, so the
+artifact hash is unchanged; optional on read). When present, a `js-only` row
+needs a host-member row and cites `resolved:"points-to"`; an exact-name
+co-occurrence with a native module still links (`string-only`), because the
+walk cannot see a receiver through a captured local (`var NativeModules =
+_rn.NativeModules` used from a closure). Tested in
+`tests/gate/native/host-members.test.ts`.
+
 ---
 
 ### L4 — First-party vs third-party labelling
@@ -821,6 +838,16 @@ first-class gate input, not an exclusion.
   no golden-output compare (CLAUDE.md).
 - **Held-out.** The sweep-tier real RN-template APK on the remote build node (§3) — the parser
   proven on real-compiler DEX it never saw during development.
+
+  *Sweep result, receiver tracking (12 corpus APKs, 2026-11-30):* `linked`
+  unchanged (21-86 per app; the `.get("X")` form added no new link — every
+  literal it found was already linked via `getEnforcing`), `native-only`
+  unchanged, `js-only` fell from 71-1128 to 0-55 per app. The remaining
+  NativeModules `js-only` names are real module names whose impl ships
+  outside the DEX (`ExponentConstants`, `RNVectorIconsManager`,
+  `PlatformLocalStorage`, ...); the residue is now the `requireNativeComponent`
+  channel (up to 47 per app, untouched here) and one bundle whose points-to
+  walk found no host at all (0 host rows), both open.
 
 ---
 
