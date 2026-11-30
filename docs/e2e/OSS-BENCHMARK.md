@@ -211,15 +211,15 @@ test; see `CHANGELOG.md`.
 
 ### Re-run on 6c11702 (2026-11-30)
 
-All 23 corpus apps re-run through export, `npm install`, offline bundle and `equiv --boot --phase register` on the Linux box with main 6c11702 (`HBC2JS_WORKERS=3`, one app at a time). **18 of 23 EQUIVALENT, 4 INCONCLUSIVE, 1 FAIL at parse, none DIVERGENT.** Every app exported, parsed (0 bad files), installed and bundled except Controlloid (parse fail). Two INCONCLUSIVE rows are regressions against the earlier run (stub-host gaps on the original, not evidence against the export). a19 and a22 now install and boot EQUIVALENT; a20 (previously INCONCLUSIVE) is EQUIVALENT.
+All 23 corpus apps re-run through export, `npm install`, offline bundle and `equiv --boot --phase register` on the Linux box with main 6c11702 (`HBC2JS_WORKERS=3`, one app at a time). **18 of 23 EQUIVALENT, 4 INCONCLUSIVE, 1 FAIL at parse, none DIVERGENT.** Every app exported, parsed (0 bad files), installed and bundled except Controlloid (parse fail). Two INCONCLUSIVE rows are regressions against the earlier run (stub-host gaps on the original, not evidence against the export). Both are fixed and re-measured EQUIVALENT at 88ed4977 (a05: stub-host constant gap, b55fa14b; a21: reg-split computed-key bug plus a manifest lookup form, a21reg-1130), so the tally there is **20 of 23 EQUIVALENT**. a01, a03, a20 and a23 were re-checked at 88ed4977 and are still EQUIVALENT. a19 and a22 now install and boot EQUIVALENT; a20 (previously INCONCLUSIVE) is EQUIVALENT.
 
 | app | bytecode | functions | export | parses | install | bundle | boot (register) |
 |---|---|---|---|---|---|---|---|
 | Standard Notes | 96 | 16,532 | 26 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Notesnook | 96 | 48,680 | 124 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `TypeError: undefined is not a function` under the stub host (Re.Pack; finding `corpus3-boot-original-undefined-not-fn-a02-repack`) |
+| Notesnook | 96 | 48,680 | 124 s | ✓ | ✓ | ✓ | INCONCLUSIVE: original throws `TypeError: undefined is not a function` under the stub host (Re.Pack). Unchanged at 88ed4977, so b55fa14b did not fix it (finding `corpus3-boot-original-undefined-not-fn-a02-repack`, open) |
 | Breathly | 98 | 8,591 | 37 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | LessPass | 96 | 10,971 | 27 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Colota | 98 | 18,758 | 106 s | ✓ | ✓ | ✓ | INCONCLUSIVE (REGRESSION, was EQUIVALENT): original throws `TypeError: undefined is not a function` under the stub host (finding `corpus3-regress-boot-original-undefined-not-fn-a05`) |
+| Colota | 98 | 18,758 | 106 s | ✓ | ✓ | ✓ | EQUIVALENT (2352/2352 factories) at 88ed4977 (branch a21reg-1130 on b55fa14b); on 6c11702 INCONCLUSIVE: original threw `TypeError: undefined is not a function`, a stub-host gap fixed in b55fa14b (finding `corpus3-regress-boot-original-undefined-not-fn-a05`, fixed) |
 | Formulus | 96 | 25,403 | 89 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | AwakeOnLAN | 96 | 7,099 | 14 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | Bangumi | 84 | 34,285 | 237 s | ✓ | ✓ | ✓ | EQUIVALENT |
@@ -235,6 +235,6 @@ All 23 corpus apps re-run through export, `npm install`, offline bundle and `equ
 | Duetto | 96 | 10,071 | 28 s | ✓ | ✓ | ✓ | EQUIVALENT |
 | VaultX | 98 | 12,618 | 219 s | ✓ | ✓ | ✓ | EQUIVALENT (ERESOLVE fixed) |
 | FocusBuddy | 96 | 25,076 | 133 s | ✓ | ✓ | ✓ | EQUIVALENT |
-| Fediplan | 96 | 19,744 | 83 s | ✓ | ✓ | ✓ | INCONCLUSIVE (REGRESSION, was EQUIVALENT): original throws `Cannot read property 'UNDETERMINED' of undefined` under the stub host (finding `corpus3-regress-boot-original-UNDETERMINED-undefined-a21`) |
+| Fediplan | 96 | 19,744 | 83 s | ✓ | ✓ | ✓ | EQUIVALENT (1841/1841 factories) at 88ed4977 (branch a21reg-1130); on 6c11702 INCONCLUSIVE: a decompiler bug, not a stub gap. reg-split did not rename registers inside computed object-literal keys (`{[exports.State.UNDETERMINED]: …}`, fixture 681), on both the decompiled original and the export. The native manifest also missed a `Reflect.apply(…requireNativeModule, r, ["ExpoLocalization"])` lookup. Both were masked until #37613 (finding `corpus3-regress-boot-original-UNDETERMINED-undefined-a21`, fixed) |
 | Do The Thing | 98 | 12,171 | 79 s | ✓ | ✓ | ✓ | EQUIVALENT (ERESOLVE fixed) |
 | SilverDict | 96 | 12,164 | 30 s | ✓ | ✓ | ✓ | EQUIVALENT |
