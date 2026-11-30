@@ -146,6 +146,12 @@ inlined entry-module body is still reduced to its require calls (spec 36
 export's toolchain, a stand-in for reanimated 2's startup JSI global, and an
 offline bundle that uses RN 0.66's own transformer and polyfills (resolved rows
 in `docs/BUGS.md`).
+Corpus app a11 (Expo, RN 0.81.5, HBC 96; not in the table above) was DIVERGENT
+(1222 vs 1220 factories): its bundle runs Expo's prelude polyfills, including
+a web-streams polyfill that defines `ReadableStream`, and the export did not
+carry them. Since spec 29 §4.7 (branch `a11-1130`) the export writes them as
+decompiled `src/_hbc/polyfills/fn<N>.js` files listed in `metro.config.js`,
+and a11 boots EQUIVALENT: 1222/1222 factories, app keys `LogBox`, `main`.
 Also EQUIVALENT outside the corpus: Ignite (MIT, Expo, both phases) and
 BlueWallet (MIT, bare RN 0.88, register phase). Every decompiler bug the
 corpus exposed on the way (about twenty) has a construct fixture and a gate
