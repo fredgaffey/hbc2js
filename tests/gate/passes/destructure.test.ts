@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { decompile } from "../../../src/decompile.ts";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { printProgram } from "../../../src/emit/print.ts";
-import { check } from "../../../src/passes/destructure/check.ts";
+import { check, freeLabelRefs } from "../../../src/passes/destructure/check.ts";
 import { destructure } from "../../../src/passes/destructure/index.ts";
 import { match } from "../../../src/passes/destructure/match.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
@@ -531,3 +531,41 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     assert.doesNotMatch(gradient, /__hbc_iterBegin\(/);
   });
 }
+
+// destr5-1130 (spec 16 §8.4): the census's dominant check refusal,
+// label-escape, was a name match -- a nested function declaration in the
+// same list numbers its own labels from L0, so its `break L0` looked like
+// a reference to the deleted run's `L0`.
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`destructure: 524-destructure-label-reuse (${version}) — a nested function's same-named labels are not escapes`, () => {
+    const code = decompileFixture("524-destructure-label-reuse", version);
+    const arr = code.slice(code.indexOf("function makeArr("), code.indexOf("function makeObj("));
+    assert.match(arr, /\[\w+, \w+\] = a1;/);
+    assert.doesNotMatch(arr, /__hbc_iterBegin\(/);
+  });
+}
+
+test("destructure: freeLabelRefs resolves labels per function, nearest enclosing first (spec 16 §8.4)", () => {
+  const fn = (body: readonly Stmt[]): Stmt => ({ k: "func", name: "f", params: [], body });
+  // A nested function's own `L0:` -- and a bare `break L0` inside a nested
+  // function, which could never target an outer label -- are not free.
+  assert.deepEqual([...freeLabelRefs([fn([labeled("L0", [brk("L0")])]), fn([brk("L0")])])], []);
+  // An enclosing labeled statement or labeled loop binds its own label.
+  assert.deepEqual([...freeLabelRefs([labeled("L0", [ifBreak(id("r0"), "L0")]), { k: "while", label: "L1", body: [{ k: "continue", label: "L1" }] }])], []);
+  // A reference outside any binder is free, wherever it sits structurally.
+  const tryS: Stmt = { k: "try", block: [brk("L2")], param: null, handler: [], finalizer: [brk("L3")] };
+  const sw: Stmt = { k: "switch", disc: id("r0"), cases: [{ test: null, body: [brk("L4")] }] };
+  assert.deepEqual([...freeLabelRefs([labeled("L0", [brk("L1")]), tryS, sw])].sort(), ["L1", "L2", "L3", "L4"]);
+});
+
+test("destructure: a sibling nested function reusing the run's label names does not block the rewrite (spec 16 §8.4)", () => {
+  const body = firstTwoBody();
+  const runLabels = body.flatMap((s) => (s.k === "labeled" ? [s.label] : []));
+  assert.ok(runLabels.length > 0);
+  const nested: Stmt = { k: "func", name: "g", params: [], body: runLabels.map((l) => labeled(l, [brk(l)])) };
+  const list = [nested, ...body];
+  const m = match(list, { ...ctx, fnBody: list });
+  assert.notEqual(m, null);
+  const after = destructure.rewrite(m!, ctx);
+  assert.deepEqual(check(list, after, { ...ctx, fnBody: list }), { ok: true });
+});

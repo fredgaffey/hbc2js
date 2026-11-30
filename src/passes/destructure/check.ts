@@ -101,6 +101,50 @@ function expand(pattern: Pattern, source: Expr, guarded = true): readonly Stmt[]
   return out;
 }
 
+/** §8.4: labels a `break`/`continue` in `list` targets that no labeled
+ *  statement (or labeled loop) enclosing it within `list` binds. Function
+ *  and class bodies are separate label spaces and are not entered. */
+export function freeLabelRefs(list: readonly Stmt[]): ReadonlySet<string> {
+  const free = new Set<string>();
+  const go = (xs: readonly Stmt[], bound: ReadonlySet<string>): void => {
+    for (const s of xs) {
+      switch (s.k) {
+        case "break":
+        case "continue":
+          if (s.label !== null && !bound.has(s.label)) free.add(s.label);
+          break;
+        case "labeled":
+          go(s.body, new Set([...bound, s.label]));
+          break;
+        case "while":
+        case "do-while":
+        case "for":
+        case "for-in":
+        case "for-of":
+          go(s.body, s.label === null ? bound : new Set([...bound, s.label]));
+          break;
+        case "if":
+          go(s.then, bound);
+          go(s.else, bound);
+          break;
+        case "try":
+          go(s.block, bound);
+          go(s.handler, bound);
+          if (s.finalizer !== undefined) go(s.finalizer, bound);
+          break;
+        case "switch":
+          for (const c of s.cases) go(c.body, bound);
+          break;
+        default:
+          // func / iife / classdecl: own label space; the rest hold no statements.
+          break;
+      }
+    }
+  };
+  go(list, new Set());
+  return free;
+}
+
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   // §6 item 3: exactly one statement replaced a contiguous run.
   let head = 0;
@@ -168,25 +212,17 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const actual = JSON.stringify(effectSequence(matchedRun).filter(notPc));
   if (expected !== actual) return { ok: false, reason: "destructure changed the observable effect sequence" };
 
-  // §6 item 5: no matched-run label survives as a break/continue target in
-  // `after` (labels themselves are gone from the tree since the whole
-  // labeled-block run was deleted; a lingering reference would mean some
-  // *other* code depended on one of them, which the label-escape
-  // precondition should already have refused).
+  // §6 item 5 / §8.4: no matched-run label survives as a break/continue
+  // target in `after`. A reference is resolved the way JS does: to the
+  // nearest enclosing statement with that label *inside the same function*
+  // -- a nested function (or class) starts a fresh label space, and an
+  // enclosing `L:` in `after` binds its own `break L`. Only a reference left
+  // *free* in `after` can mean the deleted run's label (names are not
+  // unique: every function numbers its labels from L0).
   const labels = new Set<string>();
   for (const s of matchedRun) if (s.k === "labeled") labels.add(s.label);
-  let escapes = false;
-  const scan = (list: readonly Stmt[]): void => {
-    for (const s of list) {
-      if ((s.k === "break" || s.k === "continue") && s.label !== null && labels.has(s.label)) escapes = true;
-      for (const key of ["then", "else", "body", "block", "handler"] as const) {
-        const v = (s as unknown as Record<string, unknown>)[key];
-        if (Array.isArray(v)) scan(v as readonly Stmt[]);
-      }
-    }
-  };
-  scan(after);
-  if (escapes) return { ok: false, reason: "label-escape" };
+  const free = freeLabelRefs(after);
+  if ([...labels].some((l) => free.has(l))) return { ok: false, reason: "label-escape" };
 
   if (!parsesInContextOf(before, after)) return { ok: false, reason: "destructure produced unparseable output" };
   return { ok: true };

@@ -713,6 +713,32 @@ Measured (whole-bundle printed output, before → after): react-navigation
 example `= __hbc_iterBegin(` 399 → 235, `__hbc_iterNext(` 756 → 397, array
 patterns 97 → 261; matched anchors 199 → 346.
 
+## 8.4 Label names are per function (destr5-1130)
+
+**Census** (react-navigation example, every one of the 58 label-escape
+check refusals classified): all 58 were false positives of §6 item 5's
+name match, none a real escape. Every function numbers its labels from
+`L0`, and closures hermesc did not inline are emitted as nested `function`
+declarations in the same statement list, so a nested function's own `L0:
+{ ... break L0; }` matched the deleted run's `L0` by name. No sample was a
+"skip the rest of the pattern" exit or a loop `continue`: structurally a
+break outside the run cannot target a run label at all (the flanks are
+reference-equal to `before`, where they sat outside the run's blocks).
+
+**Fix.** `check` resolves every `break`/`continue` label in `after` the
+way JS does (`freeLabelRefs`): to the nearest enclosing labeled statement
+or labeled loop inside the same function; function, class and `iife`
+bodies are separate label spaces and are not entered. Only a reference
+left *free* in `after` that names a run label is an escape. That is still
+a full check for what item 5 guards (a rewrite that left a reference to a
+label it deleted), and it is the checker's own walker, sharing nothing with
+the matcher. Fixture `524-destructure-label-reuse`.
+
+Measured (whole-bundle printed output, before -> after): react-navigation
+example `= __hbc_iterBegin(` 235 -> 145, `__hbc_iterNext(` 397 -> 209,
+array patterns 261 -> 351; matched anchors 346 -> 397; check refusals
+label-escape 58 -> 0 (one "unparseable: neither parses" remains).
+
 ## 8. Open questions
 
 1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
