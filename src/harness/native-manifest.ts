@@ -313,43 +313,34 @@ const JSI_GLOBAL_READ = /\.(__[a-z][\w$]*ModuleProxy)(?![\w$])(?!\s*=[^=])/g;
 
 /** #37612: names a native `install()` defines on the global object. A JSI
  *  library (MMKV-style storage) calls `<NativeModule>.install()` and then
- *  reads its functions off the global, usually through an alias (a default
- *  import of `global`, webpack's `__webpack_require__.g`, `globalThis`):
- *  `let r3 = m["default"]; r3.getStringMMKV(...)`. Evidence, only when the
- *  bundle calls `.install()`: a member read `<alias>.N` within a short window
- *  after an alias binding, where nothing in the bundle defines `N` on any
- *  object (never assigned as a member, keyed, spelt as a string or declared
- *  as a function), so only native code can. Web/host globals a bundle
- *  feature-tests are excluded: defining one would change those tests. */
+ *  checks its functions on the global, usually read through an alias (a
+ *  default import of `global`, webpack's `__webpack_require__.g`,
+ *  `globalThis`): `let r1 = m["default"]; typeof r1.getStringMMKV`. Evidence:
+ *  a member read `<alias>.N` shortly after an alias binding, within
+ *  INSTALL_WINDOW characters of an `.install()` call (the library's own
+ *  installer module: its isLoaded/init pair). Web/host globals a bundle
+ *  feature-tests are excluded. The host defines each only if still
+ *  undefined when `install()` runs, so a JS mock that defines one wins. */
 export function installGlobalEvidence(source: string): string[] {
-  if (!/\.install\(\s*\)/.test(source)) return [];
-  const cands = new Set<string>();
-  const alias = /(?<![\w$.])([\w$]+)\s*=\s*(?:[\w$]+\["default"\]|[\w$]+\.g|global|globalThis)\s*;/g;
-  let m: RegExpExecArray | null;
-  while ((m = alias.exec(source)) !== null) {
-    const v = m[1]!.replace(/\$/g, "\\$");
-    const win = source.slice(m.index + m[0].length, m.index + m[0].length + 400);
-    const read = new RegExp(`(?<![\\w$.])${v}\\.([A-Za-z_][\\w]*)(?![\\w$])`, "g");
-    let r: RegExpExecArray | null;
-    while ((r = read.exec(win)) !== null) if (!HOST_GLOBALS.has(r[1]!)) cands.add(r[1]!);
+  const out = new Set<string>();
+  const call = /\.install\(\s*\)/g;
+  let c: RegExpExecArray | null;
+  while ((c = call.exec(source)) !== null) {
+    const lo = Math.max(0, c.index - INSTALL_WINDOW);
+    const near = source.slice(lo, Math.min(source.length, c.index + INSTALL_WINDOW));
+    const alias = /(?<![\w$.])([\w$]+)\s*=\s*(?:[\w$]+\["default"\]|[\w$]+\.g|global|globalThis)\s*;/g;
+    let m: RegExpExecArray | null;
+    while ((m = alias.exec(near)) !== null) {
+      const v = m[1]!.replace(/\$/g, "\\$");
+      const win = near.slice(m.index + m[0].length, m.index + m[0].length + 400);
+      const read = new RegExp(`(?<![\\w$.])${v}\\.([A-Za-z_][\\w]*)(?![\\w$])(?!\\s*=[^=])`, "g");
+      let r: RegExpExecArray | null;
+      while ((r = read.exec(win)) !== null) if (!HOST_GLOBALS.has(r[1]!) && !/ModuleProxy$/.test(r[1]!)) out.add(r[1]!);
+    }
   }
-  if (cands.size === 0) return [];
-  // One pass over the bundle: drop every candidate seen as anything other
-  // than a plain member read.
-  const any = new RegExp(`(?<![\\w$])(${[...cands].join("|")})(?![\\w$])`, "g");
-  const bad = new Set<string>();
-  while ((m = any.exec(source)) !== null) {
-    const n = m[1]!;
-    if (bad.has(n)) continue;
-    const before = source[m.index - 1];
-    const after = source.slice(m.index + n.length, m.index + n.length + 3);
-    // A definition: `.N = v`, an object key `N: v`, a string "N" (a
-    // computed key, defineProperty), a `function N`. A local variable
-    // named N (the decompiler names a call's result after it) defines
-    // nothing on any object.
-    if ((before === "." && /^\s*=(?!=)/.test(after)) || /^\s*:/.test(after) || before === '"' || before === "'" || before === "`" || /function\s*\*?\s*$/.test(source.slice(Math.max(0, m.index - 12), m.index))) bad.add(n);
-  }
-  return [...cands].filter((n) => !bad.has(n)).sort();
+  return [...out].sort();
 }
 
-const HOST_GLOBALS = new Set(["location", "navigator", "document", "window", "self", "process", "performance", "crypto", "localStorage", "sessionStorage", "indexedDB", "chrome", "Deno", "Bun", "HermesInternal", "nativeCallSyncHook", "nativeFabricUIManager", "nativeModuleProxy", "nativePerformanceNow", "nativeLoggingHook", "__fbBatchedBridge", "__turboModuleProxy", "RN$Bridgeless", "RN$AppRegistry", "ErrorUtils", "expo", "__DEV__", "__REACT_DEVTOOLS_GLOBAL_HOOK__"]);
+const INSTALL_WINDOW = 3000;
+
+const HOST_GLOBALS = new Set(["g", "atob", "btoa", "fetch", "URL", "NitroModulesProxy", "location", "navigator", "document", "window", "self", "process", "performance", "crypto", "localStorage", "sessionStorage", "indexedDB", "chrome", "Deno", "Bun", "HermesInternal", "nativeCallSyncHook", "nativeFabricUIManager", "nativeModuleProxy", "nativePerformanceNow", "nativeLoggingHook", "__fbBatchedBridge", "__turboModuleProxy", "RN$Bridgeless", "RN$AppRegistry", "ErrorUtils", "expo", "__DEV__", "__REACT_DEVTOOLS_GLOBAL_HOOK__"]);
