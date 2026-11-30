@@ -19,7 +19,7 @@ import { applyReplacement } from "./rewrite.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { ModuleView } from "../tree.ts";
 
-export type CallShapeRule = "R3a" | "R3b" | "R3c" | "R3d" | "R3e" | "R3f" | "R3j";
+export type CallShapeRule = "R3a" | "R3b" | "R3c" | "R3d" | "R3e" | "R3f" | "R3j" | "R3l";
 
 export type RefuseReason = "dynamic-args" | "impure-callee" | "unproven-this" | "member-callee-with-undefined-this" | "explicit-new-target" | "duplicated-construct-callee" | "helper-arity" | "not-a-call-shape-site";
 
@@ -384,6 +384,7 @@ function classifyReflectApply(node: Expr & { readonly k: "call" }, fnBody: reado
   if (!isSimpleCalleeChain(F)) return { ok: false, reason: "impure-callee" };
   if (undefinedThis(T)) return { ok: true, rule: "R3a", replacement: { k: "call", callee: F, args } };
   if (isThisFreeSlotCall(F, T, facts)) return { ok: true, rule: "R3j", replacement: { k: "call", callee: F, args } };
+  if (at !== undefined && isThisFreeSlotRegisterCall(F, T, at, facts)) return { ok: true, rule: "R3l", replacement: { k: "call", callee: F, args } };
   return { ok: false, reason: "unproven-this" };
 }
 
@@ -402,6 +403,37 @@ function isThisFreeSlotCall(F: Expr, T: Expr, facts: CallShapeFacts | undefined)
   if (!(T.k === "lit" || (T.k === "ident" && isRegisterName(T.name)))) return false;
   const m = ENV_SLOT_NAME.exec(F.name);
   return m !== null && facts.thisFreeSlot(Number(m[1]), Number(m[2]));
+}
+
+/** R3l (spec 04 section 4): the callee is a register whose value at this
+ *  call is a load of env slot `_eN_k` proved this-free, by the same local
+ *  reaching-write argument as R3i (`isLocallyUndefinedThis`): the nearest
+ *  earlier statement of the call's own list that writes `F` is exactly
+ *  `F = _eN_k`, nothing between writes `F`, and the call statement writes
+ *  `F` only as its own top-level target. Stores into the slot between the
+ *  load and the call need no check: the fact covers every store ever made,
+ *  so the register holds a this-free closure (or `undefined`/empty) whichever
+ *  store it saw. */
+function isThisFreeSlotRegisterCall(F: Expr, T: Expr, at: SiteAt, facts: CallShapeFacts | undefined): boolean {
+  if (F.k !== "ident" || !isRegisterName(F.name) || facts?.thisFreeSlot === undefined) return false;
+  if (!(T.k === "lit" || (T.k === "ident" && isRegisterName(T.name)))) return false;
+  const reg = F.name;
+  const s = at.list[at.stmtIndex];
+  if (s === undefined) return false;
+  const own = s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === reg ? s.expr.value : s.k === "init" && s.name === reg ? s.value : s;
+  const ownWrites = SUMMARY_ORACLE.node(own, reg);
+  if (ownWrites.opaque || ownWrites.writes !== 0) return false;
+  for (let k = at.stmtIndex - 1; k >= 0; k--) {
+    const w = at.list[k]!;
+    const value = w.k === "expr" && w.expr.k === "assign" && w.expr.target.k === "ident" && w.expr.target.name === reg ? w.expr.value : w.k === "init" && w.name === reg ? w.value : undefined;
+    if (value !== undefined) {
+      const m = value.k === "ident" ? ENV_SLOT_NAME.exec(value.name) : null;
+      return m !== null && facts.thisFreeSlot(Number(m[1]), Number(m[2]));
+    }
+    const between = SUMMARY_ORACLE.node(w, reg);
+    if (between.opaque || between.writes !== 0) return false;
+  }
+  return false;
 }
 
 function classifyReflectConstruct(node: Expr & { readonly k: "call" }): ClassifyResult {

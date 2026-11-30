@@ -166,10 +166,16 @@ env-slot callee `_e<env>_<slot>`). `Reflect.apply(_eN_k, T, [a…])` folds to
 fact `ctx.module.thisFreeSlot(N, k)` holds (`src/analysis/this-free.ts`).
 The fact is a whole-module bytecode proof: (1) every store into slot `k` of
 env `N` is a resolved `Store*ToEnvironment` access, no unresolved store in
-the module names slot index `k`, `N` is not a closure-copy environment (a
-copy's stores are recorded against copy 0's chain only), and no function
-with more than one creation environment stores slot `k` into a captured
-environment; (2) at every such store, every instruction in the storing
+the module names slot index `k`, no view write (`envViewStores`) targets
+it, and `N` is not on a creation chain of a function created over several
+environments *without* per-site copies (W_AMBIGUOUS_CLOSURE_ENV, or a G2
+factory: its accesses land in environments no remap names). A per-site
+copy's subtree records its accesses against copy 0's chain and is emitted
+once per copy through compositions of `ClosureCopy.envRemap`
+(2026-11-30, second round), so every store recorded at environment `E` is
+counted against every environment reachable from `E` over the union of all
+remap edges -- a superset of the names the store takes in any copy, hence of
+the environment instances it can write; (2) at every such store, every instruction in the storing
 function that writes the stored register is `CreateClosure` of a this-free
 function or `LoadConstUndefined`/`LoadConstEmpty` (an unwritten register is
 `undefined` too); (3) a function is this-free when its bytecode has no
@@ -186,6 +192,22 @@ other functions' bodies, which a stage-B pass never sees. Not exact under
 round trip: hermesc recompiles `_eN_k(a…)` with `LoadConstUndefined`.
 `check` re-derives through the same `classifyNode`, which queries the fact
 again.
+
+**R3l — a register loaded from a this-free slot** (2026-11-30). hermesc
+loads the callee out of its slot before an argument that is itself a call
+(`r4 = _e49_1; replace = s.replace(re, " "); Reflect.apply(r4, 0, [replace])`),
+so `expr-rebuild` cannot inline the load and R3j's identifier check never
+sees the slot. `Reflect.apply(rN, T, [a…])` folds to `rN(a…)` when `T` is
+pure, the call statement writes `rN` only as its own top-level target, and
+the nearest earlier statement of the call's own list that writes `rN` is
+exactly `rN = _eN_k` (or `let rN = _eN_k`) with `thisFreeSlot(N, k)`,
+nothing in between writing `rN` -- R3i's local reaching-write argument.
+Stores into the slot between the load and the call need no check: the fact
+covers every store ever made, so the register holds a this-free closure (or
+`undefined`/empty) whichever one it saw. Fixtures `667-this-free-slot-copies`
+(R3j through per-site copies) and `668-this-free-slot-register-callee` (R3l),
+test `tests/gate/passes/call-shape-this-free-slot.test.ts`. Measured
+(`Reflect.apply` in output, both rounds): react-navigation 3421 → 1878.
 
 ## 5. Writer
 

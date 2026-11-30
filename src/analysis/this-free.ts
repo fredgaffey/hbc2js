@@ -5,7 +5,8 @@
 // Nothing here is a pass: the framework hands the result to stage B as
 // `ModuleView.thisFreeSlot` (src/passes/tree.ts), which `call-shape` reads to
 // fold hermesc's junk-receiver `Reflect.apply(_eN_k, 0, [a...])` into
-// `_eN_k(a...)`. Every refusal below is conservative: a slot whose stores
+// `_eN_k(a...)` (R3j) and `Reflect.apply(rN, 0, [a...])` after
+// `rN = _eN_k` into `rN(a...)` (R3l). Every refusal below is conservative: a slot whose stores
 // are not all visible, or whose stored value is anything but a this-free
 // closure (or `undefined`/empty, which throws the same `TypeError` from both
 // call forms), is not in the set.
@@ -47,13 +48,14 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   const badSlotIndex = new Set<number>();
   for (const u of g.unresolved) if (u.kind === "store") badSlotIndex.add(u.slot);
   for (const s of g.slots) for (const a of s.accesses) if (a.kind === "store" && a.env === null) badSlotIndex.add(a.slot);
-  // A function created over more than one environment (closure copies, or
-  // W_AMBIGUOUS_CLOSURE_ENV) has its accesses recorded against one chain
-  // only; every environment on any of its creation chains is unreliable.
+  // A function created over more than one environment without per-site
+  // copies (W_AMBIGUOUS_CLOSURE_ENV, or a G2 factory) has its accesses
+  // recorded against one chain only and no remap says where else they land:
+  // every environment on any of its creation chains is unreliable.
   const badEnv = new Set<number>();
-  for (const sites of g.closureCreationSites.values()) {
+  for (const [f, sites] of g.closureCreationSites) {
     const envs = new Set(sites.values());
-    if (envs.size <= 1) continue;
+    if (envs.size <= 1 || (g.closureCopies.has(f) && !g.closureFactories.has(f))) continue;
     for (let e of envs) {
       while (e !== null && e !== undefined && !badEnv.has(e)) {
         badEnv.add(e);
@@ -61,6 +63,33 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
       }
     }
   }
+  // A per-site copy's subtree has its accesses recorded against copy 0's
+  // chain and is emitted once per copy with each name rewritten through a
+  // composition of `ClosureCopy.envRemap`s (src/emit/index.ts
+  // `composeRemap`): every name a recorded access can take in any copy is
+  // reachable from the recorded env over the union of all remap edges. A
+  // store is counted against every such environment (an over-approximation:
+  // more stores only refuse more slots).
+  const remapEdges = new Map<number, Set<number>>();
+  for (const copies of g.closureCopies.values()) {
+    for (const c of copies) {
+      for (const [from, to] of c.envRemap) {
+        let l = remapEdges.get(from);
+        if (l === undefined) remapEdges.set(from, (l = new Set()));
+        l.add(to);
+      }
+    }
+  }
+  const reachCache = new Map<number, readonly number[]>();
+  const reach = (e: number): readonly number[] => {
+    let v = reachCache.get(e);
+    if (v !== undefined) return v;
+    const seen = new Set<number>([e]);
+    const stack = [e];
+    while (stack.length > 0) for (const n of remapEdges.get(stack.pop()!) ?? []) if (!seen.has(n)) (seen.add(n), stack.push(n));
+    reachCache.set(e, (v = [...seen]));
+    return v;
+  };
 
   const thisFree = new Map<number, boolean>();
   const freeFn = (f: number): boolean => {
@@ -116,23 +145,28 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
     return v;
   };
 
+  // (3) Every store, checked once, then attributed to every environment it
+  // can name. A slot is proved when it has at least one store, all of them
+  // pass, none of the environments involved is unreliable, and no view
+  // write (`envViewStores`, not in `accesses`) targets it.
+  const storeOk = (a: { readonly functionIndex: number; readonly offset: number }): boolean => {
+    const ins = fns[a.functionIndex] === undefined ? undefined : at(a.functionIndex, a.offset);
+    const reg = ins?.operands[2]?.value;
+    if (ins === undefined || !ENV_STORE.test(ins.name) || reg === undefined) return false;
+    const local = localWrite(a.functionIndex, a.offset, reg);
+    return local !== undefined && local !== null ? writeOk(local) : storedOk(a.functionIndex, reg);
+  };
+  const verdict = new Map<string, boolean>();
   for (const s of g.slots) {
-    if (badEnv.has(s.env) || badSlotIndex.has(s.slot)) continue;
-    let stores = 0;
-    let ok = true;
     for (const a of s.accesses) {
       if (a.kind !== "store") continue;
-      const ins = fns[a.functionIndex] === undefined ? undefined : at(a.functionIndex, a.offset);
-      const reg = ins?.operands[2]?.value;
-      const local = ins !== undefined && reg !== undefined ? localWrite(a.functionIndex, a.offset, reg) : undefined;
-      const valueOk = local !== undefined && local !== null ? writeOk(local) : reg !== undefined && storedOk(a.functionIndex, reg);
-      if (ins === undefined || !ENV_STORE.test(ins.name) || reg === undefined || !valueOk) {
-        ok = false;
-        break;
+      const ok = !badEnv.has(s.env) && storeOk(a);
+      for (const e of reach(s.env)) {
+        const key = `${e}:${s.slot}`;
+        verdict.set(key, (verdict.get(key) ?? true) && ok && !badEnv.has(e) && !badSlotIndex.has(s.slot) && !g.envViewStores.has(key));
       }
-      stores++;
     }
-    if (ok && stores > 0) out.add(`${s.env}:${s.slot}`);
   }
+  for (const [key, ok] of verdict) if (ok) out.add(key);
   return out;
 }
