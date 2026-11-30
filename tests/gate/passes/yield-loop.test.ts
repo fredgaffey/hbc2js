@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import type { Expr, Stmt } from "../../../src/passes/ast.ts";
-import { branchArmInlinable, retRegPrivate } from "../../../src/passes/generator-shape.ts";
+import { branchArmInlinable, regionTransparent, retRegPrivate } from "../../../src/passes/generator-shape.ts";
 import { restructureSegments } from "../../../src/passes/tree.ts";
 import { repoRoot } from "../../support/paths.ts";
 
@@ -249,3 +249,58 @@ for (const version of OPCODE_ERA) {
     assert.equal(count(on, /__hbc_makeGenerator\(/g), 1, `${version}: only the helper definition mentions the shim`);
   });
 }
+
+// ---------------------------------------------------------------------------
+// Regression: yield500-1130 (fixture 500's `steps`, yield-loop
+// `cyclic-dispatch`). Every source `try` over-reaches the step closure, so the
+// dispatcher sits in all n `__pc`-guarded regions and suspend site k only in
+// regions k..n. A region the arm's `__pc` values can never satisfy rethrows
+// everything the arm throws and is transparent for it (spec 29 section 9).
+// RED before, green after.
+// ---------------------------------------------------------------------------
+
+for (const version of OPCODE_ERA) {
+  for (const [fixture, yields] of [["536-generator-try-ladder-small", 3], ["537-generator-nested-try-regions", 3], ["500-try-ladder-deep", 20]] as const) {
+    test(`yield500-1130: ${fixture} (suspend sites outside the arms' guarded regions) recovers at ${version}`, () => {
+      const name = fixture.startsWith("537") ? "nest" : "steps";
+      const on = js(fixture, version);
+      const body = generatorBody(on, name);
+      assert.match(on, new RegExp(`function\\* ${name}\\(`), `${version}: ${name} must be a function*`);
+      assert.doesNotMatch(body, RESIDUE, `${version}: no protocol residue in ${name}`);
+      assert.equal(count(body, /\byield\b/g), yields, `${version}: one yield per region`);
+    });
+  }
+}
+
+const pcStore = (n: number): Stmt => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name: "__pc" }, value: { k: "lit", text: String(n) } } });
+const pcGuard = (a: number, b: number): Expr => ({
+  k: "unary",
+  op: "!",
+  arg: {
+    k: "logical",
+    op: "&&",
+    left: { k: "bin", op: ">=", left: { k: "ident", name: "__pc" }, right: { k: "lit", text: String(a) } },
+    right: { k: "bin", op: "<=", left: { k: "ident", name: "__pc" }, right: { k: "lit", text: String(b) } },
+  },
+} as Expr);
+const region = (a: number, b: number, extra: Partial<Stmt & { k: "try" }> = {}): Stmt => ({
+  k: "try",
+  block: [],
+  param: "_exc0",
+  handler: [{ k: "if", test: pcGuard(a, b), then: [{ k: "throw", arg: { k: "ident", name: "_exc0" } }], else: [] }, { k: "break", label: "L5" }],
+  ...extra,
+} as Stmt);
+const exit: Stmt = { k: "return", arg: null };
+
+test("yield500-1130: regionTransparent accepts only a guard the arm's __pc values never satisfy", () => {
+  assert.equal(regionTransparent(region(2, 4), [pcStore(10), pcStore(11), exit], []), true, "disjoint");
+  assert.equal(regionTransparent(region(2, 4), [pcStore(10), pcStore(3), exit], []), false, "a store inside the guard");
+  assert.equal(regionTransparent(region(2, 4), [pcStore(10), exit], [pcStore(2)]), false, "a lead store inside the guard");
+  assert.equal(regionTransparent(region(2, 4), [exit], []), false, "no store before the first statement: __pc is unknown");
+  assert.equal(regionTransparent(region(2, 4), [exit], [pcStore(25)]), true, "the lead sets __pc");
+  const readsPc: Stmt = { k: "expr", expr: { k: "assign", target: { k: "ident", name: "r1" }, value: { k: "ident", name: "__pc" } } };
+  assert.equal(regionTransparent(region(2, 4), [pcStore(10), readsPc, exit], []), false, "a non-store mention of __pc");
+  assert.equal(regionTransparent(region(2, 4, { finalizer: [exit] }), [pcStore(10), exit], []), false, "a finally runs on the way out");
+  const unguarded = { ...region(2, 4), handler: [{ k: "break", label: "L5" }] } as Stmt;
+  assert.equal(regionTransparent(unguarded, [pcStore(10), exit], []), false, "no __pc guard");
+});

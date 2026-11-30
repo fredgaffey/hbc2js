@@ -121,9 +121,16 @@ interface Dispatcher {
    *  including the entry, so they stay exactly where the block was. */
   readonly lead: readonly Stmt[];
   readonly arms: ReadonlyMap<number, readonly Stmt[]>;
+  /** Catch parameters of the `try`s whose block encloses the dispatcher,
+   *  outermost first: one per `try-block` segment of `key` (spec 29 section 9). */
+  readonly tries: readonly string[];
 }
 
-function findDispatcher(list: readonly Stmt[], key: string, out: Dispatcher[]): void {
+/** The catch parameter that names a `try` in a `tries` chain ("" when none). */
+const tryName = (s: Stmt): string => (s.k === "try" ? s.param ?? "" : "");
+const tryBlockChild = (s: Stmt, seg: string): boolean => s.k === "try" && seg.endsWith("try-block");
+
+function findDispatcher(list: readonly Stmt[], key: string, out: Dispatcher[], tries: readonly string[] = []): void {
   for (const s of list) {
     if (s.k === "labeled" && s.body.length >= 1 && s.body.slice(0, -1).every((x) => isPcStore(x) || x.k === "comment") && s.body[s.body.length - 1]!.k === "switch") {
       const sw = s.body[s.body.length - 1]! as Stmt & { readonly k: "switch" };
@@ -144,10 +151,10 @@ function findDispatcher(list: readonly Stmt[], key: string, out: Dispatcher[]): 
           if (arms.has(Number(c.test.text))) shaped = false;
           arms.set(Number(c.test.text), c.body);
         }
-        if (shaped) out.push({ stmt: s, key, lead, arms });
+        if (shaped) out.push({ stmt: s, key, lead, arms, tries });
       }
     }
-    for (const c of children(s)) findDispatcher(c.list, key === "" ? c.seg : `${key}/${c.seg}`, out);
+    for (const c of children(s)) findDispatcher(c.list, key === "" ? c.seg : `${key}/${c.seg}`, out, tryBlockChild(s, c.seg) ? [...tries, tryName(s)] : tries);
   }
 }
 
@@ -417,6 +424,11 @@ interface Threader {
   readonly opts: RecoverOptions;
   readonly dispatchKey: string;
   readonly arms: ReadonlyMap<number, readonly Stmt[]>;
+  /** Spec 29 section 9: the dispatcher's enclosing `try`s and lead, and every
+   *  `try` of the step closure by catch parameter (null when two share one). */
+  readonly dispatchTries: readonly string[];
+  readonly dispatchLead: readonly Stmt[];
+  readonly tryByName: ReadonlyMap<string, Stmt> | null;
   readonly used: Set<number>;
   yields: number;
   failure: Refused | null;
@@ -469,7 +481,88 @@ export function branchArmInlinable(cont: readonly Stmt[]): boolean {
   return endsAbruptly(cont) && !hasBareJump(cont);
 }
 
-function threadList(list: readonly Stmt[], key: string, t: Threader): readonly Stmt[] {
+/** `__pc >= a && __pc <= b` / `__pc === a` and `||` of them, as intervals. */
+function pcIntervals(e: Expr): [number, number][] | null {
+  const int = (x: Expr): number | null => (x.k === "lit" && /^-?[0-9]+$/.test(x.text) ? Number(x.text) : null);
+  const pcCmp = (x: Expr, op: string): number | null => (x.k === "bin" && x.op === op && isIdent(x.left, "__pc") ? int(x.right) : null);
+  if (e.k === "logical" && e.op === "||") {
+    const l = pcIntervals(e.left);
+    const r = pcIntervals(e.right);
+    return l === null || r === null ? null : [...l, ...r];
+  }
+  if (e.k === "logical" && e.op === "&&") {
+    const a = pcCmp(e.left, ">=");
+    const b = pcCmp(e.right, "<=");
+    return a === null || b === null ? null : [[a, b]];
+  }
+  const v = pcCmp(e, "===");
+  return v === null ? null : [[v, v]];
+}
+
+/** Spec 29 section 9 (exported for the unit test): is the `__pc`-guarded
+ *  region `region` transparent for code that runs `lead` and then `arm`?
+ *  True only when its handler opens with `if (!(<G>)) throw <param>;`, it has
+ *  no `finally`, `__pc` is set by a literal store before anything in the arm
+ *  can throw, the arm mentions `__pc` only in literal stores, and no stored
+ *  value satisfies `<G>` -- so every exception from the arm that reaches the
+ *  handler is rethrown unchanged. A nested function's `__pc` is its own
+ *  (every emitted function declares one), so its stores only widen the set. */
+export function regionTransparent(region: Stmt, arm: readonly Stmt[], lead: readonly Stmt[]): boolean {
+  if (region.k !== "try" || region.param === null || (region.finalizer ?? []).length > 0) return false;
+  const g = region.handler[0];
+  if (g === undefined || g.k !== "if" || g.else.length !== 0 || g.then.length !== 1 || g.test.k !== "unary" || g.test.op !== "!") return false;
+  const rethrow = g.then[0]!;
+  if (rethrow.k !== "throw" || !isIdent(rethrow.arg, region.param)) return false;
+  const intervals = pcIntervals(g.test.arg);
+  if (intervals === null) return false;
+  const values: number[] = [];
+  const store = (x: Stmt): boolean => {
+    if (!isPcStore(x)) return false;
+    const v = asAssign(x)!.value;
+    if (v.k !== "lit" || !/^-?[0-9]+$/.test(v.text)) return false;
+    values.push(Number(v.text));
+    return true;
+  };
+  if (!lead.every((x) => x.k === "comment" || store(x))) return false;
+  const first = arm.find((x) => x.k !== "comment");
+  const leadSets = values.length > 0;
+  let stores = 0;
+  let mentions = 0;
+  let bad = false;
+  walk(arm, {
+    stmt: (x) => { if (isPcStore(x)) { if (store(x)) stores++; else bad = true; } },
+    expr: (e) => { if (isIdent(e, "__pc")) mentions++; },
+  });
+  if (bad || stores !== mentions) return false;
+  if (!leadSets && (first === undefined || !isPcStore(first))) return false;
+  return values.every((v) => intervals.every(([a, b]) => v < a || v > b));
+}
+
+/** Spec 29 section 9: the dispatcher's key with the `try-block` segments of
+ *  the regions the site is not in removed, or null when the site is in a
+ *  region the dispatcher is not, the chains do not line up, or a dropped region
+ *  is not transparent for the arm. */
+function dropTransparentRegions(t: Threader, siteTries: readonly string[], arm: readonly Stmt[]): string | null {
+  if (t.tryByName === null || siteTries.includes("") || t.dispatchTries.includes("")) return null;
+  const segs = t.dispatchKey.split("/");
+  if (segs.filter((x) => x === "try-block").length !== t.dispatchTries.length) return null;
+  let j = 0;
+  for (const p of t.dispatchTries) if (j < siteTries.length && siteTries[j] === p) j++;
+  if (j !== siteTries.length) return null;
+  const kept = new Set(siteTries);
+  let n = 0;
+  const out: string[] = [];
+  for (const seg of segs) {
+    if (seg !== "try-block") { out.push(seg); continue; }
+    const p = t.dispatchTries[n++]!;
+    if (kept.has(p)) { out.push(seg); continue; }
+    const region = t.tryByName.get(p);
+    if (region === undefined || !regionTransparent(region, arm, t.dispatchLead)) return null;
+  }
+  return out.join("/");
+}
+
+function threadList(list: readonly Stmt[], key: string, t: Threader, tries: readonly string[] = []): readonly Stmt[] {
   const out: Stmt[] = [];
   for (let i = 0; i < list.length; i++) {
     const s = list[i]!;
@@ -494,6 +587,7 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
         return list;
       }
       let branchTail = false;
+      let droppedRegion = false;
       // R-Y5/R-Y7: the arm may only be inlined where it sits inside exactly
       // the same labels, loops, branches and `try` regions it already did.
       if (key !== t.dispatchKey) {
@@ -504,7 +598,16 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
         // reach or rebind a bare `break`, and is refused as before.
         const bare = (k: string): string => k.split("/").filter((seg) => !seg.startsWith("labeled:")).join("/");
         const sk = t.opts.loops ? bare(key) : key;
-        const dk = t.opts.loops ? bare(t.dispatchKey) : t.dispatchKey;
+        let dk = t.opts.loops ? bare(t.dispatchKey) : t.dispatchKey;
+        // Spec 29 section 9: a `__pc`-guarded region the dispatcher is in and
+        // the site is not, whose guard rejects every `__pc` the arm can hold.
+        if (t.opts.loops && sk !== dk && !isBranchExtension(sk, dk) && tries.length < t.dispatchTries.length) {
+          const reduced = dropTransparentRegions(t, tries, arm);
+          if (reduced !== null && (bare(reduced) === sk || isBranchExtension(sk, bare(reduced)))) {
+            dk = bare(reduced);
+            droppedRegion = true;
+          }
+        }
         branchTail = sk !== dk && isBranchExtension(sk, dk);
         if (sk !== dk && !branchTail) {
           const region = key.includes("try-") !== t.dispatchKey.includes("try-");
@@ -527,6 +630,10 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
       // it must not be able to fall out of it (it would continue after the
       // `if` instead of after the dispatcher's `switch`) or use a bare
       // `break`/`continue` (which bound to the `switch` itself).
+      if (droppedRegion && !branchArmInlinable(pro.cont)) {
+        t.failure ??= no("cyclic-dispatch", `a suspend site at "${key}" resumes into an arm inside a guarded region it is not in, and the arm can complete normally or uses a bare break/continue`);
+        return list;
+      }
       if (branchTail && !branchArmInlinable(pro.cont)) {
         t.failure ??= no("cyclic-dispatch", `a suspend site at "${key}" sits in a branch below its arm at "${t.dispatchKey}", and the arm can complete normally or uses a bare break/continue`);
         return list;
@@ -551,10 +658,10 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
           finalizer: [{ k: "if", test: { k: "ident", name: flag }, then: pro.cleanup, else: [] }],
         });
       }
-      out.push(...pro.lead, ...threadList(pro.cont, key, t));
+      out.push(...pro.lead, ...threadList(pro.cont, key, t, tries));
       return out;
     }
-    out.push(mapChildren(s, key, (child, childKey) => threadList(child, childKey, t)));
+    out.push(mapChildren(s, key, (child, childKey) => threadList(child, childKey, t, tryBlockChild(s, childKey) ? [...tries, tryName(s)] : tries)));
   }
   return out;
 }
@@ -694,7 +801,9 @@ export function recover(stub: FuncStmt, opts: RecoverOptions = ACYCLIC): Recover
   const found: Dispatcher[] = [];
   findDispatcher(step, "", found);
   if (found.length > 1) return no("shim-shape", "more than one __state dispatcher in one step closure");
-  const t: Threader = { opts, dispatchKey: found[0]?.key ?? "", arms: found[0]?.arms ?? new Map(), used: new Set(), yields: 0, failure: null };
+  let tryByName: Map<string, Stmt> | null = new Map();
+  walk(step, { stmt: (x) => { if (x.k === "try" && x.param !== null && tryByName !== null) { if (tryByName.has(x.param)) tryByName = null; else tryByName.set(x.param, x); } } });
+  const t: Threader = { opts, dispatchKey: found[0]?.key ?? "", arms: found[0]?.arms ?? new Map(), dispatchTries: found[0]?.tries ?? [], dispatchLead: found[0]?.lead ?? [], tryByName, used: new Set(), yields: 0, failure: null };
   let entry: readonly Stmt[];
   if (found.length === 1) {
     const opened = openEntry(step, found[0]!, t);

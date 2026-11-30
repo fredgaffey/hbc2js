@@ -247,3 +247,61 @@ Not addressed: `500-try-ladder-deep`'s `steps` stays `cyclic-dispatch` (each
 suspend site sits one `try` shallower than the arm it resumes into, because the
 `__pc`-guarded handlers nest one per region); that needs the region split
 spec 25 section 12 names, not a matcher change.
+
+## 9. A guarded region the arm cannot reach -- 2026-11-30 (yield500-1130)
+
+Fixture `500-try-ladder-deep`'s `steps` (and its three-region copy `536`) was
+refused at v84/94/96 as R-YL4 `cyclic-dispatch`. Mechanism, read off
+`--passes=none`: hermesc emits one exception-table row per source `try`, all of
+which over-reach the structured step closure (the dispatcher's `switch` is in
+every one of them), so the emitter prints the regions as a nest
+`try { ... try { L: { switch } <entry> } catch (_e0) { if (!(__pc >= 2 &&
+__pc <= 4)) throw _e0; ... } <seg 1> ... } catch (_e1) { if (!(__pc >= 9 &&
+__pc <= 11)) throw _e1; ... }`, innermost first. The dispatcher (all arms)
+sits inside every region; suspend site k sits only inside regions k..n. So the
+site's path is the dispatcher's minus some `try-block` segments, and section
+3's guard refused the move. It is not a structurer bug: the nesting is exact,
+and splitting the regions (spec 25 section 12's alternative) would mean a
+second emitter layout for the same exception table.
+
+Choice: under `loops: true`, a `try` the dispatcher sits in and the site does
+not is **transparent for that arm**, and may be dropped from the comparison,
+when (all checked, else refused as before):
+
+1. it has no `finally`, and its handler opens with exactly
+   `if (!(<G>)) { throw <param>; }` where `<G>` is a disjunction of
+   `__pc >= a && __pc <= b` / `__pc === a` over integer literals;
+2. every mention of `__pc` in the arm (nested functions included) is a
+   statement `__pc = <integer literal>`, and the arm's first statement, or the
+   dispatcher's lead, is such a store;
+3. no value in 2 satisfies `<G>`, neither does any lead store;
+4. the arm's continuation cannot complete normally and has no bare
+   `break`/`continue` (`branchArmInlinable`);
+5. every `try` in the step closure has a distinct catch parameter (the
+   emitter's `_excN`), which is how the site's regions are matched to the
+   dispatcher's by identity rather than by segment kind.
+
+Soundness. An exception reaches the dropped region's handler only while
+control is dynamically inside that region's block and no inner handler caught
+it. Inside the arm, `__pc` holds a value from 2 at every point that can throw
+(the first statement sets it, and only literal stores change it; `switch
+(__state)` and the lead cannot throw), so by 3 the guard is false and the
+handler rethrows the same value, unchanged, to the next enclosing handler --
+exactly what happens when the arm's code is not inside the region at all. No
+`finally` means a `return` or labelled jump through the region runs nothing.
+`.throw(e)` delivered at the recovered `yield` is outside the region; in the
+original it was the arm's `throw __sent`, after the arm's first `__pc` store,
+so the region rethrew it too. By 4 the moved code leaves only by
+`return`/`throw`/labelled jumps; a jump to a label between the region and the
+dispatcher is now out of scope and `restructureSegments` finds no binder
+(R-YL2), so it is refused, never retargeted. Regions the site is in are the
+same statements (5) and keep spec 25's argument. Regions the site is in and
+the dispatcher is not are still refused (that would move code into a
+handler's reach).
+
+Rejected alternative (a), re-associating the boundaries when the handlers are
+identical: here no two handlers are identical (each breaks to its own catch
+segment), so it recovers nothing measured; and identical handlers still differ
+in which `__pc` values they accept. Alternative (b) as first posed ("every
+handler is the generator's forced-throw arm") is not what the emitter prints;
+the guard-disjointness test is the checkable form of it.
