@@ -62,6 +62,6 @@ test("spec 34 section 3.1 register callee (582): a single reaching copy of the s
     const out = js(hbc("582-babel-async-register-callee", v));
     assert.equal(count(out, /= async function\b/g), 4, v);
     assert.equal(count(out, /function\*/g), 1, v);
-    assert.equal(count(out, /\byield\b/g), 1, v);
+    assert.equal(count(out, /= yield\b/g), 1, v);
   }
 });
