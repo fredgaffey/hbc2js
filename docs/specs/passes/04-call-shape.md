@@ -320,6 +320,35 @@ to the object literal) and `diff:PutOwnBySlotIdx/PutByIdLoose` 2 -> 172 (170
 from `diff:GetById(reg)`: an object literal with non-constant values now
 recompiles its property stores as PutByIdLoose -- the object-literal bucket).
 
+**Widening (2026-11-30, optmeth-1130).** Three refusals were shape gaps, not
+soundness limits, and all three show up mainly in `call-shape-late` (R3k),
+where `reg-split` has given the read its own web. (1) The read may be a
+declaration `let F = R.P` (the split declares a web at its first write); a
+`decl` of `F` stays in its place unless `F` is dead outside the call. (2) The
+call may be the first effect of an `if` test, a `throw` argument or a
+`switch` discriminant, and the descent to it passes a computed member's
+register object, a binary operator's left operand (descended into when it is
+not a register/literal), `&&`/`||`/`??`'s left operand, a unary operand, and
+an assignment target `rO.p` / `rO[rK]` / `rO[lit]` (the reference holds only
+bindings; the key's ToPropertyKey happens at the store, after the value, in
+ES2025, V8 and Hermes alike). Never a loop test: it re-evaluates. (3) The
+`methodRead` hand-off to the `method-read` rung applies only when the call is
+its statement's whole work (`call;`, `r = call;`, `let r = call;`,
+`return call;`), the only shapes that rung re-fuses; any other leading
+position is R3e's. **Soundness fix found on the way:** every register the call
+statement reads *before* the call (a left operand, a member object, a store
+target) is now required unwritten by the statements R3e moves into the first
+argument — `r9 = r2.m; r4 = 1; r5 = r4 + Reflect.apply(r9, r2, [r3])` used
+to become `r5 = r4 + r2.m((r4 = 1, r3))`, reading `r4` before its write
+(unit test in `tests/gate/passes/call-shape-method-read-split.test.ts`; no
+hermesc-emitted instance found). Fixture `662-method-read-split` (counting
+getters on every method; reproduces at v84/v94/v96). Measured (`Reflect.apply(`
+in output): rn-template 1293 → 1253, react-navigation 3690 → 3605. What remains of the read-then-call
+class is spread thin: the read used on two branch paths (one call per path,
+still two reads in the text), global-access `if (!("X" in g)) throw` guards
+between read and call (not expressible as an argument sequence), and calls
+whose receiver is not provably the read's object.
+
 ## 10. R3g -- the v98+ `Function.prototype.call` diamond (`fcall-diamond`)
 
 **Problem.** From bytecode v98 (and at v99), hermesc lowers `F.call(T, a...)`

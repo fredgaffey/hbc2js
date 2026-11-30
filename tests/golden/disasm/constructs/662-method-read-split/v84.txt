@@ -1,0 +1,272 @@
+; hbc2js disassembly of 662-method-read-split/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=13 strings=31 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=dbg  @0x00000304 size=440
+  0000  DeclareGlobalVar     s25 "reads"
+  0005  DeclareGlobalVar     s29 "mathish"
+  000a  DeclareGlobalVar     s22 "str"
+  000f  DeclareGlobalVar     s18 "types"
+  0014  DeclareGlobalVar     s23 "f"
+  0019  DeclareGlobalVar     s16 "counted"
+  001e  DeclareGlobalVar     s27 "makeFilter"
+  0023  DeclareGlobalVar     s28 "makeWidths"
+  0028  DeclareGlobalVar     s8 "makeDecode"
+  002d  CreateEnvironment    r3
+  002f  LoadConstUInt8       r5, 3
+  0032  CreateClosure        r1, r3, f1 "counted"
+  0037  GetGlobalObject      r0
+  0039  PutById              r0, r1, #c1, s16 "counted"
+  003f  CreateClosure        r1, r3, f3 "makeFilter"
+  0044  PutById              r0, r1, #c2, s27 "makeFilter"
+  004a  CreateClosure        r1, r3, f5 "makeWidths"
+  004f  PutById              r0, r1, #c3, s28 "makeWidths"
+  0055  CreateClosure        r1, r3, f7 "makeDecode"
+  005a  PutById              r0, r1, #c4, s8 "makeDecode"
+  0060  LoadConstZero        r6
+  0062  PutById              r0, r6, #c5, s25 "reads"
+  0068  GetByIdShort         r7, r0, #c1, s16 "counted"
+  006d  NewObject            r4
+  006f  CreateClosure        r1, r3, f9 "max"
+  0074  PutNewOwnByIdShort   r4, r1, s14 "max"
+  0078  LoadConstUndefined   r2
+  007a  LoadConstString      r1, s14 "max"
+  007e  Call3                r1, r7, r2, r4, r1
+  0084  PutById              r0, r1, #c6, s29 "mathish"
+  008a  GetByIdShort         r7, r0, #c1, s16 "counted"
+  008f  NewObject            r4
+  0091  CreateClosure        r1, r3, f10 "code"
+  0096  PutNewOwnByIdShort   r4, r1, s9 "code"
+  009a  LoadConstString      r1, s9 "code"
+  009e  Call3                r1, r7, r2, r4, r1
+  00a4  PutById              r0, r1, #c7, s22 "str"
+  00aa  NewObject            r1
+  00ac  CreateClosure        r4, r3, f11 "has"
+  00b1  PutNewOwnByIdShort   r1, r4, s13 "has"
+  00b5  CreateClosure        r3, r3, f12 "get"
+  00ba  PutNewOwnByIdShort   r1, r3, s10 "get"
+  00be  PutById              r0, r1, #c8, s18 "types"
+  00c4  GetByIdShort         r3, r0, #c2, s27 "makeFilter"
+  00c9  NewObject            r1
+  00cb  GetByIdShort         r8, r0, #c1, s16 "counted"
+  00d0  GetByIdShort         r7, r0, #c3, s18 "types"
+  00d5  LoadConstString      r4, s13 "has"
+  00d9  Call3                r4, r8, r2, r7, r4
+  00df  PutNewOwnByIdShort   r1, r4, s21 "entryTypes"
+  00e3  Call2                r1, r3, r2, r1
+  00e8  PutById              r0, r1, #c9, s23 "f"
+  00ee  TryGetById           r3, r0, #c4, s30 "print"
+  00f4  NewArray             r7, 3
+  00f8  NewObjectWithBuffer  r1, 2, 2, lit@0x0000, lit@0x0000
+  0102  PutOwnByIndex        r7, r1, 0
+  0106  NewObjectWithBuffer  r1, 2, 2, lit@0x0000, lit@0x0009
+  0110  PutOwnByIndex        r7, r1, 1
+  0114  NewObjectWithBuffer  r1, 2, 2, lit@0x0000, lit@0x0012
+  011e  PutOwnByIndex        r7, r1, 2
+  0122  GetByIdShort         r4, r7, #c5, s24 "filter"
+  0127  GetByIdShort         r1, r0, #c6, s23 "f"
+  012c  Call2                r1, r4, r7, r1
+  0131  GetByIdShort         r1, r1, #c7, s12 "length"
+  0136  Call2                r1, r3, r2, r1
+  013b  TryGetById           r3, r0, #c4, s30 "print"
+  0141  GetByIdShort         r7, r0, #c8, s28 "makeWidths"
+  0146  GetByIdShort         r4, r0, #c9, s29 "mathish"
+  014b  NewArrayWithBuffer   r1, 3, 3, lit@0x0000
+  0153  Call3                r4, r7, r2, r1, r4
+  0159  NewArrayWithBuffer   r1, 3, 3, lit@0x000d
+  0161  Call3                r5, r4, r2, r1, r5
+  0167  GetByIdShort         r4, r5, #c10, s26 "join"
+  016c  LoadConstString      r1, s3 ","
+  0170  Call2                r1, r4, r5, r1
+  0175  Call2                r1, r3, r2, r1
+  017a  TryGetById           r3, r0, #c4, s30 "print"
+  0180  GetByIdShort         r4, r0, #c11, s8 "makeDecode"
+  0185  NewArrayWithBuffer   r1, 3, 3, lit@0x001a
+  018d  Call2                r5, r4, r2, r1
+  0192  GetByIdShort         r4, r0, #c12, s22 "str"
+  0197  LoadConstUInt8       r1, 4
+  019a  Call4                r1, r5, r2, r4, r6, r1
+  01a1  Call2                r1, r3, r2, r1
+  01a6  TryGetById           r1, r0, #c4, s30 "print"
+  01ac  GetByIdShort         r0, r0, #c13, s25 "reads"
+  01b1  Call2                r0, r1, r2, r0
+  01b6  Ret                  r0
+
+function #1 "counted"  params=3 frame=16 env=2 flags=dbg  @0x000004bc size=59
+  0000  CreateEnvironment    r5
+  0002  LoadParam            r0, 1
+  0005  LoadParam            r4, 2
+  0008  StoreToEnvironment   r5, 1, r4
+  000c  GetByVal             r1, r0, r4
+  0010  StoreToEnvironment   r5, 0, r1
+  0014  GetGlobalObject      r1
+  0016  TryGetById           r3, r1, #c1, s15 "Object"
+  001c  GetByIdShort         r2, r3, #c2, s17 "defineProperty"
+  0021  NewObject            r1
+  0023  CreateClosure        r5, r5, f2 "get"
+  0028  PutNewOwnByIdShort   r1, r5, s10 "get"
+  002c  LoadConstTrue        r5
+  002e  PutNewOwnByIdShort   r1, r5, s11 "configurable"
+  0032  Call4                r1, r2, r3, r0, r4, r1
+  0039  Ret                  r0
+
+function #2 "get"  params=1 frame=12 env=0 flags=dbg  @0x000004f7 size=57
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r1, r0, #c1, s25 "reads"
+  0007  ToNumber             r2, r1
+  000a  LoadConstUInt8       r1, 1
+  000d  AddN                 r1, r2, r1
+  0011  PutById              r0, r1, #c1, s25 "reads"
+  0017  TryGetById           r3, r0, #c2, s30 "print"
+  001d  GetEnvironment       r0, 0
+  0020  LoadFromEnvironment  r2, r0, 1
+  0024  LoadConstString      r1, s4 "get "
+  0028  Add                  r2, r1, r2
+  002c  LoadConstUndefined   r1
+  002e  Call2                r1, r3, r1, r2
+  0033  LoadFromEnvironment  r0, r0, 0
+  0037  Ret                  r0
+
+function #3 "makeFilter"  params=2 frame=2 env=1 flags=none  @0x00000530 size=16
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r1, 1
+  0005  StoreToEnvironment   r0, 0, r1
+  0009  CreateClosure        r0, r0, f4 ""
+  000e  Ret                  r0
+
+function #4 ""  params=2 frame=14 env=0 flags=dbg  @0x00000540 size=83
+  0000  LoadParam            r0, 1
+  0003  GetEnvironment       r2, 0
+  0006  LoadFromEnvironment  r3, r2, 0
+  000a  GetByIdShort         r5, r3, #c1, s21 "entryTypes"
+  000f  GetByIdShort         r4, r5, #c2, s13 "has"
+  0014  GetByIdShort         r3, r0, #c3, s20 "entryType"
+  0019  Call2                r3, r4, r5, r3
+  001e  JmpTrue              L1, r3
+  0021  LoadConstFalse       r3
+  0023  Ret                  r3
+L1:
+  0025  LoadFromEnvironment  r2, r2, 0
+  0029  GetByIdShort         r4, r2, #c1, s21 "entryTypes"
+  002e  GetByIdShort         r3, r4, #c4, s10 "get"
+  0033  GetByIdShort         r2, r0, #c3, s20 "entryType"
+  0038  Call2                r2, r3, r4, r2
+  003d  GetByIdShort         r0, r0, #c5, s19 "duration"
+  0042  LoadConstNull        r3
+  0044  LoadConstZero        r1
+  0046  JEqual               L2, r2, r3
+  004a  Mov                  r1, r2
+L2:
+  004d  GreaterEq            r0, r0, r1
+  0051  Ret                  r0
+
+function #5 "makeWidths"  params=3 frame=2 env=2 flags=none  @0x00000593 size=23
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r1, 1
+  0005  StoreToEnvironment   r0, 0, r1
+  0009  LoadParam            r1, 2
+  000c  StoreToEnvironment   r0, 1, r1
+  0010  CreateClosure        r0, r0, f6 ""
+  0015  Ret                  r0
+
+function #6 ""  params=3 frame=18 env=0 flags=dbg  @0x000005aa size=64
+  0000  LoadParam            r0, 1
+  0003  LoadParam            r4, 2
+  0006  LoadConstUInt8       r2, 1
+  0009  GetEnvironment       r1, 0
+  000c  LoadConstZero        r3
+  000e  JNotLess             L2, r3, r4
+L1:
+  0012  LoadFromEnvironment  r8, r1, 1
+  0016  GetByIdShort         r7, r8, #c1, s14 "max"
+  001b  LoadFromEnvironment  r5, r1, 0
+  001f  GetByVal             r6, r5, r3
+  0023  GetByIdShort         r5, r0, #c2, s12 "length"
+  0028  Add                  r5, r5, r3
+  002c  Call3                r5, r7, r8, r6, r5
+  0032  PutByVal             r0, r3, r5
+  0036  AddN                 r3, r3, r2
+  003a  JLess                L1, r3, r4
+L2:
+  003e  Ret                  r0
+
+function #7 "makeDecode"  params=2 frame=2 env=1 flags=none  @0x000005ea size=16
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r1, 1
+  0005  StoreToEnvironment   r0, 0, r1
+  0009  CreateClosure        r0, r0, f8 ""
+  000e  Ret                  r0
+
+function #8 ""  params=4 frame=20 env=0 flags=dbg  @0x000005fa size=91
+  0000  LoadParam            r7, 1
+  0003  LoadParam            r6, 2
+  0006  LoadParam            r5, 3
+  0009  LoadConstZero        r1
+  000b  LoadConstUInt8       r4, 2
+  000e  LoadConstUInt8       r3, 1
+  0011  GetEnvironment       r2, 0
+  0014  LoadConstZero        r0
+  0016  JNotLess             L2, r6, r5
+L1:
+  001a  LoadFromEnvironment  r10, r2, 0
+  001e  GetByIdShort         r8, r7, #c1, s9 "code"
+  0023  Call2                r8, r8, r7, r6
+  0028  GetByVal             r8, r10, r8
+  002c  LShift               r8, r8, r4
+  0030  GetByIdShort         r11, r7, #c1, s9 "code"
+  0035  Add                  r9, r6, r3
+  0039  Call2                r9, r11, r7, r9
+  003e  GetByVal             r9, r10, r9
+  0042  RShift               r9, r9, r3
+  0046  Add                  r8, r1, r8
+  004a  Add                  r1, r8, r9
+  004e  Add                  r6, r6, r4
+  0052  Mov                  r0, r1
+  0055  JLess                L1, r6, r5
+L2:
+  0059  Ret                  r0
+
+function #9 "max"  params=3 frame=13 env=0 flags=dbg  @0x00000655 size=50
+  0000  LoadParam            r1, 1
+  0003  LoadParam            r0, 2
+  0006  GetGlobalObject      r2
+  0008  TryGetById           r4, r2, #c1, s30 "print"
+  000e  LoadConstString      r2, s7 "max "
+  0012  Add                  r3, r2, r1
+  0016  LoadConstString      r2, s2 " "
+  001a  Add                  r2, r3, r2
+  001e  Add                  r3, r2, r0
+  0022  LoadConstUndefined   r2
+  0024  Call2                r2, r4, r2, r3
+  0029  JNotGreater          L1, r1, r0
+  002d  Mov                  r0, r1
+L1:
+  0030  Ret                  r0
+
+function #10 "code"  params=2 frame=12 env=0 flags=dbg  @0x00000687 size=35
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  TryGetById           r3, r0, #c1, s30 "print"
+  000b  LoadConstString      r0, s1 "code "
+  000f  Add                  r2, r0, r1
+  0013  LoadConstUndefined   r0
+  0015  Call2                r0, r3, r0, r2
+  001a  LoadConstUInt8       r0, 3
+  001d  Mod                  r0, r1, r0
+  0021  Ret                  r0
+
+function #11 "has"  params=2 frame=12 env=0 flags=dbg  @0x000006aa size=35
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  TryGetById           r3, r0, #c1, s30 "print"
+  000b  LoadConstString      r0, s6 "has "
+  000f  Add                  r2, r0, r1
+  0013  LoadConstUndefined   r0
+  0015  Call2                r0, r3, r0, r2
+  001a  LoadConstUInt8       r0, 1
+  001d  Greater              r0, r1, r0
+  0021  Ret                  r0
+
+function #12 "get"  params=2 frame=2 env=0 flags=dbg  @0x000006cd size=12
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 2
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0

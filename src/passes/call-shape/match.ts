@@ -593,23 +593,54 @@ export function match(list: readonly Stmt[], ctx: PassContext): CallShapeMatch |
 // -> `R.P((<args as expressions>, A1), A2, ...)`.
 // ---------------------------------------------------------------------------
 
-/** The `Reflect.apply` call `s` evaluates FIRST (statement value, an
- *  assignment's value, or the object of a member read), else null. */
-function leadingCall(s: Stmt, assigned: string[] = []): (Expr & { readonly k: "call" }) | null {
-  let e: Expr | null = s.k === "expr" ? s.expr : s.k === "init" ? s.value : s.k === "return" ? s.arg : null;
+/** A register or literal: evaluating it observes nothing (no getter, no
+ *  coercion, no TDZ), so a call evaluated after it is still the first effect. */
+function isFreeOperand(e: Expr): boolean {
+  return e.k === "lit" || (e.k === "ident" && isRegisterName(e.name));
+}
+
+/** The `Reflect.apply` call `s` evaluates FIRST, else null: the statement
+ *  value, an assignment's value, an `if` test, a `throw` argument or a
+ *  `switch` discriminant, descending through whatever ECMAScript evaluates
+ *  first (a member's object, a binary operator's or `&&`/`||`/`??`'s left
+ *  operand, a unary operand) and past free operands (`isFreeOperand`): a
+ *  computed member's register object, a binary operator's register/literal
+ *  left operand, an assignment target `rO.p` / `rO[rK]` / `rO[lit]` (its
+ *  reference holds only bindings; the key's ToPropertyKey happens at the
+ *  store, after the value — ES2025 and both engines). Every register read
+ *  that way before the call is pushed on `readFirst`: R3e must not move a
+ *  write of it into the call's argument. */
+function leadingCall(s: Stmt, assigned: string[] = [], readFirst: string[] = []): (Expr & { readonly k: "call" }) | null {
+  let e: Expr | null = s.k === "expr" ? s.expr : s.k === "init" ? s.value : s.k === "return" ? s.arg : s.k === "if" ? s.test : s.k === "throw" ? s.arg : s.k === "switch" ? s.disc : null;
+  const free = (x: Expr): boolean => {
+    if (!isFreeOperand(x)) return false;
+    if (x.k === "ident") readFirst.push(x.name);
+    return true;
+  };
   while (e !== null) {
     if (e.k === "call") return isReflectMember(e.callee, "apply") ? e : null;
     if (e.k === "assign" && e.target.k === "ident") {
       assigned.push(e.target.name);
       e = e.value;
-    }
-    else if (e.k === "member") e = e.obj;
+    } else if (e.k === "assign" && e.target.k === "member" && e.target.obj.k === "ident" && (!e.target.computed || isFreeOperand(e.target.prop)) && free(e.target.obj)) {
+      if (e.target.computed) free(e.target.prop);
+      e = e.value;
+    } else if (e.k === "member") e = e.computed && free(e.obj) ? e.prop : e.obj;
     // `x + call(...)`: a register or literal left operand evaluates nothing a
     // getter could observe, so the call is still the first effect.
-    else if (e.k === "bin" && (e.left.k === "lit" || (e.left.k === "ident" && isRegisterName(e.left.name)))) e = e.right;
+    else if (e.k === "bin") e = free(e.left) ? e.right : e.left;
+    else if (e.k === "logical") e = e.left;
+    else if (e.k === "unary" && e.op !== "delete ") e = e.arg;
     else return null;
   }
   return null;
+}
+
+/** `call;`, `r = call;`, `let r = call;` or `return call;` exactly (the
+ *  statement shapes the `method-read` rung re-fuses). */
+function isWholeWork(s: Stmt, call: Expr): boolean {
+  const e = s.k === "expr" ? (s.expr.k === "assign" && s.expr.target.k === "ident" ? s.expr.value : s.expr) : s.k === "return" ? s.arg : s.k === "init" ? s.value : null;
+  return e === call;
 }
 
 function isBreakTo(s: Stmt | undefined, label: string): boolean {
@@ -661,8 +692,9 @@ function isMemberOf(e: Expr, r: string): e is Expr & { readonly k: "member" } {
   return e.k === "member" && e.obj.k === "ident" && e.obj.name === r && isSimpleCalleeChain(e);
 }
 
-/** `F = R.P` exactly. */
-function readOf(s: Stmt, f: string, r: string): (Expr & { readonly k: "member" }) | null {
+/** `F = R.P` exactly (or `let F = R.P` when `init`). */
+function readOf(s: Stmt, f: string, r: string, init = false): (Expr & { readonly k: "member" }) | null {
+  if (init && s.k === "init" && s.name === f) return isMemberOf(s.value, r) ? s.value : null;
   if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.target.name !== f) return null;
   return isMemberOf(s.expr.value, r) ? s.expr.value : null;
 }
@@ -708,7 +740,8 @@ function sinkReifiedArguments(seq: readonly Expr[], args: readonly Expr[], stmt:
 export function matchCondArg(list: readonly Stmt[], fnBody: readonly Stmt[]): CallShapeSite | null {
   for (let j = 1; j < list.length; j++) {
     const assigned: string[] = [];
-    const call = leadingCall(list[j]!, assigned);
+    const readFirst: string[] = [];
+    const call = leadingCall(list[j]!, assigned, readFirst);
     if (call === null || call.args.length !== 3) continue;
     const [F, R, arr] = call.args;
     if (F!.k !== "ident" || R!.k !== "ident" || !isRegisterName(F!.name) || !isRegisterName(R!.name) || F!.name === R!.name) continue;
@@ -732,8 +765,15 @@ export function matchCondArg(list: readonly Stmt[], fnBody: readonly Stmt[]): Ca
     while (k >= 0 && identUses([list[k]!], f).writes === 0) k--;
     if (k < 0) continue;
     const def = list[k]!;
-    let read: (Expr & { readonly k: "member" }) | null = readOf(def, f, r);
+    let read: (Expr & { readonly k: "member" }) | null = readOf(def, f, r, true);
     let hoisted: readonly Stmt[] = [];
+    // `let F = R.P` (reg-split declares a web at its first write): the fold
+    // drops the read; the binding stays declared unless F is dead outside
+    // the call.
+    if (def.k === "init" && !(uses.reads === 1 && uses.writes === 1 && uses.nested === 0)) {
+      if (def.kind === "const") continue;
+      hoisted = [{ k: "decl", kind: def.kind, names: [f] }];
+    }
     const seq: Expr[] = [];
     if (read === null) {
       if (def.k !== "labeled") continue;
@@ -771,11 +811,16 @@ export function matchCondArg(list: readonly Stmt[], fnBody: readonly Stmt[]): Ca
       const mid: Stmt[] = [{ k: "expr", expr: { k: "seq", exprs: seq } }];
       const fu = identUses(mid, f);
       if (identUses(mid, r).writes !== 0 || fu.reads !== 0 || fu.writes !== 0) continue;
+      // The call statement reads `readFirst` before the call; the moved
+      // statements would now run after those reads.
+      if (readFirst.some((n) => identUses(mid, n).writes !== 0)) continue;
     }
     if (args.length === 0 && seq.length > 0) continue;
     // A `methodRead` call with work in between is the `method-read` rung's
-    // (spec 05 section 7.4), after `object-literal` has folded that work.
-    if (proven && seq.length > 0) continue;
+    // (spec 05 section 7.4), after `object-literal` has folded that work --
+    // when that rung can take it: it re-fuses only a call that is its
+    // statement's whole work. Any other leading position is R3e's.
+    if (proven && seq.length > 0 && isWholeWork(list[j]!, call)) continue;
     const sunk = sinkReifiedArguments(seq, args, list[j]!, assigned, fnBody);
     if (sunk !== null) {
       seq.length = 0;

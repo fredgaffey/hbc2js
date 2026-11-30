@@ -1,0 +1,24 @@
+get has
+has 1
+get has
+has 2
+get has
+has 3
+1
+get max
+max 4 3
+get max
+max 1 4
+get max
+max 9 5
+4,4,9
+get code
+code 0
+get code
+code 1
+get code
+code 2
+get code
+code 3
+175
+10
