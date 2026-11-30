@@ -18,6 +18,7 @@ Working: bytecode → runnable, VM-checked JavaScript; library/app segregation w
 | Baseline decompiler (`hbc2js <in.hbc> <out.js>`) | ✅ every fixture → runnable JS, checked vs the Hermes VM; proven on-device on a Metro-bundled RN app |
 | Equivalence harness | ✅ mutation-tested; Hermes VM ground truth for the traceable versions, compiler and VM matched per version |
 | Fuzzing / ground truth | ✅ construct-level generator (random JS → `hermesc` → decompile → trace-compare) + app-generation fuzzer (builds varied RN apps to `(bundle, source-map, source)` triples) |
+| Unseen-app corpus | ✅ 23 F-Droid React Native apps export and parse; 0.1.2's ten plus a thirteen-app extension, with per-app boot results (EQUIVALENT / INCONCLUSIVE / DIVERGENT) in [`docs/e2e/OSS-BENCHMARK.md`](docs/e2e/OSS-BENCHMARK.md) |
 | Readability passes (ladder) | 🚧 17 of ~30 rungs live — loops, expressions, calls, globals, function + variable naming, register-splitting, destructure/spread, optional-chaining, JSX; deobfuscation rungs deferred |
 | Segregation (`hbc2js segregate`) | ✅ splits a bundle into `node_modules/<pkg>/` vs `src/`, recovering real screen + navigator names from route config where present |
 | Per-module readable render (`hbc2js render-module`/`render-modules`) | ✅ one module (or every `--only components`/`src` module) through the pass ladder off a single bundle parse; see [`docs/specs/10-artifact-format.md`](docs/specs/10-artifact-format.md) §2.6 |

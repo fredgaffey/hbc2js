@@ -2,16 +2,56 @@
 
 ## 0.1.3 (2026-11-30)
 
+Corpus results are in `docs/e2e/OSS-BENCHMARK.md`: the ten 0.1.2 apps plus a
+thirteen-app extension (a11-a23). Every app there exports and parses; the
+table records which boot EQUIVALENT, which are INCONCLUSIVE because the
+original does not boot under the stub host, and the findings filed.
+
 ### Added
+- HBC 90 parsing (pre-v91 debug-info shape). The machine contract's
+  `hbcVersions` pin now lists 90.
 - `export` splits and runs Re.Pack/webpack Hermes bundles (spec 36), not only
-  Metro bundles.
+  Metro bundles; `equiv --boot` probes a webpack original's factories through
+  `factory.call`, including rspack factories without `__webpack_require__.m`.
+  `HBC2JS_BOOT_STACK` prints the boot error stack.
+- `export` carries the bundle's own prelude polyfills (spec 29 section 4.7) as
+  decompiled `src/_hbc/polyfills/fn<N>.js` files listed in `metro.config.js`.
+- RN/Expo version resolution falls back to the bundle's exact react version
+  when no RN constant survives; peer-linked siblings are raised to each
+  other's peer floors; Expo SDK 56-58 tables.
+- Boot stub host: stand-ins for Expo modules (register-hoisted lookups, sandbox
+  directory constants), localization (en-US device locale), JSI globals a
+  native package installs at startup (`install()`), Unicode property escapes
+  and `PerformanceObserver` entry types. A fatal error reported during boot
+  now ends the boot, and a timeout says it was a timeout (budget 10 s + 2 s
+  per MB, `HBC2JS_BOOT_TIMEOUT_MS` overrides).
+- Readability passes: switch-chain (compare-chain switches at stage B),
+  try-tail (hoist a try's over-reaching tail), label-clean-late,
+  web-dead-store (R19, spec 35), babel-async (Babel's `asyncToGenerator`
+  helper recovered as `async function`, spec 34), call-shape-late.
+- Extended passes: optional discarded calls fold to a bare `<chain>;`;
+  destructuring recovers array holes, array rest (pc-tracked regions),
+  captured-binding targets, next-method aliases and single-element patterns;
+  reg-split precision (arm-aware kills, loop-header uses, inline IIFE bodies,
+  complete undo); array-literal absorbs dead reused-register definitions and
+  folds multi-statement element chains (spec 31 section 4a); literal-forms
+  judges "after parses" in context; expr-rebuild skips checker-rejected
+  candidates instead of abandoning the list, with new prefilter classes;
+  spread-rest flattens nested spreads; yield/async family recovers more
+  shapes (return-guarded finally, entry behind an outer label, one-nested
+  function bodies).
+- Spec 27 L3 receiver tracking (captured env slots, `requireNativeComponent`,
+  webpack factories, `TurboModuleRegistry` anchors).
+- Gate: a process-tree watchdog so a stage cannot hang; deb CI setup under
+  `/tmp/hbc2js/ci`.
 
 ### Changed
 - `hbc2js deps` makes no network request by default. The npm registry search
   fallback now needs `--online`; `--confirm` (the npm confirm stage) implies
-  it, and `--offline` still turns both off. Before this, a plain `deps` run
-  could query `registry.npmjs.org` when a module had a name lead but no
-  signature match.
+  it, and `--offline` still turns both off. The `deps` machine contract is
+  gate-tested offline (its import graph has no network-capable modules).
+- Harness: a candidate starved past the wall clock is INCONCLUSIVE, not
+  DIVERGENT; a real synchronous hang stays DIVERGENT.
 
 ### Faster
 - `export` of the largest bundles no longer falls back to rendering on the
@@ -19,30 +59,33 @@
   caches, and the pool grows by measured memory rather than the per-worker
   heap ceiling. Expensify (45 MB of bytecode): about 45-55 min -> 16-20 min
   on a 32-core Linux box, 13.5 min on a 10-core 32 GB Mac; output
-  byte-identical. The pool also credits main-thread memory released since
-  the plan, and render traces record each pool decision.
+  byte-identical. The pool also credits memory released since the plan, and
+  render traces record each pool decision.
 
-### Fixed
+### Fixed (miscompiles found by sweeps, each with a fixture and gate test)
+- Destructure: a header-committed stage register read after the unit; the rest
+  loop's step register; a hole after a reconstructed IIFE; dead-after-run
+  proofs now see the enclosing continuation.
+- expr-rebuild no longer deletes a store that an enclosing handler or
+  finalizer reads (exception-live).
+- reg-split switch-arm splits; a generator that spills an environment handle
+  as a value now writes it (skipped when the create's own handle never
+  reaches a spill).
+- Folded `this`-slot copies and for-of close copies are no longer printed; a
+  write to a swallowed sentinel is kept.
+- Optional chains: a base value read again after the chain keeps its
+  assignment; a tail `break L` is dropped only when it ends L's own body.
+- A `catch` with no binding no longer prints a dead `rX = __exc` copy.
+- The sweep checker no longer flags names the bytecode reads on the global
+  object as FREE.
 - Corpus app Bangumi (React Native 0.66) now exports, bundles and boots
   EQUIVALENT: pre-0.70 apps get the Metro line their React Native ships with,
   `@babel/runtime` for the legacy preset, a stand-in for startup JSI globals
   such as reanimated 2's `__reanimatedModuleProxy`, and an offline bundle step
-  that works before React Native 0.73. The offline bundle step also writes
-  old Metro's `console.log` to stderr, so `--json` stdout stays clean.
-- A `catch` with no exception binding no longer prints a dead `rX = __exc`
-  copy.
-- An optional chain whose base value is read again after the chain
-  (`r = m[k]; ... r?.p ...; r.p`) no longer drops the base's assignment, which
-  left the later read on an unassigned variable (TypeError at run time).
-- A generator that spills an environment handle as a value now writes the
-  handle (previously dropped; fixture 504). The write is skipped when the
-  create's own handle never reaches a spill.
-- Folded `this`-slot copies and for-of close copies are no longer printed; a
-  write to a swallowed sentinel is kept (fixture 505).
+  that works before React Native 0.73 and writes old Metro's `console.log` to
+  stderr, so `--json` stdout stays clean.
 - The app fuzzer's `finallyReturn` generator keeps its parameter live in the
-  catch, so a minifier cannot shadow it (test generator only).
-- The `deps` machine contract is checked to be offline: a gate test walks
-  its import graph for network-capable modules.
+  catch (test generator only).
 
 ## 0.1.2 (2026-11-25)
 
