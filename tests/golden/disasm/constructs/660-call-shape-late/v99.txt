@@ -1,0 +1,87 @@
+; hbc2js disassembly of 660-call-shape-late/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=8 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x00000128 size=105
+  0000  DeclareGlobalVar     s5 "drain"
+  0005  GetGlobalObject      r1
+  0007  LoadConstUndefined   r0
+  0009  CreateClosure        r2, r0, f1 "drain"
+  000e  PutByIdLoose         r1, r2, #c0, s5 "drain"
+  0014  TryGetById           r3, r1, #c0, s7 "print"
+  001a  GetByIdShort         r6, r1, #c1, s5 "drain"
+  001f  CreateClosure        r5, r0, f3 ""
+  0024  CreateClosure        r4, r0, f2 ""
+  0029  NewObjectWithBuffer  r2, sh0(numProps=1), lit@0x0000
+  002f  Call4                r2, r6, r0, r2, r4, r5
+  0036  GetByIdShort         r2, r2, #c2, s6 "n"
+  003b  Call2                r2, r3, r0, r2
+  0040  TryGetById           r2, r1, #c0, s7 "print"
+  0046  GetByIdShort         r5, r1, #c1, s5 "drain"
+  004b  CreateClosure        r4, r0, f5 ""
+  0050  CreateClosure        r3, r0, f4 ""
+  0055  NewObjectWithBuffer  r1, sh0(numProps=1), lit@0x0005
+  005b  Call4                r1, r5, r0, r1, r3, r4
+  0062  Call2                r1, r2, r0, r1
+  0067  Ret                  r1
+
+function #1 "drain"  params=4 frame=20 env=0 flags=dbg,overflowed  @0x00000191 size=89
+  0000  LoadParam            r6, 1
+  0003  LoadParam            r5, 2
+  0006  LoadParam            r8, 3
+  0009  GetByIdShort         r7, r6, #c0, s6 "n"
+  000e  LoadConstZero        r3
+  0010  LoadConstUInt8       r1, 1
+  0013  LoadConstUInt8       r2, 2
+  0016  LoadConstUndefined   r4
+  0018  JNotGreater          L4, r7, r3
+L1:
+  001c  GetByIdShort         r7, r6, #c0, s6 "n"
+  0021  Sub                  r0, r7, r1
+  0025  PutByIdLoose         r6, r0, #c0, s6 "n"
+  002b  GetByIdShort         r7, r6, #c0, s6 "n"
+  0030  Mod                  r0, r7, r2
+  0034  GetByIdShort         r7, r6, #c0, s6 "n"
+  0039  JmpTrue              L2, r0
+  003c  Call3                r9, r8, r4, r7, r6
+  0042  Jmp                  L3
+L2:
+  0044  Call2                r7, r5, r4, r7
+L3:
+  0049  GetByIdShort         r7, r6, #c0, s6 "n"
+  004e  JGreater             L1, r7, r3
+L4:
+  0052  Call2                r5, r5, r4, r6
+  0057  Ret                  r5
+
+function #2 ""  params=2 frame=13 env=0 flags=dbg,overflowed  @0x000001ea size=28
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r2
+  0005  TryGetById           r3, r2, #c0, s7 "print"
+  000b  LoadConstString      r2, s1 "f "
+  000f  Add                  r2, r2, r1
+  0013  LoadConstUndefined   r0
+  0015  Call2                r2, r3, r0, r2
+  001a  Ret                  r1
+
+function #3 ""  params=3 frame=15 env=0 flags=dbg,overflowed  @0x00000206 size=48
+  0000  LoadParam            r1, 2
+  0003  GetGlobalObject      r2
+  0005  TryGetById           r3, r2, #c0, s7 "print"
+  000b  LoadConstString      r4, s3 "g "
+  000f  LoadParam            r2, 1
+  0012  Add                  r5, r4, r2
+  0016  GetByIdShort         r4, r1, #c1, s6 "n"
+  001b  LoadConstString      r2, s2 " "
+  001f  AddS                 r2, r5, r2
+  0023  Add                  r2, r2, r4
+  0027  LoadConstUndefined   r0
+  0029  Call2                r2, r3, r0, r2
+  002e  Ret                  r1
+
+function #4 ""  params=2 frame=1 env=0 flags=none  @0x00000236 size=8
+  0000  LoadParam            r0, 1
+  0003  TypeOf               r0, r0
+  0006  Ret                  r0
+
+function #5 ""  params=1 frame=1 env=0 flags=none  @0x0000023e size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0

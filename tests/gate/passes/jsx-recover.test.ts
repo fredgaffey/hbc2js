@@ -164,7 +164,7 @@ test("D20: jsx-recover is registered last of the structure-recovery block (befor
   // the rung that reads that literal out of its own `rN = {...}` statement.
   // label-clean-late (spec 06 §9) and web-dead-store (spec 35) are late
   // cleanup rungs that must see the renamed/split tree, so they also follow it.
-  const renamingBlock = ["object-literal-arg", "label-clean-late", "fn-naming", "closure-inline", "reg-split", "web-dead-store", "var-naming"];
+  const renamingBlock = ["object-literal-arg", "label-clean-late", "fn-naming", "closure-inline", "reg-split", "call-shape-late", "web-dead-store", "var-naming"];
   const jsxAt = names.indexOf("jsx-recover");
   assert.ok(jsxAt >= 0 && jsxAt === names.length - 1 - renamingBlock.length, `expected jsx-recover immediately before the renaming block, got index ${jsxAt} of ${names.join(",")}`);
   assert.deepEqual(names.slice(jsxAt + 1), renamingBlock);

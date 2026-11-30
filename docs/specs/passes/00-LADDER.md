@@ -58,7 +58,7 @@ front end collapses the dispatcher. The obfuscation rung that remains is
 |---|---|---|---|---|---|
 | `expr-rebuild` | R1 (§7.2) | all | all | single-def/single-use register in one statement list → inlined expression; `let` only for values live across a boundary; `rX = rX` dropped | done; **2026-11-30**: a checker-rejected candidate is skipped instead of abandoning its whole list (spec 02 §9, `tools/passes/refusal-census.ts`; rn-template 1,404 abandoned lists -> 0) |
 | `global-access` | R2 | 19, all | all | `r = globalThis; if (!("x" in r)) throw ReferenceError; r.x` → `x`; `hasOwnProperty(globalThis,"d") ‖ globalThis.d = undefined` → `var d` | done |
-| `call-shape` | R3 (+ builtins table) | all | all | `Reflect.apply(f, undefined, [a])` → `f(a)`; `Reflect.apply(o.m, o, [a])` → `o.m(a)`; `Reflect.construct(C, [a])` → `new C(a)`; `functionPrototypeCall/Apply` helpers → `.call/.apply` | done |
+| `call-shape` | R3 (+ builtins table) | all | all | `Reflect.apply(f, undefined, [a])` → `f(a)`; `Reflect.apply(o.m, o, [a])` → `o.m(a)`; `Reflect.construct(C, [a])` → `new C(a)`; `functionPrototypeCall/Apply` helpers → `.call/.apply` | done; 2026-11-30 `call-shape-late` (R3k) reruns the same match/rewrite/check after `reg-split`, fixture `660-call-shape-late` |
 | `fn-naming` | R4 | all | all | `_fnN` whose bytecode name is a valid, unshadowed identifier → that name; `_fnN` assigned once to `o.key`/`var k` → `key` | done |
 | `var-naming` | R5 | all | all | surviving `rN` → `v1…` by live range; params keep `aN` unless evidence names them; env slots `_eD_S` → names when §5.4 evidence exists | done (2026-08-31; 3.1% named / reg-split) |
 | `reg-split` | R9 | 04, 02, 11, 14, 22 | all | a register with ≥2 disjoint live ranges (webs — reaching-defs over the structured AST; loop-carried values and try→catch flows stay one web) → one variable per range (`r0`, `r0_2`, …), so var-naming can name each independently | **default-on 2026-09-03** (`docs/specs/passes/19-reg-split.md`; unparks P-6), `after: [sugar rungs, jsx-recover]`, `before: [var-naming]` — D23's stage boundary resolved the P-11b jsx-recover interaction |
@@ -84,7 +84,7 @@ Not rungs: `29-promise-chaining`, `31-microtask-ordering`, `50-this-binding`
 (no idiom); `30-async-generator` (uncompilable); `21-iife-closures` (module
 wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
-**Count (2026-11-30): 43 registered passes** (10 stage A, 33 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a), `label-clean-late` (spec 06 §9). Still unshipped: `gen-lowered`, `string-array-decode`, `closure-naming` (§5 hard rows); the ordering diagram below names them as planned positions only.
+**Count (2026-11-30): 47 registered passes** (11 stage A, 36 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a), `label-clean-late` (spec 06 §9), `web-dead-store` (spec 35, R19), `call-shape-late` (spec 04 §4 R3k). Still unshipped: `gen-lowered`, `string-array-decode`, `closure-naming` (§5 hard rows); the ordering diagram below names them as planned positions only.
 
 ### Registered order (authoritative: `src/passes/registry.ts`)
 
@@ -93,7 +93,7 @@ Checked mechanically by `tests/gate/docs/pass-order.test.ts`; update both when a
 <!-- registry-order:start -->
 ```
 finally-dedup fcall-diamond loop-cond for-header for-in for-of switch-raise if-chain try-tail try-shape label-clean
-expr-rebuild global-access globalthis-dead-store call-shape default-params destructure spread-rest template-literal hermes-internal-dead-store optional-chain object-literal array-literal value-join yield-recovery yield-loop babel-async async-recovery switch-chain arguments-form literal-forms try-clean class-recover super-call ctor-this inline-new private-fields method-read jsx-recover object-literal-arg label-clean-late fn-naming closure-inline reg-split web-dead-store var-naming
+expr-rebuild global-access globalthis-dead-store call-shape default-params destructure spread-rest template-literal hermes-internal-dead-store optional-chain object-literal array-literal value-join yield-recovery yield-loop babel-async async-recovery switch-chain arguments-form literal-forms try-clean class-recover super-call ctor-this inline-new private-fields method-read jsx-recover object-literal-arg label-clean-late fn-naming closure-inline reg-split call-shape-late web-dead-store var-naming
 ```
 <!-- registry-order:end -->
 

@@ -141,6 +141,8 @@ the same site position. Fixture `190-undefined-receiver-rewritten` (negative
 twin `mixed`: a method call on one path keeps its receiver), test
 `tests/gate/passes/call-shape-undefined-receiver.test.ts`.
 
+**R3k — late rerun after `reg-split`** (added 2026-11-30). hermesc reuses a `this` register for scratch values elsewhere in the frame (a loop body's `c.n % 2` lands in the register an `undefined` receiver occupies two statements later), and before `reg-split` that one register name spans every live range, so R3h's census sees a non-`undefined` write and R3i finds no reaching `r = undefined` in the call's own list: `unproven-this`, the call stays `Reflect.apply(f, rN, [...])`. The stage-B pass `call-shape-late` (`src/passes/call-shape-late/`) registers `after: [call-shape, reg-split]`, `before: [web-dead-store, var-naming]` and reuses this rung's `match`, `rewrite` and `check` unchanged: after the split each web has its own name, so the same census is exact for the call's own live range. No new rule; sound because the census still reads every write of the name (D23's late-rerun exception). Fixture `660-call-shape-late` (reproduces at v84/v94/v96; v98+ already fold), test `tests/gate/passes/call-shape-late.test.ts`. Measured (`Reflect.apply` in output): rn-template 1147 → 375, react-navigation 4374 → 3652.
+
 **Cost of the R3h/R3i write proofs** (2026-11-10). Both proofs read only
 three facts per register — written some non-value way (for-in/for-of target,
 catch parameter, any other string field naming it), the number of plain
