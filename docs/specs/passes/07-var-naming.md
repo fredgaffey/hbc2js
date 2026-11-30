@@ -130,9 +130,7 @@ single-def) or its role.
    pool is drawn in first-def order (§4.3), so an outer loop's counter takes
    `i`, the inner's `j`.
 2. **globalThis alias** → **refuse** (`globalthis-alias`), keep `rN`. `def` is
-   `{k:"ident", name:"globalThis"}`. (Until varname-1130 this also refused
-   every ident carrying `global:true`; a named global such as `Error` is now
-   rule 19's `_Error` alias instead.)
+   `{k:"ident", name:"globalThis"}` (or an ident carrying `global:true`).
    Brief's "drop it": a rename-only pass cannot delete the binding, and a
    readable alias for `globalThis` misleads; `global-access` normally erases
    these already, so this is a belt-and-braces refusal, not a naming rule.
@@ -198,27 +196,29 @@ above it refuses to fire):
 
 **varname-1130 evidence widening.** Measured on the RN template bundle, the
 largest refused single-def classes were global aliases (`r = Error`, 1.3k,
-refused as `globalthis-alias`), reserved-word property bases
+refused as `globalthis-alias`, kept refused — see 19), reserved-word property bases
 (`r = m["default"]`, 0.6k), `this` (0.5k), `typeof` results (0.5k), `new`
 of an unnamed alias (0.4k) and string concatenations. Added, all below
 rule 10 and above rule 11:
-16. `this` → `self`. 17. `typeof x` → `type`. 18. a `+` with a string-literal
-operand → `str`. 19. an ident with `global:true` (not `globalThis`) → `_` +
-its name (`_Error`), so the alias can never shadow the global; `new _Error(…)`
-then derives `err` through rule 4 (leading `_` stripped before the
-constructor abbreviation). 19b. a property read off `globalThis` (directly or
-via a register whose single def is `globalThis`) → `_` + the property, so a
-local alias of a global function never takes the name fn-naming gives that
-function in the enclosing frame (which would otherwise make fn-naming refuse
-it). 20. a reserved-word base gets a `_` prefix (`_default`); a `__`-prefixed
-base drops its underscores (`esModule`) instead of bouncing off the emitter
+16. (not added) `this` → `self` broke private-fields' this-alias recogniser. 17. `typeof x` → `type`. 18. a `+` with a string-literal
+operand → `str`. 19. (not added) naming a global alias (`r = Error` → `_Error` or
+`Error2`) breaks private-fields / inline-new / method-read recognisers that key
+on the register's `rN` spelling, so it stays refused. (A `_`-prefixed alias for `globalThis.foo` reads was tried and dropped:
+it broke downstream shape tests keyed on `foo.m(`; the known cost is that a
+nested frame's `foo = globalThis.foo` alias can make fn-naming refuse the
+global function `foo` in the enclosing frame — pre-existing, rule 10.) 20. a reserved-word base gets a `_` prefix (`_default`); a `__`-prefixed
+property-read base drops its underscores (`esModule`) instead of bouncing off the emitter
 class. 21. a call whose callee is `get`/`create`/`make`/`build`/`load`/`read`/
 `fetch`/`compute`/`find`/`resolve`/`require` + `Capitalised` names its result by the noun
 (`getUser()` → `user`); a `(0, o.f)(…)` sequence callee is read as `o.f`.
 22. a computed read keyed by a loop-induction register (every def of the key
 is rule 1's evidence) → `item`. 23. collision suffixes run to 99, not 9.
-Every rule still names from the def's own shape; the checker is unchanged
-(capture-free, scope-correct, undo-reproduces-before). RN template: named
+Every rule still names from the def's own shape. **Fuzz r3225 (HBC 96)
+fix:** `Infinity`, `NaN`, `undefined`, `globalThis`, `arguments` and `eval`
+are always taken — the emitter prints the first three as literal text that
+`freeNames` never sees, so `let Infinity = o.Infinity;` shadowed an earlier
+`-Infinity` and threw in its TDZ — and the checker refuses them
+independently (`shadows-implicit-global`). RN template: named
 bindings 12,202 → 16,896, unnamed `rN`/`rN_k` 25,547 → 20,853 (per-frame
 declared bindings); var-naming CPU ~1.4 s → ~1.5 s of ~19 s.
 

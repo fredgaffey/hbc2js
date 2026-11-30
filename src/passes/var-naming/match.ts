@@ -54,6 +54,14 @@ const EMITTER_NAME_CLASS_RE = /^(_fn\d+|_e\d+_\d+|r\d+(_\d+)?|__.*|_exc\d+|L\d+|
 
 const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+// Fuzz r3225 (HBC 96): names the emitter can print as a bare identifier
+// without an `ident` node (`renderNumber` prints `Infinity`/`-Infinity`/`NaN`
+// as literal text, `undefined` is a `lit`), plus the implicit bindings every
+// function sees. None is ever in `freeNames`, so a `let Infinity = …` would
+// shadow the literal and throw in its TDZ. Always taken; `check.ts` refuses
+// them independently.
+const IMPLICIT_GLOBAL_NAMES: ReadonlySet<string> = new Set(["Infinity", "NaN", "undefined", "globalThis", "arguments", "eval"]);
+
 const INDUCTION_POOL = ["i", "j", "k", "l", "m", "n"] as const;
 
 // §9 Q4 — widened from the original five: every added name is an
@@ -250,24 +258,7 @@ function collectFacts(fnBody: readonly Stmt[]): Map<string, RegisterFacts> {
 // ---------------------------------------------------------------------------
 
 function isGlobalThisAlias(value: Expr): boolean {
-  return value.k === "ident" && value.name === "globalThis";
-}
-
-/** varname-1130 rule 19 — `rN = Error` (an ident the emitter flags
- *  `global: true`, i.e. a read of a named global-object property): the
- *  register is a local alias of that global, so it takes the global's own
- *  name behind a `_` (Babel's convention for a local alias of a global),
- *  which can never shadow the global itself. `globalThis` stays refused. */
-function globalAliasBase(value: Expr): string | null {
-  if (value.k !== "ident" || value.global !== true || value.name === "globalThis") return null;
-  return `_${value.name}`;
-}
-
-function isGlobalObject(e: Expr, all: ReadonlyMap<string, RegisterFacts>): boolean {
-  if (e.k !== "ident") return false;
-  if (e.name === "globalThis") return true;
-  const f = isRegisterName(e.name) ? all.get(e.name) : undefined;
-  return f !== undefined && f.defValues.length === 1 && isGlobalThisAlias(f.defValues[0]!);
+  return value.k === "ident" && (value.name === "globalThis" || value.global === true);
 }
 
 /** varname-1130 rule 21 — a verb-prefixed callee names its result by the
@@ -308,7 +299,7 @@ function callResultBase(value: Expr): string | null {
     return null;
   }
   if (value.k === "new" && value.callee.k === "ident") {
-    // Rule 19's `_Error` alias constructs exactly what `Error` would.
+    // A `_`-prefixed constructor alias constructs what the bare name would.
     const ctor = value.callee.name.replace(/^_+(?=[A-Z])/, "");
     return CTOR_ABBREV[ctor] ?? lowerCamel(ctor);
   }
@@ -370,7 +361,9 @@ function isNumericLit(value: Expr): boolean {
  *  `member`, so there is no overlap). */
 function propertyAliasBase(value: Expr): string | null {
   if (value.k !== "member") return null;
-  if (!value.computed && value.prop.k === "lit") return value.prop.text;
+  // varname-1130 rule 20: a `__`-prefixed property (`x.__esModule`) drops its
+  // underscores rather than bouncing off the emitter's `__…` name class.
+  if (!value.computed && value.prop.k === "lit") return /^__[A-Za-z$]/.test(value.prop.text) ? value.prop.text.replace(/^_+/, "") : value.prop.text;
   // A computed access is still a plain property alias, not container
   // evidence, when the key is a literal string (`a1["items"]` reads
   // identically to `a1.items` — bracket notation used for a reserved word
@@ -412,10 +405,8 @@ function identAliasBase(value: Expr): string | null {
 
 function resolveBase(rawBase: string, taken: ReadonlySet<string>): ClassifyResult {
   // varname-1130 rule 20: a program-supplied base that is a reserved word
-  // (`x["default"]`) takes Babel's `_` prefix; one that only clashes with
-  // the emitter's `__…` class (`x.__esModule`) drops its leading underscores.
+  // (`x["default"]`) takes Babel's `_` prefix.
   let base = rawBase;
-  if (/^__/.test(base) && /^_+[A-Za-z$]/.test(base)) base = base.replace(/^_+/, "");
   if (IDENT_RE.test(base) && !isSafeIdentifier(base)) base = `_${base}`;
   let candidate = base;
   if (taken.has(candidate)) {
@@ -479,19 +470,11 @@ function classifyRegister(name: string, f: RegisterFacts, taken: ReadonlySet<str
     // which only looks at bare `member` values, so this is ordering-by-
     // specificity, not a real conflict).
     const propBase = propertyAliasBase(value);
-    // varname-1130 rule 19b: `rN = globalThis.foo` (or via a register
-    // holding globalThis) is a global-variable read, named like rule 19's
-    // global alias (`_foo`) so it never takes the name the global function
-    // `foo` itself is given by fn-naming in an enclosing frame.
-    if (propBase !== null && value.k === "member" && isGlobalObject(value.obj, all)) return resolveBase(`_${propBase}`, taken);
     if (propBase !== null) return resolveBase(propBase, taken);
-    // varname-1130 rules 16-18, 22: shapes whose value kind is the evidence.
-    if (value.k === "this") return resolveBase("self", taken);
+    // varname-1130 rules 17-18, 22: shapes whose value kind is the evidence.
     if (value.k === "unary" && value.op === "typeof ") return resolveBase("type", taken);
     if (value.k === "bin" && value.op === "+" && (isStringLit(value.left) || isStringLit(value.right))) return resolveBase("str", taken);
     if (value.k === "member" && value.computed && value.prop.k === "ident" && isRegisterName(value.prop.name) && isCounter(all.get(value.prop.name))) return resolveBase("item", taken);
-    const globalBase = globalAliasBase(value);
-    if (globalBase !== null) return resolveBase(globalBase, taken);
     if (isBooleanish(value) && f.usedAsTest) return resolveBase("ok", taken);
     // §9 Q4 — a bare boolean literal used only as a test reads as a flag;
     // never fires for a literal that isn't also read as a test (§4.2 #6's
@@ -553,7 +536,7 @@ export function classifyAll(fnBody: readonly Stmt[]): readonly CandidateResult[]
     .map((name) => ({ name, facts: facts.get(name) ?? { defValues: [], inductionDefs: new Set<Expr>(), arrayReceiver: false, indexReceiver: false, usedAsTest: false, comparisonOperand: false, firstDef: Number.POSITIVE_INFINITY } }))
     .sort((a, b) => a.facts.firstDef - b.facts.firstDef);
 
-  const taken = new Set<string>([...freeNames(fnBody), ...declaredNames(fnBody)]);
+  const taken = new Set<string>([...freeNames(fnBody), ...declaredNames(fnBody), ...IMPLICIT_GLOBAL_NAMES]);
   const results: CandidateResult[] = [];
   for (const c of candidates) {
     const result = classifyRegister(c.name, c.facts, taken, facts);
@@ -581,4 +564,4 @@ export function match(list: readonly Stmt[], ctx: PassContext): VarNamingMatch |
   return { root: list, nodes: [list], data: { renames }, at: { functionIndex: ctx.functionIndex, offset: decl < 0 ? 0 : decl } };
 }
 
-export { EMITTER_NAME_CLASS_RE, IDENT_RE };
+export { EMITTER_NAME_CLASS_RE, IDENT_RE, IMPLICIT_GLOBAL_NAMES };

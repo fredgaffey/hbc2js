@@ -13,7 +13,7 @@ import type { Stmt } from "../ast.ts";
 import { freeNames, identicalTree, identUsesMany, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { frameOccurrences } from "./frame.ts";
-import { declaredNames, EMITTER_NAME_CLASS_RE, IDENT_RE } from "./match.ts";
+import { declaredNames, EMITTER_NAME_CLASS_RE, IDENT_RE, IMPLICIT_GLOBAL_NAMES } from "./match.ts";
 import { renameRegistersInFrame } from "./rewrite.ts";
 
 /** Every `(from, to)` pair `rewrite` could have produced, recovered from a
@@ -58,6 +58,9 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   for (const to of tos) {
     if (!IDENT_RE.test(to) || !isSafeIdentifier(to)) return { ok: false, reason: "reserved-word" };
     if (EMITTER_NAME_CLASS_RE.test(to)) return { ok: false, reason: "emitter-name-class" };
+    // Fuzz r3225: a literal-printed or implicit global (`Infinity`, `NaN`,
+    // `undefined`, `arguments`, …) is never visible to `freeNames`.
+    if (IMPLICIT_GLOBAL_NAMES.has(to)) return { ok: false, reason: "shadows-implicit-global" };
   }
   const freeBefore = freeNames(before);
   const freeBody = fnBody === before ? freeBefore : freeNames(fnBody);

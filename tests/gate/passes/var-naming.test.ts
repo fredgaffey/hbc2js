@@ -432,9 +432,9 @@ const typeofE = (arg: Expr): Expr => ({ k: "unary", op: "typeof ", arg });
 const globalId = (name: string): Expr => ({ k: "ident", name, global: true });
 const computed = (obj: Expr, prop: Expr): Expr => ({ k: "member", obj, prop, computed: true });
 
-test("varname-1130 rule 16: `rN = this` becomes `self`", () => {
+test("varname-1130: `rN = this` stays refused — private-fields recognises the this-alias by its rN name", () => {
   const before: readonly Stmt[] = [declStmt(["r0"]), set("r0", thisE), ret(member(id("r0"), "x"))];
-  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "self" });
+  assert.deepEqual(classifySite(before, "r0"), { ok: false, reason: "no-heuristic" });
 });
 
 test("varname-1130 rule 17: `rN = typeof x` becomes `type`", () => {
@@ -449,13 +449,9 @@ test("varname-1130 rule 18: a `+` with a string-literal operand becomes `str`; a
   assert.deepEqual(classifySite(unknown, "r0"), { ok: false, reason: "no-heuristic" });
 });
 
-test("varname-1130 rule 19: an alias of a named global (`rN = Error`) becomes `_Error`, and `new` of it then derives `err`; `globalThis` itself is still refused", () => {
-  const before: readonly Stmt[] = [declStmt(["r0", "r1"]), set("r0", globalId("Error")), set("r1", newE(id("r0"), [lit('"x"')])), { k: "throw", arg: id("r1") } as Stmt];
-  assert.deepEqual(classifySite(before, "r0"), { ok: true, to: "_Error" });
-  const after: readonly Stmt[] = [declStmt(["_Error", "r1"]), set("_Error", globalId("Error")), set("r1", newE(id("_Error"), [lit('"x"')])), { k: "throw", arg: id("r1") } as Stmt];
-  assert.deepEqual(classifySite(after, "r1"), { ok: true, to: "err" });
-  const gt: readonly Stmt[] = [declStmt(["r0"]), set("r0", globalId("globalThis")), ret(id("r0"))];
-  assert.deepEqual(classifySite(gt, "r0"), { ok: false, reason: "globalthis-alias" });
+test("varname-1130: an alias of a named global (`rN = Error`) stays refused — private-fields and other downstream recognisers key on that register's rN name", () => {
+  const before: readonly Stmt[] = [declStmt(["r0"]), set("r0", globalId("Error")), ret(newE(id("r0")))];
+  assert.deepEqual(classifySite(before, "r0"), { ok: false, reason: "globalthis-alias" });
 });
 
 test("varname-1130 rule 20: a reserved-word property base (`x[\"default\"]`) becomes `_default`; a `__`-prefixed base drops its underscores", () => {
@@ -490,20 +486,26 @@ test("varname-1130 rule 23: collisions suffix past 9 before giving up", () => {
 });
 
 for (const version of VERSIONS) {
-  test(`red->green: 700-var-naming-evidence v${version} — this/typeof/string-concat/global-alias/reserved-property/verb-call registers are named (varname-1130)`, () => {
+  test(`red->green: 700-var-naming-evidence v${version} — reserved-property/verb-call registers are named (varname-1130)`, () => {
     const code = decompile(loadFixture("700-var-naming-evidence", version, ""), { moduleName: "x", resolveV98Ambiguity: true }).code;
-    assert.match(code, /\bself = this;/);
-    assert.match(code, /\bfunction getValue\(/, "a register reading globalThis.getValue must not take the global function's own name (rule 19b)");
-    assert.match(code, /\b_getValue = r\d+(_\d+)?\.getValue;/);
-    assert.match(code, /\b_Error = Error;/);
-    assert.match(code, /\berr = new _Error\(/);
+    assert.match(code, /\bgetValue\d* = r\d+(_\d+)?\.getValue;/);
     assert.match(code, /\b_default = a1\["default"\];/);
-    assert.match(code, /\bvalue = _getValue\(_default\);/);
+    assert.match(code, /\bvalue = getValue\d*\(_default\);/);
   });
 }
 
 test("red->green: 700-var-naming-evidence — `typeof` and string-concat registers are named wherever reg-split leaves them single-def (varname-1130)", () => {
   const codes = VERSIONS.map((v) => decompile(loadFixture("700-var-naming-evidence", v, ""), { moduleName: "x", resolveV98Ambiguity: true }).code);
-  assert.ok(codes.some((c) => /\btype = typeof self\.v;/.test(c)), "expected a `type = typeof …` binding at some version");
-  assert.ok(codes.every((c) => /\bstr\d* = "big " \+ /.test(c) || /new _Error\("big " \+ /.test(c)), "the error message concat is named `str` or folded");
+  assert.ok(codes.some((c) => /\btype = typeof r\d+(_\d+)?\.v;/.test(c)), "expected a `type = typeof …` binding at some version");
+  assert.ok(codes.every((c) => /\bstr\d* = "big " \+ /.test(c) || /new r\d+(_\d+)?\("big " \+ /.test(c)), "the error message concat is named `str` or folded");
+});
+
+test("fuzz r3225 (HBC 96): a property alias `r = o.Infinity` never becomes `let Infinity` — the emitter prints the `-Infinity`/`NaN`/`undefined` literals as bare identifiers, so the binding would shadow them (TDZ throw on an earlier `-Infinity`); the checker refuses it independently", () => {
+  for (const g of ["Infinity", "NaN", "undefined", "globalThis", "arguments", "eval"]) {
+    const before: readonly Stmt[] = [declStmt(["r0", "r1"]), set("r0", lit("-Infinity")), set("r1", member(id("a1"), g)), ret(bin("+", id("r0"), id("r1")))];
+    const verdict = classifySite(before, "r1");
+    assert.ok(!verdict.ok || verdict.to !== g, `${g}: must not be chosen`);
+    const after: readonly Stmt[] = [declStmt(["r0", g]), set("r0", lit("-Infinity")), set(g, member(id("a1"), g)), ret(bin("+", id("r0"), id(g)))];
+    assert.equal(check(before, after, ctxFor(before)).ok, false, `${g}: check must refuse`);
+  }
 });

@@ -68,15 +68,17 @@ test("web identity: nameable bindings list each bound web of a split register, n
   assert.ok(!keys.includes("reg:3:1"), "a split register is asked about per web");
   // r1_2 used to print as `apply` (the Reflect.apply residue) and was not
   // requested; with call-shape R3f the call is `(0, r2.makeSheet)(..)`, the
-  // web is a literal identifier of the body, so it is a binding now.
-  assert.ok(keys.includes("reg:3:1:2"), keys.join(" "));
+  // web is a literal identifier of the body. Since varname-1130 var-naming
+  // reads the `(0, o.f)` sequence callee and the `make` verb, so the web
+  // prints as `sheet` — already named, hence no longer requested.
+  assert.ok(!keys.includes("reg:3:1:2"), keys.join(" "));
   assert.ok(!keys.includes("reg:3:1:4"), "a web that does not exist is not a binding");
   assert.ok(idx.of(SETUP).includes(1), "of() still lists registers");
 });
 
 test("web identity: a web-keyed name renames only that live range", () => {
   const code = renderSetup(new Map([["r1_3", { name: "total" }]]));
-  assert.match(code, /let total = r1_2\.width \+ r1_2\.height;/);
+  assert.match(code, /let total = sheet\.width \+ sheet\.height;/);
   assert.match(code, /return total;/);
   assert.match(code, /let r1 = a1\("styles"\);/, "web 1 keeps its own (unnamed) binding");
   assert.doesNotMatch(code, /r1_3/);
