@@ -53,7 +53,7 @@ is shared with fuzzers/exports), port 8787, as the user unit `hbc2js-ci.service`
 ```
 HBC2JS_REMOTE_BIN_DIR=/tmp/hbc2js/ci/bin       HBC2JS_CI_DIR=/tmp/hbc2js/ci/state \
 HBC2JS_TOOLCHAIN_DIR=/tmp/hbc2js/ci/toolsrc/tools HBC2JS_NODE_BIN=/tmp/hbc2js/ci/nodebin \
-MAX_PARALLEL=1 tools/remote/install.sh deb
+PLAYWRIGHT_BROWSERS_PATH=/tmp/hbc2js/ci/pw-browsers MAX_PARALLEL=1 tools/remote/install.sh deb
 ```
 
 - `toolsrc/` is a plain clone used only as a toolchain holder: `tools/get-hermesc.sh all`
@@ -66,11 +66,11 @@ MAX_PARALLEL=1 tools/remote/install.sh deb
 - The prebuilt v84 `hermes` prints correct output and then segfaults at exit on deb
   (rc 139), which fails the tests that `execFileSync` it. `toolsrc/tools/hermesc/v84/hermes`
   is a shim that runs `hermes.real` and maps rc 139 to 0. Remove the shim to see the raw behaviour.
-- Playwright chromium lives in `~/.cache/ms-playwright` (machine-wide, already present).
+- Playwright chromium lives in `pw-browsers/` (`cd ui && PLAYWRIGHT_BROWSERS_PATH=... npx playwright install chromium`, run once via a job); the old `~/.cache/ms-playwright` had a different revision than `ui/` pins, so the e2e stage failed 85 specs with "Executable doesn't exist" until this was installed.
 - Not installed: `hermes-dec` (pipx), `semgrep`, androguard; the three tests that need
   them skip.
 - Gate: `tools/remote/run.sh --sha <sha> --host http://<remote-host>:8787 --timeout 60 -- 'npm run typecheck && npm test'`
-  (no push with `--sha`; the sha must be on GitHub). Allow ~7-10 min wall; load-gated perf
+  (no push with `--sha`; the sha must be on GitHub). Verified green on `edf5703`: 5919 pass / 0 fail / 39 skip + e2e 3/3, 464 s wall. Allow ~8-10 min; load-gated perf
   tests skip and timing-sensitive tests (fuzz budget) can flake while other jobs run on deb.
   `HBC2JS_CI_HOSTS` is unchanged (default: the compute node plus the local `:8788` instance).
 

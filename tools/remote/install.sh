@@ -23,6 +23,7 @@ if [ -z "$HOST" ]; then echo "no host: pass one, set HBC2JS_REMOTE_HOST, or writ
 #   HBC2JS_CI_DIR           job state: mirror, jobs, logs, nm-cache  (server default ~/hbc2js-ci)
 #   HBC2JS_TOOLCHAIN_DIR    a tools/ dir holding hermesc/ + hermes-vm/ (server default ~/hbc2js-dev/tools)
 #   HBC2JS_NODE_BIN         dir of a Node 22 bin/ (run the server with it; no fnm needed)
+#   PLAYWRIGHT_BROWSERS_PATH where the Playwright browsers live (default ~/.cache/ms-playwright)
 #   MAX_PARALLEL            concurrency (default nproc/2, min 1)
 REMOTE_DIR="${HBC2JS_REMOTE_BIN_DIR:-~/hbc2js-ci-bin}"
 UNIT_BIN_DIR="${HBC2JS_REMOTE_BIN_DIR:-%h/hbc2js-ci-bin}"
@@ -60,6 +61,7 @@ Environment=PATH=%h/.local/share/fnm:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=MAX_PARALLEL=$MAX_PARALLEL
 ${HBC2JS_CI_DIR:+Environment=HBC2JS_CI_DIR=$HBC2JS_CI_DIR}
 ${HBC2JS_TOOLCHAIN_DIR:+Environment=HBC2JS_TOOLCHAIN_DIR=$HBC2JS_TOOLCHAIN_DIR}
+${PLAYWRIGHT_BROWSERS_PATH:+Environment=PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH}
 ${HBC2JS_NODE_BIN:+Environment=PATH=$HBC2JS_NODE_BIN:%h/.local/bin:/usr/local/bin:/usr/bin:/bin}
 ExecStart=$EXEC_LINE
 Restart=always
