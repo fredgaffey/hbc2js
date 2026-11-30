@@ -465,3 +465,37 @@ test("optional-chain: 48-optional-chaining-nullish — zero residual bare guards
     assert.equal(bareGuardCount, 0, `${version}: expected 0 residual bare guards, got ${bareGuardCount}`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Tail `break L` whose label is NOT the block directly around the run
+// (ladder-1130, fixture 512). Dropping the tail break is a no-op only when
+// the run's list is L's own body; nested one level down (an `if` branch
+// inside L), the break also skips L's later statements, so dropping it
+// would fall through into them.
+// ---------------------------------------------------------------------------
+
+test("optional-chain: refuses a chain whose tail `break L` exits an outer block, not the list's own", () => {
+  const inner = oneLinkBody();
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L0", body: [iff(id("c"), inner), asg(id("r6"), lit("9"))] }, { k: "return", arg: id("r6") }];
+  assert.equal(match(inner, { ...ctx, fnBody }), null);
+});
+
+test("optional-chain: still matches a chain whose list is the labeled block's own body", () => {
+  const inner = oneLinkBody();
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L0", body: inner }, { k: "return", arg: id("r6") }];
+  const m = match(inner, { ...ctx, fnBody });
+  assert.ok(m !== null);
+  assert.equal(check(inner, rewrite(m!), { ...ctx, fnBody }).ok, true);
+});
+
+test("optional-chain: refuses a nullish whose tail `break L` exits an outer block, not the list's own", () => {
+  const inner: readonly Stmt[] = [asg(id("r4"), lit("null")), iff({ k: "bin", op: "!=", left: id("r6"), right: id("r4") }, [brk("L4")]), asg(id("r6"), id("r11")), brk("L4")];
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L4", body: [iff(id("c"), inner), asg(id("r6"), lit("9"))] }, { k: "return", arg: id("r6") }];
+  assert.equal(match(inner, { ...ctx, fnBody }), null);
+});
+
+test("optional-chain: refuses a nullish with statements after its tail `break L` (dead before, live after)", () => {
+  const body: readonly Stmt[] = [asg(id("r4"), lit("null")), iff({ k: "bin", op: "!=", left: id("r6"), right: id("r4") }, [brk("L4")]), asg(id("r6"), id("r11")), brk("L4"), asg(id("r6"), lit("9"))];
+  const fnBody: readonly Stmt[] = [{ k: "labeled", label: "L4", body }, { k: "return", arg: id("r6") }];
+  assert.equal(match(body, { ...ctx, fnBody }), null);
+});

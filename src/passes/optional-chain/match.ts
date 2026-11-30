@@ -683,15 +683,28 @@ function parseNullishAt(list: readonly Stmt[], start: number, fnBody: readonly S
 // Entry point.
 // ---------------------------------------------------------------------------
 
+/** ladder-1130 (fixture 512): the rewrite drops the run's tail `break L`,
+ *  which is a no-op only when `list` is L's own body (falling off the block
+ *  lands where the break did). Nested deeper (an `if` branch inside L), the
+ *  break also skipped L's later statements. `list === fnBody` stays allowed:
+ *  a real function body cannot hold a `break L` to an unenclosing label, so
+ *  that is only a stand-in list with no surrounding context. */
+export function isOwnLabeledBody(fnBody: readonly Stmt[], list: readonly Stmt[], label: string): boolean {
+  if (list === fnBody) return true;
+  let found = false;
+  walk(fnBody, { stmt: (s) => { if (s.k === "labeled" && s.label === label && s.body === list) found = true; } });
+  return found;
+}
+
 export function match(list: readonly Stmt[], ctx: PassContext): OptionalChainMatch | null {
   const fnBody = ctx.fnBody ?? list;
   for (let i = 0; i < list.length; i++) {
     const chain = parseChainAt(list, i, fnBody);
-    if (chain !== null && chain.endIndex === list.length) {
+    if (chain !== null && chain.endIndex === list.length && isOwnLabeledBody(fnBody, list, chain.label)) {
       return { root: list, nodes: [list], data: chain, at: { functionIndex: ctx.functionIndex, offset: chain.startIndex } };
     }
     const nullish = parseNullishAt(list, i, fnBody);
-    if (nullish !== null) {
+    if (nullish !== null && nullish.endIndex === list.length && isOwnLabeledBody(fnBody, list, nullish.label)) {
       return { root: list, nodes: [list], data: nullish, at: { functionIndex: ctx.functionIndex, offset: nullish.startIndex } };
     }
   }
