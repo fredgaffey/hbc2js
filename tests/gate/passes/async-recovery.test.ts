@@ -292,3 +292,50 @@ test("cross-spec: async-recovery still recovers 27/28 with `arguments-form` enab
   const err = js("28-async-await-error", "v94");
   assert.match(err, /try \{[\s\S]*await /, "28's await stays inside its try with arguments-form on");
 });
+
+// ---------------------------------------------------------------------------
+// Regression: async-1130 (rn-template `W_PASS_REFUSED async-recovery
+// driver-name` x13). R-A1 fired on ANY function holding one nested function
+// and returning a call -- `setTimeout(fn, 0)`, `a3(fn)`, `arr.reduce(fn, [])`,
+// a refused generator stub's `__hbc_makeGenerator(...)` -- none of which is an
+// async site, so the corpus histogram reported 13 driver refusals on a bundle
+// that has no async driver at all (spec 25 section 1.8). R-A1 is now kept
+// for a call that has the driver's whole d(factory, ownThis, ownArgs) shape
+// under a callee that is not the named builtin; anything else is R-A0.
+// RED before (reason `driver-name`), green after.
+// ---------------------------------------------------------------------------
+
+const plainStub = (callee: Any, args: Any[]): Any => ({
+  k: "func",
+  name: "f",
+  params: [],
+  body: [
+    { k: "func", name: "g", params: [], body: [{ k: "return", arg: null }] },
+    { k: "return", arg: { k: "call", callee, args } },
+  ],
+});
+
+test("async-1130: a function that merely passes a nested function to a call is not an async site (R-A0, not R-A1)", async () => {
+  const { recover } = (await import(`${DIR}/recover.ts`)) as Any;
+  const g = { k: "ident", name: "g" };
+  const cases: Array<[string, Any]> = [
+    ["setTimeout(g, 0)", plainStub({ k: "ident", name: "setTimeout" }, [g, { k: "lit", text: "0" }])],
+    ["a3(g)", plainStub({ k: "ident", name: "a3" }, [g])],
+    ["arr.reduce(g, [])", plainStub({ k: "member", obj: { k: "ident", name: "arr" }, prop: { k: "lit", text: "reduce" }, computed: false }, [g, { k: "array", items: [] }])],
+    ["__hbc_makeGenerator(g, this, arguments)", plainStub({ k: "ident", name: "__hbc_makeGenerator" }, [g, { k: "this" }, { k: "argumentsObject" }])],
+  ];
+  for (const [label, stub] of cases) {
+    const r = recover(stub) as { ok: boolean; reason?: string };
+    assert.equal(r.ok, false, label);
+    assert.equal(r.reason, "no-async-site", `${label}: got ${String(r.reason)}`);
+  }
+});
+
+test("async-1130: R-A1 still refuses the driver shape under a callee that is not the named builtin", async () => {
+  const { recover } = (await import(`${DIR}/recover.ts`)) as Any;
+  const renamed = asyncStub({ k: "argumentsObject" });
+  renamed.body[1].arg.callee = { k: "ident", name: "spawnAsyncLookalike" };
+  const r = recover(renamed) as { ok: boolean; reason?: string };
+  assert.equal(r.ok, false, "a driver resolved by anything but its name is never trusted (R-A1)");
+  assert.equal(r.reason, "driver-name");
+});

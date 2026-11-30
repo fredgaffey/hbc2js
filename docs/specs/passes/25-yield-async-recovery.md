@@ -619,9 +619,13 @@ Each is a distinct counted `abandoned` reason.
   forced-return test. The three protocol registers must be private to the
   prologue.
 * **R-A0 `no-async-site`** — no spawn wrapper in the body.
-* **R-A1 `driver-name`** — the called value is not `__hbc_b_spawnAsync` or
-  `__hbc_b_makeAsyncIterator` resolved *by name* (§1.6), or the call is not
-  `d(F, thisArg, args)` with exactly those three arguments in that order.
+* **R-A1 `driver-name`** — the call has the driver's whole
+  `d(F, ownThis, ownArgs)` shape but the called value is not
+  `__hbc_b_spawnAsync` or `__hbc_b_makeAsyncIterator` resolved *by name*
+  (§1.6); or the callee is a named driver and the call is not `d(F, thisArg,
+  args)` with exactly those three arguments in that order. A returned call
+  without that shape, or under any other `__hbc_` emitter helper, is R-A0
+  (§9).
 * **R-A2 `this-coercion`** — the second argument is not the
   `this === null || this === undefined ? globalThis : Object(this)` coercion
   the emitter writes (or bare `this`), or the third is neither
@@ -857,3 +861,38 @@ runs synchronously at the call, and the result settles one microtask after the
 driver's promise. Rejected alternative: setting a plain function's prototype to
 `GeneratorFunction.prototype` by hand, which leaves `fn()`'s object, its
 `instanceof` and `new` wrong.
+
+## 9. R-A1 only for a driver-shaped call — 2026-11-30
+
+`W_PASS_REFUSED async-recovery driver-name` was reported 13 times on
+rn-template, which §1.8 says has no async driver at all. Cause: `recover` ran
+R-A1 on *any* function holding one nested function and returning a call, so
+`setTimeout(fn, 0)`, `cb(fn)`, `arr.reduce(fn, [])` and a refused generator
+stub's `__hbc_makeGenerator(inner, this, arguments)` were all counted as
+"a driver this rung would not trust". None is an async site. R-A1 now fires
+only when the call is `d(F, ownThis, ownArgs)` (F the group's factory,
+`isOwnThis`, `isOwnArguments`) under a callee that is neither a named driver
+nor another `__hbc_` emitter helper; everything else is R-A0, which is
+silent. No rewrite changes: the rung still trusts the driver only by name, so
+soundness is untouched (`async-recovery.test.ts` "async-1130: ...").
+Measured with `tools/passes/async-refusals.ts` (aggregate, identifier-free):
+| corpus | R-A1 before | R-A1 after | recovered (unchanged) |
+|---|---|---|---|
+| rn-template (v94) | 13 | 0 | 0 |
+| react-navigation (v98) | 12 | 0 | 64 |
+| constructs v84 / v94 / v96 | 16 each | 0 | 15 each |
+| constructs v98 / v99 | 0 | 0 | 15 each |
+
+No other refusal reason appears on these corpora before or after. Ignite was
+not measured (its `.hbc` is fetched by `fetch.sh` and absent here).
+
+**Not recovered, and not this rung's idiom:** rn-template's real async
+functions (6 sites in its source) are Babel's `_asyncToGenerator(function*
+(){...})`, called through an interop'd `require` of the helper module
+(`(0, t.default)(function* ...)`), not Hermes's `__hbc_b_spawnAsync`.
+Recovering them as `async function` needs the helper module proved to be
+Babel's driver, which a per-function stage-B rung cannot see (the callee is a
+captured environment slot); that is a module-level analysis and needs its own
+short spec before it is built. Rejected alternative: matching the callee by
+its local name or by the `function*` argument alone, which would turn any
+user function taking a generator into an `async` one.
