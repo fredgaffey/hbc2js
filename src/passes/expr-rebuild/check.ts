@@ -13,7 +13,7 @@
 // sees.
 import type { Expr, Stmt } from "../ast.ts";
 import type { IdentUses } from "../ast.ts";
-import { expressionOnlyCheck, isPure, isRegisterName, noteRegisterUsesSplice, registerUses } from "../ast.ts";
+import { exceptionLiveRegisters, expressionOnlyCheck, isPure, isRegisterName, noteRegisterUsesSplice, registerUses } from "../ast.ts";
 
 const NO_USES = { reads: 0, writes: 0, nested: 0 } as const;
 import type { CheckResult, PassContext } from "../types.ts";
@@ -130,6 +130,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
 
   const value: Expr = store.expr.value;
   const fnBody = ctx.fnBody ?? before;
+  // Independent of `classifySite`: removing a write (R1a/R1b) the enclosing
+  // `try`'s handler or finalizer reads changes what an exception carries
+  // there, whatever the normal path does next (pcclean-1130, fixture 610).
+  const selfMove = value.k === "ident" && value.name === reg;
+  if (!selfMove && exceptionLiveRegisters(fnBody, before).has(reg)) return { ok: false, reason: "not-dead" };
   const verdict = classifySite(before, fnBody, i, reg, value);
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
 

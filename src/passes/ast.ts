@@ -633,6 +633,86 @@ export function stmtLists(body: readonly Stmt[], opts?: { readonly sameFrame?: b
   return out;
 }
 
+/**
+ * The registers an exception edge out of `list` can carry to a read: the
+ * union, over every `try` (same frame) whose `block` encloses `list`, of the
+ * registers its `handler` or `finalizer` reads before redefining, plus the `finalizer` reads of
+ * every `try` whose `handler` encloses it. A write to one of these inside
+ * `list` is live on the exceptional path even when the normal path redefines
+ * it first, so a local dead-store proof must not delete it (pcclean-1130,
+ * fixture 610 `plain`). Empty when `list` is `fnBody` itself or is not
+ * reachable from it. One walk per `fnBody` object (the driver's per-iteration
+ * snapshot), memoised.
+ */
+export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly Stmt[]): ReadonlySet<string> {
+  if (list === fnBody) return NO_REGS;
+  let m = exceptionLiveMemo.get(fnBody);
+  if (m === undefined) {
+    const out = new Map<readonly Stmt[], ReadonlySet<string>>();
+    // Live-in of a handler/finalizer: a register read anywhere before a
+    // top-level plain store has (definitely) redefined it. Writes nested in
+    // control flow never count as a def, so this only over-approximates.
+    const readsOf = (stmts: readonly Stmt[]): Set<string> => {
+      const r = new Set<string>();
+      const defined = new Set<string>();
+      const note = (part: readonly Stmt[]): void => {
+        for (const [name, u] of registerUses(part)) if (u.reads > 0 && !defined.has(name)) r.add(name);
+      };
+      for (const s of stmts) {
+        if (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident") {
+          note([{ k: "expr", expr: s.expr.value }]);
+          defined.add(s.expr.target.name);
+        } else note([s]);
+      }
+      return r;
+    };
+    const union = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> => (b.size === 0 ? a : a.size === 0 ? b : new Set([...a, ...b]));
+    const visit = (l: readonly Stmt[], live: ReadonlySet<string>): void => {
+      if (live.size > 0) out.set(l, live);
+      for (const s of l) {
+        switch (s.k) {
+          case "return": {
+            const resume = sameFrameBody(s);
+            if (resume !== null) visit(resume, live);
+            break;
+          }
+          case "if":
+            visit(s.then, live);
+            visit(s.else, live);
+            break;
+          case "while":
+          case "do-while":
+          case "for":
+          case "for-in":
+          case "for-of":
+          case "labeled":
+          case "iife":
+            visit(s.body, live);
+            break;
+          case "try": {
+            const fin = readsOf(s.finalizer ?? []);
+            visit(s.block, union(live, union(readsOf(s.handler), fin)));
+            visit(s.handler, union(live, fin));
+            visit(s.finalizer ?? [], live);
+            break;
+          }
+          case "switch":
+            for (const c of s.cases) visit(c.body, live);
+            break;
+          default:
+            break;
+        }
+      }
+    };
+    visit(fnBody, NO_REGS);
+    m = out;
+    exceptionLiveMemo.set(fnBody, m);
+  }
+  return m.get(list) ?? NO_REGS;
+}
+const NO_REGS: ReadonlySet<string> = new Set();
+const exceptionLiveMemo = new WeakMap<readonly Stmt[], Map<readonly Stmt[], ReadonlySet<string>>>();
+
 /** The body of the `sameFrame` resume closure when `s` is the emitter's
  *  `return function (__sent, __isReturn, __isThrow) { ... }` (v84/94/96
  *  generator and async lowering, `src/emit/function.ts`), else `null`. That

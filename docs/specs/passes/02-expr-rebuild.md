@@ -265,3 +265,16 @@ candidates in 826 functions are skipped one by one instead. The 16
 `rewrite did not remove the expected read` abandons are unchanged (that is
 `check`'s own delta obligation, which is not pre-run). Tests:
 `tests/gate/passes/expr-rebuild-skip-rejected.test.ts`.
+
+## 11. Amendment 2026-11-30 — exception-live stores (pcclean-1130)
+
+D-a (the local dead-store proof) only follows the normal path. Inside a
+`try` block, `r0 = r2; f(); r0 = r2 + r1;` looks dead at the first store,
+but if `f()` throws, the handler sees `r0`. Rule: a write to a register in
+`exceptionLiveRegisters(fnBody, list)` (framework, `src/passes/ast.ts`: the
+live-in registers of every enclosing handler/finalizer — read before a
+top-level plain store redefines them) is never credited dead by D-a; D-b
+already counts those reads. The checker refuses any R1a/R1b removal of such
+a write on its own, before re-running `classifySite`. Fixture
+610-try-tail-overreach (`plain`) pinned it; unit test
+`tests/gate/passes/expr-rebuild-try-handler-live.test.ts`.

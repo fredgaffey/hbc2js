@@ -8,7 +8,7 @@
 // from `before` alone (it gets no access to this match's `data`) and so unit
 // tests can assert the exact refuse reason without going through the driver.
 import type { Expr, IdentUses, Stmt } from "../ast.ts";
-import { expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised } from "../ast.ts";
+import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised } from "../ast.ts";
 import { rewrite } from "./rewrite.ts";
 import { anyPassThroughBetween, nextRelevant, stmtInterest } from "./stmt-index.ts";
 
@@ -636,7 +636,10 @@ function isDeadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], j: number, 
   const warm = registerUsesIfMemoised(fnBody);
   const dbHolds = (u: IdentUses): boolean => u.reads === readsAtJ && u.writes === 1 && u.nested === 0;
   if (warm !== undefined && dbHolds(warm.get(reg) ?? NO_USES)) return true;
-  if (tryDA(list, j, reg, memo)) return true;
+  // D-a is a normal-path proof only: a write the enclosing `try`'s handler or
+  // finalizer reads is live on the exception edge however soon the list
+  // redefines it (D-b already counts those reads, so it needs no guard).
+  if (!exceptionLiveRegisters(fnBody, list).has(reg) && tryDA(list, j, reg, memo)) return true;
   if (warm !== undefined) return false; // D-b already asked and answered above
   return dbHolds(registerUses(fnBody).get(reg) ?? NO_USES); // one memoised walk per fnBody, not one per candidate (P-1)
 }
