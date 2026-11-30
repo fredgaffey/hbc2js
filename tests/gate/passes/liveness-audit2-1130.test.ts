@@ -9,6 +9,7 @@ import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { foldInBody } from "../../../src/passes/private-fields/match.ts";
 import { check as pfCheck } from "../../../src/passes/private-fields/check.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
+import { droppedExceptionLiveWrite } from "../../../src/passes/ast.ts";
 
 const id = (name: string): Expr => ({ k: "ident", name });
 const lit = (text: string): Expr => ({ k: "lit", text });
@@ -60,4 +61,31 @@ test("liveaudit2-1130: private-fields check rejects deleting a brand-test store 
   const r = pfCheck(before, after, ctxOf(before));
   assert.equal(r.ok, false);
   assert.match((r as { reason: string }).reason, /brand-test store of r2/);
+});
+
+// ---- (2) method-read: `assigned === reg` was a kill even on the exception
+// edge -- the call may throw after the work wrote `r3`, and the handler reads it.
+import { deadAfter as methodReadDeadAfter, matchSite as methodReadSite } from "../../../src/passes/method-read/match.ts";
+import { check as mrCheck } from "../../../src/passes/method-read/check.ts";
+const mrBlock = (): Stmt[] => [
+  asg("r1", member(id("r2"), "m")),
+  asg("r3", id("x")),
+  asg("r3", { k: "call", callee: member(id("Reflect"), "apply"), args: [id("r1"), id("r2"), { k: "array", elements: [id("r3")] }], methodRead: true } as Expr),
+];
+test("liveaudit2-1130: method-read deadAfter's own-overwrite kill ignores no handler read", () => {
+  const block = mrBlock();
+  const body: readonly Stmt[] = [{ k: "try", block, param: "e", handler: [ret(id("r3"))] } as Stmt];
+  assert.equal(methodReadDeadAfter(block, body, 0, 2, "r3", "r3"), false);
+  assert.equal(methodReadDeadAfter(block, block, 0, 2, "r3", "r3"), true, "control: no try");
+  const site = methodReadSite(block, body);
+  assert.ok(site === null || droppedExceptionLiveWrite(body, block, site.stmts) === null, "the fused site keeps r3's write");
+  assert.notEqual(methodReadSite(block, block), null, "control: fused at top level");
+});
+test("liveaudit2-1130: method-read check rejects a fold that drops a handler-live write", () => {
+  const block = mrBlock();
+  const body: readonly Stmt[] = [{ k: "try", block, param: "e", handler: [ret(id("r1"))] } as Stmt];
+  const after: readonly Stmt[] = [asg("r3", { k: "call", callee: member(id("r2"), "m"), args: [id("x")] })];
+  const r = mrCheck(block, after, ctxOf(body));
+  assert.equal(r.ok, false);
+  assert.match((r as { reason: string }).reason, /handler can read/);
 });

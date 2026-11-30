@@ -51,14 +51,15 @@ const asStmts = (es: readonly Expr[]): Stmt[] => es.map((e) => ({ k: "expr", exp
  *  the function reads it nowhere outside `list[k+1..j]`, or it is overwritten later in `list`
  *  before any read (straight-line statements only). */
 export function deadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], k: number, j: number, reg: string, assigned: string | null): boolean {
+  // liveaudit2-1130: even when statement `j` overwrites `reg`, the call it
+  // makes (or a later argument) may throw first, and a handler/finalizer
+  // would read the work's value of `reg` the fold no longer writes.
+  if (exceptionLiveRegisters(fnBody, list).has(reg)) return false;
   if (assigned === reg) return true;
   const fu = identUses(fnBody, reg);
   if (fu.nested !== 0) return false;
   // every read in the function is inside the statements being fused
   if (fu.reads === identUses(list.slice(k + 1, j + 1), reg).reads) return true;
-  // liveaudit-1130: in a `try` block a later overwrite is no kill for a
-  // handler/finalizer read (a statement before it may throw).
-  if (exceptionLiveRegisters(fnBody, list).has(reg)) return false;
   for (let k = j + 1; k < list.length; k++) {
     const s = list[k]!;
     if (s.k === "comment" || s.k === "decl") continue;
@@ -232,6 +233,9 @@ export function matchSite(list: readonly Stmt[], fnBody: readonly Stmt[]): Metho
     const mid = asStmts(seq);
     const fu = identUses(mid, f);
     if (identUses(mid, r).writes !== 0 || fu.reads !== 0 || fu.writes !== 0) continue;
+    // liveaudit2-1130: the fused form never writes F; a handler/finalizer
+    // the work (or the read itself) can throw to may read it.
+    if (exceptionLiveRegisters(fnBody, list).has(f)) continue;
     const args = foldSeqIntoArgs(seq, arr!.elements, (reg) => deadAfter(list, fnBody, k, j, reg, top.assigned));
     if (seq.length > 0 && args.length === 0) continue;
     // Work that still holds a call stays in statement form, unfused: a nested
