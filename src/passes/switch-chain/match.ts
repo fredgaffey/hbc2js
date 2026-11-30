@@ -95,7 +95,19 @@ export function localDisc(e: Expr, fnBody: readonly Stmt[]): string | null {
   const name = e.name;
   const declared = isRegisterName(name) || fnBody.some((s) => (s.k === "decl" && s.names.includes(name)) || (s.k === "init" && s.name === name));
   if (!declared) return null;
-  return identUses(fnBody, name).nested === 0 ? name : null;
+  return fnUses(fnBody, name).nested === 0 ? name : null;
+}
+
+/** `identUses(fnBody, name)`, memoised per body (by identity; bodies are
+ *  immutable) — the matcher asks it for every `if` test operand of every
+ *  list, and each uncached ask is a walk of the whole function. */
+const fnUsesMemo = new WeakMap<readonly Stmt[], Map<string, ReturnType<typeof identUses>>>();
+function fnUses(fnBody: readonly Stmt[], name: string): ReturnType<typeof identUses> {
+  let m = fnUsesMemo.get(fnBody);
+  if (m === undefined) fnUsesMemo.set(fnBody, (m = new Map()));
+  let u = m.get(name);
+  if (u === undefined) m.set(name, (u = identUses(fnBody, name)));
+  return u;
 }
 
 /** `X === d` / `d === X`: the compared operand and the discriminant. */
@@ -194,8 +206,21 @@ function climb(path: Path, m: readonly Stmt[], q: number, t: string): Stmt[] | "
 /** A constant temp whose literal stores reach only compares `t === d`:
  *  every other read of `t` in the function is reached only by stores of a
  *  non-literal, so dropping the chain's `t = K` stores is sound. */
+/** `compareOnlyTemp` is a whole-function walk, asked once per chain link;
+ *  pure in (body, name, store), so memoised per body identity. */
+const compareOnlyMemo = new WeakMap<readonly Stmt[], Map<string, Map<Stmt | undefined, boolean>>>();
 export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, store?: Stmt): boolean {
-  if (!isRegisterName(t) || identUses(fnBody, t).nested !== 0) return false;
+  let byName = compareOnlyMemo.get(fnBody);
+  if (byName === undefined) compareOnlyMemo.set(fnBody, (byName = new Map()));
+  let byStore = byName.get(t);
+  if (byStore === undefined) byName.set(t, (byStore = new Map()));
+  let v = byStore.get(store);
+  if (v === undefined) byStore.set(store, (v = compareOnlyTempUncached(fnBody, t, store)));
+  return v;
+}
+
+function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stmt): boolean {
+  if (!isRegisterName(t) || fnUses(fnBody, t).nested !== 0) return false;
   const isT = (e: Expr): boolean => e.k === "ident" && e.name === t;
   const visit = (l: readonly Stmt[], path: Path): boolean => l.every((s, k) => {
     if (s.k === "func" || s.k === "classdecl") return true;
@@ -219,7 +244,7 @@ export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, store?: Stmt
  *  case constants this way). The store itself is kept. */
 export function constRegister(fnBody: readonly Stmt[], t: string, site: readonly Stmt[]): Expr | null {
   if (!isRegisterName(t)) return null;
-  const u = identUses(fnBody, t);
+  const u = fnUses(fnBody, t);
   if (u.writes !== 1 || u.nested !== 0) return null;
   for (const l of stmtLists(fnBody)) {
     const k = l.findIndex((s) => s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === t);

@@ -523,6 +523,8 @@ function reachesSeq(geo: Geometry, defPositions: readonly number[], reg: string,
 function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: number, uIdx: number, uHeaderDefs: boolean): boolean {
   const idxOf = geo.idxOf;
   if (idxOf === null) return true;
+  const quiet = quietSubtrees(geo, fnBody);
+  const inside = (i: number, x: number): boolean => x > i && x < quiet.end[i]!;
   interface Target { readonly label: string | null; readonly kind: "loop" | "switch" | "block" | "fn"; brk: boolean; cont: boolean }
   const targets: Target[] = [];
   const tryLive: boolean[] = [];
@@ -551,6 +553,10 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
     let f = flag;
     const i = idxOf.get(st);
     if (i === undefined) { bail = true; return false; }
+    // Flag clear, and neither `d` nor `u` at or under `st`: the walk of a
+    // quiet subtree would end with the flag still clear and change nothing
+    // (no jump leaves it, nothing in it bails), so it is not walked.
+    if (!f && quiet.quiet[i] === 1 && i !== dIdx && i !== uIdx && !inside(i, dIdx) && !inside(i, uIdx)) return false;
     const isLoopStmt = st.k === "while" || st.k === "do-while" || st.k === "for" || st.k === "for-in" || st.k === "for-of";
     // A loop header as `u` is modelled when its only occurrences of `reg`
     // are reads and the loop is `while`/`for` (every header read happens at
@@ -669,6 +675,94 @@ function pathReaches(geo: Geometry, fnBody: readonly Stmt[], reg: string, dIdx: 
   };
   walk(fnBody, dIdx === -1);
   return found || bail;
+}
+
+/** Per statement index of `geo` (pre-order, as `buildGeometry` numbers
+ *  them): `end` = one past its subtree's last index, and `quiet` = 1 when
+ *  `pathReaches`'s walk of that subtree can never bail (no `try` with a
+ *  `finally`/without a catch, no statement kind the walk does not model)
+ *  and every `break`/`continue` in it resolves -- by `pathReaches`'s own
+ *  `resolve` rules -- to a target at or under the statement. Pure in the
+ *  tree, so memoised per geometry. */
+const quietMemo = new WeakMap<Geometry, { readonly end: Int32Array; readonly quiet: Uint8Array }>();
+function quietSubtrees(geo: Geometry, fnBody: readonly Stmt[]): { readonly end: Int32Array; readonly quiet: Uint8Array } {
+  const hit = quietMemo.get(geo);
+  if (hit !== undefined) return hit;
+  const n = geo.statements.size;
+  const end = new Int32Array(n);
+  const quiet = new Uint8Array(n);
+  interface T { readonly label: string | null; readonly kind: "loop" | "switch" | "block" | "fn"; readonly idx: number }
+  const targets: T[] = [];
+  let idx = 0;
+  // Each returns the lowest target index any jump in it resolves to
+  // (-1 = some jump does not resolve, or something bails), Infinity = none.
+  const resolveIdx = (label: string | null, isContinue: boolean): number => {
+    for (let k = targets.length - 1; k >= 0; k--) {
+      const t = targets[k]!;
+      if (t.kind === "fn") return -1;
+      if (label !== null ? t.label === label : t.kind === "loop" || (!isContinue && t.kind === "switch")) return isContinue && t.kind !== "loop" ? -1 : t.idx;
+    }
+    return -1;
+  };
+  const list = (l: readonly Stmt[]): number => {
+    let low = Infinity;
+    for (const st of l) low = Math.min(low, one(st));
+    return low;
+  };
+  const under = (t: T, l: readonly Stmt[]): number => {
+    targets.push(t);
+    const low = list(l);
+    targets.pop();
+    return low;
+  };
+  const one = (st: Stmt): number => {
+    const i = idx++;
+    let low: number;
+    switch (st.k) {
+      case "expr": case "init": case "decl": case "func": case "comment": case "directive": case "return": case "throw":
+        low = Infinity;
+        break;
+      case "break": case "continue":
+        low = resolveIdx(st.label, st.k === "continue");
+        break;
+      case "iife":
+        low = under({ label: null, kind: "fn", idx: i }, st.body);
+        break;
+      case "if":
+        low = Math.min(list(st.then), list(st.else));
+        break;
+      case "labeled":
+        low = under({ label: st.label, kind: "block", idx: i }, st.body);
+        break;
+      case "switch": {
+        targets.push({ label: null, kind: "switch", idx: i });
+        low = Infinity;
+        for (const c of st.cases) low = Math.min(low, list(c.body));
+        targets.pop();
+        break;
+      }
+      case "while": case "do-while": case "for": case "for-in": case "for-of":
+        low = under({ label: st.label, kind: "loop", idx: i }, st.body);
+        break;
+      case "try": {
+        low = Math.min(list(st.block), list(st.handler), list(st.finalizer ?? []));
+        if (st.finalizer !== undefined || st.hasCatch === false) low = -1;
+        break;
+      }
+      default:
+        low = -1;
+        break;
+    }
+    end[i] = idx;
+    quiet[i] = low >= i ? 1 : 0;
+    return low;
+  };
+  list(fnBody);
+  // A numbering that disagrees with buildGeometry's (it cannot, the two
+  // walks visit the same lists in the same order) disables skipping.
+  const res = idx === n ? { end, quiet } : { end, quiet: new Uint8Array(n) };
+  quietMemo.set(geo, res);
+  return res;
 }
 
 /** Intra-statement refinement for a use statement `u` that also writes

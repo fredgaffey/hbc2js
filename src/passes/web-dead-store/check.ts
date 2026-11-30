@@ -4,7 +4,7 @@
 // predicates (never `match`'s): a register/web name, read nowhere in the
 // frame, an effect-free value, and an `init` only as the name's sole write.
 import type { Expr, Stmt } from "../ast.ts";
-import { applyAnalysis, freeNames, identUses, isRegisterName, parses, sameFrameBody, stmtLists } from "../ast.ts";
+import { applyAnalysis, freeNames, identUses, isRegisterName, jsonEqual, parses, sameFrameBody, stmtLists } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { match } from "./match.ts";
 
@@ -35,7 +35,7 @@ function cannotThrow(prev: Stmt | undefined, v: Expr): boolean {
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const m = match(before, ctx);
   if (m === null) return { ok: false, reason: "web-dead-store has no matching site to re-derive the deletions from" };
-  if (JSON.stringify(applyAnalysis(before, m.data)) !== JSON.stringify(after)) return { ok: false, reason: "web-dead-store's result is not exactly the declared deletions applied to `before`" };
+  if (!jsonEqual(applyAnalysis(before, m.data), after)) return { ok: false, reason: "web-dead-store's result is not exactly the declared deletions applied to `before`" };
   try {
     for (const list of stmtLists(before, { sameFrame: true })) {
     list.forEach((s, k) => {

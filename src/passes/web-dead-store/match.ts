@@ -50,13 +50,16 @@ function frameUses(fnBody: readonly Stmt[]): { reads(n: string): number; writes(
 function scan(fnBody: readonly Stmt[]): Analysis {
   const deadStores = new Set<Stmt>();
   const deadRegisters = new Map<Stmt, string>();
-  const uses = frameUses(fnBody);
+  // The frame-wide use counts are a full walk; most bodies hold no
+  // effect-free register store at all, so they are built on first need.
+  let frame: ReturnType<typeof frameUses> | undefined;
   for (const list of stmtLists(fnBody, { sameFrame: true })) {
     for (let k = 0; k < list.length; k++) {
       const st = storeOf(list[k]);
-      if (st === null || uses.reads(st.reg) !== 0) continue;
+      if (st === null || !effectFree(list, k, st.value)) continue;
+      const uses = (frame ??= frameUses(fnBody));
+      if (uses.reads(st.reg) !== 0) continue;
       if (st.init && uses.writes(st.reg) !== 1) continue;
-      if (!effectFree(list, k, st.value)) continue;
       deadStores.add(list[k]!);
       deadRegisters.set(list[k]!, st.reg);
     }

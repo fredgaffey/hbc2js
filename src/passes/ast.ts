@@ -8,6 +8,7 @@
 // `driver.ts`'s `applyPasses` at the granularity F1 specifies — a statement
 // list, not a tree node — with a cheaper whole-function guard (`parses`
 // once per pass, not the stage-A round-trip per site).
+import { passTimingNow, recordPassTime } from "./timing.ts";
 import vm from "node:vm";
 import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
@@ -914,17 +915,54 @@ export function freeNames(stmts: readonly Stmt[]): Set<string> {
  *  framework only through this file (D12a). */
 export { checkOneStatementRewrite } from "./scoped-check.ts";
 
+/** `JSON.stringify(a) === JSON.stringify(b)`, without serialising the
+ *  subtrees the two share by identity (a rewrite of one list keeps every
+ *  other node object), which is most of a whole-function comparison. Falls
+ *  back to stringifying wherever JSON's own rules (toJSON, non-finite
+ *  numbers, undefined/function members) decide. */
+export function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return JSON.stringify(a) === JSON.stringify(b);
+  if ("toJSON" in a || "toJSON" in b) return JSON.stringify(a) === JSON.stringify(b);
+  const arr = Array.isArray(a);
+  if (arr !== Array.isArray(b)) return false;
+  if (arr) {
+    const x = a as unknown[], y = b as unknown[];
+    if (x.length !== y.length) return false;
+    const elem = (v: unknown): unknown => (v === undefined || typeof v === "function" || typeof v === "symbol" ? null : v);
+    for (let i = 0; i < x.length; i++) if (!jsonEqual(elem(x[i]), elem(y[i]))) return false;
+    return true;
+  }
+  const keep = (o: object): string[] => Object.keys(o).filter((k) => { const v = (o as Record<string, unknown>)[k]; return v !== undefined && typeof v !== "function" && typeof v !== "symbol"; });
+  const kx = keep(a), ky = keep(b);
+  if (kx.length !== ky.length) return false;
+  for (let i = 0; i < kx.length; i++) {
+    if (kx[i] !== ky[i]) return false;
+    if (!jsonEqual((a as Record<string, unknown>)[kx[i]!], (b as Record<string, unknown>)[kx[i]!])) return false;
+  }
+  return true;
+}
+
 /** `true` when `stmts`, wrapped in a throwaway function so a bare
  *  `return`/`break`/`continue` is legal, is syntactically valid JavaScript. */
 export function parses(stmts: readonly Stmt[]): boolean {
+  // Memoised by list identity (statement lists are immutable): a pass's
+  // checker and the driver's whole-function guard routinely ask about the
+  // very same list, and each ask is a print plus a full JS parse.
+  const memo = parsesMemo.get(stmts);
+  if (memo !== undefined) return memo;
+  let ok: boolean;
   try {
     const src = printProgram([{ k: "func", name: "_hbc2js_parses_check", params: [], body: stmts }]);
     new vm.Script(src);
-    return true;
+    ok = true;
   } catch {
-    return false;
+    ok = false;
   }
+  parsesMemo.set(stmts, ok);
+  return ok;
 }
+const parsesMemo = new WeakMap<readonly Stmt[], boolean>();
 
 /**
  * `parses(after)`, judged in the syntactic context `before` itself needs.
@@ -944,7 +982,17 @@ export function parsesInContextOf(before: readonly Stmt[], after: readonly Stmt[
   return wrap !== null && parses(wrap(after));
 }
 
+/** `enclosingContext` depends on `before` alone, and a matcher that keeps
+ *  re-offering one list (one candidate per statement in it) would otherwise
+ *  re-derive -- and re-parse -- the same wrapper per candidate. */
+const enclosingContextMemo = new WeakMap<readonly Stmt[], { readonly wrap: ((stmts: readonly Stmt[]) => readonly Stmt[]) | null }>();
 function enclosingContext(before: readonly Stmt[]): ((stmts: readonly Stmt[]) => readonly Stmt[]) | null {
+  let m = enclosingContextMemo.get(before);
+  if (m === undefined) enclosingContextMemo.set(before, (m = { wrap: deriveEnclosingContext(before) }));
+  return m.wrap;
+}
+
+function deriveEnclosingContext(before: readonly Stmt[]): ((stmts: readonly Stmt[]) => readonly Stmt[]) | null {
   const declared = new Set<string>();
   const broken = new Set<string>();
   const continued = new Set<string>();
@@ -2551,6 +2599,7 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
       current = interpose!.apply(current);
       interposed = true;
     }
+    const passStart = passTimingNow();
     const beforePass = current;
     const appliedCountBefore = applied.length;
     const refused = new Set<readonly Stmt[]>();
@@ -2605,8 +2654,13 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
       });
       break;
     }
-    if (!firedHere) continue;
-    if (parses(current)) {
+    if (!firedHere) {
+      recordPassTime(pass.name, passStart);
+      continue;
+    }
+    const ok = parses(current);
+    recordPassTime(pass.name, passStart);
+    if (ok) {
       appliedNames.push(pass.name);
       continue;
     }

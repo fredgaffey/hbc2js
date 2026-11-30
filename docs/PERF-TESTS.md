@@ -179,6 +179,42 @@ The segregation warm-up test is now a state claim: it waits up to 60 s x
 `HBC2JS_TIME_SCALE` for `segregationCached()` (load only delays it) and the
 "<1000 ms warmed answer" bound is enforced only when not busy.
 
+## Per-pass timing: `HBC2JS_PASS_TIMING=1` (2026-11-30)
+
+Finding *which* pass got slower is the first step of any pipeline perf
+regression. `HBC2JS_PASS_TIMING=1` makes both pass drivers (`src/passes/driver.ts`
+for stage A, `applyAstPasses` in `src/passes/ast.ts` for the AST rungs) charge
+each pass's per-function work -- match + rewrite + check, plus the round-trip /
+whole-function parse that pass triggered -- to that pass, and print a table to
+stderr when the process (or render worker) exits:
+
+```
+HBC2JS_PASS_TIMING=1 node src/cli.ts decompile <bundle.hbc> > /dev/null
+[pass-timing pid 123] passes 9105 ms of 12890 ms thread CPU
+      2487 ms     4272 fns  expr-rebuild
+      ...
+```
+
+The unit is the calling thread's CPU time (`process.threadCpuUsage`), not
+wall time: on a host at load 50-100 wall time inflated 3-5x and swamped a 30 %
+regression, CPU time much less. Still compare two trees back to back and take
+the median of 3. Off (the default) it costs one boolean test per pass per
+function, and output is byte-identical either way
+(`tests/gate/passes/pass-timing.test.ts`). Under `export` each render worker
+prints its own table; `HBC2JS_WORKERS=1` keeps it to one.
+
+What it found on 2026-11-30 (rn-template, main 5f517ae0 vs 26c0b89, ~+38 %
+CPU): `switch-chain` asking `identUses(fnBody, name)` (a whole-function walk)
+for every `if` test operand of every list -> memoised per body;
+`web-dead-store` building frame-wide use counts for every function before
+looking for a single effect-free store -> built on first need; `parses` (print +
+`vm.Script`) asked twice about the same list by a checker and the driver's
+whole-function guard -> memoised by list identity, as is
+`parsesInContextOf`'s per-`before` context; `reg-split`'s `pathReaches`
+walking the whole function from the top for every (def, use) pair -> skips
+subtrees that cannot change the flag (`quietSubtrees`). All byte-identical on
+rn-template and react-navigation-example.
+
 ## Running a subset: `npm test -- <paths>`
 
 `npm test` runs `tools/run-tests.mjs`. With no arguments it is the full gate

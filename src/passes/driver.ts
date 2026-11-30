@@ -10,6 +10,7 @@ import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import { children } from "../structure/ir.ts";
 import type { Stmt, StructuredFunction } from "../structure/ir.ts";
 import { checkIsomorphic, reconstruct } from "../structure/verify.ts";
+import { passTimingNow, recordPassTime } from "./timing.ts";
 import type { AbandonedRecord, AppliedRecord, Pass, PassContext } from "./types.ts";
 
 export interface ApplyResult {
@@ -30,6 +31,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
   let current = fn;
 
   for (const pass of passes) {
+    const passStart = passTimingNow();
     // Sites the pass matched but whose rewrite failed a check. Keyed by node
     // identity: the node survives untouched in the tree, so it is seen again on
     // the next walk and must not be retried forever.
@@ -81,6 +83,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
       applied.push({ pass: pass.name, at: match.at });
       firedHere = true;
     }
+    recordPassTime(pass.name, passStart);
     if (firedHere) appliedNames.push(pass.name);
     for (const [reason, sites] of refusals) {
       diagnostics.push({ severity: "info", code: "W_PASS_REFUSED", message: `pass ${pass.name} refused ${sites.size} site(s): ${reason}`, context: { pass: pass.name, reason, count: sites.size } });
