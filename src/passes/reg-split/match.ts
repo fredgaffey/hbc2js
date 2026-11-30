@@ -323,9 +323,12 @@ function walkExpr(e: Expr, onOcc: (reg: string, kind: OccKind, strong: boolean, 
           if (arg !== p.arg) changed = true;
           return arg === p.arg ? p : { ...p, arg };
         }
+        // A computed key (\`{ [rN.State.X]: v }\`, folded by object-literal)
+        // evaluates before its value and reads registers too (fixture 681).
+        const keyExpr = p.keyExpr === undefined ? undefined : walkExpr(p.keyExpr, onOcc, false);
         const value = walkExpr(p.value, onOcc, false);
-        if (value !== p.value) changed = true;
-        return value === p.value ? p : { ...p, value };
+        if (value !== p.value || keyExpr !== p.keyExpr) changed = true;
+        return value === p.value && keyExpr === p.keyExpr ? p : { ...p, value, ...(keyExpr === undefined ? {} : { keyExpr }) };
       });
       return changed ? { ...e, props } : e;
     }

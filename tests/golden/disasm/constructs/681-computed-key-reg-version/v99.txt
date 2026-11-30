@@ -1,0 +1,79 @@
+; hbc2js disassembly of 681-computed-key-reg-version/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=4 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=23 env=0 flags=dbg,overflowed  @0x0000027c size=76
+  0000  DeclareGlobalVar     s23 "mod"
+  0005  DeclareGlobalVar     s7 "exp"
+  000a  GetGlobalObject      r2
+  000c  LoadConstUndefined   r1
+  000e  CreateClosure        r3, r1, f1 "mod"
+  0013  PutByIdLoose         r2, r3, #c0, s23 "mod"
+  0019  NewObject            r3
+  001b  PutByIdLoose         r2, r3, #c1, s7 "exp"
+  0021  GetByIdShort         r7, r2, #c0, s23 "mod"
+  0026  TryGetById           r14, r2, #c1, s9 "globalThis"
+  002c  GetByIdShort         r9, r2, #c2, s7 "exp"
+  0031  NewArrayWithBuffer   r8, 12, 12, lit@0x0000
+  0039  NewObject            r10
+  003b  CreateClosure        r13, r1, f2 ""
+  0040  LoadConstUndefined   r15
+  0042  LoadConstZero        r12
+  0044  LoadConstZero        r11
+  0046  Call                 r2, r7, 8
+  004a  Ret                  r2
+
+function #1 "mod"  params=8 frame=21 env=0 flags=dbg,overflowed  @0x000002c8 size=198
+  0000  LoadParam            r5, 2
+  0003  LoadParam            r6, 6
+  0006  LoadParam            r4, 7
+  0009  GetGlobalObject      r2
+  000b  TryGetById           r9, r2, #c0, s19 "Object"
+  0011  GetByIdShort         r8, r9, #c1, s13 "defineProperty"
+  0016  LoadConstString      r7, s1 "__esModule"
+  001a  NewObjectWithBuffer  r3, sh0(numProps=1), lit@0x0031
+  0020  Call4                r3, r8, r9, r6, r7, r3
+  0027  LoadConstUndefined   r1
+  0029  CreateClosure        r3, r1, f3 "createHandler"
+  002e  PutByIdLoose         r6, r3, #c0, s12 "default"
+  0034  GetByIndex           r3, r4, 10
+  0038  Call2                r3, r5, r1, r3
+  003d  GetByIndex           r4, r4, 11
+  0041  Call2                r4, r5, r1, r4
+  0046  GetByIdShort         r4, r4, #c2, s21 "UIManager"
+  004b  LoadConstUInt8       r0, 1
+  004e  PutByIdLoose         r4, r0, #c1, s11 "foo"
+  0054  NewObject            r6
+  0056  GetByIdShort         r4, r3, #c3, s20 "State"
+  005b  GetByIdShort         r4, r4, #c4, s22 "UNDETERMINED"
+  0060  DefineOwnByVal       r6, r1, r4, 1
+  0065  GetByIdShort         r4, r3, #c3, s20 "State"
+  006a  GetByIdShort         r5, r4, #c5, s15 "BEGAN"
+  006f  LoadConstString      r4, s4 "onBegan"
+  0073  DefineOwnByVal       r6, r4, r5, 1
+  0078  GetByIdShort         r4, r3, #c3, s20 "State"
+  007d  GetByIdShort         r5, r4, #c6, s17 "FAILED"
+  0082  LoadConstString      r4, s6 "onFailed"
+  0086  DefineOwnByVal       r6, r4, r5, 1
+  008b  GetByIdShort         r4, r3, #c3, s20 "State"
+  0090  GetByIdShort         r5, r4, #c7, s16 "CANCELLED"
+  0095  LoadConstString      r4, s5 "onCancelled"
+  0099  DefineOwnByVal       r6, r4, r5, 1
+  009e  GetByIdShort         r3, r3, #c3, s20 "State"
+  00a3  GetByIdShort         r4, r3, #c8, s14 "ACTIVE"
+  00a8  TryGetById           r3, r2, #c9, s8 "print"
+  00ae  TryGetById           r5, r2, #c10, s18 "JSON"
+  00b4  GetByIdShort         r2, r5, #c11, s10 "stringify"
+  00b9  Call2                r2, r2, r5, r6
+  00be  Call3                r2, r3, r1, r2, r4
+  00c4  Ret                  r1
+
+function #2 ""  params=2 frame=2 env=0 flags=none  @0x0000038e size=24
+  0000  NewObjectWithBuffer  r0, sh1(numProps=2), lit@0x0032
+  0006  NewObjectWithBuffer  r1, sh2(numProps=5), lit@0x0033
+  000c  PutOwnBySlotIdx      r0, r1, 0
+  0010  NewObject            r1
+  0012  PutOwnBySlotIdx      r0, r1, 1
+  0016  Ret                  r0
+
+function #3 "createHandler"  params=1 frame=1 env=0 flags=none  @0x000003a6 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0

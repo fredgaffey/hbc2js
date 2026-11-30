@@ -19,6 +19,9 @@ import { regSplit } from "../../../src/passes/reg-split/index.ts";
 import { match } from "../../../src/passes/reg-split/match.ts";
 import { rewrite } from "../../../src/passes/reg-split/rewrite.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { findHermesVm, runHermes } from "../../../src/harness/hermes-vm.ts";
 
 // ---------------------------------------------------------------------------
 // Hand-built-AST helpers (mirrors var-naming.test.ts's, D12a: a test file is
@@ -571,3 +574,25 @@ test("arm-blind spine (regsplit2-1130): a def in an earlier returning switch cas
   forged[0] = declStmt(["r0", "r0_2", "r1"]);
   assert.deepEqual(check(before, forged, ctxFor(before)), { ok: false, reason: "coarse-reach-crosses-split" });
 });
+
+// a21reg-1130 (corpus a21, fixture 681): a computed object-literal key
+// (`{ [rN.State.UNDETERMINED]: v }`, folded by object-literal) reads a
+// register too; reg-split left it naming the register's earlier web
+// (`exports`), so the module threw `Cannot read property 'UNDETERMINED' of
+// undefined` at boot. The key is renamed to the web live there.
+for (const v of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`681-computed-key-reg-version ${v}: a computed literal key names the register's live web; output runs`, (t) => {
+    const dir = join(repoRoot(), "tests/fixtures/constructs/681-computed-key-reg-version");
+    const code = decompile(new Uint8Array(readFileSync(join(dir, `${v}.hbc`)))).code;
+    const vm = findHermesVm(96);
+    if (vm === null) { t.skip("no Hermes VM"); return; }
+    const tmp = mkdtempSync(join(tmpdir(), "hbc2js-681-"));
+    try {
+      const file = join(tmp, "out.js");
+      writeFileSync(file, code);
+      assert.equal(runHermes(vm.path, file).lines.join("\n") + "\n", readFileSync(join(dir, "expected.txt"), "utf8"));
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+}
