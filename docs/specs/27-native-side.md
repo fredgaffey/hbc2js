@@ -388,6 +388,20 @@ Fixture `66-native-module-seams` was rebuilt Metro-shaped (`__d`/`__r`
 mini-registry) to exercise both shapes; the old fixture declared the hosts as
 top-level `var`s, which Hermes compiles as globals and so never caught this.
 
+**`getEnforcing` anchor (2026-11-30, held-out sweep).** On real APKs every
+React Native core TurboModule (`AppState`, `DeviceInfo`, `PlatformConstants`,
+...) came out `native-only`: RN's own codegen spec modules import
+`TurboModuleRegistry` by relative path, so Metro emits
+`r(d[0]).getEnforcing("AppState")` with no `"TurboModuleRegistry"` string for
+the host-name anchor to find. The TurboModuleRegistry channel now also anchors
+on a `property-get` of the exact member `getEnforcing` — **direct-only** (that
+function, never its nested closures; Babel's `__esModule` marker is never a
+candidate). The optional `.get("X")` form is deliberately not an anchor: on one
+bundle `get` co-occurs with 224 distinct literals vs 21 for `getEnforcing`, so
+it stays the open gap (those modules remain `native-only`, never guessed).
+Tested in `tests/gate/native/seams-get-enforcing.test.ts`. On 9 corpus APKs
+`linked` rose from 4-39 to 21-52 per app (13-36 of them via this anchor).
+
 ---
 
 ### L4 — First-party vs third-party labelling

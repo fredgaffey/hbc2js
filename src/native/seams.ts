@@ -80,9 +80,21 @@ export interface SeamJsTables {
  *  `NativeModules.X` reads `X` as a property; `TurboModuleRegistry.get("X")`
  *  and `requireNativeComponent("X")` pass it as a string literal (so their
  *  own `get`/`name` property reads are never candidates). */
-const CHANNELS: readonly { readonly channel: SeamChannel; readonly global: string; readonly roles: readonly StringUseRole[] }[] = [
+//
+// `memberAnchors` (direct-only): a `property-get` of one of these exact member
+// names anchors the function it appears in — and ONLY that function, never
+// its nested closures. React Native's own codegen spec modules import
+// `TurboModuleRegistry` by relative path, so Metro compiles
+// `TurboModuleRegistry.getEnforcing("AppState")` to
+// `r(d[0]).getEnforcing("AppState")` with no "TurboModuleRegistry" string at
+// all; the factory is a one-liner, so its literals are exactly the module
+// name (plus Babel's `__esModule` interop marker, never a module name). The
+// optional form `.get("X")` is NOT an anchor: `get` is far too common a member
+// (`map.get("k")`) for an exact-name join to stay honest (held-out sweep,
+// spec 27 §6: 224 distinct `get` literals on one bundle vs 21 `getEnforcing`).
+const CHANNELS: readonly { readonly channel: SeamChannel; readonly global: string; readonly roles: readonly StringUseRole[]; readonly memberAnchors?: readonly string[] }[] = [
   { channel: "NativeModules", global: "NativeModules", roles: ["property-get"] },
-  { channel: "TurboModuleRegistry", global: "TurboModuleRegistry", roles: ["literal", "call-arg-literal"] },
+  { channel: "TurboModuleRegistry", global: "TurboModuleRegistry", roles: ["literal", "call-arg-literal"], memberAnchors: ["getEnforcing"] },
   { channel: "requireNativeComponent", global: "requireNativeComponent", roles: ["literal", "call-arg-literal"] },
 ];
 
@@ -135,6 +147,18 @@ function anchorFns(js: SeamJsTables, global: string): Set<number> {
 /** fn -> (candidate name -> the sid it was seen as), for one channel. */
 function candidatesByFn(js: SeamJsTables, channel: (typeof CHANNELS)[number]): Map<number, Map<string, number>> {
   const fns = anchorFns(js, channel.global);
+  const members = new Set(channel.memberAnchors ?? []);
+  const memberAnchored = new Set<number>();
+  if (members.size > 0) {
+    for (const use of js.stringUses) {
+      if (use.role !== "property-get") continue;
+      const text = js.strings.get(use.sid);
+      if (text !== undefined && members.has(text)) {
+        fns.add(use.fn);
+        memberAnchored.add(use.fn);
+      }
+    }
+  }
   const out = new Map<number, Map<string, number>>();
   if (fns.size === 0) return out;
   for (const use of js.stringUses) {
@@ -145,6 +169,7 @@ function candidatesByFn(js: SeamJsTables, channel: (typeof CHANNELS)[number]): M
     // name — only relevant when it shares a role with real candidates (the
     // NativeModules channel's own `property-get` role).
     if (text === undefined || text.length === 0 || text === channel.global) continue;
+    if (memberAnchored.has(use.fn) && (members.has(text) || text === "__esModule")) continue;
     const perFn = out.get(use.fn) ?? new Map<string, number>();
     if (!perFn.has(text)) perFn.set(text, use.sid);
     out.set(use.fn, perFn);
