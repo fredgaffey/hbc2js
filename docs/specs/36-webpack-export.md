@@ -62,11 +62,20 @@ IIFE's environment, which a standalone file cannot recreate.
   closure (fn 48671). That is not a native lookup: Re.Pack's
   `guardedWebpackRequire` catches a factory throw, hands it to
   `ErrorUtils.reportFatalError` and returns `undefined`, so a later read of the
-  module's exports fails. The swallowed throws are the v96 boot VM rejecting
-  `RegExp("[^\\p{Pat_Syn}\\p{Pat_WS}]", "u")` (`Invalid escape`; the v98/v99
-  VMs accept it) and MMKV's JSI check (`install()` on the stub TurboModule
-  defines no `getStringMMKV` binding). `HBC2JS_BOOT_STACK=1` now also puts the
-  stack on the boot-level error record.
+  module's exports fails. The swallowed throws were stub-host gaps, now
+  closed for every app, not just this one: (#37611) the prebuilt v94/v96 VMs
+  (classic Hermes, April 2024) have no Unicode property escapes, so
+  `RegExp("[^\\p{Pat_Syn}\\p{Pat_WS}]", "u")` threw `Invalid escape`, while
+  the engine an RN 0.82 app ships accepts it; a VM stand-in (only when the VM
+  rejects `\p{..}`) retries such a pattern with each escape replaced by an
+  explicit BMP class from Node's Unicode tables, for the properties the
+  bundle names. (#37612) a bridge module's JSI `install()` (MMKV-style
+  storage) now returns true and defines the manifest's `installGlobals`:
+  names the bundle reads off a global alias and never defines anywhere.
+  (#37613) a fatal reported through `ErrorUtils.reportFatalError` before
+  boot ends is rethrown (a release build crashes on it), so a loader that
+  swallows a factory throw can no longer hide it. `HBC2JS_BOOT_STACK=1` puts
+  the stack on the boot-level error record.
 - rspack never assigns `__webpack_require__.m` when nothing reads it, so the
   probe also accepts the call's own shape: receiver and second argument are
   `exports` of an `{ id, loaded, exports }` module object (#37610).

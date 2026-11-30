@@ -378,6 +378,16 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
           // JSI \`globalThis.NitroModulesProxy\` (createHybridObject, box, ...),
           // which the library reads back at once (spec 33 apps).
           if (p === "install" && /\.NitroModules$/.test(name) && globalThis.NitroModulesProxy === undefined) globalThis.NitroModulesProxy = hostStub("NitroModulesProxy", true);
+          // #37612: a bridge module's JSI installer \`install()\` (MMKV-style
+          // storage) defines functions on the global object natively and
+          // returns true; the library checks both. Manifest
+          // \`installGlobals\` names them (see installGlobalEvidence).
+          if (p === "install") {
+            for (var gi = 0; gi < __hbcInstallGlobals.length; gi++) if (globalThis[__hbcInstallGlobals[gi]] === undefined) globalThis[__hbcInstallGlobals[gi]] = hostStub(__hbcInstallGlobals[gi], false, undefined, true);
+            // JSI installers return a boolean (MMKV, quick-sqlite, ...);
+            // nitro's \`NitroModules.install()\` is void.
+            if (jsi !== true && !/\.NitroModules$/.test(name)) return true;
+          }
           if (jsi === true) return hostStub(name + "." + String(p) + "()", true, undefined, fnLike);
           return undefined;
         };
@@ -453,6 +463,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   // Stub-host addition (spec 31 §4.2): JSI globals a native package installs
   // at startup (manifest \`jsiGlobals\`, reanimated 2's
   // \`__reanimatedModuleProxy\`, corpus a08) are recording host objects.
+  var __hbcInstallGlobals = ${JSON.stringify(natives === null ? [] : (natives.installGlobals ?? []))};
   var __hbcJsiGlobals = ${JSON.stringify(natives === null ? [] : (natives.jsiGlobals ?? []))};
   for (var __hbcJi = 0; __hbcJi < __hbcJsiGlobals.length; __hbcJi++) if (globalThis[__hbcJsiGlobals[__hbcJi]] === undefined) globalThis[__hbcJsiGlobals[__hbcJi]] = hostStub(__hbcJsiGlobals[__hbcJi], true, undefined, true);
 
@@ -781,6 +792,33 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   trapAssign("__registerSegment");
 
   var __hbcEnded = false;
+  // #37613: a device's release build crashes on a fatal reported during
+  // startup (ErrorUtils.reportFatalError -> ExceptionsManager ->
+  // reportFatalException). A loader that catches a factory's throw and
+  // reports it (Re.Pack's guardedWebpackRequire) would otherwise hide that
+  // throw and boot on with undefined exports. Until boot ends, a reported
+  // fatal is rethrown, so it ends the boot as the original's throw would;
+  // identically on both sides. Afterwards the run phase's global handler
+  // observes fatals (__hbcRunApp).
+  (function () {
+    var eu;
+    function wrap(v) {
+      if (v === null || typeof v !== "object" || typeof v.reportFatalError !== "function" || v.reportFatalError.__hbcFatal === true) return;
+      var orig = v.reportFatalError;
+      var w = function (e) {
+        if (!__hbcEnded) throw e;
+        return orig.apply(this, arguments);
+      };
+      w.__hbcFatal = true;
+      v.reportFatalError = w;
+    }
+    Object.defineProperty(globalThis, "ErrorUtils", {
+      configurable: true,
+      enumerable: true,
+      get: function () { return eu; },
+      set: function (v) { wrap(v); eu = v; },
+    });
+  })();
   globalThis.__hbcBootEnd = function () {
     __hbcEnded = true;
     emit({ k: "end" });
@@ -883,7 +921,105 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
 
 function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false): string {
   const drive = run !== null ? "__hbcRunApp();\n" : "";
-  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack)}\ntry {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+}
+
+// --- #37611: Unicode property escapes the executing VM lacks ----------
+// `new RegExp("[^\\p{Pat_Syn}\\p{Pat_WS}]+", "u")` (a message-format lexer)
+// throws "Invalid escape" on the prebuilt v94/v96 VMs (classic Hermes,
+// April 2024), which predate Hermes's property escapes; the engine an RN
+// 0.82 app ships accepts it, so the throw is the VM's, not the app's. VM
+// stand-in (like TextEncoder above): only when the VM rejects `\p{..}`, a
+// RegExp wrapper retries a failed `u` pattern with each property escape
+// replaced by its explicit BMP code-point class. The tables cover only the
+// properties the bundle text names, computed here from Node's own Unicode
+// data; a property with astral code points (or a `\P{..}` inside a class)
+// is not rewritten and still throws. Identical on both sides.
+const UPROP_ESCAPE = /\\{1,2}[pP]\{([A-Za-z_]+(?:=[A-Za-z_]+)?)\}/g;
+const UPROP_MAX = 16;
+
+export function unicodePropertyTables(bundleSource: string): Record<string, [number, number][]> {
+  const names = new Set<string>();
+  UPROP_ESCAPE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = UPROP_ESCAPE.exec(bundleSource)) !== null && names.size < UPROP_MAX) names.add(m[1]!);
+  const out: Record<string, [number, number][]> = {};
+  for (const n of [...names].sort()) {
+    let re: RegExp;
+    try { re = new RegExp(`^\\p{${n}}$`, "u"); } catch { continue; }
+    const ranges: [number, number][] = [];
+    for (let cp = 0; cp <= 0x10ffff; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      if (!re.test(String.fromCodePoint(cp))) continue;
+      const last = ranges[ranges.length - 1];
+      if (last !== undefined && last[1] === cp - 1) last[1] = cp;
+      else ranges.push([cp, cp]);
+    }
+    out[n] = ranges;
+  }
+  return out;
+}
+
+export function unicodePropertyStandIn(bundleSource: string): string {
+  if (!/\\{1,2}[pP]\{/.test(bundleSource)) return "";
+  const tables = unicodePropertyTables(bundleSource);
+  if (Object.keys(tables).length === 0) return "";
+  return `(function () {
+  var O = globalThis.RegExp;
+  try { new O("\\\\p{Lu}", "u"); return; } catch (e) { /* VM lacks property escapes */ }
+  var T = ${JSON.stringify(tables)};
+  function hex(c) { var h = c.toString(16); while (h.length < 4) h = "0" + h; return "\\\\u" + h; }
+  function body(r) {
+    var s = "";
+    for (var i = 0; i < r.length; i++) {
+      if (r[i][1] > 0xffff) return null;
+      s += hex(r[i][0]);
+      if (r[i][1] !== r[i][0]) s += "-" + hex(r[i][1]);
+    }
+    return s;
+  }
+  function tr(src) {
+    var out = "", cls = false, i = 0, changed = false;
+    while (i < src.length) {
+      var c = src.charAt(i);
+      if (c === "\\\\") {
+        var d = src.charAt(i + 1);
+        if ((d === "p" || d === "P") && src.charAt(i + 2) === "{") {
+          var j = src.indexOf("}", i + 3);
+          if (j < 0) return null;
+          var r = Object.prototype.hasOwnProperty.call(T, src.slice(i + 3, j)) ? T[src.slice(i + 3, j)] : undefined;
+          var b = r === undefined ? null : body(r);
+          if (b === null || (cls && d === "P")) return null;
+          out += cls ? b : (d === "p" ? "[" : "[^") + b + "]";
+          i = j + 1;
+          changed = true;
+          continue;
+        }
+        out += c + d;
+        i += 2;
+        continue;
+      }
+      if (c === "[" && !cls) cls = true;
+      else if (c === "]" && cls) cls = false;
+      out += c;
+      i++;
+    }
+    return changed ? out : null;
+  }
+  var R = function RegExp(p, f) {
+    var isNew = this instanceof R;
+    try { return isNew ? new O(p, f) : O(p, f); } catch (e) {
+      var t = typeof p === "string" && typeof f === "string" && f.indexOf("u") >= 0 ? tr(p) : null;
+      if (t === null) throw e;
+      return new O(t, f);
+    }
+  };
+  R.prototype = O.prototype;
+  Object.setPrototypeOf(R, O);
+  Object.defineProperty(O.prototype, "constructor", { value: R, writable: true, configurable: true, enumerable: false });
+  Object.defineProperty(globalThis, "RegExp", { value: R, writable: true, configurable: true, enumerable: false });
+})();
+`;
 }
 
 const NO_VM_MESSAGE = NO_VM_HELP;
