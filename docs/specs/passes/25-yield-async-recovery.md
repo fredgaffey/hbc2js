@@ -603,7 +603,9 @@ Each is a distinct counted `abandoned` reason.
 * **R-Y4 `forced-return-body`** — some forced-return arm is not exactly
   `__done = true; return [<sentReg>, __done];` modulo `__pc` stores (§1.3).
   Fixture `24-generator-return-throw`'s `g1`. Clears when `finally-dedup`
-  lands and a real `finalizer` exists.
+  lands and a real `finalizer` exists. **Narrowed 2026-11-30 (section 11):** straight-line
+  cleanup recovers as a return-guarded `finally`; only cleanup that transfers
+  control, or touches `<sent>`/`<retReg>`, still refuses.
 * **R-Y5 `cyclic-dispatch`** — the suspend graph is not a DAG (§1.4). Fixtures
   `23`'s `counter`, `25`, `26`. Clears with F25-4.
 * **R-Y6 `delegated-yield`** — the group contains a
@@ -943,3 +945,36 @@ lead (fixture `533`, rn-template's last site). Measured yield-family refusals
 `cyclic-dispatch` 12/9 -> 3/8 (new fixtures 531-533 excluded), R-Y9 9/0 -> 6/0, R-Y4 6/6 -> 12/6 (`310`,
 `504` now get further and stop at a duplicated `finally`); rn-template
 yield-loop 5 -> 0 (every generator group recovers).
+
+## 11. R-Y4: a forced-return arm that runs cleanup — 2026-11-30 (yield3-1130)
+
+Cause: `finally-dedup` is stage A and already runs before both yield rungs,
+but refuses every generator/async body (R-FD6), so the duplicated `finally`
+reaches them intact. That refusal is right: the printed `try` spans the
+synthetic dispatcher and the entry segment (its `__pc` guard is narrower than
+the block), and the normal-exit copy shares registers with the returned value,
+so no single `finalizer` annotation is sound there. Choice: the yield rungs
+accept a forced-return arm `<cleanup>; __done = true; return [<sent>, __done];`
+(or `<cleanup>` ending in its own `throw`) and emit, at that suspend site,
+
+```js
+let __returningK = true;
+try { <sent> = yield v; __returningK = false; }
+catch (__thrownK) { __returningK = false; throw __thrownK; }
+finally { if (__returningK) { <prologue lead>; <cleanup> } }
+```
+
+which runs the cleanup on the return completion only, exactly as the arm did:
+`.next(v)` clears the flag, `.throw(e)` clears it in the catch and rethrows to
+the same enclosing (printed) handler, `.return(v)` keeps it and the cleanup
+runs inside the same enclosing `try` with its `__pc` stores. Obligations
+(`cleanupInlinable`): no `return`/`break`/`continue`/label/function/`yield`/
+`await` in the cleanup, no mention of `<sent>` (the native return value is
+captured at the `yield`; the arm returned the register after the cleanup), no
+read of `<retReg>`; never at the entry segment. Rejected alternative: making
+`finally-dedup` fold generator bodies — it would need the dispatcher's
+synthetic region split from the source `try`, a structurer job. Measured
+(constructs v84/94/96 excluding new fixture 534, rn-template v94): R-Y4 12/6 ->
+0/0 (`24`, `54`, `310`, `504` recover, EQUIVALENT); rn-template unchanged
+(0 R-Y4 before). Still refused: `534`'s `nested`, whose arm holds a `try` whose
+handler breaks to the shared outer handler (a control transfer).

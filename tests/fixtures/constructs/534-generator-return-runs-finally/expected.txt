@@ -1,0 +1,10 @@
+{"value":1,"done":false} {"value":7,"done":true} {"done":true}
+{"value":2,"done":false} {"value":3,"done":false} {"value":8,"done":true}
+caught boom
+{"value":4,"done":false} {"value":5,"done":false} {"value":"end","done":true}
+{"value":5,"done":false} {"value":9,"done":true}
+{"value":6,"done":false} {"value":12,"done":false} {"value":10,"done":true}
+{"value":1,"done":false} {"value":3,"done":false} {"value":11,"done":true}
+[1,3]
+caught from finally
+fin 1,got v,fin 2,fin 3,got undefined,fin 4,inner,outer,inner,outer,closed

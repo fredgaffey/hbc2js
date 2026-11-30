@@ -268,16 +268,18 @@ test("yield-recovery recovers 23-generator-basic's acyclic `sequence` and leaves
   }
 });
 
-test("yield-recovery refuses 24-generator-return-throw's g1 with R-Y4 (finally body in the forced-return arm)", () => {
+test("yield3-1130 (spec 25 section 11): 24-generator-return-throw's g1 recovers and keeps every finally copy", () => {
   const on = js("24-generator-return-throw", "v94");
-  assert.match(on, /g1 finally ran/, "the finally body must survive verbatim when the group is refused");
+  assert.match(on, /function\* g1\(/, "g1 recovers into a function*");
   assert.equal(count(on, /g1 finally ran/g), 5, "no copy may be dropped");
+  assert.equal(count(on, /if \(__returning\d+\)/g), 3, "each suspend site's copy runs on the return completion only");
 });
 
-test("docs/specs/passes/25-yield-async-recovery.md §5: g1's R-Y4 refusal surfaces as a W_PASS_REFUSED diagnostic, not silently", () => {
-  const r = decompile(readFileSync(join(CONSTRUCTS, "24-generator-return-throw", "v94.hbc")), { resolveV98Ambiguity: true });
-  const refused = r.diagnostics.filter((d) => d.code === "W_PASS_REFUSED" && (d.context as { pass?: string }).pass === "yield-recovery");
-  assert.ok(refused.length > 0, "yield-recovery must report at least one refusal for this fixture");
+test("docs/specs/passes/25-yield-async-recovery.md §5: an R-Y4 refusal (534's nested) surfaces as a W_PASS_REFUSED diagnostic, not silently", () => {
+  const r = decompile(readFileSync(join(CONSTRUCTS, "534-generator-return-runs-finally", "v94.hbc")), { resolveV98Ambiguity: true });
+  // Both rungs share the analysis; whichever reaches the group first reports it.
+  const refused = r.diagnostics.filter((d) => d.code === "W_PASS_REFUSED" && /^yield-(recovery|loop)$/.test((d.context as { pass?: string }).pass ?? ""));
+  assert.ok(refused.length > 0, "the yield rungs must report at least one refusal for this fixture");
   assert.ok(
     refused.some((d) => (d.context as { reason?: string }).reason === "forced-return-body"),
     `expected a forced-return-body (R-Y4) refusal among ${JSON.stringify(refused.map((d) => d.context))}`,

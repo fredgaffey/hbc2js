@@ -162,6 +162,11 @@ interface Prologue {
   readonly lead: readonly Stmt[];
   /** The `else` arm: the code that actually continues from this resume. */
   readonly cont: readonly Stmt[];
+  /** yield3-1130 (section 11): what the forced-return arm runs before its
+   *  `__done = true; return [<sent>, __done];` -- an enclosing `finally` body
+   *  or for-of iterator close Hermes duplicated into it -- preceded by the
+   *  pure prologue lead. Empty when the arm is the empty completion. */
+  readonly cleanup: readonly Stmt[];
 }
 
 /** Spec 29 R-YL4: at the ENTRY segment only, Hermes may put pure register
@@ -318,11 +323,23 @@ function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = fals
   // `__pc` stores. `24-generator-return-throw`'s g1 duplicates its `finally`
   // body in here (§1.3) and a native `.return(v)` would not run it.
   const forced = forcedArm.filter((s) => !isPcStore(s) && s.k !== "comment");
-  const ok = forced.length === 2 && (() => {
-    const a = asAssign(forced[0]!);
-    return a !== null && isIdent(a.target, "__done") && isLit(a.value, "true") && isIdent(tupleReturn(forced[1]!) ?? { k: "lit", text: "" }, sentReg);
+  const n = forced.length;
+  const ok = n >= 2 && (() => {
+    const a = asAssign(forced[n - 2]!);
+    return a !== null && isIdent(a.target, "__done") && isLit(a.value, "true") && isIdent(tupleReturn(forced[n - 1]!) ?? { k: "lit", text: "" }, sentReg);
   })();
-  if (!ok) return no("forced-return-body", "a forced-return arm is not the empty `__done = true; return [<sent>, __done];` form (R-Y4)");
+  // A cleanup that ends in its own `throw` (a `finally` that throws) never
+  // reaches the completion; the whole arm is the cleanup.
+  const throws = n >= 1 && forced[n - 1]!.k === "throw";
+  if (!ok && !throws) return no("forced-return-body", "a forced-return arm does not end in `__done = true; return [<sent>, __done];` (R-Y4)");
+  // yield3-1130 (section 11): a non-empty prefix is cleanup the source's
+  // `finally` / for-of close runs on a return completion at this suspend site.
+  // It becomes a `finally` guarded to the return completion only (threadList),
+  // which is sound when it cannot transfer control, never touches `<sentReg>`
+  // (the native return value is captured at the `yield`, the original returns
+  // the register after the cleanup ran) and never reads `<retReg>`.
+  const cleanupBody = !ok ? [...forcedArm] : n > 2 ? forcedArm.slice(0, forcedArm.indexOf(forced[n - 2]!)) : [];
+  if (cleanupBody.length > 0 && (entry || !cleanupInlinable(cleanupBody, sentReg, retReg))) return no("forced-return-body", "a forced-return arm runs cleanup that is not a straight-line, sent-register-free statement list (R-Y4)");
   // R-Y9: the two protocol registers must be private to the prologue. Hermes
   // *reuses* `<retReg>` as an ordinary scratch register straight after the
   // test (`r2 = "b"` in §1.1's arm 1), so the obligation that is actually
@@ -330,7 +347,21 @@ function stripPrologue(list: readonly Stmt[], opts: RecoverOptions, entry = fals
   // continuation never *reads* `<retReg>` before redefining it.
   if (sentReg === retReg) return no("sent-value-aliased", "the sent and forced-return registers are the same register (R-Y9)");
   if (!retRegPrivate([...interlude, ...contArm], retReg)) return no("sent-value-aliased", "the forced-return register is read before it is redefined on every path (R-Y9)");
-  return { sentReg, retReg, lead: [...lead, ...interlude], cont: contArm };
+  return { sentReg, retReg, lead: [...lead, ...interlude], cont: contArm, cleanup: cleanupBody.length > 0 ? [...lead, ...interlude, ...cleanupBody] : [] };
+}
+
+/** Section 11's obligation on a forced-return arm's cleanup (exported for the
+ *  unit test): no statement that transfers control (`return`, `break`,
+ *  `continue`, a label, a nested function, a `yield`/`await`), no mention of
+ *  the sent-value register, and no read of the forced-return register. A
+ *  `throw` is allowed: it leaves the `finally` exactly as it left the arm. */
+export function cleanupInlinable(cleanup: readonly Stmt[], sentReg: string, retReg: string): boolean {
+  let ok = true;
+  walk(cleanup, {
+    stmt: (s) => { if (s.k === "return" || s.k === "break" || s.k === "continue" || s.k === "labeled" || s.k === "func") ok = false; },
+    expr: (e) => { if (e.k === "yield" || e.k === "await" || e.k === "func" || (e.k === "ident" && (e.name === sentReg || e.name.startsWith("__returning") || e.name.startsWith("__thrown")))) ok = false; },
+  });
+  return ok && retRegPrivate(cleanup, retReg);
 }
 
 // ---------------------------------------------------------------------------
@@ -458,7 +489,24 @@ function threadList(list: readonly Stmt[], key: string, t: Threader): readonly S
       }
       t.yields++;
       const sent: Expr = { k: "yield", arg: next, delegate: false };
-      out.push({ k: "expr", expr: { k: "assign", target: { k: "ident", name: pro.sentReg }, value: sent } });
+      const resume: Stmt = { k: "expr", expr: { k: "assign", target: { k: "ident", name: pro.sentReg }, value: sent } };
+      if (pro.cleanup.length === 0) {
+        out.push(resume);
+      } else {
+        // Section 11: `.return(v)` at this `yield` runs the cleanup, `.next`
+        // and `.throw` do not -- exactly the forced-return arm's protocol.
+        const flag = `__returning${t.yields}`;
+        const thrown = `__thrown${t.yields}`;
+        const setFlag = (v: string): Stmt => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name: flag }, value: { k: "lit", text: v } } });
+        out.push({ k: "init", kind: "let", name: flag, value: { k: "lit", text: "true" } });
+        out.push({
+          k: "try",
+          block: [resume, setFlag("false")],
+          param: thrown,
+          handler: [setFlag("false"), { k: "throw", arg: { k: "ident", name: thrown } }],
+          finalizer: [{ k: "if", test: { k: "ident", name: flag }, then: pro.cleanup, else: [] }],
+        });
+      }
       out.push(...pro.lead, ...threadList(pro.cont, key, t));
       return out;
     }

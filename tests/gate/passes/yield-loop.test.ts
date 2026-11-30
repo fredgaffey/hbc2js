@@ -154,6 +154,20 @@ for (const version of OPCODE_ERA) {
     assert.doesNotMatch(c, /__sent|__isReturn/, `${version}: 533 keeps protocol residue`);
   });
 }
+for (const version of OPCODE_ERA) {
+  test(`yield3-1130 R-Y4 (${version}): 534's forced-return arms that run a finally / close a for-of iterator recover`, () => {
+    const c = js("534-generator-return-runs-finally", version);
+    for (const name of ["fin", "closes", "throwsInFinally"]) {
+      const body = generatorBody(c, name);
+      assert.doesNotMatch(body, RESIDUE, `${version}: ${name}`);
+      // The duplicated cleanup runs on the return completion only.
+      assert.match(body, /finally \{\n\s*if \(__returning\d+\) \{/, `${version}: ${name} has no return-guarded finally`);
+    }
+    // `nested`'s forced arm holds a try whose handler breaks to the shared
+    // outer handler: a control transfer, so it still refuses R-Y4.
+    assert.doesNotMatch(c, /function\* nested\(/, `${version}: nested must stay refused`);
+  });
+}
 test("yield-1130 R-Y5: an arm inlined into a branch must not fall out of it or use a bare jump", () => {
   assert.equal(branchArmInlinable([asg("r1", one), ret(id("r1"))]), true);
   assert.equal(branchArmInlinable([asg("r1", one), brk("L1")]), true);
