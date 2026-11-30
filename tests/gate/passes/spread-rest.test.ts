@@ -445,3 +445,61 @@ test("spread-rest: S5 an alias is not re-pointed when its source register is reb
   const printed = printProgram(spreadRest.rewrite(m, ctx));
   assert.doesNotMatch(printed, /\bg\(\.\.\.r3\)/, printed);
 });
+
+// ---------------------------------------------------------------------------
+// ladder-1130: nested spread chains. Wider expr-rebuild folding turns
+// `r1 = arraySpread(T, a, 0); arraySpread(T, b, r1)` into one call with the
+// inner spread in the index operand. The inner sources come first; the
+// outer operands are evaluated before the inner call, so they must be
+// effect-free (bare ident/literal) for the flattening to be sound.
+// ---------------------------------------------------------------------------
+const nestedCallBody = (outerSrc: Expr): Stmt[] => [
+  asg(id("r3"), { k: "new", callee: id("Array"), args: [lit("0")] } as Expr),
+  { k: "expr", expr: call("__hbc_b_arraySpread", [id("r3"), outerSrc, call("__hbc_b_arraySpread", [id("r3"), id("a"), lit("0")])]) },
+  asg(id("r1"), call("__hbc_b_apply", [id("f"), id("r3"), lit("undefined")])),
+  ret(id("r1")),
+];
+
+test("spread-rest: a spread nested in the index operand flattens inner-first (call)", () => {
+  const body = nestedCallBody(id("b"));
+  const m = match(body, { ...ctx, fnBody: body });
+  assert.notEqual(m, null);
+  assert.equal(m!.data.rule, "call");
+  const rewritten = spreadRest.rewrite(m!, ctx);
+  assert.equal(printProgram(rewritten).includes("f(...a, ...b)"), true, printProgram(rewritten));
+  assert.equal(check(body, rewritten, { ...ctx, fnBody: body }).ok, true);
+});
+
+test("spread-rest: nested spread chain refused when the outer source has an effect", () => {
+  const body = nestedCallBody(mem(id("o"), "p"));
+  const m = match(body, { ...ctx, fnBody: body });
+  assert.equal(m, null);
+});
+
+test("spread-rest: a spread nested in the index operand flattens inner-first (array)", () => {
+  const body: Stmt[] = [
+    asg(id("r3"), { k: "array", elements: [lit("0")] } as Expr),
+    asg(id("r2"), call("__hbc_b_arraySpread", [id("r3"), id("b"), call("__hbc_b_arraySpread", [id("r3"), id("a"), lit("1")])])),
+    ret(id("r3")),
+  ];
+  const m = match(body, { ...ctx, fnBody: body });
+  assert.notEqual(m, null);
+  const rewritten = spreadRest.rewrite(m!, ctx);
+  assert.equal(printProgram(rewritten).includes("[0, ...a, ...b]"), true, printProgram(rewritten));
+  assert.equal(check(body, rewritten, { ...ctx, fnBody: body }).ok, true);
+});
+
+// Probe: an absorbed index setup whose register is read after the run.
+test("spread-rest: an absorbed setup still read after the run is not deleted", () => {
+  const body: Stmt[] = [
+    asg(id("r3"), { k: "new", callee: id("Array"), args: [lit("0")] } as Expr),
+    asg(id("r11"), lit("0")),
+    { k: "expr", expr: call("__hbc_b_arraySpread", [id("r3"), id("a"), id("r11")]) },
+    ret(call("g", [id("r3"), id("r11")])),
+  ];
+  const m = match(body, { ...ctx, fnBody: body });
+  if (m === null) return;
+  const rewritten = spreadRest.rewrite(m, ctx);
+  const ok = check(body, rewritten, { ...ctx, fnBody: body }).ok;
+  assert.ok(!ok || printProgram(rewritten).includes("r11 = 0"), printProgram(rewritten));
+});
