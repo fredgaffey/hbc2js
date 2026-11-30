@@ -443,6 +443,11 @@ export function installGlobalEvidence(source: string): string[] {
       let r: RegExpExecArray | null;
       while ((r = read.exec(win)) !== null) if (!HOST_GLOBALS.has(r[1]!) && !/ModuleProxy$/.test(r[1]!)) out.add(r[1]!);
     }
+    // …or read straight off webpack's global alias, no register in between
+    // (#37622, quick-sqlite: \`r6 = r5.g.__QuickSQLiteProxy;\`); a name the
+    // engine itself defines (Promise, Error, ...) is no install global.
+    const direct = /(?<![\w$.])[\w$]+\.g\.([A-Za-z_][\w$]*)(?![\w$])(?!\s*=[^=])/g;
+    while ((m = direct.exec(near)) !== null) if (!HOST_GLOBALS.has(m[1]!) && !/ModuleProxy$/.test(m[1]!) && !(m[1]! in globalThis)) out.add(m[1]!);
   }
   return [...out].sort();
 }

@@ -125,3 +125,14 @@ test("#37621: a NativeModules bind that throws when loosely equal to null is req
   // A null check that falls back instead of throwing stays optional.
   assert.ok(!bundleEvidence(readable.replace("throw r12;", "r12 = 1;")).required.has("QuickSQLite"));
 });
+
+test("#37622: a global read straight off the webpack global alias near install() is install-global evidence", () => {
+  const src = `
+            r4 = r8.install();
+            if (r4 !== r6) { throw r1; }
+            r6 = r5.g.__QuickSQLiteProxy;
+            if (r6 == r7) { throw r1; }
+            r9 = r5.g.Promise;
+  `;
+  assert.deepEqual(installGlobalEvidence(src), ["__QuickSQLiteProxy"]);
+});
