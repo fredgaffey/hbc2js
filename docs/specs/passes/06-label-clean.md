@@ -157,3 +157,27 @@ genuine labelled `break outer` — 100 % there would mean the rung is wrong.
 
 **Estimated size:** ~140 lines across `match/rewrite/check`, ~200 lines of
 tests.
+
+## 9. Stage-B rerun: `label-clean-late` (added 2026-11-30)
+
+**Problem.** label-clean is last in stage A, but stage-B structure rungs
+(`optional-chain`, `destructure`, `switch-chain`, the try moves, …) delete the
+`break L` statements that kept a labelled block alive, so the final output
+still carried `L0: { …; h.onStart?.(e); }` blocks nothing references.
+Measured on the react-navigation example before the rerun: 1718 unused and
+536 tail-break-only labelled blocks of 22379 (10 %); rn-template 0 + 8 of
+6473. **Choice.** A separate stage-B rung, `src/passes/label-clean-late/`
+(row R8), registered last of D23's structure-recovery block (after
+`object-literal-arg`, before `fn-naming`), applying L1 and L2 on JS-AST
+statement lists: the labelled statement is replaced in its list by its body,
+minus tail-position `break L`s (§4's tail set: last statement, through `if`
+arms). It refuses (`scoped-declaration`) when the body declares a `let`/
+`const`/class/function at its top level, since unwrapping would widen that
+binding's scope. L3 (loop labels) and L4 (seq-of-one) have no stage-B
+analogue worth a rung: the printer already omits a loop label nothing uses
+and the AST has no one-element `seq`. The checker re-derives the edit with
+its own walk: one labelled statement replaced, the run equal to its body
+minus tail breaks, no surviving use of the label, no widened binding,
+`parses`, no new free name. **Rejected:** making label-clean stage-agnostic —
+a `Pass` has exactly one `stage` and the two IRs share no node type, so one
+object cannot serve both drivers. Fixture `650-label-clean-late`.

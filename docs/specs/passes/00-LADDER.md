@@ -84,7 +84,7 @@ Not rungs: `29-promise-chaining`, `31-microtask-ordering`, `50-this-binding`
 (no idiom); `30-async-generator` (uncompilable); `21-iife-closures` (module
 wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
-**Count (2026-11-30): 42 registered passes** (10 stage A, 32 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a). Still unshipped: `gen-lowered`, `string-array-decode`, `closure-naming` (§5 hard rows); the ordering diagram below names them as planned positions only.
+**Count (2026-11-30): 43 registered passes** (10 stage A, 33 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a), `label-clean-late` (spec 06 §9). Still unshipped: `gen-lowered`, `string-array-decode`, `closure-naming` (§5 hard rows); the ordering diagram below names them as planned positions only.
 
 ### Registered order (authoritative: `src/passes/registry.ts`)
 
@@ -93,7 +93,7 @@ Checked mechanically by `tests/gate/docs/pass-order.test.ts`; update both when a
 <!-- registry-order:start -->
 ```
 finally-dedup fcall-diamond loop-cond for-header for-in for-of switch-raise if-chain try-tail try-shape label-clean
-expr-rebuild global-access globalthis-dead-store call-shape default-params destructure spread-rest template-literal hermes-internal-dead-store optional-chain object-literal array-literal value-join yield-recovery yield-loop babel-async async-recovery switch-chain arguments-form literal-forms try-clean class-recover super-call ctor-this inline-new private-fields method-read jsx-recover object-literal-arg fn-naming closure-inline reg-split var-naming
+expr-rebuild global-access globalthis-dead-store call-shape default-params destructure spread-rest template-literal hermes-internal-dead-store optional-chain object-literal array-literal value-join yield-recovery yield-loop babel-async async-recovery switch-chain arguments-form literal-forms try-clean class-recover super-call ctor-this inline-new private-fields method-read jsx-recover object-literal-arg label-clean-late fn-naming closure-inline reg-split var-naming
 ```
 <!-- registry-order:end -->
 

@@ -33,6 +33,7 @@ import { hermesInternalDeadStore } from "./hermes-internal-dead-store/index.ts";
 import { closureInline } from "./closure-inline/index.ts";
 import { ifChain } from "./if-chain/index.ts";
 import { labelClean } from "./label-clean/index.ts";
+import { labelCleanLate } from "./label-clean-late/index.ts";
 import { loopCond } from "./loop-cond/index.ts";
 import { regSplit } from "./reg-split/index.ts";
 import { switchRaise } from "./switch-raise/index.ts";
@@ -198,6 +199,10 @@ export const REGISTRY: readonly Pass[] = [
   // then the callee base) inlined into the adjacent call, after every rung
   // that reads a `rN = {...}` props/descriptor statement as evidence.
   objectLiteralArg as Pass,
+  // docs/specs/passes/06-label-clean.md section 9: label-clean's L1/L2 rerun
+  // on the JS AST, last of the structure-recovery block (every rung above may
+  // delete a label use), before the renaming block.
+  labelCleanLate as Pass,
   fnNaming as Pass,
   // R17 (docs/specs/passes/32-closure-inline.md): after every rung that may
   // still look for a hoisted declaration and after `fn-naming` (the moved
