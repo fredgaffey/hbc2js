@@ -36,7 +36,7 @@ test("machine 1: --version --json reports contract 1, VERSION and registry-deriv
   assert.equal(j.kind, "version");
   assert.equal(j.contract, 1);
   assert.equal(j.hbc2js, VERSION);
-  assert.deepEqual(j.hbcVersions, [84, 94, 96, 98, 99]);
+  assert.deepEqual(j.hbcVersions, [84, 90, 94, 96, 98, 99]);
   assert.equal(typeof j.node, "string");
   // Text mode is unchanged.
   assert.equal(cli(["--version"]).stdout.trim(), VERSION);
