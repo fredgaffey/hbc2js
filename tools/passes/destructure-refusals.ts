@@ -42,6 +42,7 @@ export interface Census { readonly anchors: Map<string, number>; readonly checks
 
 export function measure(bytes: Uint8Array): Census & { readonly files: ReadonlyMap<string, string> } {
   const seen = new Map<Stmt, string>();
+  const text = new Map<Stmt, string>();
   const checks = new Map<string, number>();
   const samples: string[] = [];
   const bump = (m: Map<string, number>, k: string): void => void m.set(k, (m.get(k) ?? 0) + 1);
@@ -58,6 +59,7 @@ export function measure(bytes: Uint8Array): Census & { readonly files: ReadonlyM
       const pre = s.body.slice(0, b).map(stmtKind).filter((k) => k !== "pc");
       const post = s.body.slice(b + 1, b + 3).map(stmtKind);
       const sib = list.slice(i + 1).findIndex((x) => x.k !== "labeled");
+      if (!text.has(s)) text.set(s, printProgram(list.slice(Math.max(0, i - 2), i + 8 + Math.min(sib < 0 ? list.length - i - 1 : sib, 4))).split("\n").slice(0, 220).join("\n"));
       seen.set(s, `pre=[${pre.slice(0, 3).join(",")}${pre.length > 3 ? ",..." : ""}] post=[${post.join(",")}] sibs=${sib < 0 ? list.length - i - 1 : sib}`);
     }
     return m;
@@ -67,7 +69,7 @@ export function measure(bytes: Uint8Array): Census & { readonly files: ReadonlyM
     if (!r.ok) {
       const why = r.reason === "destructure produced unparseable output" ? (parsesInContextOf(before, after) ? "unparseable: parses in context" : parses(before) ? "unparseable: before parses, after not" : "unparseable: neither parses") : (r.reason ?? "?");
       bump(checks, why);
-      if (samples.length < 40 && why.startsWith("unparseable")) samples.push(`== ${why}\n${printProgram(after as Stmt[])}`);
+      if (why.startsWith("unparseable")) samples.push(`== ${why}\n${printProgram(after as Stmt[])}`);
     }
     return r;
   };
@@ -79,7 +81,13 @@ export function measure(bytes: Uint8Array): Census & { readonly files: ReadonlyM
     spy.check = check;
   }
   const anchors = new Map<string, number>();
-  for (const v of seen.values()) bump(anchors, v);
+  const perShape = new Map<string, number>();
+  for (const [s, v] of seen) {
+    bump(anchors, v);
+    if (v === "MATCHED") continue;
+    bump(perShape, v);
+    if ((perShape.get(v) ?? 0) <= 3) samples.push(`== anchor ${v}\n${text.get(s) ?? ""}`);
+  }
   return { anchors, checks, samples, files };
 }
 

@@ -1042,6 +1042,35 @@ export function peelableLead(anchor: Stmt): readonly Stmt[] | null {
   return ok ? lead : null;
 }
 
+/** §8.5: the next-method name a fused first step is viewed under. Not a
+ *  register and never emitted, so no later step can thread it: a fused site
+ *  is necessarily a single-element pattern. */
+export const FUSED_NEXT = "__hbc_fusedNext";
+
+/** §8.5: a single-element pattern's first step reads the begin tuple
+ *  directly, `__t = begin(x); __t = __hbc_iterNext(__t[0], __t[1]); v =
+ *  __t[0]; rI = __t[1]`. Views it as the threaded form `rI = __t[0];
+ *  FUSED_NEXT = __t[1]; __t = __hbc_iterNext(rI, FUSED_NEXT)`: same calls
+ *  and tuple reads in the same order, and the extra early write of `rI` is
+ *  read only by the step (the next write of `rI` is the step's own tuple
+ *  read). Returns null when the body has no fused first step. */
+function unfusedFirstStep(body: readonly Stmt[]): readonly Stmt[] | null {
+  const b = body.findIndex(isBeginStmt);
+  if (b < 0) return null;
+  const begin = asCallAssign(body[b]!)!;
+  const step = body[b + 1] === undefined ? null : asCallAssign(body[b + 1]!);
+  if (step === null || step.callee !== "__hbc_iterNext" || step.to !== begin.to || step.args.length !== 2) return null;
+  const tupleArg = (e: Expr, i: number): boolean => e.k === "member" && e.computed && isIdent(e.obj) && e.obj.name === begin.to && e.prop.k === "lit" && e.prop.text === String(i);
+  if (!tupleArg(step.args[0]!, 0) || !tupleArg(step.args[1]!, 1)) return null;
+  if (body[b + 2] === undefined || asTupleRead(body[b + 2]!, begin.to, 0) === null) return null;
+  const rI = body[b + 3] === undefined ? null : asTupleRead(body[b + 3]!, begin.to, 1);
+  if (rI === null || !isRegisterName(rI)) return null;
+  const tmp: Expr = { k: "ident", name: begin.to };
+  const read = (to: string, i: number): Stmt => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name: to }, value: { k: "member", obj: tmp, prop: { k: "lit", text: String(i) }, computed: true } } });
+  const call: Stmt = { k: "expr", expr: { k: "assign", target: tmp, value: { k: "call", callee: { k: "ident", name: "__hbc_iterNext" }, args: [{ k: "ident", name: rI }, { k: "ident", name: FUSED_NEXT }] } } };
+  return [...body.slice(0, b + 1), read(rI, 0), read(FUSED_NEXT, 1), call, ...body.slice(b + 2)];
+}
+
 function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[]): ArrayPatternSite | null {
   const site = matchArrayView(rawList, startIndex, fnBody, false);
   if (site !== null) return site;
@@ -1081,6 +1110,11 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
       else break;
     }
     if (hoisted.length > 0) list = list.map((s, k) => (k === startIndex ? { ...b0, body: [...kept, ...b0.body.slice(h)] } : s));
+  }
+  {
+    const b0 = list[startIndex] as Extract<Stmt, { k: "labeled" }>;
+    const u = unfusedFirstStep(b0.body);
+    if (u !== null) list = list.map((s, k) => (k === startIndex ? { ...b0, body: u } : s));
   }
   const first = list[startIndex]!;
   if (first.k !== "labeled") return null;

@@ -569,3 +569,18 @@ test("destructure: a sibling nested function reusing the run's label names does 
   const after = destructure.rewrite(m!, ctx);
   assert.deepEqual(check(list, after, { ...ctx, fnBody: list }), { ok: true });
 });
+
+// destr6-1130 census: a single-element pattern's first step reads the begin
+// tuple directly (`__t = __hbc_iterNext(__t[0], __t[1])`) -- hermesc keeps
+// no next-method register when nothing steps again (spec 16 §8.5).
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`destructure: 525-destructure-single-element (${version}) — a fused first step is recovered`, () => {
+    const code = decompileFixture("525-destructure-single-element", version);
+    for (const fn of ["one", "oneUse", "oneThen", "oneShort"]) {
+      const at = code.indexOf(`function ${fn}(`);
+      const body = code.slice(at, code.indexOf("\n    }", at));
+      assert.match(body, /\[\w+\] = \w+;/, fn);
+      assert.doesNotMatch(body, /__hbc_iterBegin\(/, fn);
+    }
+  });
+}
