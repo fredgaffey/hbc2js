@@ -155,3 +155,26 @@ test("bootgaps-1130 a21/a23: localization modules answer with a device locale (c
   const r = bootTrace(src, { seed: 0, natives });
   assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
 });
+
+// a05reg-1130 (corpus a05): an app's own legacy module exposing build
+// constants (`NativeModules.BuildConfigModule.APP_LANGUAGE`) read on a stub
+// module gave a recording host function, not a value; the app's
+// `resolveLanguage(fn)` then threw `undefined is not a function` at `.split`.
+// Silent until #37613 made a boot-phase reportFatalError end the boot. An
+// unknown constant-named (SCREAMING_CASE) property of a stub module reads
+// undefined, as an absent constant; camelCase names stay callable methods.
+test("a05reg-1130: an unknown SCREAMING_CASE constant on a stub native module reads undefined, methods stay callable", (t) => {
+  if (!vmOrSkip(t)) return;
+  const natives = { schema: "boot-native/1", present: { BuildConfigModule: null, SettingsModule: { THEME: "dark" } } } as unknown as NativeManifest;
+  const src = `
+    var B = nativeModuleProxy.BuildConfigModule;
+    var lang = B && B.APP_LANGUAGE;
+    if (lang !== undefined) throw new TypeError("APP_LANGUAGE read " + typeof lang);
+    var tag = (lang ?? "en-US").split("-")[0];
+    if (tag !== "en") throw new Error("tag " + tag);
+    if (typeof B.setAppLanguage !== "function" || typeof B.URL_v2 !== "function") throw new Error("methods must stay callable");
+    if (nativeModuleProxy.SettingsModule.THEME !== "dark") throw new Error("a manifest constant is still served");
+  `;
+  const r = bootTrace(src, { seed: 0, natives });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+});

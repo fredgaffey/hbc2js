@@ -346,6 +346,11 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
         // Manifest constants read as properties (legacy bridge modules and
         // Expo modules expose them so); getConstants() returns them too.
         if (cs && p !== "getConstants" && Object.prototype.hasOwnProperty.call(cs, p)) return cs[p];
+        // a05reg-1130: a SCREAMING_CASE name is a constant (getConstants()
+        // key, \`BuildConfigModule.APP_LANGUAGE\`), never a bridge method; one
+        // the manifest does not supply reads undefined, an absent constant,
+        // not a callable a caller would treat as its value.
+        if (fnLike !== true && /^[A-Z][A-Z0-9_]*$/.test(p)) return undefined;
         var child = function () {
           if (nativeGate()) callRecord(name + "." + String(p), [], undefined);
           if (__hbcRun !== null) {
