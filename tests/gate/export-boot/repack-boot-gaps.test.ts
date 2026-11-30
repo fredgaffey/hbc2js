@@ -1,0 +1,85 @@
+// docs/specs/36-webpack-export.md, Open: three stub-host gaps a Re.Pack
+// original hid behind guardedWebpackRequire (which reports a factory's throw
+// through ErrorUtils.reportFatalError and returns undefined):
+// #37611 a VM without Unicode property escapes rejects `\p{Pat_Syn}`;
+// #37612 a bridge module's JSI `install()` defined no global binding;
+// #37613 a fatal reported during boot was silent.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { TestContext } from "node:test";
+import { findAllHermesVms, findHermesVm } from "../../../src/harness/hermes-vm.ts";
+import { bootTrace, unicodePropertyTables } from "../../../src/harness/boot-equiv.ts";
+import { installGlobalEvidence } from "../../../src/harness/native-manifest.ts";
+import type { NativeManifest } from "../../../src/harness/native-manifest.ts";
+
+function vmOrSkip(t: TestContext): boolean {
+  if (findAllHermesVms().length === 0) {
+    t.skip("no Hermes VM");
+    return false;
+  }
+  return true;
+}
+
+test("#37611: a VM without Unicode property escapes gets a RegExp stand-in for the properties the bundle names", (t) => {
+  const vm = findHermesVm(96);
+  if (vm === null) { t.skip("no v96 VM"); return; }
+  const src = `
+    var re = RegExp("[^\\\\p{Pat_Syn}\\\\p{Pat_WS}]+", "u");
+    var m = re.exec("{ foo_1 }");
+    if (m === null || m[0] !== "foo_1") throw new Error("exec " + JSON.stringify(m));
+    if (!new RegExp("^\\\\P{Pat_WS}$", "u").test("a") || new RegExp("^\\\\P{Pat_WS}$", "u").test(" ")) throw new Error("\\\\P outside a class");
+    if (!(/x/ instanceof RegExp) || /x/.constructor !== RegExp || "a,b".split(/,/).length !== 2) throw new Error("RegExp identity");
+    if (RegExp("a", "g").flags !== "g" || !(new RegExp("b") instanceof RegExp)) throw new Error("plain patterns");
+    var threw = false;
+    try { RegExp("[", "u"); } catch (e) { threw = e instanceof SyntaxError; }
+    if (!threw) throw new Error("an invalid pattern must still throw");
+  `;
+  const r = bootTrace(src, { seed: 0, vm: vm.path });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+});
+
+test("#37611: property tables are Node's own Unicode data, BMP ranges merged", () => {
+  const t = unicodePropertyTables('RegExp("[^\\\\p{Pat_Syn}\\\\p{Pat_WS}]", "u"); /\\p{Bogus}/u');
+  assert.deepEqual(Object.keys(t), ["Pat_Syn", "Pat_WS"]);
+  assert.deepEqual(t.Pat_WS, [[0x09, 0x0d], [0x20, 0x20], [0x85, 0x85], [0x200e, 0x200f], [0x2028, 0x2029]]);
+  assert.deepEqual(t.Pat_Syn![0], [0x21, 0x2f]);
+});
+
+test("#37612: names a bridge install() defines on the global are install-global evidence", () => {
+  const src = `
+    var installed = _e1_2.bridge.install();
+    let r3 = _e1_0["default"];
+    let getStringMMKV = r3.getStringMMKV(a1);
+    let r4 = r1.g; r4.setStringMMKV(a1, a2); r4.location; r4.defined();
+    obj.defined = function () {};
+    let r5 = _e1_0["default"]; r5.keyed; var o = { keyed: 1 };
+  `;
+  assert.deepEqual(installGlobalEvidence(src), ["getStringMMKV", "setStringMMKV"]);
+  assert.deepEqual(installGlobalEvidence(src.replace(".install()", ".init()")), []);
+});
+
+test("#37612: the stub host's install() returns true and defines the install globals", (t) => {
+  if (!vmOrSkip(t)) return;
+  const natives = { schema: "boot-native/1", present: { MMKVStorage: {} }, installGlobals: ["getStringMMKV"] } as unknown as NativeManifest;
+  const src = `
+    if (typeof global.getStringMMKV === "function") throw new Error("defined before install()");
+    if (globalThis.nativeModuleProxy.MMKVStorage.install() !== true) throw new Error("install() must return true");
+    if (typeof global.getStringMMKV !== "function") throw new Error("MMKVStorage bindings not installed");
+    global.getStringMMKV("k", "id");
+  `;
+  const r = bootTrace(src, { seed: 0, natives });
+  assert.equal(r.reachedEnd, true, JSON.stringify(r.bootError ?? r.why));
+});
+
+test("#37613: a fatal reported through ErrorUtils during boot ends the boot as the original's throw", (t) => {
+  if (!vmOrSkip(t)) return;
+  const src = `
+    var handler = function () { /* swallowed, as a loader's catch would */ };
+    globalThis.ErrorUtils = { reportFatalError: function (e) { handler(e, true); }, setGlobalHandler: function (h) { handler = h; } };
+    function guardedRequire(f) { try { return f(); } catch (e) { ErrorUtils.reportFatalError(e); return undefined; } }
+    guardedRequire(function () { throw new TypeError("factory boom"); });
+  `;
+  const r = bootTrace(src, { seed: 0 });
+  assert.equal(r.reachedEnd, false);
+  assert.equal(r.bootError?.message, "factory boom");
+});
