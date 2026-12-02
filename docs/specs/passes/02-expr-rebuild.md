@@ -226,3 +226,14 @@ and the `F2:` unit tests in `tests/gate/passes/expr-rebuild.test.ts`. Found by
 the construct fuzzer (docs/BUGS.md family-F2 row): the real v96 bytecode of a
 dead `AddEmptyString` in front of a loop limit folded `r4 < 2` into
 `r4 < "" + outer`, i.e. `0 < "0"`, and the loop never ran.
+
+## 9. Amendment 2026-11-30 — a loop test after a body that redefines `rX` (app-fuzz seed 1102)
+
+A loop consumer `j` is refused (`loop-variant-input`) when the loop's body, or
+a `for`'s `update`, writes the folded register itself, not only one of the
+value's inputs. A `do-while` test runs only after its body, and a
+`while`/`for` test re-runs after it, so with such a write the test never reads
+the store at `i` on its own. The scan stops at the body's write (`dead`), so
+before this check the fold went through: v98/v99 printed fixture 550's inner
+`do { … } while (b < 3)` as `while (_e1_5 < 3)` and ran the inner loop once.
+Pinned by `tests/gate/passes/expr-rebuild-do-while-body-def.test.ts`.
