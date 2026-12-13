@@ -144,6 +144,8 @@ because node:vm's global interceptor (the harness sandbox) turns a value-less
 data descriptor into a non-writable property. Every version, unconditional
 (q5-declglobal-1214).
 
+Exported or `--split` output run under Node's real global therefore reconfigures Node's own configurable globals that the program declares with a top-level `var` (e.g. Metro's `var process = this.process || {}` makes `globalThis.process` non-configurable), matching the Hermes VM.
+
 ## D16a — On-device round-trip tier (C6)
 For apps whose source and build we control (RN template, react-navigation example), the ultimate test: decompile → recompile with `hermesc` → repackage the APK → install on an attached Android device via adb → launch → compare screenshots and logcat with the original build. Runs as a sweep-tier test when a device is present, INCONCLUSIVE otherwise. Never applied to proprietary APKs. **Tiering:** too slow for the per-commit gate, but it is the control for the M5 ladder — it runs as part of every pass review (after each pass lands), because it exercises the real RN runtime loading real decompiled bundles, which the fixture harness cannot. Later: nightly on the remote build node with a headless emulator.
 

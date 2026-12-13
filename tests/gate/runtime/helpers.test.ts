@@ -676,3 +676,14 @@ test("review-M4-H3: every helper has a row in docs/LOWERING-CATALOGUE.md (spec 0
   const missing = [...TESTED].filter((name) => !catalogue.includes(`\`${name}\``));
   assert.deepEqual(missing, [], "helpers with no catalogue row");
 });
+
+test("review-q5 finding 3: __hbc_declareGlobal does not look up Function.prototype.call at run time", () => {
+  const out = declareRun(`Object.defineProperty(globalThis, "h", { value: 7, writable: false, enumerable: false, configurable: true });
+    var realCall = Function.prototype.call, hits = 0;
+    Function.prototype.call = function () { hits++; return false; };
+    __hbc_declareGlobal("h");
+    Function.prototype.call = realCall;
+    var d = Object.getOwnPropertyDescriptor(globalThis, "h");
+    console.log(JSON.stringify([hits, d.value, d.configurable]));`);
+  assert.equal(out, JSON.stringify([0, 7, false]));
+});
