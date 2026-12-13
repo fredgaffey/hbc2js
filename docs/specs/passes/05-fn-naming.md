@@ -140,8 +140,16 @@ it (the declaration was hoisted). SetFunctionName defines `.name` with the
 attributes Hermes gives every function name (non-writable, non-enumerable,
 configurable) and needs no global. Refused: an expression that refers to its
 own `_fnN` (its only binding is removed), the key `__proto__` (a
-`__proto__: v` literal sets the prototype), a non-IdentifierName, the
-emitter name classes; a reserved word is a valid key and is allowed. The
+`__proto__: v` literal sets the prototype), the emitter name classes, a
+Hermes internal name (`?anon_0_...`); a reserved word is a valid key and is
+allowed. **huntm-1214 (fixture 1260):** the class also takes the
+`reserved-word` and `unsafe-identifier` refusals of the alpha-rename (a
+function keyed `class`, `yield`, `let`, `a-b`, `01`, `5`, `x y`, a lone
+surrogate kept `.name` `_fnN`); a name that is not an ASCII IdentifierName is
+printed as a quoted key, `{"a-b": function () {...}}["a-b"]` (pure-ASCII
+escapes, `\uNNNN` for lone surrogates), which NamedEvaluation turns into the
+exact `.name`. The `""` name stays anonymous (BUGS row 2026-12-14 hunt10);
+`--passes=none` keeps `_fnN` (raw tier). The
 checker (`nameOnlyCheck`, `name-only.ts`) re-derives every refusal on
 `before`, requires `freeNames` unchanged (no binding added or removed),
 every moved `var` preceded only by preamble statements, and undoing the
