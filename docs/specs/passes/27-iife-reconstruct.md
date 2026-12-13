@@ -476,6 +476,22 @@ into the normal and the exceptional exit), where at most one runs.
 `distinct: false`). T2 under the real Hermes VMs
 (`tests/gate/decompile/equivalence.test.ts`) passes for fixture 200.
 
+**hunt8-1214: class constructors are covered too.** The site list above
+omitted `CreateBaseClass` / `CreateDerivedClass` (and their `LongIndex`
+forms), so a class created in a loop (or at two reachable sites) that
+`class-recover` does not raise kept ONE hoisted constructor: every iteration
+of `for (...) out.push(class { m() {} })` pushed the same object and a
+`static n = j` written per iteration overwrote the last. Class-creation sites
+now count as plain sites, and lower.ts emits an inlined constructor as the
+function expression at the `Create*Class` site (when the superclass operand
+is also a destination it is read into a `__hbc_super<offset>` temporary first
+so the expression is evaluated once). A class that `class-recover` does raise
+was already created at its site; its output is unchanged (byte-identical on
+all 106 v98/v99 class fixture outputs). Test:
+`tests/gate/decompile/hunt8-1214-class-identity-in-loop.test.ts` (fixture
+`1080-class-identity-in-loop`, v98/v99; failed before with `methods true`,
+`statics 2,2,2 true`).
+
 **review-1110: the cycle test covers exceptional edges and generator
 resumes.** "Can execute twice" was decided on the normal CFG only, which
 missed two repeat routes. (1) A retry loop whose back edge runs only through

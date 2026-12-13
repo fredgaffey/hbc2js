@@ -496,6 +496,16 @@ const CLOSURE_FN_OPERAND: ReadonlyMap<string, number> = new Map([
 ]);
 
 /** The nested function this instruction creates a closure/class for, if any. */
+/** A class constructor at its `Create*Class` site: the function expression
+ *  when spec 27 section 12 inlines it (a site that runs more than once per
+ *  activation must make a fresh constructor each time, fixture 1080), else
+ *  the hoisted declaration's name. */
+function classCtorExpr(f: FunctionEmitter, fnId: number, offset: number): Expr {
+  const inline = f.inlineClosure(fnId);
+  if (inline !== undefined && inline.k === "func") return { k: "func", name: inline.name, params: inline.params, body: inline.body };
+  return id(f.closureName(fnId, offset));
+}
+
 export function closureFunctionId(insn: Instruction): number | undefined {
   const i = CLOSURE_FN_OPERAND.get(insn.name);
   if (i === undefined) return undefined;
@@ -1064,7 +1074,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const fnId = V(insn, 3);
       const ctorReg = V(insn, 0);
       const protoReg = V(insn, 1);
-      setReg(out, ctorReg, id(f.closureName(fnId, insn.offset)));
+      setReg(out, ctorReg, classCtorExpr(f, fnId, insn.offset));
       if (protoReg !== ctorReg) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
       return;
     }
@@ -1082,8 +1092,24 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const ctorReg = V(insn, 0);
       const protoReg = V(insn, 1);
       const aliased = protoReg === ctorReg;
-      const closure = id(f.closureName(fnId, insn.offset));
+      const closure = classCtorExpr(f, fnId, insn.offset);
       const superClobbered = V(insn, 3) === ctorReg || V(insn, 3) === protoReg;
+      if (superClobbered && closure.k !== "ident") {
+        // An inline constructor (created at its site, spec 27 section 12)
+        // must be evaluated once: hold it in the ctor register first. The
+        // superclass operand is read into a temporary before that write.
+        const sup = `__hbc_super${insn.offset}`;
+        out.push({ k: "decl", kind: "let", names: [sup] });
+        out.push({ k: "expr", expr: { k: "assign", target: id(sup), value: superReg } });
+        setReg(out, ctorReg, closure);
+        out.push({ k: "expr", expr: call(prop(id("Object"), "setPrototypeOf"), [R(ctorReg), id(sup)]) });
+        out.push({
+          k: "expr",
+          expr: call(prop(id("Object"), "setPrototypeOf"), [prop(R(ctorReg), "prototype"), { k: "cond", test: bin("===", id(sup), lit("null")), then: lit("null"), else: prop(id(sup), "prototype") }]),
+        });
+        if (!aliased) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
+        return;
+      }
       if (superClobbered) {
         // The superclass operand is also a destination
         // (`CreateDerivedClass r4, r3, r2, r4, 3`, fixture 89): the VM reads

@@ -1407,3 +1407,16 @@ builds, comparing before and after: `no-members` refusals 30 -> 0, which
 includes fixtures 791, 792 and 890 added after the count of 22 above; `= class`
 heads 154 -> 184; folded `#name` member declarations 48 -> 68; and
 `__hbc_privName("` calls left 61 -> 41.
+
+**hunt8-1214: a nameless class keeps the name "".** class-recover leaves the
+class name `null` when the constructor's Hermes name is empty (or not an
+identifier), and writes the group head as `rN = class ... {}`. An anonymous
+class expression assigned to, or initialising, a plain identifier takes that
+identifier as its `.name` (JS NamedEvaluation), so `(class extends B {}).name`
+printed the register name (`r0_2`) instead of "". The printer
+(`anonClassGuard`, src/emit/print.ts) writes such a value as
+`(0, class ... {})`, which is not an anonymous function definition. Output is
+byte-identical on the 106 v98/v99 class fixture outputs (none binds a nameless
+class to an identifier). Test:
+`tests/gate/decompile/hunt8-1214-anon-class-name.test.ts` (fixture
+`1081-anon-class-name`, v98/v99; failed before with `derived "r0_2"`).
