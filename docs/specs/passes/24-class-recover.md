@@ -622,7 +622,7 @@ polyfill: `#e = new r3();` with `r3` a constructor register, so every
 construction threw. Fixture 480-private-field-ctor-local-init,
 `tests/gate/passes/private-fields.test.ts` ("lift rule").
 
-### 1.7.3 Private-name representation (privwm-1213, design; implementation in progress)
+### 1.7.3 Private-name representation (privwm-1213, landed 2026-12-13)
 
 **Problem.** `src/emit/lower.ts` lowered a private name to a `Symbol` and its
 field/brand to a symbol-keyed own property. Where `private-fields` does not
@@ -648,15 +648,20 @@ and nothing else. The folded `#x` output is unchanged.
 every helper, `Object.isExtensible` workarounds): reflection can never be
 hidden for a real property, so only a side table is faithful.
 
-**Known interactions (open).** The install is now a call with a plain
-identifier callee, so `expr-rebuild` R1a folds a single-use value into it
-(`__hbc_privAdd(this, r4, new r2())`) where `Object.defineProperty`'s member
-callee used to stop it; `inline-new`'s lock-step comparison then no longer
-matches the caller's unfolded copy (fixture 680, R-IN2), and in fixture 480
-the brand-test store stays a separate `let rT = __hbc_privIn(this, r)` that
-`private-fields`' checker (`droppedBrandStoreLive`) sees read by its own
-guard. Both must be closed before the representation lands (fold count on
-construct fixtures must not drop).
+**Interactions (closed at landing).** The install is now a call with a plain
+identifier callee, where `Object.defineProperty`'s member callee used to stop
+`expr-rebuild` R1a from folding a single-use value into it
+(`__hbc_privAdd(this, r4, new r2())`); `inline-new`'s lock-step comparison then
+no longer matched the caller's copy (fixture 680, R-IN2). `expr-rebuild` now
+refuses that site (`private-install`: a value consumed by a `__hbc_privAdd`
+stays in its register, as before). And in fixture 480 the brand-test store
+`let rT = __hbc_privIn(this, r); if (rT) {throw}` is no longer renamed away
+from a register name, so `private-fields`' checker (`droppedBrandStoreLive`)
+counted the deleted guard's own read of `rT` as live. The checker now asks
+liveness from after that guard when the fold deleted the guard too and its arm
+does not mention `rT` -- the matcher's own `deadAfter(stmts, i + 2, ...)`;
+every other read still counts. Fold count on the construct fixtures is
+unchanged: 77 unfolded names, 402 `#name` tokens (v98/v99, passes on).
 
 ### 1.8 Corpus reach
 

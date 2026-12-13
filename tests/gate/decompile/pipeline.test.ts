@@ -99,8 +99,9 @@ test("every gate binary decompiles with strictEnv and reports no error diagnosti
       // 9.5 item (a), docs/BUGS.md GetOwnPrivateBySym row.
       // 343 (review-1110): a base constructor's explicit `return o` and the
       // derived constructor's super-return are `SelectObject`s outside any
-      // `new` triple, lowered directly (T2 matches the VM).
-      const inlined = b.fixture === "90-inlined-new" || b.fixture === "91-inlined-new-derived" || b.fixture === "343-private-return-override-stamp";
+      // `new` triple, lowered directly (T2 matches the VM). 791 (privwm-1213)
+      // is the same base-constructor `return o` shape, onto frozen objects.
+      const inlined = b.fixture === "90-inlined-new" || b.fixture === "91-inlined-new-derived" || b.fixture === "343-private-return-override-stamp" || b.fixture === "791-private-name-frozen-stamp";
       const reported = unexpected.filter((d) => !(inlined && d.code === "W_UNPAIRED_NEW"));
       if (reported.length > 0) failures.push(`${b.fixture} v${b.version}${b.variant}: ${reported.map((d) => d.code).join(", ")}`);
     } catch (e) {

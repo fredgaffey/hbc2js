@@ -148,8 +148,10 @@ test("AddOwnPrivateBySym is (object, value, symbol)", () => {
   // constructor addresses the real `this` instead of an allocated stand-in
   // register, so the object slot reads `this` for the class-brand install
   // that survives here. Both spellings are accepted; the order is not.
+  // privwm-1213: the install is `__hbc_privAdd(object, name, value)` (was
+  // `Object.defineProperty(object, sym, {value: ...})`); the order is the same.
   const text = code("35-class-private-fields", 99);
-  assert.match(text, /Object\.defineProperty\((?:this|r\d+), r\d+, \{value: r\d+/);
+  assert.match(text, /__hbc_privAdd\((?:this|r\d+), r\d+, r\d+\)/);
   assert.ok(!text.includes("Private element not found") || text.includes("__hbc_b_throwTypeError"));
 });
 

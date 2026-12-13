@@ -791,35 +791,41 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
 
   // --- private names (class private fields) --------------------------------
   switch (name) {
+    // privwm-1213 (docs/BUGS.md 2026-11-10 review-1110 iife/private): a
+    // private name is one WeakMap (`__hbc_privName`), not a symbol-keyed
+    // property, so a Proxy's traps never run, a non-extensible object still
+    // gets stamped and reflection never lists it -- the VM's behaviour
+    // (spec 24 section 1.7). `private-fields` folds these helper calls back
+    // to `#x` syntax wherever it can.
     case "CreatePrivateName":
-      return set(V(insn, 0), call(id("Symbol"), [stringLiteral(f.mod, V(insn, 1))]));
+      f.useHelper("__hbc_privName");
+      return set(V(insn, 0), call(id("__hbc_privName"), [stringLiteral(f.mod, V(insn, 1))]));
     case "AddOwnPrivateBySym":
       // The vendored doc comment reads "Arg1[Arg2] = Arg3", but the bytecode
       // says otherwise: 35-class-private-fields v99 function #1 emits
       // `LoadConstUndefined r0; AddOwnPrivateBySym r1, r0, r3` with r3 holding
       // the private name loaded from the environment and r0 the initial value.
       // The order is (object, value, symbol), matching its Put/Get siblings.
-      out.push(defineProperty(RG(insn, 0), RG(insn, 2), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], false, false));
+      f.useHelper("__hbc_privAdd");
+      out.push({ k: "expr", expr: call(id("__hbc_privAdd"), [RG(insn, 0), RG(insn, 2), RG(insn, 1)]) });
       return;
     case "PutOwnPrivateBySym":
-      // "Arg1[Arg4] = Arg2" (Arg3 is a cache index).
-      // Own-only and throwing when absent (review-1110, fixture 342): a
-      // helper, not `obj[sym] = v`, which would create the field.
+      // "Arg1[Arg4] = Arg2" (Arg3 is a cache index). Throws when the object
+      // lacks the field or is a primitive (review-1110, fixture 342).
       f.useHelper("__hbc_privSet");
       out.push({ k: "expr", expr: call(id("__hbc_privSet"), [RG(insn, 0), RG(insn, 3), RG(insn, 1)]) });
       return;
     case "GetOwnPrivateBySym":
-      // "Arg1 = Arg2[Arg4]" (Arg3 is a cache index). Own-only, throws when
-      // absent or on a primitive base (review-1110, fixture 342).
+      // "Arg1 = Arg2[Arg4]" (Arg3 is a cache index). Throws when absent or
+      // on a primitive base (review-1110, fixture 342).
       f.useHelper("__hbc_privGet");
       return set(V(insn, 0), call(id("__hbc_privGet"), [RG(insn, 1), RG(insn, 3)]));
     case "PrivateIsIn":
-      // Own-property check only: no prototype chain. A non-object right
-      // operand throws a TypeError ("right operand of 'in' is not an object",
-      // Hermes `Interpreter::casePrivateIsIn`), so the lowering must not box
-      // it: `Reflect.getOwnPropertyDescriptor` throws on a primitive where
-      // `hasOwnProperty.call` would answer false (review-1109-2, fixture 201).
-      return set(V(insn, 0), privateIsIn(RG(insn, 2), RG(insn, 1)));
+      // A non-object right operand throws a TypeError ("right operand of
+      // 'in' is not an object", Hermes `Interpreter::casePrivateIsIn`;
+      // review-1109-2, fixture 201); otherwise a plain brand test.
+      f.useHelper("__hbc_privIn");
+      return set(V(insn, 0), call(id("__hbc_privIn"), [RG(insn, 2), RG(insn, 1)]));
   }
 
   // --- objects and arrays ---------------------------------------------------
@@ -1375,12 +1381,6 @@ function isLiteralStringReg(f: FunctionEmitter, plan: BlockPlan, index: number, 
 
 function hasOwn(obj: Expr, key: Expr): Expr {
   return call(member(prop(prop(id("Object"), "prototype"), "hasOwnProperty"), lit("call"), false), [obj, key]);
-}
-
-/** `Reflect.getOwnPropertyDescriptor(o, sym) !== undefined` -- `PrivateIsIn`:
- *  own-only like `hasOwn`, but a primitive `o` throws a TypeError as in the VM. */
-function privateIsIn(obj: Expr, key: Expr): Expr {
-  return bin("!==", call(prop(id("Reflect"), "getOwnPropertyDescriptor"), [obj, key]), UNDEF);
 }
 
 function coerceThis(v: Expr): Expr {

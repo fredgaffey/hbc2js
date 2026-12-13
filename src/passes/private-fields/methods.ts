@@ -47,9 +47,10 @@ export type MethodsOutcome =
 /** `fn#2 "#bump"` -- the function-header comment the emitter writes. */
 const METHOD_COMMENT = /^\s*fn#\d+ "(#[A-Za-z_$][\w$]*)"\s*$/;
 
-/** `Symbol("Counter")`: a symbol whose description does not start with `#`. */
+/** `__hbc_privName("Counter")`: a private name (the class's method brand)
+ *  whose description does not start with `#`. */
 export function brandSymbolName(e: Expr): string | null {
-  if (e.k !== "call" || e.callee.k !== "ident" || e.callee.name !== "Symbol" || e.args.length !== 1) return null;
+  if (e.k !== "call" || e.callee.k !== "ident" || e.callee.name !== "__hbc_privName" || e.args.length !== 1) return null;
   const a = e.args[0]!;
   if (a.k !== "lit" || a.text.length < 3 || a.text[0] !== '"' || a.text[1] === "#" || a.text[a.text.length - 1] !== '"') return null;
   return a.text.slice(1, -1);
