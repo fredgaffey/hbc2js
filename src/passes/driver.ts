@@ -11,6 +11,7 @@ import { children } from "../structure/ir.ts";
 import type { Stmt, StructuredFunction } from "../structure/ir.ts";
 import { checkIsomorphic, reconstruct } from "../structure/verify.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
+import { blocksPrintedOutside } from "./tree.ts";
 import type { AbandonedRecord, AppliedRecord, Pass, PassContext } from "./types.ts";
 
 export interface ApplyResult {
@@ -57,6 +58,15 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
       const site = firstMatch(current.root, pass, ctx, refused);
       if (site === null) break;
       const { node, match } = site;
+      // hunt1b-1214: a stage-A site whose blocks the structurer also printed
+      // outside it (a duplicated block, e.g. a v84-v96 generator resume copy)
+      // is refused -- that copy runs raw and would read the registers the
+      // rewrite hides or re-shapes (for-in's enumerator, fixture 1000).
+      if (pass.stage === "A" && current.duplicatedBlocks.length > 0 && blocksPrintedOutside(current.root, [node, match.root, ...match.nodes]).length > 0) {
+        refused.add(node);
+        ctx.refuse?.(node, "region-printed-elsewhere");
+        continue;
+      }
       let after: Stmt;
       let verdict: ReturnType<Pass<Stmt>["check"]>;
       try {

@@ -1,0 +1,118 @@
+; hbc2js disassembly of 1041-literal-proto-own-key/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=5 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=dbg  @0x000001d4 size=403
+  0000  DeclareGlobalVar     s10 "m"
+  0005  DeclareGlobalVar     s3 "c"
+  000a  DeclareGlobalVar     s9 "s"
+  000f  DeclareGlobalVar     s12 "mkMethod"
+  0014  DeclareGlobalVar     s11 "mkComputed"
+  0019  DeclareGlobalVar     s13 "mkShorthand"
+  001e  CreateEnvironment    r1
+  0020  CreateClosure        r2, r1, f1 "mkMethod"
+  0025  GetGlobalObject      r0
+  0027  PutById              r0, r2, #c1, s12 "mkMethod"
+  002d  CreateClosure        r2, r1, f3 "mkComputed"
+  0032  PutById              r0, r2, #c2, s11 "mkComputed"
+  0038  CreateClosure        r1, r1, f4 "mkShorthand"
+  003d  PutById              r0, r1, #c3, s13 "mkShorthand"
+  0043  GetByIdShort         r2, r0, #c1, s12 "mkMethod"
+  0048  LoadConstUndefined   r4
+  004a  LoadConstUInt8       r1, 3
+  004d  Call2                r1, r2, r4, r1
+  0052  PutById              r0, r1, #c4, s10 "m"
+  0058  TryGetById           r5, r0, #c2, s14 "print"
+  005e  TryGetById           r3, r0, #c3, s2 "Object"
+  0064  GetByIdShort         r2, r3, #c4, s6 "getPrototypeOf"
+  0069  GetByIdShort         r1, r0, #c5, s10 "m"
+  006e  Call2                r6, r2, r3, r1
+  0073  TryGetById           r1, r0, #c3, s2 "Object"
+  0079  GetByIdShort         r2, r1, #c6, s15 "prototype"
+  007e  TryGetById           r8, r0, #c3, s2 "Object"
+  0084  GetByIdShort         r7, r8, #c7, s5 "getOwnPropertyDescriptor"
+  0089  GetByIdShort         r3, r0, #c5, s10 "m"
+  008e  LoadConstString      r1, s4 "__proto__"
+  0092  Call3                r1, r7, r8, r3, r1
+  0098  TryGetById           r8, r0, #c3, s2 "Object"
+  009e  GetByIdShort         r7, r8, #c8, s8 "keys"
+  00a3  GetByIdShort         r3, r0, #c5, s10 "m"
+  00a8  Call2                r7, r7, r8, r3
+  00ad  GetByIdShort         r3, r7, #c9, s7 "join"
+  00b2  Call1                r3, r3, r7
+  00b6  StrictEq             r2, r6, r2
+  00ba  TypeOf               r1, r1
+  00bd  Call4                r1, r5, r4, r2, r1, r3
+  00c4  GetByIdShort         r2, r0, #c10, s11 "mkComputed"
+  00c9  NewObject            r1
+  00cb  LoadConstUInt8       r3, 1
+  00ce  PutNewOwnByIdShort   r1, r3, s16 "q"
+  00d2  Call2                r1, r2, r4, r1
+  00d7  PutById              r0, r1, #c5, s3 "c"
+  00dd  TryGetById           r5, r0, #c2, s14 "print"
+  00e3  GetByIdShort         r1, r0, #c11, s3 "c"
+  00e8  GetByIdShort         r3, r1, #c12, s16 "q"
+  00ed  TryGetById           r6, r0, #c3, s2 "Object"
+  00f3  GetByIdShort         r2, r6, #c8, s8 "keys"
+  00f8  GetByIdShort         r1, r0, #c11, s3 "c"
+  00fd  Call2                r2, r2, r6, r1
+  0102  GetByIdShort         r1, r2, #c9, s7 "join"
+  0107  Call1                r2, r1, r2
+  010b  TryGetById           r7, r0, #c3, s2 "Object"
+  0111  GetByIdShort         r6, r7, #c4, s6 "getPrototypeOf"
+  0116  GetByIdShort         r1, r0, #c11, s3 "c"
+  011b  Call2                r6, r6, r7, r1
+  0120  TryGetById           r1, r0, #c3, s2 "Object"
+  0126  GetByIdShort         r1, r1, #c6, s15 "prototype"
+  012b  StrictEq             r1, r6, r1
+  012f  Call4                r1, r5, r4, r3, r2, r1
+  0136  GetByIdShort         r2, r0, #c13, s13 "mkShorthand"
+  013b  NewObject            r1
+  013d  LoadConstUInt8       r3, 2
+  0140  PutNewOwnByIdShort   r1, r3, s16 "q"
+  0144  Call2                r1, r2, r4, r1
+  0149  PutById              r0, r1, #c6, s9 "s"
+  014f  TryGetById           r3, r0, #c2, s14 "print"
+  0155  GetByIdShort         r1, r0, #c14, s9 "s"
+  015a  GetByIdShort         r2, r1, #c12, s16 "q"
+  015f  TryGetById           r6, r0, #c3, s2 "Object"
+  0165  GetByIdShort         r5, r6, #c8, s8 "keys"
+  016a  GetByIdShort         r1, r0, #c14, s9 "s"
+  016f  Call2                r5, r5, r6, r1
+  0174  GetByIdShort         r1, r5, #c9, s7 "join"
+  0179  Call1                r1, r1, r5
+  017d  GetByIdShort         r0, r0, #c14, s9 "s"
+  0182  GetByIdShort         r0, r0, #c15, s4 "__proto__"
+  0187  TypeOf               r0, r0
+  018a  Call4                r0, r3, r4, r2, r1, r0
+  0191  Ret                  r0
+
+function #1 "mkMethod"  params=2 frame=2 env=1 flags=dbg  @0x00000367 size=22
+  0000  CreateEnvironment    r1
+  0002  LoadParam            r0, 1
+  0005  StoreToEnvironment   r1, 0, r0
+  0009  NewObject            r0
+  000b  CreateClosure        r1, r1, f2 "__proto__"
+  0010  PutNewOwnByIdShort   r0, r1, s4 "__proto__"
+  0014  Ret                  r0
+
+function #2 "__proto__"  params=1 frame=1 env=0 flags=none  @0x0000037d size=9
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  Ret                  r0
+
+function #3 "mkComputed"  params=2 frame=3 env=0 flags=dbg  @0x00000386 size=28
+  0000  NewObject            r0
+  0002  LoadParam            r2, 1
+  0005  LoadConstString      r1, s4 "__proto__"
+  0009  PutOwnByVal          r0, r2, r1, 1
+  000e  LoadConstUInt8       r2, 1
+  0011  LoadConstString      r1, s1 "z"
+  0015  PutOwnByVal          r0, r2, r1, 1
+  001a  Ret                  r0
+
+function #4 "mkShorthand"  params=2 frame=2 env=0 flags=dbg  @0x000003a2 size=18
+  0000  NewObject            r0
+  0002  LoadParam            r1, 1
+  0005  PutNewOwnByIdShort   r0, r1, s4 "__proto__"
+  0009  LoadConstUInt8       r1, 2
+  000c  PutNewOwnByIdShort   r0, r1, s17 "w"
+  0010  Ret                  r0

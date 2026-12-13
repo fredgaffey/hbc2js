@@ -1,0 +1,225 @@
+; hbc2js disassembly of 1000-gen-for-in-continue-yield/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=7 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000214 size=289
+  0000  DeclareGlobalVar     s11 "skipNeg"
+  0005  DeclareGlobalVar     s12 "skipNegBreak"
+  000a  DeclareGlobalVar     s9 "outerSkip"
+  000f  CreateEnvironment    r1
+  0011  LoadConstUInt8       r6, 1
+  0014  CreateGeneratorClosure r2, r1, f1 "skipNeg"
+  0019  GetGlobalObject      r0
+  001b  PutById              r0, r2, #c1, s11 "skipNeg"
+  0021  CreateGeneratorClosure r2, r1, f3 "skipNegBreak"
+  0026  PutById              r0, r2, #c2, s12 "skipNegBreak"
+  002c  CreateGeneratorClosure r1, r1, f5 "outerSkip"
+  0031  PutById              r0, r1, #c3, s9 "outerSkip"
+  0037  TryGetById           r3, r0, #c1, s10 "print"
+  003d  GetByIdShort         r4, r0, #c2, s11 "skipNeg"
+  0042  LoadConstUndefined   r2
+  0044  NewObjectWithBuffer  r1, 3, 3, lit@0x0000, lit@0x0000
+  004e  Call2                r8, r4, r2, r1
+  0053  NewArray             r5, 0
+  0057  Mov                  r9, r5
+  005a  LoadConstZero        r7
+  005c  CallBuiltin          r1, b49 "arraySpread", 4
+  0060  GetByIdShort         r1, r5, #c3, s19 "join"
+  0065  Call1                r1, r1, r5
+  0069  Call2                r1, r3, r2, r1
+  006e  TryGetById           r3, r0, #c1, s10 "print"
+  0074  GetByIdShort         r5, r0, #c2, s11 "skipNeg"
+  0079  NewObject            r1
+  007b  Call2                r8, r5, r2, r1
+  0080  NewArray             r5, 0
+  0084  Mov                  r9, r5
+  0087  CallBuiltin          r1, b49 "arraySpread", 4
+  008b  GetByIdShort         r1, r5, #c3, s19 "join"
+  0090  Call1                r1, r1, r5
+  0094  Call2                r1, r3, r2, r1
+  0099  TryGetById           r3, r0, #c1, s10 "print"
+  009f  GetByIdShort         r5, r0, #c4, s12 "skipNegBreak"
+  00a4  NewObjectWithBuffer  r1, 5, 5, lit@0x0004, lit@0x000d
+  00ae  Call2                r8, r5, r2, r1
+  00b3  NewArray             r5, 0
+  00b7  Mov                  r9, r5
+  00ba  CallBuiltin          r1, b49 "arraySpread", 4
+  00be  GetByIdShort         r1, r5, #c3, s19 "join"
+  00c3  Call1                r1, r1, r5
+  00c7  Call2                r1, r3, r2, r1
+  00cc  TryGetById           r1, r0, #c1, s10 "print"
+  00d2  GetByIdShort         r3, r0, #c5, s9 "outerSkip"
+  00d7  NewArray             r0, 3
+  00db  NewObjectWithBuffer  r5, 2, 2, lit@0x000a, lit@0x0022
+  00e5  PutOwnByIndex        r0, r5, 0
+  00e9  NewObjectWithBuffer  r5, 2, 2, lit@0x000d, lit@0x002b
+  00f3  PutOwnByIndex        r0, r5, 1
+  00f7  NewObject            r5
+  00f9  PutNewOwnByIdShort   r5, r6, s13 "e"
+  00fd  PutOwnByIndex        r0, r5, 2
+  0101  Call2                r8, r3, r2, r0
+  0106  NewArray             r3, 0
+  010a  Mov                  r9, r3
+  010d  CallBuiltin          r0, b49 "arraySpread", 4
+  0111  GetByIdShort         r0, r3, #c3, s19 "join"
+  0116  Call1                r0, r0, r3
+  011a  Call2                r0, r1, r2, r0
+  011f  Ret                  r0
+
+function #1 "skipNeg"  params=2 frame=1 env=0 flags=nc  @0x00000335 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f2 "?anon_0_skipNeg"
+  0007  Ret                  r0
+
+function #2 "?anon_0_skipNeg"  params=2 frame=10 env=0 flags=dbg  @0x0000033e size=84
+  0000  StartGenerator
+  0001  LoadParam            r9, 1
+  0004  LoadConstZero        r8
+  0006  ResumeGenerator      r0, r1
+  0009  JmpTrue              L6, r1
+  000c  Mov                  r6, r9
+  000f  GetPNameList         r7, r6, r5, r4
+  0014  JmpUndefined         L3, r7
+L1:
+  0017  GetNextPName         r3, r7, r6, r5, r4
+  001d  JmpUndefined         L3, r3
+  0020  Mov                  r1, r3
+  0023  ThrowIfEmpty         r2, r1
+  0026  GetByVal             r2, r9, r2
+  002a  JLess                L1, r2, r8
+  002e  SaveGenerator        L2
+  0030  Ret                  r1
+L2:
+  0032  ResumeGenerator      r1, r2
+  0035  JmpFalse             L1, r2
+  0038  CompleteGenerator
+  0039  Ret                  r1
+L3:
+  003b  LoadConstString      r1, s6 "done"
+  003f  SaveGenerator        L4
+  0041  Ret                  r1
+L4:
+  0043  ResumeGenerator      r1, r2
+  0046  JmpTrue              L5, r2
+  0049  LoadConstUndefined   r2
+  004b  CompleteGenerator
+  004c  Ret                  r2
+L5:
+  004e  CompleteGenerator
+  004f  Ret                  r1
+L6:
+  0051  CompleteGenerator
+  0052  Ret                  r0
+
+function #3 "skipNegBreak"  params=2 frame=1 env=0 flags=nc  @0x00000392 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f4 "?anon_0_skipNegBreak"
+  0007  Ret                  r0
+
+function #4 "?anon_0_skipNegBreak"  params=2 frame=12 env=0 flags=dbg  @0x0000039b size=111
+  0000  StartGenerator
+  0001  LoadParam            r11, 1
+  0004  LoadConstZero        r10
+  0006  LoadConstUInt8       r9, 100
+  0009  LoadConstString      r8, s1 "="
+  000d  ResumeGenerator      r0, r1
+  0010  JmpTrue              L6, r1
+  0013  Mov                  r6, r11
+  0016  GetPNameList         r7, r6, r5, r4
+  001b  JmpUndefined         L3, r7
+L1:
+  001e  GetNextPName         r3, r7, r6, r5, r4
+  0024  JmpUndefined         L3, r3
+  0027  Mov                  r1, r3
+  002a  ThrowIfEmpty         r2, r1
+  002d  GetByVal             r2, r11, r2
+  0031  JLess                L1, r2, r10
+  0035  GetByVal             r2, r11, r1
+  0039  JGreater             L3, r2, r9
+  003d  Add                  r2, r1, r8
+  0041  GetByVal             r1, r11, r1
+  0045  Add                  r1, r2, r1
+  0049  SaveGenerator        L2
+  004b  Ret                  r1
+L2:
+  004d  ResumeGenerator      r1, r2
+  0050  JmpFalse             L1, r2
+  0053  CompleteGenerator
+  0054  Ret                  r1
+L3:
+  0056  LoadConstString      r1, s5 "end"
+  005a  SaveGenerator        L4
+  005c  Ret                  r1
+L4:
+  005e  ResumeGenerator      r1, r2
+  0061  JmpTrue              L5, r2
+  0064  LoadConstUndefined   r2
+  0066  CompleteGenerator
+  0067  Ret                  r2
+L5:
+  0069  CompleteGenerator
+  006a  Ret                  r1
+L6:
+  006c  CompleteGenerator
+  006d  Ret                  r0
+
+function #5 "outerSkip"  params=2 frame=1 env=0 flags=nc  @0x0000040a size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f6 "?anon_0_outerSkip"
+  0007  Ret                  r0
+
+function #6 "?anon_0_outerSkip"  params=2 frame=16 env=0 flags=dbg  @0x00000413 size=137
+  0000  StartGenerator
+  0001  LoadParam            r8, 1
+  0004  LoadConstZero        r7
+  0006  LoadConstEmpty       r6
+  0008  LoadConstUInt8       r5, 1
+  000b  LoadConstString      r4, s8 "|"
+  000f  ResumeGenerator      r0, r1
+  0012  JmpTrue              L9, r1
+  0015  GetByIdShort         r1, r8, #c1, s16 "length"
+  001a  LoadConstZero        r3
+  001c  JNotLess             L7, r3, r1
+L1:
+  0020  GetByVal             r14, r8, r3
+  0024  Mov                  r10, r6
+  0027  Mov                  r9, r10
+  002a  GetPNameList         r15, r14, r13, r12
+  002f  JmpUndefined         L4, r15
+L2:
+  0032  Mov                  r9, r10
+  0035  GetNextPName         r11, r15, r14, r13, r12
+  003b  JmpUndefined         L4, r11
+  003e  Mov                  r10, r11
+  0041  GetByVal             r2, r8, r3
+  0045  ThrowIfEmpty         r1, r10
+  0048  GetByVal             r1, r2, r1
+  004c  Mov                  r6, r10
+  004f  JLess                L6, r1, r7
+  0053  Add                  r1, r3, r10
+  0057  SaveGenerator        L3
+  0059  Ret                  r1
+L3:
+  005b  ResumeGenerator      r1, r2
+  005e  JmpFalse             L2, r2
+  0061  CompleteGenerator
+  0062  Ret                  r1
+L4:
+  0064  SaveGenerator        L5
+  0066  Ret                  r4
+L5:
+  0068  ResumeGenerator      r1, r2
+  006b  Mov                  r6, r9
+  006e  JmpTrue              L8, r2
+L6:
+  0071  AddN                 r3, r3, r5
+  0075  GetByIdShort         r2, r8, #c1, s16 "length"
+  007a  JLess                L1, r3, r2
+L7:
+  007e  LoadConstUndefined   r2
+  0080  CompleteGenerator
+  0081  Ret                  r2
+L8:
+  0083  CompleteGenerator
+  0084  Ret                  r1
+L9:
+  0086  CompleteGenerator
+  0087  Ret                  r0

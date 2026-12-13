@@ -879,7 +879,10 @@ export function foldSuperBody(module: readonly Stmt[], cls: ClassExpr, body: rea
   let head = body.slice(0, at).filter((_s, i) => !buildStmts.has(i));
   for (let i = head.length - 1; i >= 0; i--) {
     const st = simpleStore(head[i]!);
-    if (st === null) continue;
+    // An environment slot is read by the enclosing function or a sibling
+    // closure, never by this body: a store to it is user state, not a
+    // consumed operand (hunt2b-1214, fixture 1060).
+    if (st === null || ENV_SLOT.test(st.name)) continue;
     const isConsumedGetProto = calleeName !== null && st.name === calleeName && isObjectCall(st.value, "getPrototypeOf", 1);
     if (!isInertValue(st.value) && !isConsumedGetProto) continue;
     if (identUses(head.slice(i + 1), st.name).reads > 0) continue;

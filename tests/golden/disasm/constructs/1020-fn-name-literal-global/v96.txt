@@ -1,0 +1,87 @@
+; hbc2js disassembly of 1020-fn-name-literal-global/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=6 strings=9 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000150 size=241
+  0000  DeclareGlobalVar     s6 "o"
+  0005  DeclareGlobalVar     s7 "pick"
+  000a  CreateEnvironment    r2
+  000c  CreateClosure        r1, r2, f1 "pick"
+  0011  GetGlobalObject      r0
+  0013  PutById              r0, r1, #c1, s7 "pick"
+  0019  NewObject            r1
+  001b  CreateClosure        r3, r2, f3 "undefined"
+  0020  PutNewOwnByIdShort   r1, r3, s2 "undefined"
+  0024  CreateClosure        r3, r2, f4 "NaN"
+  0029  PutNewOwnByIdShort   r1, r3, s4 "NaN"
+  002d  CreateClosure        r2, r2, f5 "Infinity"
+  0032  PutNewOwnByIdShort   r1, r2, s3 "Infinity"
+  0036  PutById              r0, r1, #c2, s6 "o"
+  003c  TryGetById           r5, r0, #c1, s8 "print"
+  0042  GetByIdShort         r2, r0, #c2, s6 "o"
+  0047  GetByIdShort         r1, r2, #c3, s2 "undefined"
+  004c  Call1                r3, r1, r2
+  0050  GetByIdShort         r2, r0, #c2, s6 "o"
+  0055  GetByIdShort         r1, r2, #c4, s4 "NaN"
+  005a  Call1                r2, r1, r2
+  005e  GetByIdShort         r4, r0, #c2, s6 "o"
+  0063  GetByIdShort         r1, r4, #c5, s3 "Infinity"
+  0068  Call1                r1, r1, r4
+  006c  LoadConstUndefined   r4
+  006e  Call4                r1, r5, r4, r3, r2, r1
+  0075  TryGetById           r5, r0, #c1, s8 "print"
+  007b  GetByIdShort         r1, r0, #c2, s6 "o"
+  0080  GetByIdShort         r1, r1, #c3, s2 "undefined"
+  0085  GetByIdShort         r3, r1, #c6, s5 "name"
+  008a  GetByIdShort         r1, r0, #c2, s6 "o"
+  008f  GetByIdShort         r1, r1, #c4, s4 "NaN"
+  0094  GetByIdShort         r2, r1, #c6, s5 "name"
+  0099  GetByIdShort         r1, r0, #c2, s6 "o"
+  009e  GetByIdShort         r1, r1, #c5, s3 "Infinity"
+  00a3  GetByIdShort         r1, r1, #c6, s5 "name"
+  00a8  Call4                r1, r5, r4, r3, r2, r1
+  00af  TryGetById           r3, r0, #c1, s8 "print"
+  00b5  GetByIdShort         r1, r0, #c7, s7 "pick"
+  00ba  LoadConstString      r5, s2 "undefined"
+  00be  Call2                r1, r1, r4, r5
+  00c3  Call1                r2, r1, r4
+  00c7  GetByIdShort         r1, r0, #c7, s7 "pick"
+  00cc  Call2                r6, r1, r4, r5
+  00d1  LoadConstUInt8       r1, 1
+  00d4  Call2                r1, r6, r4, r1
+  00d9  GetByIdShort         r0, r0, #c7, s7 "pick"
+  00de  Call2                r0, r0, r4, r5
+  00e3  GetByIdShort         r0, r0, #c6, s5 "name"
+  00e8  Call4                r0, r3, r4, r2, r1, r0
+  00ef  Ret                  r0
+
+function #1 "pick"  params=2 frame=2 env=0 flags=dbg  @0x00000241 size=22
+  0000  NewObject            r1
+  0002  CreateEnvironment    r0
+  0004  CreateClosure        r0, r0, f2 "undefined"
+  0009  PutNewOwnByIdShort   r1, r0, s2 "undefined"
+  000d  LoadParam            r0, 1
+  0010  GetByVal             r0, r1, r0
+  0014  Ret                  r0
+
+function #2 "undefined"  params=2 frame=3 env=0 flags=none  @0x00000257 size=18
+  0000  LoadParam            r1, 1
+  0003  LoadConstString      r0, s1 "u"
+  0007  LoadConstUndefined   r2
+  0009  JStrictEqual         L1, r1, r2
+  000d  TypeOf               r0, r1
+L1:
+  0010  Ret                  r0
+
+function #3 "undefined"  params=1 frame=1 env=0 flags=none  @0x00000269 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #4 "NaN"  params=1 frame=1 env=0 flags=dbg  @0x0000026d size=10
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r0, r0, #c1, s4 "NaN"
+  0008  Ret                  r0
+
+function #5 "Infinity"  params=1 frame=1 env=0 flags=dbg  @0x00000277 size=13
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r0, r0, #c1, s3 "Infinity"
+  0008  Negate               r0, r0
+  000b  Ret                  r0

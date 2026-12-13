@@ -21,7 +21,7 @@ import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } f
 // `../../emit/ast.ts` is not on D12a's allowlist — only `../ast.ts` (this
 // file) is. Without this re-export no stage-B rung could be typed at all.
 export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
-export { p } from "../emit/ast.ts";
+export { isNewObjectParentOf, p } from "../emit/ast.ts";
 // Statement shape (one per-kind table of child lists and heads; review 2026-12-13 candidate 1).
 export { childLists, childSlots, escapingBareBreaks, frameStmts, labelUses, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
 import { childLists, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
@@ -763,8 +763,14 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
       const handler = t.handler;
       const r = readsOf(handler);
       if (t.hasCatch === false || handlerEndsAbruptly(handler)) return r;
+      // Only a store no earlier handler statement can `break`/`continue`
+      // past kills for the continuation (liveness-review-1213, fixture 980:
+      // `catch { if (c) break L; r = 0; }` reaches after `L` without it).
       const defined = new Set<string>();
-      for (const h of handler) if (h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident") defined.add(h.expr.target.name);
+      for (const h of handler) {
+        if (h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident") defined.add(h.expr.target.name);
+        else if (leavesEarly(h)) break;
+      }
       for (const [name, u] of registerUses(continuationAfter(fnBody, handler))) if (u.reads > 0 && !defined.has(name)) r.add(name);
       return r;
     };
@@ -817,10 +823,12 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
   }
   return m.get(list) ?? NO_REGS;
 }
-/** Last top-level statement of `handler` leaves the frame (return/throw). */
+/** Last top-level statement of `handler` leaves the frame (return/throw) and
+ *  no statement in it can `break`/`continue` out first (liveness-review-1213:
+ *  `catch { if (c) continue L; throw e; }` still reaches the continuation). */
 export function handlerEndsAbruptly(handler: readonly Stmt[]): boolean {
   const last = handler[handler.length - 1];
-  return last !== undefined && ((last.k === "return" && sameFrameBody(last) === null) || last.k === "throw");
+  return last !== undefined && ((last.k === "return" && sameFrameBody(last) === null) || last.k === "throw") && !handler.some(leavesEarly);
 }
 const NO_REGS: ReadonlySet<string> = new Set();
 const exceptionLiveMemo = new WeakMap<readonly Stmt[], Map<readonly Stmt[], ReadonlySet<string>>>();
@@ -1948,7 +1956,7 @@ export function droppedExceptionLiveWrite(fnBody: readonly Stmt[], before: reado
 /** A `break`/`continue` inside `s` to a label `s` does not declare (or an
  *  unlabeled one: conservatively an exit). Nested functions are their own
  *  label space and are skipped. */
-function leavesEarly(s: Stmt): boolean {
+export function leavesEarly(s: Stmt): boolean {
   const declared = new Set<string>();
   let out = false;
   // `loops`/`breakables`: enclosing loops / loops+switches inside `s`, the
@@ -2041,6 +2049,30 @@ export function isPure(e: Expr): boolean {
 
 /** `comment`/`decl` (no value at all), or an `expr` statement that is
  *  exactly an assignment of a pure value to a plain identifier. */
+/**
+ * hunt2-1214 (fixture 1010): may hoisting the pure register store
+ * `reg = <pure>` above `crossed` (statements it commutes past) change what an
+ * exception handler sees? Only when the function has an exception region,
+ * something in `crossed` can throw (a non-pure value, or a computed member
+ * key that is not pure), and `reg` is live into a handler/finalizer that
+ * encloses `list` (`exceptionLiveRegisters`; an unknown `fnBody` counts as
+ * live). On the normal path the hoist is invisible; on the throw edge the
+ * handler would read the later value. `regions` is the CFG's exception
+ * region list (`undefined` = unknown, treated as having handlers).
+ */
+export function hoistCrossesLiveThrow(fnBody: readonly Stmt[] | undefined, list: readonly Stmt[], crossed: readonly Stmt[], reg: string, regions: readonly unknown[] | undefined): boolean {
+  if (Array.isArray(regions) && regions.length === 0) return false;
+  const mayThrow = (st: Stmt): boolean => {
+    if (st.k === "comment" || st.k === "decl") return false;
+    if (st.k !== "expr" || st.expr.k !== "assign" || !isPure(st.expr.value)) return true;
+    const t = st.expr.target;
+    return t.k === "member" && (!isPure(t.obj) || (t.computed && !isPure(t.prop)));
+  };
+  if (!crossed.some(mayThrow)) return false;
+  if (fnBody === undefined) return true;
+  return exceptionLiveRegisters(fnBody, list).has(reg);
+}
+
 export function isPureStmt(s: Stmt): boolean {
   if (s.k === "comment" || s.k === "decl") return true;
   return s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && isPure(s.expr.value);

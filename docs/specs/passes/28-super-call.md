@@ -127,7 +127,10 @@ Three deletions, each justified:
    itself consumed, whose argument is a class and therefore never a Proxy with
    a `getPrototypeOf` trap) **and** the target has no surviving read in the
    head, in the super arguments or in the tail, and is not mentioned in a
-   nested closure.
+   nested closure. The target must also not be an environment slot
+   (`_eD_S`): the enclosing function or a sibling closure reads that slot,
+   so "no read in this body" says nothing; `super((k = 1, f()), (k = 2))`
+   lost both stores to the captured `k` (hunt2b-1214, fixture 1060).
 3. **A trailing `return this;`.** A derived constructor that falls off its end
    yields its `this` binding, and the `super(...)` above dominates the end, so
    the explicit return is noise. Only the *tail* return goes; an earlier one is

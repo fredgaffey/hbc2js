@@ -21,7 +21,7 @@ import type { Instruction } from "../tree.ts";
 import type { IterForm, Stmt, StructuredFunction } from "../../structure/ir.ts";
 import type { Match, PassContext } from "../types.ts";
 import { postOrder } from "../driver.ts";
-import { instructionsOf, items, precedingSibling, registerLiveAfter, usesOf } from "../tree.ts";
+import { instructionsOf, isBreakTo, items, precedingSibling, registerLiveAfter, usesOf } from "../tree.ts";
 
 export type LoopNode = Stmt & { readonly k: "loop" };
 export type IfNode = Stmt & { readonly k: "if" };
@@ -46,9 +46,13 @@ export function match(node: Stmt, ctx: PassContext): ForOfMatch | null {
   // sec2.2; mirrored at print time in src/emit/function.ts's `lowerIterLoop`).
   const rawItems = items(node.body);
   let body = rawItems;
+  let wrapperLabel: number | null = null;
   if (rawItems[0]?.k === "labeled") {
     const inner = items(rawItems[0].body);
-    if (inner.length === 2 && inner[0]?.k === "block" && inner[1]?.k === "if" && inner[1].cfgBlock === inner[0].cfgBlock) body = inner;
+    if (inner.length === 2 && inner[0]?.k === "block" && inner[1]?.k === "if" && inner[1].cfgBlock === inner[0].cfgBlock) {
+      body = inner;
+      wrapperLabel = rawItems[0].label;
+    }
   }
   if (body.length < 2 || body[0]!.k !== "block" || body[1]!.k !== "if") return null;
   const bH = body[0]!.cfgBlock;
@@ -67,6 +71,13 @@ export function match(node: Stmt, ctx: PassContext): ForOfMatch | null {
   if (located === null) return null;
   const { tryNode, negate, mergeLabel, mergeHandler, mergeWrapper } = located;
   if (tryNode.k !== "try") return null;
+  // liveness-review-1214 (fixture 981): in the wrapped shape the printer
+  // (`lowerIterLoop`) prints only what FOLLOWS the wrapper after the loop --
+  // the join of exhaustion and a source `break`. Code on the exhaustion arm
+  // alone (a generator loop body's statements after an inner for-of whose
+  // `continue outer` skips them, v84/v94/v96) has no spot there and would be
+  // dropped, so that arm must be nothing but the jump to the wrapper's end.
+  if (wrapperLabel !== null && !items(negate ? guard.then : guard.else).every((s) => isBreakTo(s, wrapperLabel) || (s.k === "block" && (instructionsOf(fn, s.cfgBlock) ?? []).every((x) => x.name === "Jmp" || x.name === "JmpLong")))) return null;
   // P4.3 (docs/BUGS.md `for-of-noreturn-handler-label`): in the merge-point
   // shape the printer drops the wrapper label along with the cleanup, so
   // every `break <mergeLabel>` under it must be some `try`'s handler (the

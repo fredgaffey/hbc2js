@@ -1,0 +1,25 @@
+arr 1,0,23
+obj p,q,zz
+loop 1,1,11/11
+fin 2
+fin 5
+arr 1,1,23
+obj p,q,zz
+loop 0,1,10/10
+fin 2
+fin 5
+arr k2
+obj kp
+loop 2,4,12/12
+fin 1
+fin t 2
+arr 1,4,23
+obj p,q,zz
+loop 0,4,10/10
+fin 2
+fin 5
+arr k2
+obj kp
+loop 2,7,12/12
+fin 1
+fin t 5

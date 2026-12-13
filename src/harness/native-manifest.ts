@@ -445,9 +445,12 @@ export function installGlobalEvidence(source: string): string[] {
     }
     // …or read straight off webpack's global alias, no register in between
     // (#37622, quick-sqlite: \`r6 = r5.g.__QuickSQLiteProxy;\`); a name the
-    // engine itself defines (Promise, Error, ...) is no install global.
+    // engine itself defines (Promise, Error, ...) is no install global. The
+    // engine's names are the fixed ENGINE_GLOBALS list, never Node's own
+    // globalThis (boothost reviews: that made the manifest depend on the
+    // Node version running hbc2js; Node 21 added navigator, 22 WebSocket).
     const direct = /(?<![\w$.])[\w$]+\.g\.([A-Za-z_][\w$]*)(?![\w$])(?!\s*=[^=])/g;
-    while ((m = direct.exec(near)) !== null) if (!HOST_GLOBALS.has(m[1]!) && !/ModuleProxy$/.test(m[1]!) && !(m[1]! in globalThis)) out.add(m[1]!);
+    while ((m = direct.exec(near)) !== null) if (!HOST_GLOBALS.has(m[1]!) && !ENGINE_GLOBALS.has(m[1]!) && !/ModuleProxy$/.test(m[1]!)) out.add(m[1]!);
   }
   return [...out].sort();
 }
@@ -466,5 +469,39 @@ export function jsiValueEvidence(source: string): Record<string, string> | undef
   const reg = /(?<![\w$.])([\w$]+)\s*=\s*["']([0-9][\w.+-]*)["']\s*;\s*[\w$]+\.jsVersion\s*=\s*\1\s*;/.exec(source);
   return reg !== null ? { _REANIMATED_VERSION_CPP: reg[2]! } : undefined;
 }
+
+/** Names the engine side of a boot defines before any native install() runs,
+ *  so a bundle's `X.g.<name>` read is a feature test, not install evidence:
+ *  the ECMAScript globals Hermes ships (any HBC version this tool boots;
+ *  newer built-ins are listed too, a bundle feature-tests them), Hermes's
+ *  own host functions, `Object.prototype` members (reachable through any
+ *  global object), and the web/RN-polyfill globals a bundle probes. A fixed
+ *  list on purpose: it replaced `name in globalThis` (Node's global object),
+ *  and Node-only names (Buffer's modules, process, require) are out. It is
+ *  distinct from HOST_GLOBALS below (also excluded on the alias-read path)
+ *  and from src/artifact/host-globals.ts, the curated, hash-pinned list of
+ *  the RN JS<->native boundary used by the artifact builder: merging either
+ *  would change the alias-read exclusions or that pinned hash. */
+const ENGINE_GLOBALS = new Set([
+  // ECMAScript
+  "Object", "Function", "Array", "String", "Number", "Boolean", "Symbol", "BigInt", "Math", "JSON", "Reflect", "Proxy", "Promise",
+  "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError", "SuppressedError",
+  "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "FinalizationRegistry", "Iterator", "DisposableStack", "AsyncDisposableStack",
+  "ArrayBuffer", "SharedArrayBuffer", "DataView", "Atomics", "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
+  "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array",
+  "Date", "RegExp", "Intl", "Temporal", "WebAssembly", "globalThis", "NaN", "Infinity", "undefined", "eval", "isFinite", "isNaN",
+  "parseFloat", "parseInt", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent", "escape", "unescape",
+  // Object.prototype
+  "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf",
+  "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "__proto__",
+  // Hermes host functions and timers
+  "print", "gc", "console", "global", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
+  "queueMicrotask", "structuredClone",
+  // web / RN-polyfill globals a bundle feature-tests
+  "WebSocket", "XMLHttpRequest", "Blob", "File", "FileReader", "FormData", "Headers", "Request", "Response", "AbortController",
+  "AbortSignal", "Event", "EventTarget", "CustomEvent", "DOMException", "TextEncoder", "TextDecoder", "URLSearchParams",
+  "Navigator", "Performance", "Storage", "Crypto", "MessageChannel", "BroadcastChannel", "ReadableStream", "WritableStream",
+  "TransformStream", "Buffer",
+]);
 
 const HOST_GLOBALS = new Set(["g", "atob", "btoa", "fetch", "URL", "NitroModulesProxy", "location", "navigator", "document", "window", "self", "process", "performance", "crypto", "localStorage", "sessionStorage", "indexedDB", "chrome", "Deno", "Bun", "HermesInternal", "nativeCallSyncHook", "nativeFabricUIManager", "nativeModuleProxy", "nativePerformanceNow", "nativeLoggingHook", "__fbBatchedBridge", "__turboModuleProxy", "RN$Bridgeless", "RN$AppRegistry", "ErrorUtils", "expo", "__DEV__", "__REACT_DEVTOOLS_GLOBAL_HOOK__"]);

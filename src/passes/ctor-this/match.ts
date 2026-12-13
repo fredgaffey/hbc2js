@@ -4,12 +4,13 @@
 // with `GetNewTarget` + `GetById "prototype"` + `NewObjectWithParent`, keeps
 // the allocated object in a register, and returns it. `src/emit/lower.ts`
 // lowers that faithfully (`NewObjectWithParent` -> `Object.create(p === null
-// ? null : typeof p === "object" ? p : Object.prototype)`), so a recovered
+// ? null : typeof p === "object" || typeof p === "function" ? p :
+// Object.prototype)`), so a recovered
 // `class` currently reads
 //
 //     constructor(a1) {
 //       let r1 = new.target.prototype;
-//       r1 = Object.create(r1 === null ? null : typeof r1 === "object" ? r1 : Object.prototype);
+//       r1 = Object.create(r1 === null ? null : typeof r1 === "object" || typeof r1 === "function" ? r1 : Object.prototype);
 //       r1.x = a1;
 //       return r1;
 //     }
@@ -37,6 +38,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { deadCallStores, identUses, mapStmts, stmtLists, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
+import { isNewObjectParentOf } from "../ast.ts";
 
 export interface CtorThisGroup {
   /** Display name of every class whose constructor this rung rewrote, in
@@ -67,27 +69,16 @@ function isNewTargetPrototype(e: Expr): boolean {
   return e.obj.k === "lit" && e.obj.text === "new.target" && e.prop.k === "lit" && e.prop.text === "prototype";
 }
 
-/** `Object.create(<reg> === null ? null : typeof <reg> === "object" ? <reg> :
- *  Object.prototype)` -- `NewObjectWithParent`'s lowering, byte for byte
- *  (`src/emit/lower.ts`'s `NewObjectWithParent` case). */
+/** `Object.create(<reg> === null ? null : typeof <reg> === "object" ||
+ *  typeof <reg> === "function" ? <reg> : Object.prototype)` --
+ *  `NewObjectWithParent`'s lowering, byte for byte (the shared
+ *  `newObjectParent` of `src/emit/ast.ts`). */
 function isNewObjectWithParent(e: Expr, reg: string): boolean {
   if (e.k !== "call" || e.args.length !== 1) return false;
   const callee = e.callee;
   if (callee.k !== "member" || callee.computed || callee.obj.k !== "ident" || callee.obj.name !== "Object") return false;
   if (callee.prop.k !== "lit" || callee.prop.text !== "create") return false;
-  const outer = e.args[0]!;
-  if (outer.k !== "cond") return false;
-  if (outer.test.k !== "bin" || outer.test.op !== "===" || !isIdentNamed(outer.test.left, reg) || outer.test.right.k !== "lit" || outer.test.right.text !== "null") return false;
-  if (outer.then.k !== "lit" || outer.then.text !== "null") return false;
-  const inner = outer.else;
-  if (inner.k !== "cond") return false;
-  if (inner.test.k !== "bin" || inner.test.op !== "===") return false;
-  const typeOf = inner.test.left;
-  if (typeOf.k !== "unary" || typeOf.op !== "typeof " || !isIdentNamed(typeOf.arg, reg)) return false;
-  if (inner.test.right.k !== "lit" || inner.test.right.text !== '"object"') return false;
-  if (!isIdentNamed(inner.then, reg)) return false;
-  const fallback = inner.else;
-  return fallback.k === "member" && !fallback.computed && fallback.obj.k === "ident" && fallback.obj.name === "Object" && fallback.prop.k === "lit" && fallback.prop.text === "prototype";
+  return isNewObjectParentOf(e.args[0]!, (x) => isIdentNamed(x, reg));
 }
 
 /** `Object.<name>(...)` -- the emitter's own spelling (a non-computed member

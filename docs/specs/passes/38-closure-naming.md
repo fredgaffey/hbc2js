@@ -75,6 +75,12 @@ Owner half (`classify`, on the owner's `fnBody`):
   no inner binding can capture the renamed reads and no inner free read of
   `N` changes meaning.
 
+- **R-CN7** (hunt3-1214, fixture 1021) `N` is none of `arguments`,
+  `undefined`, `NaN`, `Infinity`. R-CN6 walks identifier strings, but an
+  inner function's `arguments` prints from an `argumentsObject` node and the
+  three literal values from `lit` nodes, so the walk cannot see that an inner
+  `arguments()` call would read the inner arguments object, not the slot.
+
 Rewrite: delete the store and the slot's `let` entry, rename every `slot`
 identifier in the whole owner body to `N`. Checker: independent re-derivation
 on `before`, `after` must equal it, contain no renamed slot name, and parse.
@@ -194,3 +200,12 @@ own name and the slot refuses (`nested-occurrence`): keeping the name rebinds
 the slot reads, dropping it rebinds the own-name reads, and both change the
 recompile. Fixture 970 (cnhoist-1213) carries the shape and joins the
 round-trip test.
+
+**Cost (perffix-1214).** The "is NAME mentioned anywhere else in the owner
+body" checks (`mentions` in `match.ts`) run per candidate; a module factory
+has hundreds of candidates, so a whole-body walk per candidate was quadratic
+(rn-template passes-on 11 s -> 25 s when v3 landed). Each check now consults
+the memoised per-statement name set (`ownNames`, the same strings-and-raw test
+as the exact scan) and walks only the top-level statements that can contain
+the name. Output is byte-identical (all construct fixtures, all versions,
+passes on and off, plus rn-template).

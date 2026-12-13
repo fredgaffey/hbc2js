@@ -18,7 +18,7 @@ import type { RunOptions } from "./harness/runner.ts";
 import { compareTraces, TRACE_VERDICT } from "./harness/compare.ts";
 import { hbcVsJsUnderHermes } from "./harness/hbc-equiv.ts";
 import { deriveNativeManifest, overrideFor } from "./harness/native-manifest.ts";
-import { DEFAULT_FIRST_NATIVE, acquireBootSource, bootTrace, compareBootTraces } from "./harness/boot-equiv.ts";
+import { DEFAULT_FIRST_NATIVE, acquireBootSource, bootTrace, compareBootTraces, equivBootTraceOptions } from "./harness/boot-equiv.ts";
 import { normaliseModule, diffNormalised } from "./harness/roundtrip.ts";
 import { runTier, hbc2jsDecompiler } from "./harness/tiers.ts";
 import type { Tier } from "./harness/tiers.ts";
@@ -531,12 +531,13 @@ function runEquivBoot(a: string, b: string, o: EquivArgs): number {
   const opts = { seed: o.seed, firstNative: o.firstNative, timeoutMs: o.timeout, ...(o.vm !== undefined ? { vm: o.vm } : {}) };
   // Spec 31 §4.2 (L4): side A's native-module manifest, for both sides.
   const natives = deriveNativeManifest(srcA.source, overrideFor(a));
-  // Class-syntax lowering resolves Babel from the bundle's directory upward
-  // (nearest node_modules), the same Babel for both sides (0.1.2 benchmark
-  // b2: an npm-installed hbc2js has no Babel of its own).
-  const lowerFrom = dirname(resolve(b));
-  const ta = bootTrace(srcA.source, { ...opts, natives, lowerFrom });
-  const tb = bootTrace(srcB.source, { ...opts, natives, lowerFrom });
+  // Class-syntax lowering resolves Babel from B's directory upward (nearest
+  // node_modules), the same Babel for both sides (0.1.2 benchmark b2: an
+  // npm-installed hbc2js has no Babel of its own); a webpack original is
+  // detected from B's export tree as exportBootProof does.
+  const side = equivBootTraceOptions(a, b, { ...opts, natives });
+  const ta = bootTrace(srcA.source, side.a);
+  const tb = bootTrace(srcB.source, side.b);
   const cmp = compareBootTraces(ta, tb);
   const inconclusive = cmp.verdict === TRACE_VERDICT.INCONCLUSIVE;
   const vmPath = ta.vm?.path ?? tb.vm?.path ?? null;

@@ -1,0 +1,435 @@
+{
+  "bigInts": [],
+  "counts": {
+    "cjsModules": 0,
+    "functionSources": 0,
+    "regExps": 0
+  },
+  "diagnostics": [],
+  "functions": [
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": 0,
+        "sourceLocations": 0,
+        "textifiedCallees": 0
+      },
+      "exceptionHandlers": [],
+      "header": {
+        "bytecodeSizeInBytes": 146,
+        "environmentSize": 0,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": false,
+          "kind": "Normal",
+          "kindKnown": false,
+          "overflowed": false,
+          "prohibitInvoke": "none",
+          "raw": 22,
+          "strictMode": true
+        },
+        "frameSize": 19,
+        "fromLargeHeader": false,
+        "functionNameStringId": 2,
+        "index": 0,
+        "infoOffset": 828,
+        "offset": 324,
+        "paramCount": 1,
+        "readCacheSize": 4,
+        "writeCacheSize": 4
+      },
+      "name": "global"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": 0,
+        "sourceLocations": 69,
+        "textifiedCallees": 0
+      },
+      "exceptionHandlers": [],
+      "header": {
+        "bytecodeSizeInBytes": 25,
+        "environmentSize": 0,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": false,
+          "kind": "Normal",
+          "kindKnown": false,
+          "overflowed": false,
+          "prohibitInvoke": "none",
+          "raw": 22,
+          "strictMode": true
+        },
+        "frameSize": 11,
+        "fromLargeHeader": false,
+        "functionNameStringId": 11,
+        "index": 1,
+        "infoOffset": 840,
+        "offset": 470,
+        "paramCount": 3,
+        "readCacheSize": 2,
+        "writeCacheSize": 0
+      },
+      "name": "t"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": 0,
+        "sourceLocations": 100,
+        "textifiedCallees": 0
+      },
+      "exceptionHandlers": [],
+      "header": {
+        "bytecodeSizeInBytes": 20,
+        "environmentSize": 0,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": false,
+          "kind": "Normal",
+          "kindKnown": false,
+          "overflowed": false,
+          "prohibitInvoke": "none",
+          "raw": 22,
+          "strictMode": true
+        },
+        "frameSize": 11,
+        "fromLargeHeader": false,
+        "functionNameStringId": 4,
+        "index": 2,
+        "infoOffset": 852,
+        "offset": 495,
+        "paramCount": 2,
+        "readCacheSize": 1,
+        "writeCacheSize": 0
+      },
+      "name": "S"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": 0,
+        "sourceLocations": 122,
+        "textifiedCallees": 0
+      },
+      "exceptionHandlers": [
+        {
+          "end": 60,
+          "start": 43,
+          "target": 134
+        },
+        {
+          "end": 84,
+          "start": 60,
+          "target": 86
+        },
+        {
+          "end": 160,
+          "start": 136,
+          "target": 162
+        },
+        {
+          "end": 88,
+          "start": 43,
+          "target": 166
+        },
+        {
+          "end": 166,
+          "start": 134,
+          "target": 166
+        },
+        {
+          "end": 105,
+          "start": 41,
+          "target": 184
+        },
+        {
+          "end": 184,
+          "start": 134,
+          "target": 184
+        },
+        {
+          "end": 132,
+          "start": 22,
+          "target": 202
+        },
+        {
+          "end": 202,
+          "start": 134,
+          "target": 202
+        }
+      ],
+      "header": {
+        "bytecodeSizeInBytes": 312,
+        "environmentSize": 0,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": true,
+          "kind": "Normal",
+          "kindKnown": false,
+          "overflowed": false,
+          "prohibitInvoke": "none",
+          "raw": 30,
+          "strictMode": true
+        },
+        "frameSize": 25,
+        "fromLargeHeader": false,
+        "functionNameStringId": 6,
+        "index": 3,
+        "infoOffset": 864,
+        "offset": 515,
+        "paramCount": 6,
+        "readCacheSize": 5,
+        "writeCacheSize": 0
+      },
+      "name": "g"
+    }
+  ],
+  "header": {
+    "bigIntCount": 0,
+    "bigIntStorageSize": 0,
+    "cjsModuleCount": 0,
+    "debugInfoOffset": 988,
+    "fileLength": 1654,
+    "functionCount": 4,
+    "functionSourceCount": 0,
+    "globalCodeIndex": 0,
+    "identifierCount": 9,
+    "literalValueBufferSize": 1,
+    "magic": "2240826417119764422",
+    "numStringSwitchImms": 0,
+    "objKeyBufferSize": 0,
+    "objShapeTableCount": 0,
+    "objValueBufferSize": 0,
+    "options": {
+      "cjsModulesStaticallyResolved": false,
+      "hasAsync": false,
+      "raw": 0,
+      "staticBuiltins": false
+    },
+    "overflowStringCount": 0,
+    "regExpCount": 0,
+    "regExpStorageSize": 0,
+    "segmentID": 0,
+    "sourceHash": "609fa3a2921e97eb8538a975d952c4b932088a7a",
+    "stringCount": 13,
+    "stringKindCount": 2,
+    "stringStorageSize": 31,
+    "version": 96
+  },
+  "layout": {
+    "layoutClass": "C",
+    "opcodeTable": "hbc96",
+    "probe": {
+      "chosen": "C/hbc96",
+      "decidedBy": [
+        "P2",
+        "version"
+      ],
+      "exhaustive": true,
+      "forced": false
+    },
+    "version": 96
+  },
+  "sections": [
+    {
+      "name": "header",
+      "offset": 0,
+      "size": 128
+    },
+    {
+      "name": "functionHeaders",
+      "offset": 128,
+      "size": 64
+    },
+    {
+      "name": "stringKinds",
+      "offset": 192,
+      "size": 8
+    },
+    {
+      "name": "identifierHashes",
+      "offset": 200,
+      "size": 36
+    },
+    {
+      "name": "smallStringTable",
+      "offset": 236,
+      "size": 52
+    },
+    {
+      "name": "overflowStringTable",
+      "offset": 288,
+      "size": 0
+    },
+    {
+      "name": "stringStorage",
+      "offset": 288,
+      "size": 31
+    },
+    {
+      "name": "literalValueBuffer",
+      "offset": 320,
+      "size": 1
+    },
+    {
+      "name": "objKeyBuffer",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "objValueBuffer",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "bigIntTable",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "bigIntStorage",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "regExpTable",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "regExpStorage",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "cjsModuleTable",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "functionSourceTable",
+      "offset": 324,
+      "size": 0
+    },
+    {
+      "name": "functionBodies",
+      "offset": 324,
+      "size": 664
+    },
+    {
+      "name": "functionInfo",
+      "offset": 324,
+      "size": 664
+    },
+    {
+      "name": "debugInfo",
+      "offset": 988,
+      "size": 646
+    },
+    {
+      "name": "footer",
+      "offset": 1634,
+      "size": 20
+    }
+  ],
+  "shapes": [],
+  "strings": [
+    {
+      "id": 0,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": ";"
+    },
+    {
+      "id": 1,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 2,
+      "text": "df"
+    },
+    {
+      "id": 2,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 6,
+      "text": "global"
+    },
+    {
+      "id": 3,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "y"
+    },
+    {
+      "id": 4,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 1,
+      "text": "S"
+    },
+    {
+      "id": 5,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 6,
+      "text": "String"
+    },
+    {
+      "id": 6,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 1,
+      "text": "g"
+    },
+    {
+      "id": 7,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 1,
+      "text": "L"
+    },
+    {
+      "id": 8,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 4,
+      "text": "join"
+    },
+    {
+      "id": 9,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 3,
+      "text": "map"
+    },
+    {
+      "id": 10,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 5,
+      "text": "print"
+    },
+    {
+      "id": 11,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 1,
+      "text": "t"
+    },
+    {
+      "id": 12,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 4,
+      "text": "push"
+    }
+  ]
+}

@@ -313,3 +313,15 @@ Measured (`yield-loop.test.ts` "yield500-1130: ..."; constructs 23-26, 29, 54,
 region, after it in the outer region, and in a sibling, under body throws and
 `.throw()` at each yield). rn-template v94: no change (no yield-loop refusal
 there before). yield-recovery (acyclic, `loops: false`) is untouched.
+
+## 10. Edges inside for-in/for-of bodies -- 2026-12-14 (liveness-review-1214)
+
+`childLists` keeps for-in/for-of bodies opaque (the threader's path keys never
+enter them), and the edge scan used to share it: a `break L` back edge inside
+such a body was neither seen nor rewritten, so it either dangled (caught by the
+driver's parse check) or, when a sibling edge wrapped `L`'s tail in
+`L: while (true)`, was silently rebound to "leave the loop". `escaping`,
+`binds` and `toContinue` now enter those bodies (`edgeLists`). No compiled
+shape reaches it today (fixture 981 and probes keep for-of exits on forward
+edges); `tests/gate/passes/restructure-for-in-of.test.ts` pins it on a
+hand-built tree, and existing outputs are byte-identical.

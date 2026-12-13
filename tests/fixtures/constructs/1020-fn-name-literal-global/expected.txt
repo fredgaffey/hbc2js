@@ -1,0 +1,3 @@
+undefined NaN -Infinity
+undefined NaN Infinity
+u number undefined

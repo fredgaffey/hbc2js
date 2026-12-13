@@ -293,6 +293,19 @@ enclosing `try` blocks and scans each handler and its continuation itself.
 Fixture 690-catch-reads-prior-store; unit test
 `tests/gate/passes/expr-rebuild-handler-continuation.test.ts`.
 
+Narrowed 2026-12-13 (liveness-review-1213, design reviews of the liveness
+helpers): a handler's top-level store only kills its register for the
+continuation when no earlier handler statement can `break`/`continue` out
+past it (`leavesEarly`), and a handler only "ends abruptly" when, besides
+its last statement returning or throwing, no statement in it can
+`break`/`continue` out. `catch (e) { if (c) break L; h = e.v; }` hands the
+try block's intermediate `h` to the code after `L`: at HBC 98/99 hermesc
+keeps it in a temp and `Mov`s it into `h`'s register between the two calls,
+and that Mov was folded away. Both `exceptionLiveRegisters` and the
+checker's `readAfterEnclosingHandler` changed. Fixture
+980-catch-break-before-store; unit test
+`tests/gate/passes/liveness-review-1213.test.ts`.
+
 ## 12. Amendment 2026-11-30 — sound prefilter classes (exprpre-1130)
 
 Classifying the section-9 skips (throwaway instrumentation on the
@@ -338,3 +351,28 @@ the store at `i` on its own. The scan stops at the body's write (`dead`), so
 before this check the fold went through: v98/v99 printed fixture 550's inner
 `do { … } while (b < 3)` as `while (_e1_5 < 3)` and ran the inner loop once.
 Pinned by `tests/gate/passes/expr-rebuild-do-while-body-def.test.ts`.
+
+## 14. Amendment 2026-12-14 — an escape must not hide a later read (gen1-1214, gen3-1214)
+
+D-a's scan treats a statement that escapes on some path (a `try` whose
+handler `continue`s, or `break`s to a label outside the site) as terminal
+`clear` and stopped there. A loop body and a `try` block are scanned with
+`CLEAR` as their continuation and hand back anything but `read` as "carry on
+past this statement", so a read placed after such a `try` in the same body
+was never seen: the scan went on past the loop, met a later store, and
+credited it as the redefinition. Rule (`scanFrom` in `match.ts`): when a
+statement ends the scan with `clear`, the rest of the list is still scanned
+(a sure top-level store still kills); if a read is reachable there the
+verdict is `read`, since the statement may fall through on another path.
+Two random-generator finds, both HBC 84/94 only (where try-tail moves the
+read out of the guarded `try`): a hoisted constant read after a for-of
+`continue`'s try region (gen1-1214, fixture
+`1121-loop-try-escape-hides-read`, printed `f(undefined, 0)`) and an
+entry-hoisted do-while bound after a `try` whose finally copy escapes
+(gen3-1214 seed 67, fixture `1140-loop-try-escape-hides-entry-read`). gen1
+first fixed it by rescanning a `clear` loop body / `try` block with fall-off
+counted as `dead`; land9-1214 kept only the `scanFrom` rule, which covers
+both fixtures and both unit tests (`tests/gate/passes/expr-rebuild.test.ts`,
+`tests/gate/passes/expr-rebuild-loop-escape-hides-read.test.ts`) with one
+mechanism. Construct-fixture outputs (all versions, passes on) are
+byte-identical apart from the new fixtures.

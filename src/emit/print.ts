@@ -394,7 +394,7 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
         out.push(`${p}${s.kind} ${s.name} = ${inc.operand}; ${inc.op}${s.name};`);
         return;
       }
-      out.push(`${p}${s.kind} ${s.name} = ${expr(s.value, ASSIGNMENT)};`);
+      out.push(`${p}${s.kind} ${s.name} = ${anonClassGuard(s.value, expr(s.value, ASSIGNMENT))};`);
       return;
     }
       return;
@@ -538,6 +538,15 @@ function incDecUpdate(target: Expr, value: Expr): { readonly name: string; reado
 }
 
 /** Renders `e`, parenthesised when its precedence is below `min`. */
+/** hunt8-1214 (fixture 1081): a nameless `class` expression assigned to (or
+ *  initialising) a plain identifier takes that identifier as its `.name` (JS
+ *  NamedEvaluation), but the Hermes constructor's name is "" (class-recover
+ *  leaves `name` null only for an empty or non-identifier name). `(0, class
+ *  {...})` is not an anonymous function definition, so it keeps "". */
+function anonClassGuard(value: Expr, printed: string): string {
+  return value.k === "class" && value.name === null ? `(0, ${printed})` : printed;
+}
+
 export function expr(e: Expr, min: number): string {
   const text = render(e);
   const wrapped = precedence(e) < min ? `(${text})` : text;
@@ -648,7 +657,7 @@ function render(e: Expr): string {
     case "assign": {
       const inc = incDecUpdate(e.target, e.value);
       if (inc !== null) return inc.operand === inc.name ? `${inc.op}${inc.name}` : `(${inc.name} = ${inc.operand}, ${inc.op}${inc.name})`;
-      return `${expr(e.target, MEMBER)} = ${expr(e.value, ASSIGNMENT)}`;
+      return `${expr(e.target, MEMBER)} = ${e.target.k === "ident" ? anonClassGuard(e.value, expr(e.value, ASSIGNMENT)) : expr(e.value, ASSIGNMENT)}`;
     }
     case "yield": // F25-1
       return e.arg === null ? (e.delegate ? "yield*" : "yield") : `yield${e.delegate ? "*" : ""} ${expr(e.arg, ASSIGNMENT)}`;

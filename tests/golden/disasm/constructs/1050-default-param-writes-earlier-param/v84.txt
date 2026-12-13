@@ -1,0 +1,92 @@
+; hbc2js disassembly of 1050-default-param-writes-earlier-param/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=4 strings=12 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000140 size=178
+  0000  DeclareGlobalVar     s11 "setsEarlier"
+  0005  DeclareGlobalVar     s8 "bumpsEarlier"
+  000a  DeclareGlobalVar     s7 "setsTwo"
+  000f  CreateEnvironment    r1
+  0011  CreateClosure        r2, r1, f1 "setsEarlier"
+  0016  GetGlobalObject      r0
+  0018  PutById              r0, r2, #c1, s11 "setsEarlier"
+  001e  CreateClosure        r2, r1, f2 "bumpsEarlier"
+  0023  PutById              r0, r2, #c2, s8 "bumpsEarlier"
+  0029  CreateClosure        r1, r1, f3 "setsTwo"
+  002e  PutById              r0, r1, #c3, s7 "setsTwo"
+  0034  TryGetById           r4, r0, #c1, s10 "print"
+  003a  GetByIdShort         r1, r0, #c2, s11 "setsEarlier"
+  003f  LoadConstUndefined   r3
+  0041  LoadConstUInt8       r6, 1
+  0044  Call2                r2, r1, r3, r6
+  0049  GetByIdShort         r5, r0, #c2, s11 "setsEarlier"
+  004e  LoadConstUInt8       r1, 2
+  0051  Call3                r1, r5, r3, r6, r1
+  0057  Call3                r1, r4, r3, r2, r1
+  005d  TryGetById           r4, r0, #c1, s10 "print"
+  0063  GetByIdShort         r1, r0, #c3, s8 "bumpsEarlier"
+  0068  Call2                r2, r1, r3, r6
+  006d  GetByIdShort         r5, r0, #c3, s8 "bumpsEarlier"
+  0072  LoadConstUInt8       r1, 5
+  0075  Call3                r1, r5, r3, r6, r1
+  007b  Call3                r1, r4, r3, r2, r1
+  0081  TryGetById           r2, r0, #c1, s10 "print"
+  0087  GetByIdShort         r1, r0, #c4, s7 "setsTwo"
+  008c  LoadConstString      r6, s4 "x"
+  0090  LoadConstString      r5, s5 "y"
+  0094  Call3                r1, r1, r3, r6, r5
+  009a  GetByIdShort         r4, r0, #c4, s7 "setsTwo"
+  009f  LoadConstString      r0, s3 "w"
+  00a3  Call4                r0, r4, r3, r6, r5, r0
+  00aa  Call3                r0, r2, r3, r1, r0
+  00b0  Ret                  r0
+
+function #1 "setsEarlier"  params=2 frame=4 env=0 flags=dbg  @0x000001f2 size=35
+  0000  LoadParam            r2, 1
+  0003  LoadParam            r1, 2
+  0006  LoadConstUInt8       r0, 3
+  0009  LoadConstUndefined   r3
+  000b  JStrictNotEqual      L1, r1, r3
+  000f  Mov                  r2, r0
+  0012  Mov                  r1, r2
+L1:
+  0015  LoadConstString      r0, s1 ":"
+  0019  Add                  r0, r2, r0
+  001d  Add                  r0, r0, r1
+  0021  Ret                  r0
+
+function #2 "bumpsEarlier"  params=2 frame=4 env=0 flags=dbg  @0x00000215 size=46
+  0000  LoadParam            r3, 1
+  0003  LoadParam            r1, 2
+  0006  LoadConstUndefined   r0
+  0008  Mov                  r2, r3
+  000b  JStrictNotEqual      L1, r1, r0
+  000f  LoadConstUInt8       r0, 10
+  0012  Add                  r3, r3, r0
+  0016  LoadConstUInt8       r0, 2
+  0019  Mul                  r1, r3, r0
+  001d  Mov                  r2, r3
+L1:
+  0020  LoadConstString      r0, s1 ":"
+  0024  Add                  r0, r2, r0
+  0028  Add                  r0, r0, r1
+  002c  Ret                  r0
+
+function #3 "setsTwo"  params=3 frame=14 env=0 flags=dbg  @0x00000243 size=64
+  0000  LoadParam            r3, 1
+  0003  LoadParam            r5, 2
+  0006  LoadParam            r0, 3
+  0009  LoadConstString      r4, s6 "z"
+  000d  LoadConstUndefined   r2
+  000f  Mov                  r1, r5
+  0012  JStrictNotEqual      L1, r0, r2
+  0016  Add                  r0, r5, r4
+  001a  Mov                  r3, r5
+  001d  Mov                  r1, r4
+L1:
+  0020  NewArray             r2, 3
+  0024  PutOwnByIndex        r2, r3, 0
+  0028  PutOwnByIndex        r2, r1, 1
+  002c  PutOwnByIndex        r2, r0, 2
+  0030  GetByIdShort         r1, r2, #c1, s9 "join"
+  0035  LoadConstString      r0, s0 ","
+  0039  Call2                r0, r1, r2, r0
+  003e  Ret                  r0

@@ -121,3 +121,17 @@ statement" site `default-params` needs, so it inherits the same miss:
 v98/v99 only. The trace-oracle verdict is unaffected (still valid,
 correct JS); this is a readability miss, not a correctness bug. Fixed by
 the same framework fix docs/BUGS.md asks for.
+
+**Header parameter count and `.length` (v84-v96, gen2-1214).** v<=96 counts
+the rest element in `paramCount`, but only when no default (or destructuring
+default) precedes it: the header counts parameters up to the first default,
+so `function f(a, b = 1, ...c)` has `paramCount = 2` (`this`, `a`) while
+`function f(a, ...c)` has 3. `src/emit/function.ts` therefore takes the
+rest element's index from the constant loaded right before the
+`copyRestArgs` call (the number of parameters before it) and emits
+`min(paramCount - 1, restIndex)` named parameters, which is the JS
+`Function.prototype.length` in both cases; the old "subtract one slot when
+`copyRestArgs` is present" dropped `a` and printed `length` 0. Fixture
+`1130-fn-length-default-before-rest`. (The v94/v96 Hermes VM itself reports
+the rest-inclusive count for `function f(a, ...c)`, i.e. 2; the decompiler
+follows the language, as it already did.)

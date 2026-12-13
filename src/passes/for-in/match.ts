@@ -17,7 +17,7 @@
 import type { Instruction } from "../tree.ts";
 import type { IterForm, Stmt, StructuredFunction } from "../../structure/ir.ts";
 import type { Match, PassContext } from "../types.ts";
-import { blocksOf, instructionsOf, items, registerLiveAfter, usesOf, writtenRegisters } from "../tree.ts";
+import { blocksOf, blocksPrintedOutside, instructionsOf, items, registerLiveAfter, usesOf, writtenRegisters } from "../tree.ts";
 
 export type LoopNode = Stmt & { readonly k: "loop" };
 export type IfNode = Stmt & { readonly k: "if" };
@@ -125,6 +125,13 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   // of the loop body via the *continue* edge and always report "live".
   const exit = fn.graph.cfg.blocks[bH]?.succs.find((s) => s.kind === "branch-taken")?.to;
   if (exit === undefined || registerLiveAfter(fn, exit, 0, k)) return no("P7-binding-live-after");
+
+  // P6b (hunt1-1214, fixture 1000): the head must be printed nowhere but in
+  // this loop. A generator's resume switch (hermesc v84-v96) jumps straight
+  // to `bH` after a yield in the body, so the structurer prints the head a
+  // second time outside the loop; that copy reads `idx` on from where the
+  // entry copy left it, which a hidden `for…in` enumerator never writes.
+  if (blocksPrintedOutside(fn.root, [node]).includes(bH)) return no("P6-head-printed-elsewhere");
 
   const form: IterForm = { kind: "for-in", cond: bH, at: "head", negate, iter: bH, setup: setup.block, close: [], binding: k, source: obj };
   const start = fn.graph.blocks[bH]?.block?.start ?? 0;
