@@ -708,6 +708,22 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     return true;
   };
 
+  /** `s` reduced to its one statement (a one-item `seq` unwrapped), else `undefined`. */
+  const soleOf = (s: IrStmt): IrStmt | undefined => {
+    const it = s.k === "seq" ? s.body : [s];
+    return it.length === 1 ? it[0] : undefined;
+  };
+  /** The for-in loop an `if` guard holds as one whole arm, when the guard is that loop's setup block. */
+  const nestedForInOf = (node: IrStmt): (IrStmt & { k: "loop" }) | undefined => {
+    if (node.k !== "if") return undefined;
+    for (const arm of [node.then, node.else]) {
+      const sole = soleOf(arm);
+      if (sole?.k === "loop" && sole.form?.kind === "for-in" && sole.form.setup === node.cfgBlock) return sole;
+    }
+    return undefined;
+  };
+  /** Nested for-in guards whose structurer leaf `block bS` `lowerItems` skipped (fixture 1150). */
+  const setupLeafSkipped = new Set<IrStmt>();
   /** A statement list; a block followed by a `for`-form loop hands its init slice to the loop. */
   const lowerItems = (list: readonly IrStmt[], out: Stmt[]): void => {
     // spec 21 §3 item 3: `form.setup`'s trailing `GetPNameList`/`IteratorBegin`
@@ -735,6 +751,19 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
             skip.add(i - 1);
           }
         }
+      }
+    }
+    // The nested for-in shape (gen4-1214, fixture 1150): `block bS; if bS
+    // { break } else { loop }` — the structurer's leaf `block bS` precedes the
+    // guard that holds the loop, and the `if` case below prints the trimmed
+    // setup itself. Printing the leaf too ran the setup (object literal and
+    // its calls) twice. The leaf is skipped here; the `if` case prints the
+    // whole block if the loop then fails to lower as a `for…in`.
+    for (const [i, it] of list.entries()) {
+      const prev = list[i - 1];
+      if (it.k === "if" && prev?.k === "block" && prev.cfgBlock === it.cfgBlock && nestedForInOf(it) !== undefined) {
+        skip.add(i - 1);
+        setupLeafSkipped.add(it);
       }
     }
     for (const [i, c] of list.entries()) {
@@ -878,28 +907,22 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
         // trimmed setup block, the for-in statement itself, and then the
         // other arm (the outer exit, `break L0` in every measured shape) —
         // never the `if` around it.
-        const soleItem = (s: IrStmt): IrStmt | undefined => {
-          const it = s.k === "seq" ? s.body : [s];
-          return it.length === 1 ? it[0] : undefined;
-        };
-        const thenSole = soleItem(node.then);
-        const elseSole = soleItem(node.else);
-        const iterLoop =
-          thenSole?.k === "loop" && thenSole.form?.kind === "for-in" && thenSole.form.setup === node.cfgBlock
-            ? thenSole
-            : elseSole?.k === "loop" && elseSole.form?.kind === "for-in" && elseSole.form.setup === node.cfgBlock
-              ? elseSole
-              : undefined;
+        const iterLoop = nestedForInOf(node);
+        const leafSkipped = setupLeafSkipped.has(node);
         if (iterLoop !== undefined) {
           const to = setupTrimPoint(node.cfgBlock, "for-in");
           if (to !== null) {
-            out.push(...lowerBlock(node.cfgBlock, { to }));
-            if (lowerIterLoop(iterLoop as IrStmt & { k: "loop" }, iterLoop.form as IterForm, out)) {
-              lowerTree(iterLoop === thenSole ? node.else : node.then, out);
+            const pre = lowerBlock(node.cfgBlock, { to });
+            const loopOut: Stmt[] = [];
+            if (lowerIterLoop(iterLoop as IrStmt & { k: "loop" }, iterLoop.form as IterForm, loopOut)) {
+              out.push(...pre, ...loopOut);
+              lowerTree(iterLoop === soleOf(node.then) ? node.else : node.then, out);
               return;
             }
+            if (!leafSkipped) out.push(...pre);
           }
         }
+        if (leafSkipped) out.push(...lowerBlock(node.cfgBlock));
         const then: Stmt[] = [];
         const els: Stmt[] = [];
         lowerTree(node.then, then);

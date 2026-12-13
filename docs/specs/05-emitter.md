@@ -295,7 +295,12 @@ function before lowering:
   join of two different literals resolves to nothing. Blocks still ⊤ at the
   fixpoint are unreachable through normal edges and finalise as empty, and an
   exception-handler entry always starts empty (a throw can arrive from anywhere
-  in the region).
+  in the region). Because exception edges are not CFG successors, every handler
+  entry is also *seeded* into the worklist alongside the function entry; without
+  that, a catch body reachable only through its handler stayed ⊤ past its first
+  block, and an object literal in a catch with a branch between its slot writes
+  (`{ p: a, q: (t() && x) }`) raised `E_EMIT_UNSUPPORTED` (gen5-1214 seed 272,
+  fixture 1152).
 * **Transfer.** A `NewObjectWithBuffer`/`…Long`/`…AndParent` sets its
   destination's shape; `Mov`/`MovLong` copies the source's (same object, same
   hidden class); any other write to a register drops it.

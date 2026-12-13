@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
@@ -66,5 +66,29 @@ test("fu013: setup-vm 98 note is consistent: states the v96 source-mode route wi
     assert.doesNotMatch(r.stderr, /still works/);
   } finally {
     rmSync(xdg, { recursive: true, force: true });
+  }
+});
+
+test("helpfix-1214: `help <cmd>` exits 0 and equals `<cmd> --help` for EVERY dispatchable command", () => {
+  const src = readFileSync(CLI, "utf8");
+  const cmds = [...new Set([...src.matchAll(/argv\[0\] === "([a-z][a-z0-9-]*)"/g)].map((m) => m[1] as string))].filter((c) => c !== "help");
+  assert.ok(cmds.length >= 25, `found only ${cmds.length} dispatchable commands`);
+  for (const cmd of cmds) {
+    const h = run(["help", cmd]);
+    assert.equal(h.status, 0, `help ${cmd}: ${h.stderr}`);
+    const d = run([cmd, "--help"]);
+    assert.equal(h.stdout, d.stdout, `help ${cmd} differs from ${cmd} --help`);
+  }
+});
+
+test("helpfix-1214: `--help` and `-h` exit 0 with usage for EVERY dispatchable command", () => {
+  const src = readFileSync(CLI, "utf8");
+  const cmds = [...new Set([...src.matchAll(/argv\[0\] === "([a-z][a-z0-9-]*)"/g)].map((m) => m[1] as string))].filter((c) => c !== "help");
+  for (const cmd of cmds) {
+    for (const flag of ["--help", "-h"]) {
+      const r = run([cmd, flag]);
+      assert.equal(r.status, 0, `${cmd} ${flag}: ${r.stderr}`);
+      assert.ok(r.stdout.length > 20, `${cmd} ${flag} printed nothing`);
+    }
   }
 });

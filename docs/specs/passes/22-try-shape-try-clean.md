@@ -208,6 +208,16 @@ same register does not rescue a read before it — a single read anywhere in the
 handler refuses the annotation. Nested functions cannot see a register, so no
 closure clause is needed.
 
+The binding also stays when the catch register is read after the handler
+(the forward liveness walk over normal and exception edges added by the
+2026-11-26 sweep). At HBC 84-96 that walk also follows each `SaveGenerator`
+to its resume block (gen4-1214, fixture 1151): a generator's `finally` that
+yields catches the exception into a register and rethrows it only after
+resuming, and the resume arrives through the resume switch, not a CFG edge.
+Without the virtual edge the walk printed `catch { }` and the generator
+rethrew a stale register. The other 98 try/generator construct fixtures
+decompile byte-identically.
+
 Refusals (each a distinct, counted `abandoned` reason): `already-annotated`,
 `no-structured-context`, `dispatch-nest`, `region-missing`,
 `over-reach-can-throw`, `handler-reads-catch-register`, and `nothing-to-say`
