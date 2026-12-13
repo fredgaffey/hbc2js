@@ -1,0 +1,514 @@
+; hbc2js disassembly of 840-destructure-default-throw-open/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=13 strings=32 globalCodeIndex=0
+function #0 "global"  params=1 frame=21 env=0 flags=dbg,overflowed  @0x00000300 size=514
+  0000  DeclareGlobalVar     s13 "logged"
+  0005  DeclareGlobalVar     s10 "boom"
+  000a  DeclareGlobalVar     s16 "attempt"
+  000f  DeclareGlobalVar     s22 "callDefault"
+  0014  DeclareGlobalVar     s25 "getDefault"
+  0019  DeclareGlobalVar     s27 "newDefault"
+  001e  DeclareGlobalVar     s21 "literalDefault"
+  0023  DeclareGlobalVar     s24 "firstLiteral"
+  0028  GetGlobalObject      r3
+  002a  LoadConstUndefined   r2
+  002c  CreateClosure        r4, r2, f1 "logged"
+  0031  PutByIdLoose         r3, r4, #c0, s13 "logged"
+  0037  CreateClosure        r4, r2, f2 "boom"
+  003c  PutByIdLoose         r3, r4, #c1, s10 "boom"
+  0042  CreateClosure        r4, r2, f3 "attempt"
+  0047  PutByIdLoose         r3, r4, #c2, s16 "attempt"
+  004d  CreateClosure        r4, r2, f4 "callDefault"
+  0052  PutByIdLoose         r3, r4, #c3, s22 "callDefault"
+  0058  CreateClosure        r4, r2, f5 "getDefault"
+  005d  PutByIdLoose         r3, r4, #c4, s25 "getDefault"
+  0063  CreateClosure        r4, r2, f6 "newDefault"
+  0068  PutByIdLoose         r3, r4, #c5, s27 "newDefault"
+  006e  CreateClosure        r4, r2, f7 "literalDefault"
+  0073  PutByIdLoose         r3, r4, #c6, s21 "literalDefault"
+  0079  CreateClosure        r4, r2, f8 "firstLiteral"
+  007e  PutByIdLoose         r3, r4, #c7, s24 "firstLiteral"
+  0084  TryGetById           r5, r3, #c0, s30 "print"
+  008a  GetByIdShort         r7, r3, #c1, s16 "attempt"
+  008f  GetByIdShort         r6, r3, #c2, s22 "callDefault"
+  0094  GetByIdShort         r4, r3, #c3, s13 "logged"
+  0099  LoadConstUInt8       r0, 3
+  009c  Call2                r4, r4, r2, r0
+  00a1  Call3                r4, r7, r2, r6, r4
+  00a7  Call2                r4, r5, r2, r4
+  00ac  TryGetById           r5, r3, #c0, s30 "print"
+  00b2  GetByIdShort         r7, r3, #c1, s16 "attempt"
+  00b7  GetByIdShort         r6, r3, #c2, s22 "callDefault"
+  00bc  NewArrayWithBuffer   r4, 3, 3, lit@0x0000
+  00c4  Call3                r4, r7, r2, r6, r4
+  00ca  Call2                r4, r5, r2, r4
+  00cf  TryGetById           r5, r3, #c0, s30 "print"
+  00d5  GetByIdShort         r8, r3, #c1, s16 "attempt"
+  00da  GetByIdShort         r7, r3, #c4, s25 "getDefault"
+  00df  GetByIdShort         r4, r3, #c3, s13 "logged"
+  00e4  Call2                r6, r4, r2, r0
+  00e9  NewObject            r4
+  00eb  Call4                r4, r8, r2, r7, r6, r4
+  00f2  Call2                r4, r5, r2, r4
+  00f7  TryGetById           r5, r3, #c0, s30 "print"
+  00fd  GetByIdShort         r8, r3, #c1, s16 "attempt"
+  0102  GetByIdShort         r7, r3, #c4, s25 "getDefault"
+  0107  NewArrayWithBuffer   r6, 3, 1, lit@0x000d
+  010f  DefineOwnByIndex     r6, r2, 1
+  0113  DefineOwnByIndex     r6, r0, 2
+  0117  NewObjectWithBuffer  r4, sh0(numProps=1), lit@0x0012
+  011d  NewObjectWithBuffer  r9, sh1(numProps=1), lit@0x0013
+  0123  PutOwnBySlotIdx      r4, r9, 0
+  0127  Call4                r4, r8, r2, r7, r6, r4
+  012e  Call2                r4, r5, r2, r4
+  0133  TryGetById           r5, r3, #c0, s30 "print"
+  0139  GetByIdShort         r7, r3, #c1, s16 "attempt"
+  013e  GetByIdShort         r6, r3, #c5, s27 "newDefault"
+  0143  GetByIdShort         r4, r3, #c3, s13 "logged"
+  0148  Call2                r4, r4, r2, r0
+  014d  LoadConstUInt8       r1, 5
+  0150  Call4                r4, r7, r2, r6, r4, r1
+  0157  Call2                r4, r5, r2, r4
+  015c  TryGetById           r5, r3, #c0, s30 "print"
+  0162  GetByIdShort         r8, r3, #c1, s16 "attempt"
+  0167  GetByIdShort         r7, r3, #c5, s27 "newDefault"
+  016c  NewArrayWithBuffer   r6, 2, 1, lit@0x000d
+  0174  DefineOwnByIndex     r6, r2, 1
+  0178  CreateClosure        r4, r2, f9 "K"
+  017d  Call4                r4, r8, r2, r7, r6, r4
+  0184  Call2                r4, r5, r2, r4
+  0189  TryGetById           r5, r3, #c0, s30 "print"
+  018f  GetByIdShort         r6, r3, #c6, s21 "literalDefault"
+  0194  GetByIdShort         r4, r3, #c3, s13 "logged"
+  0199  Call2                r4, r4, r2, r0
+  019e  Call2                r4, r6, r2, r4
+  01a3  Call2                r4, r5, r2, r4
+  01a8  TryGetById           r5, r3, #c0, s30 "print"
+  01ae  GetByIdShort         r6, r3, #c6, s21 "literalDefault"
+  01b3  NewArrayWithBuffer   r4, 1, 1, lit@0x000d
+  01bb  Call2                r4, r6, r2, r4
+  01c0  Call2                r4, r5, r2, r4
+  01c5  TryGetById           r5, r3, #c0, s30 "print"
+  01cb  GetByIdShort         r6, r3, #c7, s24 "firstLiteral"
+  01d0  GetByIdShort         r4, r3, #c3, s13 "logged"
+  01d5  LoadConstUInt8       r0, 1
+  01d8  Call2                r4, r4, r2, r0
+  01dd  Call2                r4, r6, r2, r4
+  01e2  Call2                r4, r5, r2, r4
+  01e7  TryGetById           r4, r3, #c0, s30 "print"
+  01ed  GetByIdShort         r5, r3, #c7, s24 "firstLiteral"
+  01f2  NewArray             r3, 0
+  01f6  Call2                r3, r5, r2, r3
+  01fb  Call2                r3, r4, r2, r3
+  0200  Ret                  r3
+
+function #1 "logged"  params=2 frame=4 env=0 flags=dbg,overflowed  @0x00000502 size=43
+  0000  CreateFunctionEnvironment r2, 2
+  0003  LoadParam            r1, 1
+  0006  StoreToEnvironment   r2, 0, r1
+  000a  LoadConstZero        r0
+  000c  StoreNPToEnvironment r2, 1, r0
+  0010  NewObject            r1
+  0012  GetGlobalObject      r3
+  0014  TryGetById           r3, r3, #c0, s12 "Symbol"
+  001a  GetByIdShort         r3, r3, #c1, s26 "iterator"
+  001f  CreateClosure        r2, r2, f10 ""
+  0024  DefineOwnByVal       r1, r2, r3, 1
+  0029  Ret                  r1
+
+function #2 "boom"  params=1 frame=12 env=0 flags=dbg,overflowed  @0x0000052d size=29
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c0, s17 "Error"
+  0008  CreateThisForNew     r1, r2, 1
+  000c  LoadConstString      r3, s10 "boom"
+  0010  Mov                  r4, r1
+  0013  Construct            r0, r2, 2
+  0017  SelectObject         r0, r1, r0
+  001b  Throw                r0
+
+function #3 "attempt"  params=4 frame=14 env=0 flags=exc,dbg,overflowed  @0x0000054a size=41
+  .try T1..T2 -> L1 ; handler 0
+T1:
+  0000  LoadParam            r3, 1
+  0003  LoadParam            r2, 2
+  0006  LoadParam            r1, 3
+  0009  LoadConstUndefined   r0
+  000b  Call3                r0, r3, r0, r2, r1
+T2:
+  0011  Ret                  r0
+L1:
+  0013  Catch                r0
+  0015  GetByIdShort         r0, r0, #c0, s23 "constructor"
+  001a  GetByIdShort         r1, r0, #c1, s19 "name"
+  001f  LoadConstString      r0, s9 "threw "
+  0023  Add                  r0, r0, r1
+  0027  Ret                  r0
+
+function #4 "callDefault"  params=2 frame=17 env=0 flags=exc,dbg,overflowed  @0x00000573 size=173
+  .try T1..T2 -> L4 ; handler 0
+  0000  LoadParam            r5, 1
+  0003  IteratorBegin        r0, r5
+  0006  LoadConstUndefined   r7
+  0008  LoadConstUndefined   r1
+  000a  Mov                  r2, r5
+  000d  IteratorNext         r2, r0, r2
+  0011  Mov                  r3, r0
+  0014  StrictEq             r4, r3, r7
+  0018  JmpTrue              L1, r4
+  001b  Mov                  r1, r2
+L1:
+  001e  Mov                  r2, r1
+  0021  LoadConstUndefined   r1
+  0023  JmpTrue              L2, r4
+  0026  Mov                  r3, r5
+  0029  IteratorNext         r8, r0, r3
+  002d  Mov                  r3, r0
+  0030  StrictEq             r3, r3, r7
+  0034  Mov                  r6, r3
+  0037  JmpTrue              L3, r6
+  003a  Mov                  r1, r8
+  003d  Mov                  r4, r3
+L2:
+  0040  Mov                  r3, r1
+  0043  Mov                  r6, r4
+  0046  Mov                  r4, r6
+  0049  JStrictNotEqual      L6, r3, r7
+T1:
+L3:
+  004d  GetGlobalObject      r3
+  004f  GetByIdShort         r3, r3, #c0, s10 "boom"
+  0054  Call1                r1, r3, r7
+  0058  Mov                  r4, r6
+  005b  Jmp                  L6
+T2:
+L4:
+  005d  Catch                r3
+  005f  JmpTrue              L5, r6
+  0062  Mov                  r6, r0
+  0065  IteratorClose        r6, 1
+L5:
+  0068  Throw                r3
+L6:
+  006a  Mov                  r3, r1
+  006d  LoadConstUndefined   r1
+  006f  JmpTrue              L7, r4
+  0072  IteratorNext         r6, r0, r5
+  0076  Mov                  r5, r0
+  0079  StrictEq             r5, r5, r7
+  007d  Mov                  r4, r5
+  0080  JmpTrue              L7, r5
+  0083  Mov                  r1, r6
+  0086  Mov                  r4, r5
+L7:
+  0089  JmpTrue              L8, r4
+  008c  IteratorClose        r0, 0
+L8:
+  008f  LoadConstString      r0, s3 "call "
+  0093  Add                  r0, r0, r2
+  0097  LoadConstString      r2, s1 ":"
+  009b  AddS                 r0, r0, r2
+  009f  Add                  r0, r0, r3
+  00a3  AddS                 r0, r0, r2
+  00a7  Add                  r0, r0, r1
+  00ab  Ret                  r0
+
+function #5 "getDefault"  params=3 frame=9 env=0 flags=exc,dbg,overflowed  @0x00000620 size=175
+  .try T1..T2 -> L4 ; handler 0
+  0000  LoadParam            r5, 1
+  0003  IteratorBegin        r0, r5
+  0006  LoadConstUndefined   r7
+  0008  LoadConstUndefined   r1
+  000a  Mov                  r2, r5
+  000d  IteratorNext         r2, r0, r2
+  0011  Mov                  r3, r0
+  0014  StrictEq             r4, r3, r7
+  0018  JmpTrue              L1, r4
+  001b  Mov                  r1, r2
+L1:
+  001e  Mov                  r2, r1
+  0021  LoadConstUndefined   r1
+  0023  JmpTrue              L2, r4
+  0026  Mov                  r3, r5
+  0029  IteratorNext         r8, r0, r3
+  002d  Mov                  r3, r0
+  0030  StrictEq             r3, r3, r7
+  0034  Mov                  r6, r3
+  0037  JmpTrue              L3, r6
+  003a  Mov                  r1, r8
+  003d  Mov                  r4, r3
+L2:
+  0040  Mov                  r3, r1
+  0043  Mov                  r6, r4
+  0046  Mov                  r4, r6
+  0049  JStrictNotEqual      L6, r3, r7
+T1:
+L3:
+  004d  LoadParam            r3, 2
+  0050  GetByIdShort         r3, r3, #c0, s11 "missing"
+  0055  GetByIdShort         r1, r3, #c1, s29 "x"
+  005a  Mov                  r4, r6
+  005d  Jmp                  L6
+T2:
+L4:
+  005f  Catch                r3
+  0061  JmpTrue              L5, r6
+  0064  Mov                  r6, r0
+  0067  IteratorClose        r6, 1
+L5:
+  006a  Throw                r3
+L6:
+  006c  Mov                  r3, r1
+  006f  LoadConstUndefined   r1
+  0071  JmpTrue              L7, r4
+  0074  IteratorNext         r6, r0, r5
+  0078  Mov                  r5, r0
+  007b  StrictEq             r5, r5, r7
+  007f  Mov                  r4, r5
+  0082  JmpTrue              L7, r5
+  0085  Mov                  r1, r6
+  0088  Mov                  r4, r5
+L7:
+  008b  JmpTrue              L8, r4
+  008e  IteratorClose        r0, 0
+L8:
+  0091  LoadConstString      r0, s5 "get "
+  0095  Add                  r0, r0, r2
+  0099  LoadConstString      r2, s1 ":"
+  009d  AddS                 r0, r0, r2
+  00a1  Add                  r0, r0, r3
+  00a5  AddS                 r0, r0, r2
+  00a9  Add                  r0, r0, r1
+  00ad  Ret                  r0
+
+function #6 "newDefault"  params=3 frame=20 env=0 flags=exc,dbg,overflowed  @0x000006cf size=191
+  .try T1..T2 -> L4 ; handler 0
+  0000  LoadParam            r5, 1
+  0003  IteratorBegin        r2, r5
+  0006  LoadConstUndefined   r7
+  0008  LoadConstUndefined   r1
+  000a  Mov                  r0, r5
+  000d  IteratorNext         r0, r2, r0
+  0011  Mov                  r3, r2
+  0014  StrictEq             r4, r3, r7
+  0018  JmpTrue              L1, r4
+  001b  Mov                  r1, r0
+L1:
+  001e  Mov                  r3, r1
+  0021  LoadConstUndefined   r1
+  0023  JmpTrue              L2, r4
+  0026  Mov                  r0, r5
+  0029  IteratorNext         r8, r2, r0
+  002d  Mov                  r0, r2
+  0030  StrictEq             r0, r0, r7
+  0034  Mov                  r6, r0
+  0037  JmpTrue              L3, r6
+  003a  Mov                  r1, r8
+  003d  Mov                  r4, r0
+L2:
+  0040  Mov                  r0, r1
+  0043  Mov                  r6, r4
+  0046  Mov                  r4, r6
+  0049  JStrictNotEqual      L6, r0, r7
+T1:
+L3:
+  004d  LoadParam            r0, 2
+  0050  CreateThisForNew     r8, r0, 0
+  0054  Mov                  r12, r8
+  0057  Construct            r0, r0, 1
+  005b  SelectObject         r1, r8, r0
+  005f  Mov                  r4, r6
+  0062  Jmp                  L6
+T2:
+L4:
+  0064  Catch                r0
+  0066  JmpTrue              L5, r6
+  0069  Mov                  r6, r2
+  006c  IteratorClose        r6, 1
+L5:
+  006f  Throw                r0
+L6:
+  0071  Mov                  r0, r1
+  0074  LoadConstUndefined   r1
+  0076  JmpTrue              L7, r4
+  0079  IteratorNext         r6, r2, r5
+  007d  Mov                  r5, r2
+  0080  StrictEq             r5, r5, r7
+  0084  Mov                  r4, r5
+  0087  JmpTrue              L7, r5
+  008a  Mov                  r1, r6
+  008d  Mov                  r4, r5
+L7:
+  0090  JmpTrue              L8, r4
+  0093  IteratorClose        r2, 0
+L8:
+  0096  LoadConstString      r2, s8 "new "
+  009a  Add                  r4, r2, r3
+  009e  GetGlobalObject      r2
+  00a0  TryGetById           r2, r2, #c1, s20 "HermesInternal"
+  00a6  GetByIdShort         r3, r2, #c2, s15 "concat"
+  00ab  LoadConstString      r2, s1 ":"
+  00af  TypeOf               r0, r0
+  00b2  Call4                r0, r3, r4, r2, r0, r2
+  00b9  Add                  r0, r0, r1
+  00bd  Ret                  r0
+
+function #7 "literalDefault"  params=2 frame=9 env=0 flags=exc,dbg,overflowed  @0x0000078e size=165
+  .try T1..T2 -> L4 ; handler 0
+  0000  LoadParam            r5, 1
+  0003  IteratorBegin        r0, r5
+  0006  LoadConstUndefined   r7
+  0008  LoadConstUndefined   r1
+  000a  Mov                  r2, r5
+  000d  IteratorNext         r2, r0, r2
+  0011  Mov                  r3, r0
+  0014  StrictEq             r4, r3, r7
+  0018  JmpTrue              L1, r4
+  001b  Mov                  r1, r2
+L1:
+  001e  Mov                  r2, r1
+  0021  LoadConstUndefined   r1
+  0023  JmpTrue              L2, r4
+  0026  Mov                  r3, r5
+  0029  IteratorNext         r8, r0, r3
+  002d  Mov                  r3, r0
+  0030  StrictEq             r3, r3, r7
+  0034  Mov                  r6, r3
+  0037  JmpTrue              L3, r6
+  003a  Mov                  r1, r8
+  003d  Mov                  r4, r3
+L2:
+  0040  Mov                  r3, r1
+  0043  Mov                  r6, r4
+  0046  Mov                  r4, r6
+  0049  JStrictNotEqual      L6, r3, r7
+T1:
+L3:
+  004d  LoadConstUInt8       r1, 7
+  0050  Mov                  r4, r6
+  0053  Jmp                  L6
+T2:
+L4:
+  0055  Catch                r3
+  0057  JmpTrue              L5, r6
+  005a  Mov                  r6, r0
+  005d  IteratorClose        r6, 1
+L5:
+  0060  Throw                r3
+L6:
+  0062  Mov                  r3, r1
+  0065  LoadConstUndefined   r1
+  0067  JmpTrue              L7, r4
+  006a  IteratorNext         r6, r0, r5
+  006e  Mov                  r5, r0
+  0071  StrictEq             r5, r5, r7
+  0075  Mov                  r4, r5
+  0078  JmpTrue              L7, r5
+  007b  Mov                  r1, r6
+  007e  Mov                  r4, r5
+L7:
+  0081  JmpTrue              L8, r4
+  0084  IteratorClose        r0, 0
+L8:
+  0087  LoadConstString      r0, s7 "lit "
+  008b  Add                  r0, r0, r2
+  008f  LoadConstString      r2, s1 ":"
+  0093  AddS                 r0, r0, r2
+  0097  Add                  r0, r0, r3
+  009b  AddS                 r0, r0, r2
+  009f  Add                  r0, r0, r1
+  00a3  Ret                  r0
+
+function #8 "firstLiteral"  params=2 frame=8 env=0 flags=exc,dbg,overflowed  @0x00000833 size=113
+  .try T1..T2 -> L5 ; handler 0
+  0000  LoadParam            r5, 1
+  0003  IteratorBegin        r1, r5
+  0006  LoadConstUndefined   r7
+  0008  LoadConstUndefined   r3
+  000a  Mov                  r0, r5
+  000d  IteratorNext         r0, r1, r0
+  0011  Mov                  r2, r1
+  0014  StrictEq             r2, r2, r7
+  0018  JmpTrue              L1, r2
+  001b  Mov                  r3, r0
+  001e  JStrictNotEqual      L2, r0, r7
+T1:
+L1:
+  0022  LoadConstString      r3, s29 "x"
+T2:
+L2:
+  0026  Mov                  r4, r3
+  0029  LoadConstUndefined   r3
+  002b  Mov                  r0, r2
+  002e  JmpTrue              L3, r0
+  0031  IteratorNext         r6, r1, r5
+  0035  Mov                  r5, r1
+  0038  StrictEq             r5, r5, r7
+  003c  Mov                  r0, r5
+  003f  JmpTrue              L3, r5
+  0042  Mov                  r3, r6
+  0045  Mov                  r0, r5
+L3:
+  0048  JmpTrue              L4, r0
+  004b  Mov                  r0, r1
+  004e  IteratorClose        r0, 0
+L4:
+  0051  LoadConstString      r0, s4 "first "
+  0055  Add                  r4, r0, r4
+  0059  LoadConstString      r0, s1 ":"
+  005d  AddS                 r0, r4, r0
+  0061  Add                  r0, r0, r3
+  0065  Ret                  r0
+L5:
+  0067  Catch                r0
+  0069  JmpTrue              L6, r2
+  006c  IteratorClose        r1, 1
+L6:
+  006f  Throw                r0
+
+function #9 "K"  params=1 frame=1 env=0 flags=none  @0x000008a4 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #10 ""  params=1 frame=3 env=0 flags=nc  @0x000008a8 size=29
+  0000  GetParentEnvironment r1, 0
+  0003  NewObjectWithBuffer  r0, sh2(numProps=2), lit@0x0018
+  0009  CreateClosure        r2, r1, f11 "next"
+  000e  PutOwnBySlotIdx      r0, r2, 0
+  0012  CreateClosure        r1, r1, f12 "return"
+  0017  PutOwnBySlotIdx      r0, r1, 1
+  001b  Ret                  r0
+
+function #11 "next"  params=1 frame=16 env=0 flags=dbg,overflowed,nc  @0x000008c5 size=84
+  0000  GetParentEnvironment r4, 0
+  0003  LoadFromEnvironment  r1, r4, 1
+  0007  LoadConstUInt8       r0, 1
+  000a  AddN                 r0, r1, r0
+  000e  StoreNPToEnvironment r4, 1, r0
+  0012  GetGlobalObject      r3
+  0014  TryGetById           r5, r3, #c0, s30 "print"
+  001a  LoadFromEnvironment  r0, r4, 1
+  001e  LoadConstString      r3, s28 "next"
+  0022  LoadConstUndefined   r2
+  0024  Call3                r3, r5, r2, r3, r0
+  002a  LoadFromEnvironment  r0, r4, 1
+  002e  LoadConstUInt8       r1, 2
+  0031  JStrictEqual         L1, r0, r1
+  0035  LoadConstUInt8       r1, 10
+  0038  MulN                 r2, r0, r1
+L1:
+  003c  NewObjectWithBuffer  r3, sh3(numProps=2), lit@0x0018
+  0042  PutOwnBySlotIdx      r3, r2, 0
+  0046  LoadFromEnvironment  r4, r4, 0
+  004a  Greater              r2, r0, r4
+  004e  PutOwnBySlotIdx      r3, r2, 1
+  0052  Ret                  r3
+
+function #12 "return"  params=1 frame=14 env=0 flags=dbg,overflowed,nc  @0x00000919 size=31
+  0000  GetGlobalObject      r2
+  0002  TryGetById           r3, r2, #c0, s30 "print"
+  0008  GetParentEnvironment r2, 0
+  000b  LoadFromEnvironment  r0, r2, 1
+  000f  LoadConstString      r2, s18 "return"
+  0013  LoadConstUndefined   r1
+  0015  Call3                r2, r3, r1, r2, r0
+  001b  NewObject            r2
+  001d  Ret                  r2
