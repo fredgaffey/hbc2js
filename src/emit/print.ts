@@ -219,6 +219,11 @@ function countNewlines(s: string): number {
  *  point (`printProgram`) switches it off for its duration. */
 let plainLineMemo: WeakMap<Stmt, { readonly depth: number; readonly lines: readonly string[] }> | undefined;
 const plainLineMemoStore = new WeakMap<Stmt, { readonly depth: number; readonly lines: readonly string[] }>();
+let plainLineMisses = 0;
+/** Counted work: statements `printParseCheckSource` printed afresh (memo misses, the wrapper included). */
+export function _plainLineMissesForTests(): number {
+  return plainLineMisses;
+}
 
 /** The exact text `printProgram` returns for the stage-B parse guard's
  *  throwaway wrapper `function _hbc2js_parses_check() { …stmts }` under
@@ -380,6 +385,7 @@ function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): v
       return;
     }
   }
+  if (memo !== undefined) plainLineMisses++;
   const start = out.length;
   const saved = curDepth;
   curDepth = depth;

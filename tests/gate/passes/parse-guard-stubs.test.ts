@@ -188,3 +188,78 @@ test("F3 t-shadow: HBC2JS_PARSE_STUB_SHADOW=1 cross-checks every stubbed verdict
     assert.equal(parses([call("w"), { k: "break", label: "L" }, f]), false);
   });
 });
+
+// --- review-p1f3 follow-ups (F1/F3/F4/F5) ---
+
+const tmpl = (...quasis: string[]): Expr => ({ k: "template", quasis, exprs: quasis.slice(1).map((_, i) => id(`t${i}`)) });
+const fullVerdict = (stmts: readonly Stmt[]): boolean => withEnv("HBC2JS_PARSE_STUBS", "0", () => parses(stmts.slice()));
+
+test("F3 review F1: a malformed template quasi cannot pair a backtick across a stubbed body", () => {
+  // Reviewer's worked example: call 1 records F's body; call 2 prints
+  // [S, F, C] with S = y = <template quasis ["`"]> and C a comment "`;".
+  // Stubbed, the template opened in S closes at C's backtick and the text
+  // parses; in full it closes at the first backtick of F's body and fails.
+  const f: Stmt = { k: "func", name: "f", params: [], body: [{ k: "expr", expr: { k: "assign", target: id("x"), value: tmpl("a") } as Expr }] };
+  assert.equal(parses([f]), true);
+  const s: Stmt = { k: "expr", expr: { k: "assign", target: id("y"), value: tmpl("`") } as Expr };
+  const c: Stmt = { k: "comment", text: "`;" };
+  const full = fullVerdict([s, f, c]);
+  assert.equal(full, false, "the full text must not parse");
+  assert.equal(parses([s, f, c]), full, "stubbed and full verdicts must agree");
+});
+
+test("F3 review F1: unsafe quasi, string literal and regex texts disable stubbing", async () => {
+  const { _stubSubstitutionsForTests } = await import("../../../src/passes/parse-stub.ts");
+  const body: readonly Stmt[] = [call("inner")];
+  const f = exprStmt(fnExpr([], body));
+  assert.equal(parses([f]), true);
+  const n0 = _stubSubstitutionsForTests();
+  assert.equal(parses([call("ok1"), f]), true);
+  assert.ok(_stubSubstitutionsForTests() > n0, "a plain tree is stubbed");
+  const unsafe: Expr[] = [tmpl("${"), tmpl("a\\\\`"), lit('"a\nb"'), lit("'unterminated"), { k: "regex", pattern: "a b", flags: "" }];
+  for (const e of unsafe) {
+    const n = _stubSubstitutionsForTests();
+    parses([{ k: "expr", expr: e }, f]);
+    assert.equal(_stubSubstitutionsForTests(), n, `no stub next to ${JSON.stringify(e)}`);
+  }
+  const n1 = _stubSubstitutionsForTests();
+  assert.equal(parses([{ k: "expr", expr: tmpl("a\\`b\\${c") }, f]), true);
+  assert.ok(_stubSubstitutionsForTests() > n1, "escaped backtick and ${ are safe");
+});
+
+test("F3 review F3: a statement holding a stubbed function expression keeps its identity across calls", async () => {
+  const { _plainLineMissesForTests } = await import("../../../src/emit/print.ts");
+  const body: readonly Stmt[] = Array.from({ length: 20 }, (_, j) => call(`g${j}`));
+  const f = exprStmt(fnExpr(ps("a"), body));
+  const tail = call("tail");
+  assert.equal(parses([call("h0"), f, tail]), true); // records f's body
+  assert.equal(parses([call("h1"), f, tail]), true); // first reduction of f
+  // Shadow mode off: its full-text print is a second wrapper miss.
+  const misses = withEnv("HBC2JS_PARSE_STUB_SHADOW", undefined, () => {
+    const m0 = _plainLineMissesForTests();
+    assert.equal(parses([call("h2"), f, tail]), true);
+    return _plainLineMissesForTests() - m0;
+  });
+  // The wrapper (fresh per call) and the changed head only: f's reduced
+  // statement and tail are memo hits.
+  assert.equal(misses, 2);
+});
+
+test("F3 review F4: HBC2JS_PARSE_STUBS=0 records nothing either", () => {
+  const body: readonly Stmt[] = [call("off")];
+  withEnv("HBC2JS_PARSE_STUBS", "0", () => assert.equal(parses([exprStmt(fnExpr([], body))]), true));
+  assert.equal(_okBodiesHasForTests(body), false);
+});
+
+test("F3 review F5: the stub description names the stubbed functions", async () => {
+  const { stubKnown, describeLastStubs } = await import("../../../src/passes/parse-stub.ts");
+  const body: readonly Stmt[] = [call("named")];
+  const f = exprStmt(fnExpr([], body, { name: "namedFn" }));
+  const g: Stmt = { k: "func", name: "declFn", params: [], body };
+  assert.equal(parses([f, g]), true);
+  assert.notEqual(stubKnown([call("x"), f, g]), undefined);
+  const d = describeLastStubs();
+  assert.match(d, /2 stub/);
+  assert.match(d, /namedFn/);
+  assert.match(d, /declFn/);
+});

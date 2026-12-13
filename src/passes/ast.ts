@@ -14,7 +14,7 @@ import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Expr, Param, Stmt } from "../emit/ast.ts";
 import { expr as printExprAt, printParseCheckSource } from "../emit/print.ts";
-import { recordVerified, stubKnown } from "./parse-stub.ts";
+import { describeLastStubs, recordVerified, stubKnown } from "./parse-stub.ts";
 import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } from "./types.ts";
 
 // F8 gap (spec `docs/specs/passes/02-expr-rebuild.md`): a stage-B rung's
@@ -1252,17 +1252,18 @@ export function parses(stmts: readonly Stmt[]): boolean {
   // exact verdict context print as their directive prologue only.
   // `HBC2JS_PARSE_STUBS=0` turns it off; `HBC2JS_PARSE_STUB_SHADOW=1` also
   // parses the full text and fails loudly on any verdict difference.
-  const reduced = process.env.HBC2JS_PARSE_STUBS === "0" ? stmts : stubKnown(stmts);
+  const stubsOn = process.env.HBC2JS_PARSE_STUBS !== "0";
+  const reduced = stubsOn ? stubKnown(stmts) : stmts;
   // Byte-identical to `printProgram` of the same wrapper, with unchanged
   // statements' lines reused across calls (parseguard-1214).
   const src = printParseCheckSource(reduced);
   parseCalls++;
   parseBytes += src.length;
   const ok = vmParses(src);
-  if (ok) recordVerified(stmts);
+  if (ok && stubsOn) recordVerified(stmts);
   if (reduced !== stmts && process.env.HBC2JS_PARSE_STUB_SHADOW === "1") {
     const full = vmParses(printParseCheckSource(stmts));
-    if (full !== ok) throw new Hbc2jsError(ErrorCode.E_PASS_CRASH, `parse-guard stub shadow mismatch: stubbed verdict ${ok}, full verdict ${full}`, { section: "passes" });
+    if (full !== ok) throw new Hbc2jsError(ErrorCode.E_PASS_CRASH, `parse-guard stub shadow mismatch: stubbed verdict ${ok}, full verdict ${full} (${describeLastStubs()})`, { section: "passes" });
   }
   parsesMemo.set(stmts, ok);
   return ok;

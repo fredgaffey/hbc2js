@@ -14,7 +14,13 @@
 // (private names and `super` cross function boundaries), and anything at all
 // when the tree holds text the printer does not generate (a `raw` statement,
 // a `comment` with a line terminator `split("\n")` misses, a member comment
-// holding `*/`): such text could pair tokens across a body's braces.
+// holding `*/`, a template quasi with an unescaped backtick or `${`, a
+// string literal that is not one string token, a regex pattern with a line
+// terminator): such text could pair tokens across a body's braces.
+// Soundness rests on Stmt lists, Params and Expr nodes being immutable (as
+// `parsesMemo`/`plainLineMemo` already assume): an in-place mutation would
+// leave a stale `okBodies` entry that every later tree holding the body
+// trusts.
 import type { Expr, Param, Stmt } from "../emit/ast.ts";
 import { mapExprChildren } from "./ast.ts";
 
@@ -45,6 +51,10 @@ const STRING_TOKEN = /^(?:"(?:[^"\\\n\r\u2028\u2029]|\\[^\n\r\u2028\u2029])*"|'(
 const DIRECTIVE_TEXT = /^(?:[^"\\\n\r\u2028\u2029]|\\[^\n\r\u2028\u2029])*$/;
 
 const safeComment = (text: string): boolean => !/[\r\u2028\u2029]/.test(text);
+// A quasi is printed verbatim between backticks: an unescaped backtick or
+// `${` would end the template or open a substitution the tree does not hold.
+const UNSAFE_QUASI = /(?:^|[^\\])(?:\\\\)*(?:`|\$\{)/;
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 
 /** The directive prologue as print.ts prints it: leading `directive` stmts
  *  and bare string-`lit` expression stmts (print.ts prints those unparenthesised
@@ -163,8 +173,20 @@ function mapStmtShallow(s: Stmt, fx: (e: Expr) => Expr, fl: (l: readonly Stmt[])
       });
       return changed ? { ...s, disc, cases } : s;
     }
-    default:
-      return s; // decl, break, continue, directive, comment, raw (+ the callers' func/iife/classdecl)
+    case "decl":
+    case "break":
+    case "continue":
+    case "directive":
+    case "comment":
+    case "raw":
+    case "func": // the callers' own cases
+    case "iife":
+    case "classdecl":
+      return s;
+    default: {
+      const never: never = s;
+      throw new Error(`mapStmtShallow: unhandled statement kind ${(never as Stmt).k}`);
+    }
   }
 }
 
@@ -203,6 +225,8 @@ function stmtSafe(s: Stmt): boolean {
       return false;
     case "comment":
       return safeComment(s.text);
+    case "directive":
+      return DIRECTIVE_TEXT.test(s.text);
     case "func":
       return paramsSafe(s.params) && listSafe(s.body);
     case "iife":
@@ -244,6 +268,14 @@ function exprSafe(e: Expr): boolean {
     case "member":
       if (e.comment !== undefined && e.comment.includes("*/")) return false;
       break;
+    case "template":
+      if (e.quasis.some((q) => UNSAFE_QUASI.test(q))) return false;
+      break;
+    case "lit":
+      if ((e.text.startsWith('"') || e.text.startsWith("'")) && !STRING_TOKEN.test(e.text)) return false;
+      return true;
+    case "regex":
+      return !LINE_TERMINATOR.test(e.pattern);
   }
   let ok = true;
   mapExprChildren(e, (x) => {
@@ -284,8 +316,48 @@ function stubOf<F extends FuncLike>(f: F): F {
  *  itself when nothing is replaced or the tree is not provably safe. */
 export function stubKnown(stmts: readonly Stmt[]): readonly Stmt[] {
   const strict = prologueOf(stmts).strict;
+  lastStubbed = [];
   if (strict === null || !listSafe(stmts)) return stmts;
   return stubList(stmts, strict);
+}
+
+// Reduced nodes are rebuilt on every guard print; reusing the previous
+// reduction of the same node (under the same strictness) when its children
+// came out identical keeps the identity stable, so `plainLineMemo` (keyed by
+// Stmt identity) still hits for statements that hold a stubbed function
+// expression. The check is exact (shallow child identity), so a reduction is
+// never stale: as `okBodies` grows the children change and a new one is kept.
+const reductions = new WeakMap<object, [object | undefined, object | undefined]>();
+
+function sameShallow(a: unknown, b: unknown, depth: number): boolean {
+  if (a === b) return true;
+  if (depth === 0 || typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameShallow(a[i], b[i], depth - 1)) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!sameShallow((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], depth - 1)) return false;
+  return true;
+}
+
+function stable<T extends object>(orig: T, built: T, strict: boolean): T {
+  if (built === orig) return orig;
+  let slots = reductions.get(orig);
+  if (slots === undefined) {
+    slots = [undefined, undefined];
+    reductions.set(orig, slots);
+  }
+  const i = strict ? 1 : 0;
+  const prev = slots[i] as T | undefined;
+  // Depth 3: the node's fields, arrays of children, and object entries
+  // inside them (switch cases, object props).
+  if (prev !== undefined && sameShallow(prev, built, 3)) return prev;
+  slots[i] = built;
+  return built;
 }
 
 const stubList = (list: readonly Stmt[], strict: boolean): readonly Stmt[] => mapList(list, (s) => stubStmt(s, strict));
@@ -293,24 +365,25 @@ const stubList = (list: readonly Stmt[], strict: boolean): readonly Stmt[] => ma
 function stubStmt(s: Stmt, strict: boolean): Stmt {
   if (s.k === "func" || s.k === "iife") return stubFn(s, strict);
   if (s.k === "classdecl") return s;
-  return mapStmtShallow(s, (e) => stubExpr(e, strict), (l) => stubList(l, strict));
+  return stable(s, mapStmtShallow(s, (e) => stubExpr(e, strict), (l) => stubList(l, strict)), strict);
 }
 
 function stubExpr(e: Expr, strict: boolean): Expr {
   if (e.k === "func") return stubFn(e, strict);
   if (e.k === "class") return e;
-  return mapExprChildren(e, (x) => stubExpr(x, strict));
+  return stable(e, mapExprChildren(e, (x) => stubExpr(x, strict)), strict);
 }
 
 function stubFn<F extends FuncLike>(f: F, strict: boolean): F {
   if (known(f, strict)) {
     stubSubstitutions++;
+    lastStubbed.push(f.k === "iife" ? "<iife>" : (f.name ?? "<anonymous>"));
     return stubOf(f);
   }
   const own = prologueOf(f.body).strict;
   if (own === null) return f;
   const body = stubList(f.body, strict || own);
-  return body === f.body ? f : { ...f, body };
+  return body === f.body ? f : stable(f, { ...f, body }, strict);
 }
 
 /** After `stmts` parsed OK: record every nested function body (outside
@@ -358,6 +431,14 @@ function recFn(f: FuncLike, strict: boolean): void {
   const keys = okBodies.get(f.body);
   if (keys === undefined) okBodies.set(f.body, [keyOf(f, strict)]);
   else keys.push(keyOf(f, strict));
+}
+
+let lastStubbed: string[] = [];
+/** The functions the last `stubKnown` call stubbed, for the shadow check's
+ *  mismatch message: `N stub(s): name, …` (first 5 names). */
+export function describeLastStubs(): string {
+  const names = lastStubbed.slice(0, 5).join(", ") + (lastStubbed.length > 5 ? ", …" : "");
+  return `${lastStubbed.length} stub(s): ${names}`;
 }
 
 let stubSubstitutions = 0;
