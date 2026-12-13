@@ -1,0 +1,199 @@
+; hbc2js disassembly of 1190-spread-env-read-after-iterator/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=7 strings=27 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=dbg,overflowed  @0x000001f8 size=411
+  0000  CreateFunctionEnvironment r4, 3
+  0003  LoadConstUndefined   r2
+  0005  CreateClosure        r7, r2, f1 "f"
+  000a  NewArray             r6, 0
+  000e  StoreToEnvironment   r4, 0, r6
+  0012  NewArrayWithBuffer   r3, 1, 1, lit@0x0000
+  001a  StoreToEnvironment   r4, 1, r3
+  001e  NewObject            r5
+  0020  GetGlobalObject      r3
+  0022  TryGetById           r8, r3, #c0, s15 "Symbol"
+  0028  GetByIdShort         r9, r8, #c1, s19 "iterator"
+  002d  CreateClosure        r8, r4, f3 ""
+  0032  DefineOwnByVal       r5, r8, r9, 1
+  0037  NewArrayWithBuffer   r8, 1, 1, lit@0x0003
+  003f  StoreToEnvironment   r4, 2, r8
+  0043  NewObject            r10
+  0045  TryGetById           r8, r3, #c0, s15 "Symbol"
+  004b  GetByIdShort         r9, r8, #c1, s19 "iterator"
+  0050  CreateClosure        r8, r4, f4 ""
+  0055  DefineOwnByVal       r10, r8, r9, 1
+  005a  TryGetById           r11, r3, #c2, s22 "print"
+  0060  NewArray             r8, 0
+  0064  Mov                  r15, r8
+  0067  Mov                  r14, r5
+  006a  LoadConstZero        r13
+  006c  CallBuiltin          r13, b48 "arraySpread", 4
+  0070  LoadFromEnvironment  r14, r4, 1
+  0074  Mov                  r15, r8
+  0077  CallBuiltin          r0, b48 "arraySpread", 4
+  007b  Mov                  r15, r7
+  007e  Mov                  r14, r8
+  0081  LoadConstUndefined   r13
+  0083  CallBuiltin          r9, b49 "apply", 4
+  0087  LoadConstString      r8, s16 "call"
+  008b  Call3                r8, r11, r2, r8, r9
+  0091  NewArrayWithBuffer   r8, 1, 1, lit@0x0000
+  0099  StoreToEnvironment   r4, 1, r8
+  009d  TryGetById           r12, r3, #c2, s22 "print"
+  00a3  NewArray             r11, 0
+  00a7  Mov                  r15, r11
+  00aa  Mov                  r14, r5
+  00ad  LoadConstZero        r13
+  00af  CallBuiltin          r13, b48 "arraySpread", 4
+  00b3  LoadFromEnvironment  r14, r4, 1
+  00b7  Mov                  r15, r11
+  00ba  CallBuiltin          r0, b48 "arraySpread", 4
+  00be  GetByIdShort         r8, r11, #c3, s20 "join"
+  00c3  LoadConstString      r9, s14 "|"
+  00c7  Call2                r11, r8, r11, r9
+  00cc  LoadConstString      r8, s3 "array"
+  00d0  Call3                r8, r12, r2, r8, r11
+  00d6  NewArrayWithBuffer   r8, 1, 1, lit@0x0000
+  00de  StoreToEnvironment   r4, 1, r8
+  00e2  TryGetById           r11, r3, #c2, s22 "print"
+  00e8  NewArray             r8, 0
+  00ec  Mov                  r15, r8
+  00ef  Mov                  r14, r5
+  00f2  LoadConstZero        r13
+  00f4  CallBuiltin          r13, b48 "arraySpread", 4
+  00f8  LoadFromEnvironment  r14, r4, 1
+  00fc  Mov                  r15, r8
+  00ff  CallBuiltin          r0, b48 "arraySpread", 4
+  0103  CreateClosure        r15, r2, f2 "C"
+  0108  Mov                  r14, r8
+  010b  CallBuiltin          r5, b49 "apply", 3
+  010f  GetByIdShort         r8, r5, #c4, s25 "v"
+  0114  LoadConstString      r5, s10 "new"
+  0118  Call3                r5, r11, r2, r5, r8
+  011e  TryGetById           r8, r3, #c2, s22 "print"
+  0124  NewArray             r5, 0
+  0128  Mov                  r15, r5
+  012b  Mov                  r14, r10
+  012e  LoadConstZero        r13
+  0130  CallBuiltin          r13, b48 "arraySpread", 4
+  0134  LoadFromEnvironment  r14, r4, 2
+  0138  Mov                  r15, r5
+  013b  CallBuiltin          r0, b48 "arraySpread", 4
+  013f  Mov                  r15, r7
+  0142  Mov                  r14, r5
+  0145  LoadConstUndefined   r13
+  0147  CallBuiltin          r7, b49 "apply", 4
+  014b  NewArray             r5, 0
+  014f  Mov                  r15, r5
+  0152  Mov                  r14, r10
+  0155  LoadConstZero        r13
+  0157  CallBuiltin          r13, b48 "arraySpread", 4
+  015b  LoadFromEnvironment  r14, r4, 2
+  015f  Mov                  r15, r5
+  0162  CallBuiltin          r1, b48 "arraySpread", 4
+  0166  GetByIdShort         r4, r5, #c3, s20 "join"
+  016b  Call2                r5, r4, r5, r9
+  0170  LoadConstString      r4, s8 "local"
+  0174  Call4                r4, r8, r2, r4, r7, r5
+  017b  TryGetById           r5, r3, #c2, s22 "print"
+  0181  GetByIdShort         r4, r6, #c3, s20 "join"
+  0186  LoadConstString      r3, s1 ","
+  018a  Call2                r4, r4, r6, r3
+  018f  LoadConstString      r3, s6 "log"
+  0193  Call3                r3, r5, r2, r3, r4
+  0199  Ret                  r2
+
+function #1 "f"  params=1 frame=16 env=0 flags=strict,dbg,overflowed  @0x00000393 size=59
+  0000  LoadConstUndefined   r2
+  0002  GetGlobalObject      r1
+  0004  TryGetById           r1, r1, #c0, s18 "Array"
+  000a  GetByIdShort         r1, r1, #c1, s23 "prototype"
+  000f  GetByIdShort         r4, r1, #c2, s20 "join"
+  0014  GetByIdShort         r5, r4, #c3, s16 "call"
+  0019  JmpBuiltinIs         L1, 56, r5
+  001d  ReifyArgumentsStrict r2
+  001f  Mov                  r1, r2
+  0022  LoadConstString      r3, s14 "|"
+  0026  Call3                r1, r5, r4, r1, r3
+  002c  Jmp                  L2
+L1:
+  002e  ReifyArgumentsStrict r2
+  0030  LoadConstString      r3, s14 "|"
+  0034  Call2                r1, r4, r2, r3
+L2:
+  0039  Ret                  r1
+
+function #2 "C"  params=1 frame=16 env=0 flags=strict,dbg,overflowed  @0x000003ce size=70
+  0000  LoadConstUndefined   r0
+  0002  LoadConstUndefined   r1
+  0004  GetGlobalObject      r2
+  0006  TryGetById           r2, r2, #c0, s18 "Array"
+  000c  GetByIdShort         r2, r2, #c1, s23 "prototype"
+  0011  GetByIdShort         r4, r2, #c2, s20 "join"
+  0016  GetByIdShort         r5, r4, #c3, s16 "call"
+  001b  JmpBuiltinIs         L1, 56, r5
+  001f  ReifyArgumentsStrict r1
+  0021  Mov                  r2, r1
+  0024  LoadConstString      r3, s14 "|"
+  0028  Call3                r2, r5, r4, r2, r3
+  002e  Jmp                  L2
+L1:
+  0030  ReifyArgumentsStrict r1
+  0032  LoadConstString      r3, s14 "|"
+  0036  Call2                r2, r4, r1, r3
+L2:
+  003b  LoadParam            r1, 0
+  003e  PutByIdStrict        r1, r2, #c0, s25 "v"
+  0044  Ret                  r0
+
+function #3 ""  params=1 frame=3 env=0 flags=strict,nc  @0x00000414 size=26
+  0000  CreateFunctionEnvironment r2, 1
+  0003  LoadConstZero        r0
+  0005  StoreNPToEnvironment r2, 0, r0
+  0009  NewObjectWithBuffer  r1, sh0(numProps=1), lit@0x0006
+  000f  CreateClosure        r2, r2, f5 "next"
+  0014  PutOwnBySlotIdx      r1, r2, 0
+  0018  Ret                  r1
+
+function #4 ""  params=1 frame=3 env=0 flags=strict,nc  @0x0000042e size=26
+  0000  CreateFunctionEnvironment r2, 1
+  0003  LoadConstFalse       r0
+  0005  StoreNPToEnvironment r2, 0, r0
+  0009  NewObjectWithBuffer  r1, sh0(numProps=1), lit@0x0006
+  000f  CreateClosure        r2, r2, f6 "next"
+  0014  PutOwnBySlotIdx      r1, r2, 0
+  0018  Ret                  r1
+
+function #5 "next"  params=1 frame=16 env=0 flags=strict,dbg,overflowed,nc  @0x00000448 size=81
+  0000  GetParentEnvironment r4, 0
+  0003  LoadFromEnvironment  r0, r4, 0
+  0007  LoadConstZero        r1
+  0009  JStrictNotEqual      L1, r0, r1
+  000d  GetParentEnvironment r3, 1
+  0010  NewArrayWithBuffer   r5, 1, 1, lit@0x000a
+  0018  StoreToEnvironment   r3, 1, r5
+  001c  LoadFromEnvironment  r6, r3, 0
+  0020  GetByIdShort         r5, r6, #c0, s24 "push"
+  0025  LoadConstString      r3, s21 "next"
+  0029  Call2                r3, r5, r6, r3
+L1:
+  002e  NewObjectWithBuffer  r3, sh1(numProps=2), lit@0x000d
+  0034  LoadFromEnvironment  r1, r4, 0
+  0038  LoadConstUInt8       r0, 1
+  003b  GreaterEq            r2, r1, r0
+  003f  PutOwnBySlotIdx      r3, r2, 0
+  0043  AddN                 r0, r1, r0
+  0047  StoreNPToEnvironment r4, 0, r0
+  004b  PutOwnBySlotIdx      r3, r1, 1
+  004f  Ret                  r3
+
+function #6 "next"  params=1 frame=4 env=0 flags=strict,nc  @0x00000499 size=40
+  0000  GetParentEnvironment r2, 0
+  0003  LoadFromEnvironment  r1, r2, 0
+  0007  LoadConstTrue        r0
+  0009  StoreNPToEnvironment r2, 0, r0
+  000d  GetParentEnvironment r3, 1
+  0010  NewArrayWithBuffer   r2, 1, 1, lit@0x000e
+  0018  StoreToEnvironment   r3, 2, r2
+  001c  NewObjectWithBuffer  r2, sh1(numProps=2), lit@0x0006
+  0022  PutOwnBySlotIdx      r2, r1, 0
+  0026  Ret                  r2

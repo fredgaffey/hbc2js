@@ -145,6 +145,23 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // expected.txt follow the language. v99 matches Node (tools/hermes-vm/v94,
   // v96, v99 checked, land9-1214); same VM behaviour as 42-rest-params.
   "1130-fn-length-default-before-rest": { 94: "diverges", 96: "diverges" },
+  // huntr-1214: the v94 VM's HermesBuiltin.copyDataProperties drops every
+  // source key that is `in` the excluded-keys object, inherited ones included
+  // (`__proto__`, a user-added `Object.prototype.q`), so the original v94
+  // bytecode prints " true undefined" / " undefined" for the rest objects.
+  // The decompile follows the language (own-key exclusion), as Node and the
+  // v96-v99 VMs do; tools/hermes-vm/v94..v99 checked, land16-1214. Same class
+  // as 1130: a per-version VM builtin quirk, not the bytecode.
+  "1290-copy-data-properties-defines-not-sets": { 94: "diverges" },
+  // huntr-1214: Hermes destructures and for-ofs a real array by index (the
+  // interpreter's IteratorBegin fast path) and never calls
+  // %ArrayIteratorPrototype%.next, so the fixture's override prints nothing on
+  // every VM (tools/hermes-vm/v94, v96, v98, v99); Node, and so expected.txt,
+  // calls the override for every step. The decompile is VM-faithful at every
+  // version, passes on (native for-of) and off (helper fast path):
+  // tests/gate/decompile/huntr-1214-helper-vm-semantics.test.ts runs it on the
+  // Hermes VM. v84 has no VM and is left unmeasured.
+  "1293-array-destructure-fast-path": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {
@@ -213,6 +230,24 @@ function isVmLimited(name: string, version: number): boolean {
  */
 const NO_TRACE_REFERENCE: ReadonlySet<string> = new Set(["hermes-dec-sample"]);
 
+/**
+ * Fixtures whose trace cannot be judged inside this harness's Node `vm`
+ * sandbox (land15-1214). `1230-global-var-named-proto` declares a global
+ * `var __proto__`; the decompile creates the own data property with
+ * `Object.defineProperty(globalThis, "__proto__", ...)`, which is correct
+ * under Node's plain global and under every Hermes VM (checked by
+ * `tests/gate/decompile/huntj-1214-literals.test.ts`, v84-v99). In a
+ * contextified global, though, V8's interceptor keeps that property on the
+ * sandbox object, so a later `globalThis.__proto__ = v` misses it and runs the
+ * inherited setter on the real global, changing its prototype; only a
+ * script-level `var` declaration (which the IIFE-wrapped output cannot use)
+ * avoids that. Neither Hermes nor Node diverges, so this is not a
+ * `KNOWN_DIVERGENT_FIXTURES` row: the comparison is reported PASS-with-caveat
+ * under this named reason at every version.
+ */
+const NODE_SANDBOX_ARTIFACT: ReadonlySet<string> = new Set(["1230-global-var-named-proto"]);
+const SANDBOX_REASON = "the harness's vm-context sandbox misplaces a defineProperty'd global `__proto__` (V8 interceptor), so its trace of a correct decompile differs; Hermes VM and plain Node agree with the candidate (huntj-1214-literals.test.ts)";
+
 export function chooseReference(fixture: FixtureRef, hbcVersion: number): ReferenceChoice {
   const divergent = isKnownDivergentFixture(fixture.name);
   if (isVmLimited(fixture.name, hbcVersion)) {
@@ -230,6 +265,11 @@ export function chooseReference(fixture: FixtureRef, hbcVersion: number): Refere
     };
   }
   const vm = findHermesVm(hbcVersion);
+  if (NODE_SANDBOX_ARTIFACT.has(fixture.name)) {
+    return vm !== null
+      ? { engine: "hermes-vm", reason: `Hermes VM v${hbcVersion} is the reference, but ${SANDBOX_REASON}`, vm, knownDivergences: [fixture.name] }
+      : { engine: "expected-txt", reason: `no Hermes VM for v${hbcVersion}; expected.txt is the reference, but ${SANDBOX_REASON}`, knownDivergences: [fixture.name] };
+  }
   if (vm !== null) {
     return {
       engine: "hermes-vm",

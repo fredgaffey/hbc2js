@@ -214,7 +214,8 @@ test("review-M4-H3: __hbc_notIterable reproduces the real Hermes VM's wording (m
 
 test("review-M4-H3: __hbc_iterBegin returns [iterator, next] and reproduces Hermes's message", () => {
   const h = load("__hbc_iterBegin");
-  const [it, next] = h["__hbc_iterBegin"]([1, 2]);
+  // A Set, not an array: a real array takes the VM's index fast path (below).
+  const [it, next] = h["__hbc_iterBegin"](new Set([1, 2]));
   assert.equal(typeof next, "function");
   assert.deepEqual(next.call(it), { value: 1, done: false });
   for (const [value, text] of [
@@ -234,12 +235,50 @@ test("review-M4-H3: __hbc_iterBegin returns [iterator, next] and reproduces Herm
 
 test("review-M4-H3: __hbc_iterNext reports exhaustion by clearing the iterator", () => {
   const h = load("__hbc_iterBegin", "__hbc_iterNext");
-  const [it, next] = h["__hbc_iterBegin"]([5]);
+  const [it, next] = h["__hbc_iterBegin"](new Set([5]));
   assert.deepEqual(h["__hbc_iterNext"](it, next), [5, it]);
   assert.deepEqual(h["__hbc_iterNext"](it, next), [undefined, undefined]);
   // An already-cleared iterator is a no-op, not a crash.
   assert.deepEqual(h["__hbc_iterNext"](undefined, next), [undefined, undefined]);
   assert.throws(() => h["__hbc_iterNext"]({}, () => 1), (e: unknown) => e instanceof TypeError && /not an object/.test(e.message));
+});
+
+test("huntr-1214: __hbc_iterBegin/__hbc_iterNext walk a real array by index, like caseIteratorBegin's fast path (fixture 1293)", () => {
+  const h = load("__hbc_iterBegin", "__hbc_iterNext");
+  const arr = [5, 6];
+  const [state, src] = h["__hbc_iterBegin"](arr);
+  assert.equal(state, 0);
+  assert.equal(src, arr);
+  assert.deepEqual(h["__hbc_iterNext"](0, arr), [5, 1]);
+  arr.push(7); // length is re-read every step
+  assert.deepEqual(h["__hbc_iterNext"](2, arr), [7, 3]);
+  assert.deepEqual(h["__hbc_iterNext"](3, arr), [undefined, undefined]);
+  // An own Symbol.iterator leaves the fast path.
+  const own = [1];
+  (own as any)[Symbol.iterator] = function* () { yield "own"; };
+  assert.equal(typeof h["__hbc_iterBegin"](own)[0], "object");
+  assert.throws(() => h["__hbc_iterBegin"]({ [Symbol.iterator]: () => 5 }), (e: unknown) => e instanceof TypeError && e.message === "iterator is not an object");
+});
+
+test("huntr-1214: __hbc_b_copyDataProperties defines, and excludes only the excluded object's own keys (fixture 1290)", () => {
+  const h = load("__hbc_b_copyDataProperties");
+  const src = JSON.parse('{"__proto__":{"x":1},"toString":2,"y":3}');
+  const out = h["__hbc_b_copyDataProperties"]({}, src, { y: 0 });
+  assert.deepEqual(Object.keys(out), ["__proto__", "toString"]);
+  assert.equal(Object.getPrototypeOf(out), Object.prototype);
+});
+
+test("huntr-1214: __hbc_b_arraySpread reads next once and rejects a non-object result (fixture 1292)", () => {
+  const h = load("__hbc_b_arraySpread");
+  let reads = 0;
+  let i = 0;
+  const it = { [Symbol.iterator]() { return this; }, get next() { reads++; return () => (i++ < 2 ? { value: i, done: false } : { done: true }); } };
+  const target: unknown[] = [];
+  assert.equal(h["__hbc_b_arraySpread"](target, it, 0), 2);
+  assert.deepEqual(target, [1, 2]);
+  assert.equal(reads, 1);
+  const bad = { [Symbol.iterator]() { return { next: () => 1 }; } };
+  assert.throws(() => h["__hbc_b_arraySpread"]([], bad, 0), (e: unknown) => e instanceof TypeError && /not an object/.test(e.message));
 });
 
 test("review-M4-H3: __hbc_iterClose calls .return, and swallows only when told to", () => {

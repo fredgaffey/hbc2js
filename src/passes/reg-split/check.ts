@@ -193,13 +193,17 @@ function stripStmts(list: readonly Stmt[]): readonly Stmt[] {
 // order-defining traversal (plain reuse, not the §4.2 analysis).
 // ---------------------------------------------------------------------------
 
-interface Occ {
+/** Test-only work counter (docs/PERF-TESTS.md, F4): occurrence entries the
+ *  obligation-3 def/use indexing visits. Reset by the counted test. */
+export const checkScanStats = { occVisits: 0 };
+
+export interface Occ {
   readonly reg: string;
   readonly kind: OccKind;
   readonly stmtIdx: number;
 }
 
-function enumerate(list: readonly Stmt[]): readonly Occ[] {
+export function enumerate(list: readonly Stmt[]): readonly Occ[] {
   const stmtIndex = indexStatements(list);
   const out: Occ[] = [];
   transformFrame(list, stmtIndex, (reg, kind, _strong, stmtIdx) => {
@@ -880,6 +884,34 @@ function splitRegisters(before: readonly Stmt[], after: readonly Stmt[]): Set<st
   return regs;
 }
 
+/** Per split register: stmtIdx -> positions in `occs` (ascending) of its
+ *  defs and of its uses. */
+export interface RegOccIndex {
+  readonly def: ReadonlyMap<number, readonly number[]>;
+  readonly use: ReadonlyMap<number, readonly number[]>;
+}
+const EMPTY_OCC_INDEX: RegOccIndex = { def: new Map(), use: new Map() };
+
+/** Groups `occs` (positions ascending, per-stmtIdx maps in first-seen order
+ *  -- exactly what a per-register filtering scan builds) for every register
+ *  in `regs`, in one pass over `occs`. Registers with no occurrence are
+ *  absent (callers fall back to empty maps). */
+export function groupOccurrences(occs: readonly Occ[], regs: ReadonlySet<string>): Map<string, RegOccIndex> {
+  const out = new Map<string, { def: Map<number, number[]>; use: Map<number, number[]> }>();
+  for (let i = 0; i < occs.length; i++) {
+    checkScanStats.occVisits++;
+    const o = occs[i]!;
+    if (!regs.has(o.reg)) continue;
+    let g = out.get(o.reg);
+    if (g === undefined) out.set(o.reg, (g = { def: new Map(), use: new Map() }));
+    const m = o.kind === "def" ? g.def : g.use;
+    let arr = m.get(o.stmtIdx);
+    if (arr === undefined) m.set(o.stmtIdx, (arr = []));
+    arr.push(i);
+  }
+  return out;
+}
+
 export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: PassContext): CheckResult {
   const splitRegs = splitRegisters(before, after);
   if (splitRegs === null || splitRegs.size === 0) {
@@ -941,21 +973,14 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
   const nameAt: string[] = afterOccs.map((o) => o.reg);
 
   const beforeDefUse = defUse(before); // one walk, not two per split register
+  // F4a: occurrence-list positions of each def/use, grouped for every split
+  // register in ONE pass over `beforeOccs` (was one full scan per register,
+  // O(registers x occurrences)).
+  const occIndex = groupOccurrences(beforeOccs, splitRegs);
   for (const reg of splitRegs) {
     const defPositions = defIdxs(beforeDefUse, reg); // includes d0 at -1
     const uses = useIdxs(beforeDefUse, reg);
-    // Occurrence-list positions of each def/use, in `before`'s occurrence
-    // order, so we can read off `nameAt` for the pair.
-    const occIndexOfDef = new Map<number, number[]>(); // stmtIdx -> occurrence positions
-    const occIndexOfUse = new Map<number, number[]>();
-    for (let i = 0; i < beforeOccs.length; i++) {
-      const o = beforeOccs[i]!;
-      if (o.reg !== reg) continue;
-      const m = o.kind === "def" ? occIndexOfDef : occIndexOfUse;
-      let arr = m.get(o.stmtIdx);
-      if (arr === undefined) m.set(o.stmtIdx, (arr = []));
-      arr.push(i);
-    }
+    const { def: occIndexOfDef, use: occIndexOfUse } = occIndex.get(reg) ?? EMPTY_OCC_INDEX;
     // `d0`'s "name" for the R comparison: web 1 always keeps `reg` (§5), and
     // `d0` — nothing precedes function entry — can only ever be part of
     // web 1, so its ground-truth name is always the plain `reg`.

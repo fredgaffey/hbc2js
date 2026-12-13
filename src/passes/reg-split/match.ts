@@ -574,9 +574,74 @@ export function transformFrame(fnBody: readonly Stmt[], stmtIndex: ReadonlyMap<S
 /** Per register, the set of def-occurrence ids (real ids >= 0, or a
  *  register's synthetic `d0` id < 0) that may currently be "the last
  *  write". Absent/empty for a register means "only `d0` reaches here". */
+//
+// Known imprecision (audited 2026-12-14, deliberately kept): "absent" also
+// stands for unreachable, so `unionInto` joining an absent arm with an arm
+// that defines R yields only that def — `if (c) r = 1; use(r)` reaches {1},
+// not {d0, 1}. `d0` is dropped from that use's web. Why no miscompile
+// follows (each idea was also run end to end under the Hermes VM):
+// * every web's name is declared in the frame's LEADING decl (rewrite.ts;
+//   check.ts refuses a split name missing from it), so every name, like d0,
+//   holds `undefined` until its first write — reading the split name on the
+//   d0 path reads the same `undefined`;
+// * nothing re-declares a split name per iteration: Hermes has no block
+//   scoping (a `let` in a loop body is one binding per activation), and
+//   `hoistRegisterInits` only turns a frame-TOP-LEVEL first fresh def into
+//   `let x = v`, never one inside a loop or branch;
+// * loops: every occurrence inside one loop is merged into one web anyway
+//   (the R-loop coarsening below), so a value carried around a back edge
+//   never reaches a differently named read;
+// * generator/async state machines keep their registers inside a nested
+//   `function (__sent, ...)` expression, which this frame walk never enters
+//   (and check.ts refuses a split name referenced from a nested function); a
+//   frame flattened to `while (true) switch (__state)` (the only place d0
+//   reads were observed) has every register occurrence inside that loop;
+//   yield-recovered `function*` frames keep their frame-top bindings across
+//   resumes;
+// * catch parameters, `arguments`/`this` copies and params are not register
+//   names (`_exc0`, `__args`, `a1`); a register copy of one is an ordinary
+//   def; try/catch is coarsened like loops (R-catch below), and `finally`
+//   makes the checker answer "related";
+// * the checker computes R(d0, u) independently (d0 = def at index -1, always
+//   named `reg`), so a split that puts a d0-reachable use in a web other than
+//   web 1 is refused ("coarse-reach-crosses-split"), never emitted.
+// So the drop can only cost a split, never produce a wrong one. Both cases
+// are pinned in tests/gate/passes/reg-split.test.ts ("d0 drop at a join").
 type FlowState = Map<string, Set<number>>;
 
+/** Upper bound on passes of one `loopFixpoint` over a loop body.
+ *
+ *  fixcap-1214: the cap cannot be reached; proof. Registers never interact
+ *  (a def/use touches only its own register's set, joins are pointwise), so
+ *  fix one register R. Every walk of a body, as a function F of R's set x at
+ *  loop entry, has one of two shapes, independent of x's value: either some
+ *  def-free path carries x to the end ("transparent": F(x) = G ∪ x) or every
+ *  path redefines R or is dead (F(x) = G), where G is the set of defs that
+ *  reach the end regardless of x. The shapes are closed under sequencing,
+ *  if/switch joins, try (handler entry = union of block snapshots), nested
+ *  loops (their exit includes their own entry, solved to their own fixpoint
+ *  inside each outer pass) and break/continue/iife-return contributions
+ *  (unions of the same shapes). The one non-gen/kill wrinkle is "absent"
+ *  (= only `d0`): a weak def materialises `d0` only on a path from the
+ *  entry that is def-free up to it, so `d0` reaches the end iff F is
+ *  transparent, and F(absent) ⊇ G. Pass 1 runs on p (the pre-loop set):
+ *  e1 = F(p). Pass 2 runs on p ∪ e1: transparent gives G ∪ p ∪ e1 = e1
+ *  (e1 ⊇ G, e1 ⊇ p or p absent), opaque gives G = e1. So e2 = e1 and the
+ *  loop exits on the second pass, at every nesting depth (accumulated
+ *  `continue` contributions only re-add pass-1 states that pass 2
+ *  subsumes). The cap is still kept, and hitting it is not trusted:
+ *  `analyzeFrame` returns `null` (no split) for the whole frame — a split
+ *  computed from an unconverged, under-approximated reaching set could
+ *  give one web two names. */
 const FIXPOINT_CAP = 24;
+
+/** Test hooks for `analyzeFrame` (fixcap-1214). `fixpointCap` overrides
+ *  `FIXPOINT_CAP`; `stats.maxPasses` records the most passes any single
+ *  loop fixpoint took, `stats.capped` whether one ran out. */
+export interface AnalyzeFrameOptions {
+  readonly fixpointCap?: number;
+  readonly stats?: { maxPasses: number; capped: boolean };
+}
 
 class UnionFind {
   private readonly parent = new Map<number, number>();
@@ -641,7 +706,9 @@ function stateEqual(a: FlowState, b: FlowState): boolean {
 
 /** Every register with >= 2 webs, computed over `fnBody`. `null` when no
  *  register qualifies (the common case, per §4). */
-export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
+export function analyzeFrame(fnBody: readonly Stmt[], opts: AnalyzeFrameOptions = {}): RegSplitSite | null {
+  const cap = opts.fixpointCap ?? FIXPOINT_CAP;
+  let capped = false;
   const stmtIndex = indexStatements(fnBody);
 
   // Pass 1: enumerate occurrences (read-only — `onOcc` never renames), one
@@ -857,7 +924,10 @@ export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
     loopStack.push(ctx);
     let entry = preState;
     let prevIter: FlowState | null = null;
-    for (let i = 0; i < FIXPOINT_CAP; i++) {
+    let converged = false;
+    let passes = 0;
+    for (let i = 0; i < cap; i++) {
+      passes++;
       let cur = cloneState(entry);
       if (!bodyFirst && hasTest) processOccs(cur, headerIdx, testPart); // test-first (while/for)
       const bodyExit = walkList(cur, body);
@@ -870,17 +940,25 @@ export function analyzeFrame(fnBody: readonly Stmt[]): RegSplitSite | null {
       }
       if (prevIter !== null && stateEqual(iterExit, prevIter)) {
         prevIter = iterExit;
+        converged = true;
         break;
       }
       prevIter = iterExit;
       entry = unionMany([preState, iterExit]);
     }
+    if (!converged) capped = true; // see FIXPOINT_CAP: never trusted
+    if (opts.stats !== undefined) opts.stats.maxPasses = Math.max(opts.stats.maxPasses, passes);
     loopStack.pop();
     const exit = unionMany([preState, prevIter ?? preState, ...ctx.breakContribs]);
     return exit;
   }
 
   walkList(new Map(), fnBody);
+  if (opts.stats !== undefined) opts.stats.capped = capped;
+  // fixcap-1214: an unconverged loop means some reaching set may be
+  // under-approximated; refuse every split in the frame rather than risk
+  // giving one web two names.
+  if (capped) return null;
 
   // Coarsen to match the checker's independent R-loop clause (§6 obligation
   // 3): "no kill reasoning inside a loop at all — the back edge makes

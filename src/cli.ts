@@ -316,7 +316,9 @@ function fail(code: ErrorCode, message: string, exitCode: number, json: boolean,
     // hbc2js-machine/1 envelope (spec 34); top-level code/message kept for pre-contract readers.
     process.stdout.write(JSON.stringify(errorReply(code, message, context)) + "\n");
   } else {
-    process.stderr.write(`hbc2js: ${code}: ${message}\n`);
+    // Hbc2jsError.message already carries its "CODE: " prefix; print the code once.
+    const bare = message.startsWith(`${code}: `) ? message.slice(code.length + 2) : message;
+    process.stderr.write(`hbc2js: ${code}: ${bare}\n`);
   }
   process.exit(exitCode);
 }

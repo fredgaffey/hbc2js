@@ -895,9 +895,37 @@ export function foldOneClass(before: readonly Stmt[], candidate: PrivateFieldCan
   // (`<envName> = <regName>`) both become dead once the field is a real
   // declaration.
   const createdIn = regName ?? envName;
+  // Only THIS candidate's creation store. hermesc recycles a register once the
+  // name in it is dead, so the same register may later create a DIFFERENT
+  // class's private name (`r6 = __hbc_privName("#x"); _eS = r6; ... r6 =
+  // __hbc_privName("#c"); _eT = r6;`); deleting every privName store to the
+  // register deleted that other name's creation too (fixture 1201). With a
+  // register hop the creation is the store the hop `<envName> = <regName>`
+  // reads (no write of the register in between, findCandidates' one-hop rule);
+  // without one it is a store of this display name to the slot itself.
+  // A brand candidate's displayName is the method's `#name`, not the brand
+  // symbol's description, so only a field candidate compares names.
+  const isOwnName = (v: Expr): boolean => (candidate.brand === true ? brandSymbolName(v) !== null : privateSymbolName(v) === displayName);
+  const ownCreations = new Set<Stmt>();
+  if (regName !== null) {
+    let pending: Stmt | null = null;
+    for (const st of before) {
+      const store = simpleStore(st);
+      if (store === null) continue;
+      if (store.name === createdIn) {
+        pending = isOwnName(store.value) ? st : null;
+        continue;
+      }
+      if (pending !== null && store.name === envName && isIdent(store.value) && store.value.name === regName) {
+        ownCreations.add(pending);
+        pending = null;
+      }
+    }
+  }
   const isCreation = (st: Stmt): boolean => {
+    if (regName !== null) return ownCreations.has(st);
     const store = simpleStore(st);
-    return store !== null && store.name === createdIn && (candidate.brand === true ? brandSymbolName(store.value) : privateSymbolName(store.value)) !== null;
+    return store !== null && store.name === createdIn && isOwnName(store.value);
   };
   const isHop = (st: Stmt): boolean => {
     const store = simpleStore(st);

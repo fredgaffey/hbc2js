@@ -17,6 +17,7 @@
 //   one write in the whole function.
 // * the site's free names are unchanged (the driver parses the whole
 //   function after the pass; a site list alone may name outer labels).
+import { childSlots } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import { freeNames, identUses, isRegisterName } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
@@ -29,15 +30,13 @@ const OTHER = "\u0000other";
 
 const strip = (s: unknown): string => JSON.stringify(s, (k, v) => (k === "origin" ? undefined : v));
 
+/** Child statement lists (stmt-shape) and whether a bare `break` inside is
+ *  captured by `s` (loops, switch). Migration shim: `iife` stays opaque
+ *  here (pre-stmt-shape rule), until callers take the frame rule from the module. */
 function kids(s: Stmt): { lists: readonly (readonly Stmt[])[]; loopLike: boolean } {
-  switch (s.k) {
-    case "if": return { lists: [s.then, s.else], loopLike: false };
-    case "labeled": return { lists: [s.body], loopLike: false };
-    case "while": case "do-while": case "for": case "for-in": case "for-of": return { lists: [s.body], loopLike: true };
-    case "switch": return { lists: s.cases.map((c) => c.body), loopLike: true };
-    case "try": return { lists: [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])], loopLike: false };
-    default: return { lists: [], loopLike: false };
-  }
+  if (s.k === "iife") return { lists: [], loopLike: false };
+  const slots = childSlots(s);
+  return { lists: slots.map((x) => x.list), loopLike: s.k === "switch" || slots.some((x) => x.continues) };
 }
 
 /** `target` is `list` or one of the statement lists nested in it. */
@@ -102,6 +101,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // a forward may-reach flow over the whole function finds no other read of
   // `t` that the store can reach. The flow state is the set of literal
   // stores of `t` that may hold at a point.
+  // Only compares the raise consumes are exempt: statements of `before` that
+  // `after` no longer contains. A compare outside the site (a later switch on
+  // the same discriminant reusing the register) or one kept verbatim in an
+  // arm reads the stored value (hunte-1214, fixture 1180).
+  const deep = (l: readonly Stmt[], out: Set<Stmt>): Set<Stmt> => { for (const x of l) { out.add(x); if (x.k !== "func") for (const k of kids(x).lists) deep(k, out); } return out; };
+  const keptAfter = deep(after, new Set());
+  const consumed = new Set([...deep(before, new Set())].filter((x) => !keptAfter.has(x)));
   const liveOf = new Map<string, Set<Stmt> | null>();
   const live = (name: string): Set<Stmt> | null => {
     if (liveOf.has(name)) return liveOf.get(name)!;
@@ -142,7 +148,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
         // compare against anything else (an inner switch reusing the constant)
         // is a real read of the stored value (hunt4-1214, fixture 1030)
         const other = s.k === "if" && s.test.k === "bin" ? (isT(s.test.left) ? s.test.right : s.test.left) : null;
-        const cmp = s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && other !== null && other.k === "ident" && other.name === disc && other.global !== true;
+        const cmp = consumed.has(s) && s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && other !== null && other.k === "ident" && other.name === disc && other.global !== true;
         if (!cmp) for (const x of st) used.add(x);
       }
       const none = new Map<string, St>();

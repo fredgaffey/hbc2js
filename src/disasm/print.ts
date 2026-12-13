@@ -274,7 +274,7 @@ function flagsList(f: FunctionFlags): string {
 function canonicalHeaderLine(fn: DecodedFunction): string {
   const h = fn.header;
   const env = h.environmentSize ?? 0;
-  return `function #${fn.index} "${fn.name}"  params=${h.paramCount} frame=${h.frameSize} env=${env} flags=${flagsList(h.flags)}  @0x${hex(h.offset, 8)} size=${h.bytecodeSizeInBytes}`;
+  return `function #${fn.index} "${escapeAtoms(fn.name).join("")}"  params=${h.paramCount} frame=${h.frameSize} env=${env} flags=${flagsList(h.flags)}  @0x${hex(h.offset, 8)} size=${h.bytecodeSizeInBytes}`;
 }
 
 function canonicalTryLines(fn: DecodedFunction, handlerLabels: ReadonlyMap<number, string>, labels: ReadonlyMap<number, string>): string[] {
@@ -305,7 +305,7 @@ function renderOperandCanonical(mod: HbcModule, op: Operand, insn: Instruction, 
     case "string":
       return `s${op.value} "${truncatePreview(mod.strings.get(op.value), maxStringPreview)}"`;
     case "function":
-      return `f${op.value} "${mod.functions[op.value]?.name ?? "?"}"`;
+      return `f${op.value} "${escapeAtoms(mod.functions[op.value]?.name ?? "?").join("")}"`; // names are escaped like strings: canonical output is ASCII (section 6.2)
     case "bigint": {
       const entry = mod.bigInts[op.value];
       return `bi${op.value} ${entry !== undefined ? entry.value().toString() : "?"}n`;

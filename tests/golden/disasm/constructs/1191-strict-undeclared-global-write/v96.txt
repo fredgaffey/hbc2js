@@ -1,0 +1,117 @@
+; hbc2js disassembly of 1191-strict-undeclared-global-write/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=3 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x00000194 size=90
+  0000  DeclareGlobalVar     s9 "declared"
+  0005  DeclareGlobalVar     s17 "show"
+  000a  CreateEnvironment    r0
+  000c  CreateClosure        r2, r0, f1 "show"
+  0011  GetGlobalObject      r1
+  0013  PutById              r1, r2, #c1, s17 "show"
+  0019  LoadConstUInt8       r2, 1
+  001c  PutById              r1, r2, #c2, s9 "declared"
+  0022  CreateClosure        r2, r0, f2 ""
+  0027  LoadConstUndefined   r0
+  0029  Call1                r2, r2, r0
+  002d  LoadConstUInt8       r2, 4
+  0030  PutById              r1, r2, #c3, s12 "sloppyB"
+  0036  TryGetById           r4, r1, #c1, s11 "print"
+  003c  TryGetById           r3, r1, #c2, s12 "sloppyB"
+  0042  TryGetById           r1, r1, #c3, s10 "globalThis"
+  0048  DelById              r2, r1, s12 "sloppyB"
+  004d  LoadConstString      r1, s6 "sloppy"
+  0051  Call4                r1, r4, r0, r1, r3, r2
+  0058  Ret                  r0
+
+function #1 "show"  params=2 frame=3 env=0 flags=dbg  @0x000001ee size=38
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  TryGetById           r0, r0, #c1, s13 "ReferenceError"
+  000b  InstanceOf           r0, r1, r0
+  000f  GetByIdShort         r1, r1, #c2, s19 "name"
+  0014  JmpTrue              L1, r0
+  0017  LoadConstString      r0, s7 "other "
+  001b  Add                  r0, r0, r1
+  001f  Jmp                  L2
+L1:
+  0021  Mov                  r0, r1
+L2:
+  0024  Ret                  r0
+
+function #2 ""  params=1 frame=21 env=0 flags=strict,exc,dbg  @0x00000214 size=282
+  .try T1..T2 -> L1 ; handler 0
+  .try T3..T4 -> L4 ; handler 1
+  0000  LoadConstUndefined   r0
+  0002  LoadConstUndefined   r6
+  0004  NewArray             r2, 0
+T1:
+  0008  Mov                  r4, r2
+  000b  GetByIdShort         r3, r4, #c1, s16 "push"
+  0010  LoadConstString      r1, s5 "rhs"
+  0014  Call2                r1, r3, r4, r1
+  0019  LoadConstUInt8       r3, 5
+  001c  GetGlobalObject      r1
+  001e  TryPutById           r1, r3, #c1, s8 "undeclaredA"
+  0024  TryGetById           r4, r1, #c2, s11 "print"
+  002a  LoadConstString      r3, s1 "A"
+  002e  LoadConstString      r1, s4 "no error"
+  0032  Call3                r1, r4, r0, r3, r1
+T2:
+  0038  Jmp                  L2
+L1:
+  003a  Catch                r4
+  003c  GetGlobalObject      r1
+  003e  TryGetById           r5, r1, #c2, s11 "print"
+  0044  GetByIdShort         r3, r1, #c3, s17 "show"
+  0049  Call2                r12, r3, r0, r4
+  004e  Mov                  r3, r2
+  0051  GetByIdShort         r2, r3, #c4, s14 "join"
+  0056  Call1                r11, r2, r3
+  005a  GetByIdShort         r1, r1, #c5, s8 "undeclaredA"
+  005f  LoadConstString      r13, s1 "A"
+  0063  TypeOf               r10, r1
+  0066  LoadConstUndefined   r14
+  0068  Call                 r1, r5, 5
+L2:
+  006c  LoadConstUInt8       r5, 2
+  006f  GetGlobalObject      r4
+  0071  PutById              r4, r5, #c2, s9 "declared"
+  0077  TryGetById           r3, r4, #c2, s11 "print"
+  007d  GetByIdShort         r2, r4, #c6, s9 "declared"
+  0082  LoadConstString      r1, s9 "declared"
+  0086  Call3                r1, r3, r0, r1, r2
+  008c  TryGetById           r2, r4, #c7, s10 "globalThis"
+  0092  LoadConstZero        r1
+  0094  PutById              r2, r1, #c3, s18 "later"
+  009a  LoadConstUInt8       r2, 3
+  009d  TryPutById           r4, r2, #c3, s18 "later"
+  00a3  TryGetById           r7, r4, #c2, s11 "print"
+  00a9  TryGetById           r3, r4, #c8, s18 "later"
+  00af  LoadConstString      r2, s18 "later"
+  00b3  Call3                r2, r7, r0, r2, r3
+  00b9  LoadConstZero        r6
+  00bb  LoadConstString      r3, s3 "loop"
+  00bf  LoadConstInt         r2, -1
+T3:
+L3:
+  00c5  Mov                  r8, r6
+  00c8  TryPutById           r4, r8, #c4, s15 "inLoop"
+  00ce  TryGetById           r7, r4, #c2, s11 "print"
+  00d4  TryGetById           r1, r4, #c9, s15 "inLoop"
+  00da  Call4                r1, r7, r0, r3, r8, r1
+T4:
+  00e1  Jmp                  L5
+L4:
+  00e3  Catch                r9
+  00e5  TryGetById           r8, r4, #c2, s11 "print"
+  00eb  Mov                  r7, r6
+  00ee  GetByIdShort         r1, r4, #c3, s17 "show"
+  00f3  Call2                r1, r1, r0, r9
+  00f8  Call4                r1, r8, r0, r3, r7, r1
+  00ff  TryGetById           r1, r4, #c7, s10 "globalThis"
+  0105  PutById              r1, r2, #c4, s15 "inLoop"
+L5:
+  010b  Mov                  r1, r6
+  010e  Inc                  r1, r1
+  0111  Mov                  r6, r1
+  0114  JLess                L3, r1, r5
+  0118  Ret                  r0

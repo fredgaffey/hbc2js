@@ -102,9 +102,21 @@ test("7.B: hbc-disassembler diff, per (fixture, version)", { concurrency: 8 }, a
   try {
     for (const f of fixtures) {
       for (const b of f.binaries) {
-        pending.push(t.test(`${f.group}/${f.name} v${b.version}${b.variant === "public" ? "-public" : ""}`, async () => {
+        pending.push(t.test(`${f.group}/${f.name} v${b.version}${b.variant === "public" ? "-public" : ""}`, async (st) => {
           const outPath = join(dir, `out-${++seq}.disasm`);
-          const { status, stdout } = await runOracleAsync(bin, [b.path, outPath]);
+          const { status, stdout, stderr } = await runOracleAsync(bin, [b.path, outPath]);
+          // known-divergences.md 7.B item 10: hermes-dec cannot print a lone
+          // surrogate (Python's UTF-8 stdout refuses it) and exits 1 mid-run.
+          // Excused only for that exact crash, and only when the module really
+          // has a function name that is not well-formed UTF-16; every other
+          // non-zero exit still fails below. Our side is covered by
+          // tests/gate/disasm/fn-name-escape.test.ts and the canonical goldens.
+          if (status !== 0 && /UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud[89a-f][0-9a-f]{2}'.*surrogates not allowed/.test(stderr)) {
+            const names = parseHbc(b.bytes()).functions.map((fn) => fn.name);
+            assert.ok(names.some((n) => /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(n)), `hbc-disassembler hit a surrogate UnicodeEncodeError on ${b.path}, but no function name there is a lone surrogate`);
+            st.diagnostic("7.B item 10: hbc-disassembler cannot print a lone-surrogate name (Python UnicodeEncodeError); not compared");
+            return;
+          }
           // hbc-disassembler writes to the given path and a short banner to stdout;
           // read the file it wrote (docs/TOOLCHAIN.md).
           const content = readFileSync(outPath, "utf8");

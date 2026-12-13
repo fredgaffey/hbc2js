@@ -256,3 +256,31 @@ test("F6 a throw inside nullCertificate is reported as such, not as a match thro
   };
   assert.throws(() => run(body, [bad], true), (e: Error) => /threw in nullCertificate: boom/.test(e.message) && !/threw in match/.test(e.message));
 });
+
+test("F2 env-slot-before-impure (land14/huntf-1214): the refusal rests on list-local inputs only, so it is certified and replayed", () => {
+  // match.ts reads only `list[j]`/`value` for this reason (no fnBody fact), so
+  // the certificate needs no extra fact; the refusal must still surface
+  // identically when the null verdict is replayed from the certificate.
+  const envShape = [
+    assign("r5", callN("f", id("r3"))),
+    assign("r0", callN("g", id("_e1_0"), id("r5"))),
+    exprStmt(callN("use", id("r0"))),
+  ];
+  const body: Stmt[] = [ifThen(id("c"), envShape), ifThen(id("c"), rejectedPair(assign("r13", callN("f"))))];
+  for (let b = 0; b < 3; b++) body.push(assign(`r${30 + b}`, callN(`y${b}`)), exprStmt(callN("z", id(`r${30 + b}`))));
+  const replays: [string, string][] = [];
+  const recorded = new Map<readonly Stmt[], string>();
+  _setNullCertRefusalSpyForTests((kind, list, refusals) => {
+    const key = JSON.stringify(refusals.map(([, r]) => r));
+    if (kind === "recorded") recorded.set(list, key);
+    else replays.push([recorded.get(list) ?? "<none>", key]);
+  });
+  try {
+    const on = withEnv("HBC2JS_PERF_SHADOW", undefined, () => assertOnOffEqual(body));
+    assert.ok(on.diagnostics.some((d) => d.code === "W_PASS_REFUSED" && /env-slot-before-impure/.test(d.message)), "env-slot-before-impure refusal reported");
+  } finally {
+    _setNullCertRefusalSpyForTests(undefined);
+  }
+  assert.ok(replays.some(([, k]) => k.includes("env-slot-before-impure")), "the env-slot refusal was replayed from a certificate");
+  for (const [want, got] of replays) assert.equal(got, want);
+});
