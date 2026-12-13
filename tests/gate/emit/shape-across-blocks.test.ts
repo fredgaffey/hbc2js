@@ -144,3 +144,22 @@ void test("a block unreachable through normal edges resolves nothing rather than
   const shapes = resolveShapesWith(created, cfgOf([block(0, [newObj(10, 3, 0)], []), block(1, [getSlot(20, 4, 3)], [])]));
   assert.equal(shapes.get(20), undefined);
 });
+
+void test("gen5-1214 seed 272: a shape created inside a catch body survives a branch in that body (handler-only reachable blocks are analysed)", () => {
+  // b0: try body, no normal edge into the handler (exception edges are not CFG succs).
+  // b1: catch entry: r3 = {…}; if (c)       — reachable ONLY as a handler entry
+  // b2/b3: arms of `t(5, a) && o.r?.p`
+  // b4: r3.slot1 = …                         — used to be "no known object shape"
+  const shapes = resolveShapesWith(
+    created,
+    cfgOf([
+      block(0, [], []),
+      block(1, [insn(5, "Catch", 7), newObj(10, 3, 0), putSlot(15, 3, 8)], [2, 3], { handler: true }),
+      block(2, [], [4]),
+      block(3, [], [4]),
+      block(4, [putSlot(286, 3, 6)], []),
+    ]),
+  );
+  assert.deepEqual(shapes.get(15), SHAPE_A);
+  assert.deepEqual(shapes.get(286), SHAPE_A, "a catch body's object literal lost its shape across a branch");
+});
