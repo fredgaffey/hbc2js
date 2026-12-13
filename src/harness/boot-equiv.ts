@@ -24,6 +24,7 @@ import type { HermesRunResult, HermesVm } from "./hermes-vm.ts";
 import { TRACE_VERDICT, compareTraces } from "./compare.ts";
 import type { TraceComparison, TraceVerdict } from "./compare.ts";
 import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
+import { isComparable } from "./trace.ts";
 import { PROMISE_METHODS, SYNC_METHODS, type NativeManifest } from "./native-manifest.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
@@ -1308,9 +1309,11 @@ export function compareBootTraces(a: BootTraceResult, b: BootTraceResult): BootC
     // bootprefix-1213: a killed run only loses records at its END (its trace
     // ends in a `limit` record, which stops compareTraces), so a mismatch
     // inside the common prefix is still a sound DIVERGENT.
-    const pre = compareTraces(a.trace, b.trace);
-    if (pre.verdict === TRACE_VERDICT.DIVERGENT && pre.divergence != null
-      && pre.divergence.a !== "<end of trace>" && pre.divergence.b !== "<end of trace>") {
+    const ra = a.trace.records.filter((r) => r.k !== "limit" && isComparable(r));
+    const rb = b.trace.records.filter((r) => r.k !== "limit" && isComparable(r));
+    const n = Math.min(ra.length, rb.length);
+    const pre = compareTraces({ kind: a.trace.kind, records: ra.slice(0, n) }, { kind: b.trace.kind, records: rb.slice(0, n) });
+    if (pre.verdict === TRACE_VERDICT.DIVERGENT && pre.divergence != null) {
       return { verdict: TRACE_VERDICT.DIVERGENT, why: `${pre.why} (${side} was killed: ${killed}; the mismatch is inside the common prefix, which a kill cannot change)`, cmp: pre };
     }
     return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `environment: ${side}: ${killed}; a killed run is not a result, and the common prefix matched`, cmp: null };
