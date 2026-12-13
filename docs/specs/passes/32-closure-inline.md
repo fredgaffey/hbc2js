@@ -91,6 +91,18 @@ DIVERGENT on the `.obf` fixtures 02/03/04 at v98/v99. `printStmt` now
 parenthesises any expression statement whose text starts with `function` or
 `{`. The regression test is in `closure-inline.test.ts`.
 
+**Name-only declarations (land3-1213).** `fn-naming`'s name-only class
+(spec 05 section 4a) turns a refused declaration (`duplicate-name`,
+`captures-free-name`) into `var _fnN = {raw: function () {...}}.raw;` at the
+end of the preamble. That statement is the declaration it replaced, so the
+analysis treats it as one (its `var` init is the declaration's write, not an
+extra one) and every other rule applies unchanged. The writer moves the
+expression as written; when the one read is the value of a non-computed
+property whose key is `raw`, it collapses to the bare anonymous function,
+whose `.name` is `raw` by SetFunctionName. Fixture 230 (two getters both named
+`get`) prints `get: function () {...}` in each descriptor again, `.name`
+exact, and fixture 140 round-trips identically at v94/v96.
+
 ## 3. Rejected alternative
 
 Emit-level placement: print every single-site closure as an expression at

@@ -9,6 +9,7 @@ import { identUsesMany, stmtLists, walk } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { closureFunctionId } from "../tree.ts";
+import { unwrapNameOnly } from "../fn-naming/name-only.ts";
 import type { FunctionCfg } from "../tree.ts";
 
 export interface ClosureInlineSite {
@@ -138,10 +139,27 @@ function fnIndexOf(f: Func): number | null {
   return null;
 }
 
+/** A top-level `var _fnN = { raw: function () {...} }.raw;` -- fn-naming's
+ *  name-only form (spec 05 section 4a), which it places where the
+ *  declaration's closure was created -- viewed as the declaration it
+ *  replaced, so it moves like one (spec 32 section 2, "name-only declarations"). `null` otherwise. */
+export function nameOnlyDecl(s: Stmt): Func | null {
+  if (s.k !== "init" || s.kind !== "var" || !/^_fn\d+$/.test(s.name)) return null;
+  const u = unwrapNameOnly(s.value);
+  if (u === null || u.fn.generator === true || u.fn.async === true) return null;
+  return { k: "func", name: s.name, params: u.fn.params, body: u.fn.body } as Func;
+}
+
 /** Per top-level declaration: `ok` or the refusal reason. `entry` null =
  *  no bytecode evidence (hand-built tests): the prologue rule is skipped. */
 export function analyze(body: readonly Stmt[], entry: Set<number> | null = null): Map<string, string> {
-  const funcs = body.filter((s): s is Func => s.k === "func");
+  const funcs: Func[] = [];
+  const nameOnly = new Set<string>();
+  for (const s of body) {
+    if (s.k === "func") { funcs.push(s); continue; }
+    const d = nameOnlyDecl(s);
+    if (d !== null) { funcs.push(d); nameOnly.add(d.name); }
+  }
   const verdicts = new Map<string, string>();
   if (funcs.length === 0) return verdicts;
   const names = funcs.map((f) => f.name);
@@ -159,7 +177,7 @@ export function analyze(body: readonly Stmt[], entry: Set<number> | null = null)
     const u = uses.get(n)!;
     let reason = "ok";
     if (mine.has(n)) reason = "self-reference";
-    else if (u.writes > 0) reason = "written";
+    else if (u.writes > (nameOnly.has(n) ? 1 : 0)) reason = "written"; // the name-only `var` init is the declaration
     else if (u.nested > 0) reason = "nested-use";
     else if (u.reads !== 1) reason = u.reads === 0 ? "unused" : "multi-use";
     else if (inLoop.get(n)!.reads > 0) reason = "in-loop";

@@ -46,9 +46,16 @@ for (const v of VERSIONS) {
     const code = decompiled(new Uint8Array(readFileSync(join(DIR, `v${v}.hbc`))));
     const re = fnText(code, "reexport");
     assert.doesNotMatch(re, /\n\s*function \w+\(/, `v${v} reexport still hoists a getter:\n${re}`);
-    assert.match(re, /get: function \w+\(/, `v${v} reexport:\n${re}`);
+    // a getter inlined from fn-naming's name-only form is anonymous (its `.name` comes from the `get:` key)
+    assert.match(re, /get: function ?\w*\(/, `v${v} reexport:\n${re}`);
     // negative twin: the shared getter is still ONE function (created once)
     assert.equal(fnText(code, "twice").split("function ").length - 1, 2, `v${v} twice:\n${fnText(code, "twice")}`);
+  });
+
+  test(`closure-inline: fixture 230 v${v} the name-only getters inline anonymous, .name from the get: key (land3-1213 gate)`, () => {
+    const re = fnText(decompiled(new Uint8Array(readFileSync(join(DIR, `v${v}.hbc`)))), "reexport");
+    assert.equal(re.match(/get: function \(\) \{/g)?.length, 2, `v${v} reexport:\n${re}`);
+    assert.doesNotMatch(re, /_fn\d|\}\.get\b/, `v${v} reexport:\n${re}`);
   });
 
   test(`closure-inline: fixture 230 v${v} reexport recompiles with the global read before the closure creation`, (t) => {
