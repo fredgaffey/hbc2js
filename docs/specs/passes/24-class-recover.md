@@ -821,9 +821,13 @@ expression, no `Object.defineProperty` on a value with no class provenance, no
 
 ### 3.3 Writer
 
-Replaces the group with one `classdecl` statement at the position of (1), with
-members in the order the installs appeared, and deletes the moved `func`
-declarations. Every surviving sub-expression — each method body, each computed
+Substitutes a `class` *expression* for the constructor value in the head
+statement's assignment (1) (`r6 = class Name { ... };`), with members in the
+order the installs appeared, and deletes the moved `func` declarations. It is
+an expression, not a `classdecl` statement, because the constructor value is
+register-bound and later statements read that register (`_e0_1 = r6;`); a
+declaration would drop the binding. The AST's `classdecl` node prints but no
+rung emits it (amendment below; docs/BUGS.md Resolved, re-triage 2026-12-13). Every surviving sub-expression — each method body, each computed
 key, the super value — is carried over `===`-identical, never rebuilt, which
 is what lets the checker compare by identity.
 
