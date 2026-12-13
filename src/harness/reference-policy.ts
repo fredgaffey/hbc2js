@@ -145,6 +145,17 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // expected.txt follow the language. v99 matches Node (tools/hermes-vm/v94,
   // v96, v99 checked, land9-1214); same VM behaviour as 42-rest-params.
   "1130-fn-length-default-before-rest": { 94: "diverges", 96: "diverges" },
+  // wontfix by decision Q4 2026-12-14: cost choice, not a D14-legit divergence;
+  // revisit with closure placement. hermesc v98+ marks a shorthand method
+  // non-constructible (`nc`): the v99 VM gives typeof m.prototype undefined and
+  // `new o.m()` throws TypeError, which is what expected.txt records. The
+  // decompile prints the method as a plain function (constructible). Table rows
+  // are VM-vs-expected.txt, so only v94/v96 (whose VMs treat the method as
+  // constructible, measured land-q4 1214) are listed; at v98/v99 the VM matches
+  // expected.txt and the *candidate* differs from it, which the ladder excuses
+  // as PASS-with-caveat because the fixture is name-registered here.
+  // docs/BUGS.md row "A v98/v99 method is printed constructible".
+  "1310-method-not-constructible": { 94: "diverges", 96: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {
