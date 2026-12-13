@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- CLI: `hbc2js help <command>` prints the same text as `<command> --help`.
+  `export` without `--instrument=modules` prints a one-line hint that the tree
+  is not boot-provable as written. `setup-vm` for v98/v99 installs hermesc only
+  and says that `equiv --boot` needs `setup-vm 96`.
+- `export` of a webpack bundle registers every factory, not only the ones a
+  module id reaches.
+- New pass `spread-rest-class` (48 registered passes): rest parameters on class
+  methods, run right after `class-recover` (spec 17 section 10).
+
+### Changed
+- Boot equivalence: a VM run killed by the clock or a signal is retried once at
+  three times the budget; if still killed, the result is INCONCLUSIVE with an
+  `environment:` reason instead of a false DIVERGENT or stub-host gap.
+- Decompiler recoveries: spread `super(...args)` calls (`super-call`), HBC 98+
+  array-pattern defaults inside their abrupt-close `try` (`destructure`),
+  case-constant temps that stay live in compare-chain switches
+  (`switch-chain`), derived classes defined in helper functions and derived
+  sites without members (`class-recover`), `fn-naming` no longer refuses a name
+  declared only in an unrelated nested scope, and the `.prototype` read before
+  a `new` is consumed so a recompile reads it once.
+- `expr-rebuild` no longer folds into a loop test whose body redefines the
+  register (do-while, fixture 550).
+
 ## 0.1.3 (2026-11-30)
 
 Corpus results are in `docs/e2e/OSS-BENCHMARK.md`: the ten 0.1.2 apps plus a
