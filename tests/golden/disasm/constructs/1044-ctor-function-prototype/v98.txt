@@ -1,0 +1,112 @@
+; hbc2js disassembly of 1044-ctor-function-prototype/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=6 strings=17 globalCodeIndex=0
+function #0 "global"  params=1 frame=23 env=0 flags=dbg,overflowed  @0x000001a4 size=417
+  0000  DeclareGlobalVar     s4 "H"
+  0005  DeclareGlobalVar     s3 "G"
+  000a  DeclareGlobalVar     s14 "r"
+  000f  DeclareGlobalVar     s7 "c"
+  0014  DeclareGlobalVar     s5 "K"
+  0019  DeclareGlobalVar     s15 "r2"
+  001e  GetGlobalObject      r3
+  0020  LoadConstUndefined   r1
+  0022  CreateClosure        r4, r1, f1 "H"
+  0027  PutByIdLoose         r3, r4, #c0, s4 "H"
+  002d  CreateClosure        r4, r1, f2 "G"
+  0032  PutByIdLoose         r3, r4, #c1, s3 "G"
+  0038  CreateClosure        r4, r1, f3 "K"
+  003d  PutByIdLoose         r3, r4, #c2, s5 "K"
+  0043  CreateBaseClass      r8, r4, r1, 4
+  0049  Mov                  r6, r4
+  004c  LoadConstString      r5, s8 "twice"
+  0050  CreateClosure        r4, r1, f5 "twice"
+  0055  DefineOwnGetterSetterByVal r6, r5, r4, r1, 0
+  005b  GetByIdShort         r5, r3, #c0, s4 "H"
+  0060  LoadConstString      r4, s2 "htag"
+  0064  PutByIdLoose         r5, r4, #c3, s2 "htag"
+  006a  GetByIdShort         r5, r3, #c1, s3 "G"
+  006f  GetByIdShort         r4, r3, #c0, s4 "H"
+  0074  PutByIdLoose         r5, r4, #c4, s13 "prototype"
+  007a  TryGetById           r7, r3, #c2, s9 "Reflect"
+  0080  GetByIdShort         r6, r7, #c3, s10 "construct"
+  0085  GetByIdShort         r5, r3, #c1, s3 "G"
+  008a  NewArrayWithBuffer   r4, 1, 1, lit@0x0000
+  0092  Call4                r4, r6, r7, r8, r4, r5
+  0099  PutByIdLoose         r3, r4, #c5, s14 "r"
+  009f  TryGetById           r7, r3, #c4, s12 "print"
+  00a5  TryGetById           r6, r3, #c5, s6 "Object"
+  00ab  GetByIdShort         r5, r6, #c6, s11 "getPrototypeOf"
+  00b0  GetByIdShort         r4, r3, #c7, s14 "r"
+  00b5  Call2                r10, r5, r6, r4
+  00ba  GetByIdShort         r9, r3, #c0, s4 "H"
+  00bf  GetByIdShort         r4, r3, #c7, s14 "r"
+  00c4  GetByIdShort         r13, r4, #c8, s2 "htag"
+  00c9  GetByIdShort         r4, r3, #c7, s14 "r"
+  00ce  GetByIdShort         r12, r4, #c9, s16 "x"
+  00d3  GetByIdShort         r4, r3, #c7, s14 "r"
+  00d8  GetByIdShort         r11, r4, #c10, s8 "twice"
+  00dd  StrictEq             r14, r10, r9
+  00e1  LoadConstUndefined   r15
+  00e3  Call                 r4, r7, 5
+  00e7  GetByIdShort         r4, r8, #c11, s13 "prototype"
+  00ec  NewObjectWithParent  r4, r4
+  00ef  LoadConstUInt8       r0, 5
+  00f2  PutByIdStrict        r4, r0, #c6, s16 "x"
+  00f8  PutByIdLoose         r3, r4, #c7, s7 "c"
+  00fe  TryGetById           r5, r3, #c4, s12 "print"
+  0104  TryGetById           r7, r3, #c5, s6 "Object"
+  010a  GetByIdShort         r6, r7, #c6, s11 "getPrototypeOf"
+  010f  GetByIdShort         r4, r3, #c12, s7 "c"
+  0114  Call2                r7, r6, r7, r4
+  0119  GetByIdShort         r6, r8, #c11, s13 "prototype"
+  011e  GetByIdShort         r4, r3, #c12, s7 "c"
+  0123  GetByIdShort         r4, r4, #c10, s8 "twice"
+  0128  StrictEq             r2, r7, r6
+  012c  Call3                r4, r5, r1, r2, r4
+  0132  GetByIdShort         r4, r3, #c13, s5 "K"
+  0137  LoadConstUInt8       r0, 7
+  013a  PutByIdLoose         r4, r0, #c4, s13 "prototype"
+  0140  TryGetById           r7, r3, #c2, s9 "Reflect"
+  0146  GetByIdShort         r6, r7, #c3, s10 "construct"
+  014b  GetByIdShort         r5, r3, #c13, s5 "K"
+  0150  NewArrayWithBuffer   r4, 1, 1, lit@0x0005
+  0158  Call4                r4, r6, r7, r8, r4, r5
+  015f  PutByIdLoose         r3, r4, #c8, s15 "r2"
+  0165  TryGetById           r4, r3, #c4, s12 "print"
+  016b  TryGetById           r7, r3, #c5, s6 "Object"
+  0171  GetByIdShort         r6, r7, #c6, s11 "getPrototypeOf"
+  0176  GetByIdShort         r5, r3, #c14, s15 "r2"
+  017b  Call2                r6, r6, r7, r5
+  0180  TryGetById           r5, r3, #c5, s6 "Object"
+  0186  GetByIdShort         r5, r5, #c11, s13 "prototype"
+  018b  GetByIdShort         r3, r3, #c14, s15 "r2"
+  0190  GetByIdShort         r3, r3, #c9, s16 "x"
+  0195  StrictEq             r2, r6, r5
+  0199  Call3                r3, r4, r1, r2, r3
+  019f  Ret                  r3
+
+function #1 "H"  params=1 frame=1 env=0 flags=none  @0x00000345 size=4
+  0000  LoadConstZero        r0
+  0002  Ret                  r0
+
+function #2 "G"  params=1 frame=1 env=0 flags=none  @0x00000349 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #3 "K"  params=1 frame=1 env=0 flags=none  @0x00000349 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #4 "C"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x0000034d size=21
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s13 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  LoadParam            r1, 1
+  000d  PutByIdStrict        r0, r1, #c0, s16 "x"
+  0013  Ret                  r0
+
+function #5 "twice"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x00000362 size=17
+  0000  LoadParam            r1, 0
+  0003  GetByIdShort         r1, r1, #c0, s16 "x"
+  0008  LoadConstUInt8       r0, 2
+  000b  Mul                  r0, r1, r0
+  000f  Ret                  r0

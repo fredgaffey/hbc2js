@@ -1,0 +1,100 @@
+; hbc2js disassembly of 1030-switch-chain-temp-inner-compare/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=3 strings=10 globalCodeIndex=0
+function #0 "global"  params=1 frame=22 env=0 flags=dbg,overflowed  @0x00000110 size=191
+  0000  DeclareGlobalVar     s6 "nested"
+  0005  DeclareGlobalVar     s7 "mixed"
+  000a  GetGlobalObject      r3
+  000c  LoadConstUndefined   r2
+  000e  CreateClosure        r4, r2, f1 "nested"
+  0013  PutByIdLoose         r3, r4, #c0, s6 "nested"
+  0019  CreateClosure        r4, r2, f2 "mixed"
+  001e  PutByIdLoose         r3, r4, #c1, s7 "mixed"
+  0024  TryGetById           r8, r3, #c0, s8 "print"
+  002a  GetByIdShort         r4, r3, #c1, s6 "nested"
+  002f  LoadConstUInt8       r0, 1
+  0032  Call3                r7, r4, r2, r0, r0
+  0038  GetByIdShort         r4, r3, #c1, s6 "nested"
+  003d  LoadConstUInt8       r1, 2
+  0040  Call3                r6, r4, r2, r0, r1
+  0046  GetByIdShort         r4, r3, #c1, s6 "nested"
+  004b  Call3                r11, r4, r2, r1, r0
+  0051  GetByIdShort         r4, r3, #c1, s6 "nested"
+  0056  LoadConstUInt8       r1, 3
+  0059  Call3                r10, r4, r2, r1, r0
+  005f  LoadConstUndefined   r14
+  0061  Mov                  r13, r7
+  0064  Mov                  r12, r6
+  0067  Call                 r4, r8, 5
+  006b  TryGetById           r8, r3, #c0, s8 "print"
+  0071  GetByIdShort         r4, r3, #c2, s7 "mixed"
+  0076  Call3                r7, r4, r2, r1, r1
+  007c  GetByIdShort         r4, r3, #c2, s7 "mixed"
+  0081  Call3                r6, r4, r2, r1, r0
+  0087  GetByIdShort         r4, r3, #c2, s7 "mixed"
+  008c  LoadConstUInt8       r0, 4
+  008f  Call3                r11, r4, r2, r0, r1
+  0095  GetByIdShort         r4, r3, #c2, s7 "mixed"
+  009a  LoadConstUInt8       r0, 5
+  009d  Call3                r10, r4, r2, r0, r0
+  00a3  GetByIdShort         r3, r3, #c2, s7 "mixed"
+  00a8  LoadConstUInt8       r0, 6
+  00ab  Call3                r9, r3, r2, r0, r1
+  00b1  LoadConstUndefined   r14
+  00b3  Mov                  r13, r7
+  00b6  Mov                  r12, r6
+  00b9  Call                 r3, r8, 6
+  00bd  Ret                  r3
+
+function #1 "nested"  params=3 frame=14 env=0 flags=dbg,overflowed  @0x000001cf size=99
+  0000  LoadParam            r2, 1
+  0003  NewArray             r3, 0
+  0007  LoadConstUInt8       r1, 1
+  000a  JStrictEqual         L1, r1, r2
+  000e  LoadConstUInt8       r0, 2
+  0011  JStrictEqual         L2, r0, r2
+  0015  Jmp                  L4
+L1:
+  0017  LoadParam            r2, 2
+  001a  JStrictEqual         L3, r1, r2
+  001e  GetByIdShort         r4, r3, #c0, s9 "push"
+  0023  LoadConstString      r2, s1 "1d"
+  0027  Call2                r2, r4, r3, r2
+  002c  GetByIdShort         r4, r3, #c0, s9 "push"
+  0031  LoadConstString      r2, s3 "after"
+  0035  Call2                r2, r4, r3, r2
+L2:
+  003a  GetByIdShort         r4, r3, #c0, s9 "push"
+  003f  LoadConstString      r2, s2 "2"
+  0043  Call2                r2, r4, r3, r2
+  0048  Jmp                  L4
+L3:
+  004a  GetByIdShort         r4, r3, #c0, s9 "push"
+  004f  LoadConstString      r2, s0 "11"
+  0053  Call2                r2, r4, r3, r2
+L4:
+  0058  GetByIdShort         r2, r3, #c1, s5 "join"
+  005d  Call1                r2, r2, r3
+  0061  Ret                  r2
+
+function #2 "mixed"  params=3 frame=6 env=0 flags=none  @0x00000232 size=55
+  0000  LoadParam            r5, 1
+  0003  LoadConstUInt8       r3, 3
+  0006  JStrictEqual         L1, r3, r5
+  000a  LoadConstUInt8       r2, 4
+  000d  LoadConstZero        r1
+  000f  JStrictEqual         L2, r2, r5
+  0013  LoadConstUInt8       r2, 5
+  0016  LoadConstZero        r0
+  0018  JStrictNotEqual      L3, r2, r5
+  001c  Mov                  r0, r2
+  001f  Jmp                  L3
+L1:
+  0021  LoadParam            r5, 2
+  0024  LoadConstUInt8       r0, 33
+  0027  LoadConstUInt8       r1, 30
+  002a  JStrictEqual         L3, r5, r3
+L2:
+  002e  LoadConstUInt8       r3, 4
+  0031  AddN                 r0, r1, r3
+L3:
+  0035  Ret                  r0
