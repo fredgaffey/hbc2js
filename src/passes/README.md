@@ -151,6 +151,19 @@ property define — and `PutById` — a full `[[Set]]` — both print `o.k = v`)
 `ast.ts` may therefore import `src/emit/ast.ts`, `src/emit/print.ts`,
 `src/emit/origin.ts` and `src/cfg/types.ts`; a pass still may not.
 
+**Base layer** (`src/passes/ast-walk.ts`, deepen-liveness-1214). The
+traversal (`walk`, `exprChildren`, `mapExpr`, `mapStmts`, pattern walkers),
+the statement-list structure (`stmtLists`, `continuationAfter`,
+`exceptionLiveRegisters`, `spliceList`, `handlerEndsAbruptly`, `leavesEarly`)
+and the uses / def-use / liveness helpers (`registerUses`, `liveOnEntry`,
+`storeLiveAfter`, ...) live here, moved verbatim out of `ast.ts`, which
+re-exports the public names (rungs see no change; D12a still allows only
+`../ast.ts`). It imports nothing from `ast.ts`, so modules behind the facade
+(`liveness.ts`) take what they need from it without an `ast.ts` <-> module
+import cycle. `tests/gate/passes/facade-layering.test.ts` enforces that no
+module `ast.ts` imports or re-exports from imports `./ast.ts` back (shrink-only
+allowlist: `scoped-check.ts`).
+
 **Liveness module** (`src/passes/liveness.ts`, re-exported from `ast.ts`;
 landing LV1 of the liveness plan). New rung code asks liveness through it, not
 through the helpers above: `regDeadAfter(fnBody, list, i, reg)` (true only with

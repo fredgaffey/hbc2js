@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 
 const PRIVATE_HELPERS = 26;
-const LEGACY_IMPORTS = 36;
+const LEGACY_IMPORTS = 37;
 
 const LEGACY = [
   "exceptionLiveRegisters", "continuationAfter", "liveOnEntry", "storeLiveAfter", "newlyLiveOnEntry",

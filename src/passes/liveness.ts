@@ -24,7 +24,7 @@ import {
   registerUses,
   stmtLists,
   type IdentUses,
-} from "./ast.ts";
+} from "./ast-walk.ts";
 
 // ---------------------------------------------------------------------------
 // Safety typing (B). `DeadProof` has a unique-symbol brand no other module can

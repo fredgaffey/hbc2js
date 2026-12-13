@@ -152,7 +152,7 @@ const ALLOW = new Set<string>([
   "src/passes/spread-rest/match.ts",
   "src/passes/try-clean/analysis.ts",
   "src/structure/ir.ts",
-  "src/passes/ast.ts", // walkFrame and other expression-aware walkers, not yet on the table
+  "src/passes/ast-walk.ts", // exceptionLiveRegisters/leavesEarly (moved verbatim from ast.ts), not yet on the table
 ]);
 
 test("stmt-shape ratchet: private child-list copies can only shrink", () => {
