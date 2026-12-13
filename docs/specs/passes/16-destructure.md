@@ -882,10 +882,40 @@ nested compound elements and top-level sites. Fixture
 `tests/gate/decompile/destr-1213-default-abrupt-close.test.ts`.
 
 **Version note.** v84-v96 bytecode never closes the iterator when a
-default throws; the recovered `[a, b = f()] = it` does. That divergence
-predates this section (the direct-commit recovery of §2.2) and only shows
-when a default throws with the iterator open; the fixture avoids the case
-and `docs/BUGS.md` records it.
+default throws; §8.10 keeps the recovery from adding that close.
+
+## 8.10 Defaults without a close must not throw (destr2-1213)
+
+**Problem.** A default lowered without an abrupt-close try (every v84-v96
+default: hermesc emits none; HBC 98+ omit it only around defaults that
+cannot throw) means a throw from the default leaves the iterator open:
+the bytecode never calls `return()`. The recovered `[a, b = f(), c] = it`
+does, by JS semantics, so the output gained a call the program never made.
+The Hermes VM cannot see this (it recompiles the decompiled source with
+the same quirk); Node can.
+
+**Choice.** Semantics win over readability: the direct-commit default
+paths (§2.2, prologue and later element) accept a default only when it
+cannot throw: a literal, `undefined`, `this`, or a read of a decompiler
+register (`rN`/`aN`: hoisted, never in TDZ). A call, a property get,
+`new`, any operator and every other identifier (a global read can throw
+ReferenceError, a captured `let` can be in TDZ) refuse, leaving the raw
+iterator protocol. The §8.9 try-wrapped path is unaffected: there the
+close is in the bytecode. Rejected: refusing only at v84-v96 by version
+number; the rule keys on the shape (no close in the bytecode), which is
+exactly the condition and needs no version plumbing.
+
+**Cost.** Recovered array patterns with a default on the construct
+fixtures (v84/v94/v96, before -> after), measured 2026-12-13 on every
+construct fixture, excluding the new 840: 4 -> 2 at each version (the two
+call defaults of `720-destructure-default-abrupt-close` fall back to the
+raw iterator protocol; `39-destructuring-params` and `650-label-clean-late`
+keep theirs). All array patterns: 43 -> 38 (v84/v94), 45 -> 40 (v96),
+counting 840. HBC 98+ output is unchanged.
+
+Fixture `840-destructure-default-throw-open`; T2 (decompiled under Node
+and the VM vs the VM run of the same version's bytecode) in
+`tests/gate/decompile/destr2-1213-default-throw-open.test.ts`.
 
 ## 8. Open questions
 
