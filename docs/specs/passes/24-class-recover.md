@@ -259,7 +259,7 @@ and for a class with no fields:
 
 ```js
     prototype = new.target.prototype;
-    create = Object.create(prototype === null ? null : typeof prototype === "object" ? prototype : Object.prototype);
+    create = Object.create(prototype === null ? null : typeof prototype === "object" || typeof prototype === "function" ? prototype : Object.prototype);
 ```
 
 So in the shipped fixtures a constructor is an ordinary function that

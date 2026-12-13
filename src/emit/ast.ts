@@ -429,6 +429,28 @@ export const bin = (op: BinaryOp, left: Expr, right: Expr): Expr => ({ k: "bin",
 export const un = (op: "!" | "-" | "+" | "~" | "typeof " | "void " | "delete ", arg: Expr): Expr => ({ k: "unary", op, arg });
 export const assign = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target, value } });
 
+/** `NewObjectWithParent`'s parent operand as the VM resolves it:
+ *  `p === null ? null : typeof p === "object" || typeof p === "function" ? p : Object.prototype`.
+ *  The VM's rule is "is an object" (functions included, fnparent-1214,
+ *  constructs/1043-1044); null is a null prototype, any other primitive
+ *  Object.prototype. ctor-this and inline-new recognise this exact shape
+ *  through `isNewObjectParentOf`, so the three never drift apart. */
+export function newObjectParent(p: Expr): Expr {
+  const isObj = { k: "logical", op: "||", left: bin("===", un("typeof ", p), lit('"object"')), right: bin("===", un("typeof ", p), lit('"function"')) } as const;
+  return { k: "cond", test: bin("===", p, lit("null")), then: lit("null"), else: { k: "cond", test: isObj, then: p, else: member(id("Object"), lit("prototype"), false) } };
+}
+/** Whether `e` is `newObjectParent(p)` for a `p` accepted by `isP`. */
+export function isNewObjectParentOf(e: Expr, isP: (e: Expr) => boolean): boolean {
+  const isLit = (x: Expr, text: string): boolean => x.k === "lit" && x.text === text;
+  const isTypeofIs = (x: Expr, text: string): boolean => x.k === "bin" && x.op === "===" && x.left.k === "unary" && x.left.op === "typeof " && isP(x.left.arg) && isLit(x.right, text);
+  if (e.k !== "cond" || e.test.k !== "bin" || e.test.op !== "===" || !isP(e.test.left) || !isLit(e.test.right, "null") || !isLit(e.then, "null")) return false;
+  const inner = e.else;
+  if (inner.k !== "cond" || inner.test.k !== "logical" || inner.test.op !== "||") return false;
+  if (!isTypeofIs(inner.test.left, '"object"') || !isTypeofIs(inner.test.right, '"function"') || !isP(inner.then)) return false;
+  const f = inner.else;
+  return f.k === "member" && !f.computed && f.obj.k === "ident" && f.obj.name === "Object" && isLit(f.prop, "prototype");
+}
+
 /** Deterministic, round-trippable rendering of a double. */
 export function renderNumber(v: number): string {
   if (Number.isNaN(v)) return "NaN";

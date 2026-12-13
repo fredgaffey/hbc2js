@@ -1,0 +1,6 @@
+true ftag 1 function
+true 2
+null 3
+true 4
+9 5
+true 6

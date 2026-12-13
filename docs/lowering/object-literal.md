@@ -133,3 +133,20 @@ accessor (or a non-writable data property) named `a`, the first runs the
 setter (or, in strict mode, throws) and defines nothing, while the second
 always creates an own data property. `selfRead` above is exactly that shape
 in the bytecode, and the rung refuses it.
+
+**Parents, `"__proto__"` keys and numeric keys (hunt5-1214, constructs/1040-1042).**
+The emitter prints a define opcode as `o.k = v` only where that `[[Set]]` is
+still a define: the object is a plain fresh literal and `k` is not
+`"__proto__"`. A `PutNewOwnById`/`DefineOwnById` whose object may come from
+`NewObjectWithParent`/`NewObjectWithBufferAndParent` (`{__proto__: P, a: v}`,
+where P may hold a setter or a getter-only `a`), or whose key is
+`"__proto__"` (a `__proto__() {}` method, a computed `["__proto__"]` key,
+which `o.__proto__ = v` would turn into a prototype change), is printed as an
+all-true `Object.defineProperty`. `NewObjectWithBufferAndParent` prints as
+the literal `{__proto__: P, k: ...}` (the keys are defines, and a primitive P
+falls back to `Object.prototype` exactly as the VM does), except a class
+constructor's field-seeded allocation (parent read as `<x>.prototype`), which
+keeps the `Object.assign(Object.create(...), {...})` shape ctor-this rewrites.
+A numeric key in the key buffer is its property name, `String(n)`: hermesc
+stores `{[-0]: v}` as the number -0, whose key is `"0"`, not `-0` as a
+literal would print.
