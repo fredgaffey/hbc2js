@@ -23,7 +23,7 @@ export interface InstallerFact {
   readonly returns: "true" | "void" | "stub";
 }
 
-export type HostFact =
+export type KnownFact =
   /** The module is linked (present), with its own constants. Among rule
    *  facts the first one for a name wins; an override replaces it. */
   | { readonly kind: "module"; readonly name: string; readonly constants?: NativeConstants }
@@ -35,10 +35,22 @@ export type HostFact =
    *  keys the override sets. */
   | { readonly kind: "constants"; readonly module: string; readonly constants: NativeConstants }
   | { readonly kind: "sync"; readonly module: string; readonly method: string; readonly value: unknown }
-  | { readonly kind: "promise"; readonly module: string; readonly method: string; readonly value: unknown }
+  | { readonly kind: "promise"; readonly module: string; readonly method: string; readonly value: unknown };
+
+/** Facts a RULE may emit (derived from the bundle text). `absent`, `sync` and
+ *  `promise` are KNOWN-only: the fold reads them from the catalog's known
+ *  list, so a rule emitting one is a type error (and a HostRuleError at run
+ *  time for casts / JS). A `global` must be `{stub:"jsi"}` or a string
+ *  `{json}`: other values are not consumed until the prelude reads them (BH3),
+ *  and are rejected. */
+export type RuleFact =
+  | Extract<KnownFact, { kind: "module" | "constants" }>
   /** A global the native side defines before any JS runs. */
   | { readonly kind: "global"; readonly name: string; readonly at: "startup"; readonly value: HostValue }
   | InstallerFact;
+
+/** Any fact (known or rule). */
+export type HostFact = KnownFact | RuleFact;
 
 /** One evidence rule of the catalog. `derive` is a pure function of the
  *  bundle text: it must not read process state or Node's globalThis. */
@@ -47,7 +59,7 @@ export interface FactRule {
   readonly id: string;
   /** One sentence: why a device has these facts. */
   readonly why: string;
-  readonly derive: (source: string) => Iterable<HostFact>;
+  readonly derive: (source: string) => Iterable<RuleFact>;
   /** Mandatory; tests/gate/harness/boot-host-catalog.test.ts runs each. */
-  readonly examples: readonly { readonly bundle: string; readonly expect: readonly HostFact[] | "none" }[];
+  readonly examples: readonly { readonly bundle: string; readonly expect: readonly RuleFact[] | "none" }[];
 }

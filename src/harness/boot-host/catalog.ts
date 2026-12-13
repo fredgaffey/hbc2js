@@ -6,7 +6,7 @@
  *  fold.ts), each with mandatory examples that the catalog test runs.
  *  The data tables below moved verbatim from native-manifest.ts. */
 
-import type { FactRule, HostFact, NativeConstants } from "./facts.ts";
+import type { FactRule, KnownFact, RuleFact, NativeConstants } from "./facts.ts";
 import type { Catalog } from "./fold.ts";
 import { bundleEvidence, installGlobalEvidence, jsiGlobalEvidence, jsiValueEvidence } from "./evidence.ts";
 
@@ -95,12 +95,12 @@ const entries = <V>(t: Readonly<Record<string, V>>): [string, V][] => Object.ent
 
 /** Unconditional facts, from the tables above (their order is the order the
  *  prelude's serialised tables keep). */
-export const KNOWN: readonly HostFact[] = [
-  ...entries(RN_CORE_PRESENT).map(([name, constants]): HostFact => ({ kind: "module", name, constants })),
-  ...RN_CORE_ABSENT.map((name): HostFact => ({ kind: "absent", name })),
-  ...entries(KNOWN_CONSTANTS).map(([module, constants]): HostFact => ({ kind: "constants", module, constants })),
-  ...entries(SYNC_METHODS).flatMap(([module, t]) => entries(t).map(([method, value]): HostFact => ({ kind: "sync", module, method, value }))),
-  ...entries(PROMISE_METHODS).flatMap(([module, t]) => entries(t).map(([method, value]): HostFact => ({ kind: "promise", module, method, value }))),
+export const KNOWN: readonly KnownFact[] = [
+  ...entries(RN_CORE_PRESENT).map(([name, constants]): KnownFact => ({ kind: "module", name, constants })),
+  ...RN_CORE_ABSENT.map((name): KnownFact => ({ kind: "absent", name })),
+  ...entries(KNOWN_CONSTANTS).map(([module, constants]): KnownFact => ({ kind: "constants", module, constants })),
+  ...entries(SYNC_METHODS).flatMap(([module, t]) => entries(t).map(([method, value]): KnownFact => ({ kind: "sync", module, method, value }))),
+  ...entries(PROMISE_METHODS).flatMap(([module, t]) => entries(t).map(([method, value]): KnownFact => ({ kind: "promise", module, method, value }))),
 ];
 
 const fn = { stub: "fn" } as const;
@@ -110,7 +110,7 @@ export const RULES: readonly FactRule[] = [
   {
     id: "spec31-L4-evidence",
     why: "A module the bundle requires (getEnforcing, an unguarded requireNativeModule, a chain's tail, a JSI installer...) or a library's own codegen spec: native-manifest.ts header, rules 3-4.",
-    derive: (s) => { const { required, spec } = bundleEvidence(s); return [...required, ...spec].map((name): HostFact => ({ kind: "module", name })); },
+    derive: (s) => { const { required, spec } = bundleEvidence(s); return [...required, ...spec].map((name): RuleFact => ({ kind: "module", name })); },
     examples: [
       { bundle: `x = r(d[0]).TurboModuleRegistry.getEnforcing("AppFoo");`, expect: [{ kind: "module", name: "AppFoo" }] },
       { bundle: `x = NativeModules.A && 1;`, expect: "none" },
@@ -137,7 +137,7 @@ export const RULES: readonly FactRule[] = [
   {
     id: "a08-jsi-startup-proxies",
     why: "A global.__<x>ModuleProxy read with no installer call of the bundle's own is installed by the native package at startup (reanimated 2.0-2.2).",
-    derive: (s) => jsiGlobalEvidence(s).map((name): HostFact => ({ kind: "global", name, at: "startup", value: { stub: "jsi" } })),
+    derive: (s) => jsiGlobalEvidence(s).map((name): RuleFact => ({ kind: "global", name, at: "startup", value: { stub: "jsi" } })),
     examples: [
       { bundle: `p = global.__reanimatedModuleProxy;`, expect: [{ kind: "global", name: "__reanimatedModuleProxy", at: "startup", value: { stub: "jsi" } }] },
       { bundle: `M.installTurboModule(); p = global.__reanimatedModuleProxy;`, expect: "none" },
@@ -155,7 +155,7 @@ export const RULES: readonly FactRule[] = [
   {
     id: "a15-reanimated-version",
     why: "Reanimated 3's native half defines _REANIMATED_VERSION_CPP equal to the JS it ships with; the bundle throws unless it matches its jsVersion.",
-    derive: (s) => entries(jsiValueEvidence(s) ?? {}).map(([name, v]): HostFact => ({ kind: "global", name, at: "startup", value: { json: v } })),
+    derive: (s) => entries(jsiValueEvidence(s) ?? {}).map(([name, v]): RuleFact => ({ kind: "global", name, at: "startup", value: { json: v } })),
     examples: [
       { bundle: `if (g._REANIMATED_VERSION_CPP !== v) throw e; e.jsVersion="3.3.0";`, expect: [{ kind: "global", name: "_REANIMATED_VERSION_CPP", at: "startup", value: { json: "3.3.0" } }] },
       { bundle: `e.jsVersion="3.3.0";`, expect: "none" },

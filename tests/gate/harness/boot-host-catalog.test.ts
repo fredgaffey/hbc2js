@@ -8,9 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATALOG } from "../../../src/harness/boot-host/catalog.ts";
 import { foldManifest, HostRuleError, ruleFacts, type Catalog } from "../../../src/harness/boot-host/fold.ts";
-import type { FactRule, HostFact } from "../../../src/harness/boot-host/facts.ts";
+import type { FactRule, RuleFact } from "../../../src/harness/boot-host/facts.ts";
 
-const rule = (id: string, derive: (s: string) => Iterable<HostFact>): FactRule => ({ id, why: "test", derive, examples: [] });
+const rule = (id: string, derive: (s: string) => Iterable<RuleFact>): FactRule => ({ id, why: "test", derive, examples: [] });
 const FAKE: Catalog = {
   known: [
     { kind: "module", name: "Core", constants: { a: 1, b: 2 } },
@@ -20,7 +20,7 @@ const FAKE: Catalog = {
     { kind: "promise", module: "Lib", method: "url", value: null },
   ],
   rules: [
-    rule("libs", (s) => [...s.matchAll(/use\((\w+)\)/g)].map((m): HostFact => ({ kind: "module", name: m[1]! }))),
+    rule("libs", (s) => [...s.matchAll(/use\((\w+)\)/g)].map((m): RuleFact => ({ kind: "module", name: m[1]! }))),
     rule("lib-manifest", (s) => s.includes("cfg") ? [{ kind: "constants", module: "Lib", constants: { m: "rule" } }] : []),
     rule("startup", (s) => s.includes("proxy") ? [{ kind: "global", name: "__xModuleProxy", at: "startup", value: { stub: "jsi" } }, { kind: "global", name: "_V", at: "startup", value: { json: "3.3.0" } }] : []),
     rule("install", (s) => s.includes("install()") ? [{ kind: "installer", module: "", method: "install", installs: [{ name: "getX", value: { stub: "fn" } }, { name: "setX", value: { stub: "fn" } }], returns: "true" }] : []),
@@ -59,10 +59,23 @@ test("boot-host fold: a throwing rule raises HostRuleError naming the rule, neve
 });
 
 test("boot-host fold: a fact that does not survive JSON (function, undefined in a value) is rejected", () => {
-  const fn: Catalog = { ...FAKE, rules: [rule("fn", () => [{ kind: "sync", module: "M", method: "f", value: () => 1 }])] };
+  const fn: Catalog = { ...FAKE, rules: [rule("fn", () => [{ kind: "constants", module: "M", constants: { f: () => 1 } }])] };
   assert.throws(() => ruleFacts(fn.rules, ""), (e: unknown) => e instanceof HostRuleError && e.id === "fn" && /JSON/.test(String((e.cause as Error).message)));
   const undef: Catalog = { ...FAKE, rules: [rule("undef", () => [{ kind: "global", name: "g", at: "startup", value: { json: { a: undefined } } }])] };
   assert.throws(() => ruleFacts(undef.rules, ""), HostRuleError);
+});
+
+test("boot-host fold: a rule fact the fold does not consume is rejected, not silently dropped", () => {
+  const bad = (id: string, f: unknown): Catalog => ({ ...FAKE, rules: [rule(id, () => [f as RuleFact])] });
+  for (const [id, f] of [
+    ["absent", { kind: "absent", name: "X" }],
+    ["sync", { kind: "sync", module: "M", method: "f", value: 1 }],
+    ["promise", { kind: "promise", module: "M", method: "f", value: 1 }],
+    ["global-fn", { kind: "global", name: "g", at: "startup", value: { stub: "fn" } }],
+    ["global-json-object", { kind: "global", name: "g", at: "startup", value: { json: { a: 1 } } }],
+  ] as const) {
+    assert.throws(() => foldManifest("x", {}, bad(id, f)), (e: unknown) => e instanceof HostRuleError && e.id === id && /not consumed/.test(String((e.cause as Error).message)), id);
+  }
 });
 
 test("boot-host catalog: rule ids are unique and every rule has at least one example", () => {

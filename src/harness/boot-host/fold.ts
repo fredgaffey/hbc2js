@@ -1,18 +1,29 @@
 /** The fold from catalog facts (+ override) to the NativeManifest the
- *  prelude consumes today (landing plan boothost BH1). The fold order is the
- *  contract deriveNativeManifest always had:
+ *  prelude consumes. THE derivation rule (native-manifest.ts and spec 31 link
+ *  here; the scanners that produce the rule facts live in evidence.ts):
  *   1. KNOWN modules, minus the override's absences;
  *   2. RULE modules in rule order, unless absent (KNOWN absences + the
  *      override's) or already present (the first fact wins);
- *   3. the override's present modules (each replaces what was there);
+ *   3. the override's present modules (each replaces what was there:
+ *      replace, not merge, for `module` constants; see the F5 note in the
+ *      design critique, a decision pending);
  *   4. RULE constants onto present modules, under the keys the override set.
- *  Every module's constants start from its KNOWN constants facts. */
+ *  Every module's constants start from its KNOWN constants facts.
+ *
+ *  Deliberate precedence (not an accident of the old code): KNOWN constants <
+ *  the module fact's own < RULE constants < keys the override sets. Rule
+ *  constants are applied after the override and overwrite KNOWN values for the
+ *  same keys (the old code only filled a null hole); the override's own keys
+ *  still win. Rule constants never make a module present.
+ *
+ *  Every fact a rule emits must be consumed here (see RuleFact): one that is
+ *  not raises HostRuleError instead of being silently dropped. */
 
 import type { NativeManifest, NativeOverride } from "../native-manifest.ts";
-import type { FactRule, HostFact, NativeConstants } from "./facts.ts";
+import type { FactRule, KnownFact, NativeConstants, RuleFact } from "./facts.ts";
 
 export interface Catalog {
-  readonly known: readonly HostFact[];
+  readonly known: readonly KnownFact[];
   readonly rules: readonly FactRule[];
 }
 
@@ -36,20 +47,33 @@ function survivesJson(v: unknown): boolean {
   return false;
 }
 
+/** Why the fold would ignore this rule fact, or "" if it consumes it. */
+function unconsumed(f: RuleFact): string {
+  const k = (f as { kind: string }).kind;
+  if (k === "module" || k === "constants" || k === "installer") return "";
+  if (k === "global") {
+    const v = (f as Extract<RuleFact, { kind: "global" }>).value;
+    if ("stub" in v ? v.stub === "jsi" : typeof v.json === "string") return "";
+    return "global value other than {stub:\"jsi\"} / string {json}";
+  }
+  return `${k} is a KNOWN-only kind`;
+}
+
 /** Every rule's facts, in rule order. */
-export function ruleFacts(rules: readonly FactRule[], source: string): HostFact[] {
-  const out: HostFact[] = [];
+export function ruleFacts(rules: readonly FactRule[], source: string): RuleFact[] {
+  const out: RuleFact[] = [];
   for (const r of rules) {
-    let facts: HostFact[];
+    let facts: RuleFact[];
     try { facts = [...r.derive(source)]; } catch (e) { throw new HostRuleError(r.id, e); }
     for (const f of facts) if (!survivesJson(f)) throw new HostRuleError(r.id, new TypeError(`fact does not survive JSON: ${f.kind}`));
+    for (const f of facts) { const why = unconsumed(f); if (why) throw new HostRuleError(r.id, new TypeError(`fact not consumed by the fold: ${why}`)); }
     out.push(...facts);
   }
   return out;
 }
 
 /** The KNOWN facts of one per-method kind as today's module -> method -> value table. */
-export function methodTable(known: readonly HostFact[], kind: "sync" | "promise"): Record<string, Record<string, unknown>> {
+export function methodTable(known: readonly KnownFact[], kind: "sync" | "promise"): Record<string, Record<string, unknown>> {
   const t: Record<string, Record<string, unknown>> = {};
   for (const f of known) if (f.kind === kind) (t[f.module] ??= {})[f.method] = f.value;
   return t;

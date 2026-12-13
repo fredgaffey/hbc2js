@@ -6,31 +6,9 @@
  *  not linked. One manifest is derived from the ORIGINAL bundle and handed
  *  to both sides of a comparison, so a stub gap shows up on both.
  *
- *  Derivation rule (first match wins):
- *   1. Per-app override (`boot-native.json` next to the original):
- *      `absent` names are absent, `present` names (object of constants, or
- *      `true`) are present.
- *   2. RN core (Android, new architecture): the curated lists below.
- *   3. Bundle evidence of a *required* module: `getEnforcing('X')`, or an
- *      Expo `requireNativeModule('X')` that is not inside a `try` (a
- *      missing one would crash the app at startup, so a booting app has it),
- *      or a lookup immediately called as a JSI installer
- *      (\`get('ExpoModulesCore')?.installModules()\`), or the last
- *      alternative of a lookup chain \`get(A) || get(B) || get(C)\` (the
- *      library's canonical module; the earlier ones are probes).
- *      Also a module whose absent fallback is a throwing `new Proxy`
- *      (`NativeModules.X ? NativeModules.X : new Proxy(...)`, the
- *      library template's linking error), or one bound to a variable and
- *      dereferenced with no guard anywhere in its factory, or whose factory
- *      throws when it is missing, or named in a library's
- *      "NativeModule.X is null. To fix this issue" error.
- *   4. Bundle evidence of a library's *own* native spec: a lookup call
- *      (`get` / `requireOptionalNativeModule` / `requireNativeModule`) that
- *      is the last expression of its Metro factory, i.e. a codegen-style
- *      `Native<X>` module whose whole job is to export that one module. A
- *      library ships its spec module with its native code.
- *   5. Anything else (earlier alternatives in `A || B`, `try { ... }`,
- *      `null != get(...)`, `NativeModules.X &&`) is absent. */
+ *  The derivation rule is described once, in boot-host/fold.ts (header); the
+ *  bundle-text scanners (what counts as evidence of a required module, a
+ *  library's own native spec, etc.) are in boot-host/evidence.ts. */
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -97,8 +75,7 @@ export function overrideFor(originalPath: string): string | undefined {
 }
 
 /** Derive the manifest for one bundle source (the original's), per the rule
-/** Derive the manifest for one bundle source (the original's), per the rule
- *  in this file's header: a fold of the boot-host catalog (KNOWN facts, then
+ *  in boot-host/fold.ts: a fold of the boot-host catalog (KNOWN facts, then
  *  RULES in order, then the override; see boot-host/fold.ts). */
 export function deriveNativeManifest(source: string, override: NativeOverride | string | undefined = undefined): NativeManifest {
   const ov = typeof override === "string" || override === undefined ? readOverride(override) : override;
