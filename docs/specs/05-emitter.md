@@ -193,6 +193,20 @@ object as before; lower.ts imports nothing from function.ts
 `strings` are required: a caller that omitted `strings` used to lose the
 `CreateThis` prototype-read fold silently.
 
+**Testing one opcode: `lowerAsm` (LS2).** `tests/support/lower-asm.ts` lowers a
+few lines of disassembly (`lowerAsm({ asm: ["LoadThisNS r0"], strict: true })`)
+through the real `planBlock` + `lowerInstruction` with a fake
+`LoweringContext`: the lines are one block and the whole function, the version's
+real opcode/builtin/`TypeOfIs` tables are used, `s:"text"` operands intern
+strings, and env-graph answers with no neutral value (`resolveEnv`,
+`shapeKeyFor`, `suspendStateFor`) throw "not faked" until the test supplies
+them in `ctx`. A change to one opcode's lowering is pinned by a three-line
+`lowerAsm` test; a decompilation-semantics bug still needs its construct
+fixture. The sentinel in `tests/gate/emit/lower-asm.test.ts` lowers every
+construct fixture's v99 entry block through the fake and compares each
+instruction's statements with the ones production emitted for it (by §16
+origin), skipping only instructions whose lowering asks the env graph.
+
 ---
 
 ## 5. Values: strings, regexps, BigInt, literal buffers
