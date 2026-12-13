@@ -24,7 +24,7 @@ export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts"
 export { isNewObjectParentOf, p } from "../emit/ast.ts";
 // Statement shape (one per-kind table of child lists and heads; review 2026-12-13 candidate 1).
 export { childLists, childSlots, labelUses, mapChildLists } from "../emit/stmt-shape.ts";
-import { childLists, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
+import { childLists, eachPart, mapChildLists, mapParts } from "../emit/stmt-shape.ts";
 export type { Slot, SlotField } from "../emit/stmt-shape.ts";
 import type { Pattern, PatternElement } from "../emit/ast.ts";
 
@@ -501,10 +501,7 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         visit.leave?.(s);
         continue;
       }
-      for (const part of stmtParts(s)) {
-        if (part.k === "expr") walkExpr(part.expr);
-        else walkStmts(part.slot.list);
-      }
+      eachPart(s, walkExpr, walkStmts);
       if (s.k === "iife") visit.leave?.(s);
     }
   };

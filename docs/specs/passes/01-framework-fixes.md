@@ -74,7 +74,14 @@ migration shim), named apart from the module's `childLists`/`mapChildLists`.
 remaining private child-list copies, which may only shrink. The ratchet knows
 three spellings of a copy (case bodies projected or visited one by one, an
 `[s.then, s.else]` literal, a `[s.block, s.handler, ...]` literal), each pinned
-by positive and negative samples in the same test.
+by positive and negative samples in the same test. The table stores a
+non-allocating `each(s, onExpr, onList)` per kind (slot metadata is static
+per kind; `childSlots` adds the per-instance label and case test), so `walk`
+allocates nothing per statement; `stmt-shape-perf.test.ts` (load-gated)
+pins `walk`/`mapStmts` against an inline-switch reference walk. On a 5.76M
+statement synthetic tree the table walk still costs about 1.3x main's inline
+switch (209 vs 157 ms CPU) and `mapStmts` about 1.4x (closures in
+`mapParts`): a known follow-up if a profile ever shows it.
 ## 2. F2 — PL-06 readability rows
 
 `catalogue: []` fails the gate, and the readability rungs recognise no Hermes
