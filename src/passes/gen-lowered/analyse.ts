@@ -1,6 +1,6 @@
 // gen-lowered (docs/specs/passes/37-gen-lowered.md section 3, steps 1-2): the
 // pure analysis of a v>=97 lowered generator over the stage-B AST. Not a
-// registered pass yet (tests/gate/passes/imports.test.ts DISABLED_PASSES).
+// registered pass yet (an `unregistered gen-lowered` line in tests/gate/passes/pass-order.expected).
 //
 // Step 1 finds the generator's env slots by ROLE (never by index):
 //   status  — the slot compared to 2 in the S2 re-entrancy trap;

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
+import { describeOrderMismatch, formatPass } from "../../support/pass-order.ts";
 import { analyseModule } from "../../../src/cfg/index.ts";
 import { emitModule } from "../../../src/emit/index.ts";
 import { decompile, parseForDecompile } from "../../../src/decompile.ts";
@@ -68,6 +69,8 @@ test("PL-07: registry order must satisfy after/before; skip/only/stage select", 
   assert.deepEqual(enabledPasses({ only: ["loop-cond"] }).map((p) => p.name), ["loop-cond"]);
   // Expected lists computed from the reviewed order, not pasted (passorder review).
   const exp = expectedOrder();
+  const regMsg = describeOrderMismatch(REGISTRY.map(formatPass), exp);
+  assert.equal(regMsg, undefined, regMsg); // one-line reorder message before the derived lists below
   assert.deepEqual(enabledPasses({ skip: ["for-header"] }).map((p) => p.name), exp.filter((p) => !p.optIn && p.name !== "for-header").map((p) => p.name));
   assert.deepEqual(enabledPasses({ stage: "B" }).map((p) => p.name), exp.filter((p) => p.stage === "B" && !p.optIn).map((p) => p.name));
   for (const p of REGISTRY) assert.ok(p.catalogue.length > 0, `${p.name} declares no catalogue row`);
@@ -124,5 +127,7 @@ test("PL-05: --passes=none reproduces the M4 emitter output byte for byte", () =
   // `none` (the fully-disabled baseline) does not.
   // passorder review (PL-05 stale): this was a hand-pasted list that had
   // fallen 8 passes behind the registry; it is now every registered pass.
+  // Note: with every pass skipped this is now a "skip-all == none" check of the
+  // driver no-op path, not a check of any particular structural rung.
   assert.equal(decompile(bytes, { passes: { skip: REGISTRY.map((p) => p.name) }, moduleName: "x" }).code, none);
 });

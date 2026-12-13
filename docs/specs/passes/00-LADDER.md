@@ -105,7 +105,7 @@ wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
 Still unshipped: `gen-lowered`, `string-array-decode` (§5 hard rows; the `unregistered` lines of the expected file); the ordering diagram below names them as planned positions only.
 
-### Registered order (authoritative: `src/passes/registry.ts`)
+### Registered order (reviewed record: `tests/gate/passes/pass-order.expected`; runtime: `src/passes/registry.ts`)
 
 The order is `tests/gate/passes/pass-order.expected` (see above); not restated here. Adding a pass: its registry entry plus one line in that file.
 

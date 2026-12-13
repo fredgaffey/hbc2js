@@ -28,7 +28,7 @@ test("pass order: every listed pass is named in docs/specs/passes/00-LADDER.md",
   assert.deepEqual(missing, [], `add a row or a "passes added since" bullet to 00-LADDER.md for: ${missing.join(", ")}`);
 });
 
-test("00-LADDER.md registered-order block matches src/passes/registry.ts", () => {
+test("00-LADDER.md no longer restates the registered order and points at pass-order.expected", () => {
   // Was tests/gate/docs/pass-order.test.ts, which checked a pasted copy of the
   // order in the doc. The doc now points at the expected file instead of
   // restating it; this keeps that (and keeps a third copy from coming back).

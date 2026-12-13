@@ -155,7 +155,10 @@ test("check does not refuse a site whose enclosing list also holds an untouched 
 // Framework (D20 §7): registry, opt-in, printer.
 // ---------------------------------------------------------------------------
 
-test("D20: jsx-recover is registered last of the structure-recovery block (before the renaming block), opt-in, and absent from every default selection", () => {
+test("D20: jsx-recover is registered after the structure rungs it reads and before the renaming rungs, opt-in, and absent from every default selection", () => {
+  // NOTE: this proves anchors, not "last of the block" (a structure rung added
+  // after jsx-recover would still pass); the exact position is guarded by the
+  // reviewed line order in pass-order.expected.
   // D23 (docs/DECISIONS.md): structure-recovery rungs all precede renaming
   // rungs (`fn-naming`, `reg-split`, `var-naming`) — jsx-recover is a
   // structure rung, so it is last of *that* block, not last overall.

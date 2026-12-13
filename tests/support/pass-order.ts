@@ -3,6 +3,11 @@
 // nothing under src/ reads it, so it cannot change decompiler output. The
 // registry stays the runtime source; this file is the independent second
 // record that tests/gate/passes/pass-order.test.ts checks it against.
+//
+// Merging an old branch that still has pasted order lists (the arrays removed
+// by the pass-order refactor): take main's side of every conflicted pasted
+// list/array, then add ONE line for the new pass to pass-order.expected at its
+// run position (plus a 00-LADDER.md bullet). Nothing else needs touching.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "./paths.ts";
