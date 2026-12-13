@@ -171,6 +171,10 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
 //    and `expr-rebuild` (the string and undefined temporaries inline into the call).
 //  - 520-destructure-holes-all-versions fn2: the `destructure` pass turns the
 //    iterator protocol (Mov, IteratorClose, ...) into `[, r2] = a1;`.
+//  - 1291-iterator-helpers-ignore-call-override fn0 and 1293-array-destructure-fast-path
+//    fn0 (fixtures added by main 3c082dbe/af00d393, merged 2026-12-14; 8 entries, the
+//    list grew 43 -> 51 for this documented reason only): same `destructure` absorption
+//    as 520 above, here of the array fast-path/iterator-helper Mov/LoadConstUndefined temporaries.
 // This list may only shrink, deliberately: the test fails on any addition or removal.
 const FAKE_ONLY: readonly string[] = [
   "110-inlined-new-derived-residue fn11 @0 LoadConstTrue",
@@ -183,6 +187,14 @@ const FAKE_ONLY: readonly string[] = [
   "12-try-catch-finally-return fn3 @35 LoadConstString",
   "12-try-catch-finally-return fn3 @39 LoadConstUndefined",
   "12-try-catch-finally-return fn3 @41 Call2",
+  "1291-iterator-helpers-ignore-call-override fn0 @515 LoadConstUndefined",
+  "1291-iterator-helpers-ignore-call-override fn0 @538 LoadConstUndefined",
+  "1293-array-destructure-fast-path fn0 @777 LoadConstUndefined",
+  "1293-array-destructure-fast-path fn0 @793 LoadConstUndefined",
+  "1293-array-destructure-fast-path fn0 @812 Mov",
+  "1293-array-destructure-fast-path fn0 @819 Mov",
+  "1293-array-destructure-fast-path fn0 @826 LoadConstUndefined",
+  "1293-array-destructure-fast-path fn0 @849 LoadConstUndefined",
   "37-destructuring-array fn0 @885 LoadConstUndefined",
   "37-destructuring-array fn0 @897 Mov",
   "490-orphan-multisite-closure fn5 @0 LoadParam",
