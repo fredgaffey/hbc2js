@@ -5,11 +5,24 @@
 // those files under `node --test` (no typecheck, no e2e smoke) -- npm used to
 // append the arguments to the last `node --test` in the `&&` chain, so the full
 // gate still ran. Flags starting with `-` are passed through to `node --test`.
+//
+// Verdict (spec-test-speed §3.6.1, L1): every node --test stage also writes outcomes.jsonl
+// (tools/test/outcome-reporter.mjs). Failed top-level tests whose every failing leaf is a
+// structured timeout class are rerun once, serially, after all stages; a test is load-flaky only
+// if that rerun shows it passing. Exit 0 iff no real failures. The final block printed last
+// (`run-tests: REAL FAILURES …` + `report: <json>`) is the authoritative summary.
+// Env: HBC2JS_RERUN=off (no rerun), HBC2JS_RERUN_MAX (5), HBC2JS_RERUN_WALL_MS (20 min),
+// HBC2JS_STATE_DIR, HBC2JS_RUN_TESTS_FILES (comma/newline list replacing the gate globs).
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, loadavg } from "node:os";
+import { join, relative, resolve } from "node:path";
 import { runGuarded } from "./test/run-guarded.mjs";
+import { classify, exactTitlePattern, parseJsonl, planRerun, rerunPassed } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
 // load); the preload gives every sync child_process call a default timeout.
-const NODE_FLAGS = ["--import", "./tools/test/default-timeouts.mjs", "--test-timeout=600000"];
+const NODE_FLAGS = ["--import", "./tools/test/preload.mjs", "--test-timeout=600000"];
 
 const GATE_GLOBS = [
   "tests/gate/**/*.test.ts", "tests/artifact/**/*.test.ts", "tests/project/**/*.test.ts",
@@ -22,19 +35,22 @@ const GATE_GLOBS = [
 // Whole-stage watchdog: each stage runs in its own process group and the group is SIGKILLed
 // (failing the run loudly) after this long. HBC2JS_GATE_STAGE_TIMEOUT_MS overrides all (0 disables).
 const STAGE_MS = { typecheck: 15 * 60_000, gate: 120 * 60_000, e2e: 30 * 60_000 };
-async function run(cmd, args, env, stage) {
+async function run(cmd, args, env, stage, timeoutOverride) {
   const o = process.env.HBC2JS_GATE_STAGE_TIMEOUT_MS;
-  const timeoutMs = o !== undefined ? Number(o) : STAGE_MS[stage];
+  const timeoutMs = timeoutOverride ?? (o !== undefined ? Number(o) : STAGE_MS[stage]);
   const r = await runGuarded(cmd, args, { env, timeoutMs, label: `stage "${stage}"` });
   if (r.timedOut) console.error(`run-tests: stage "${stage}" HUNG (> ${timeoutMs} ms) and was killed`);
-  return r.status;
+  return r;
 }
+const reporters = (outFile) => ["--test-reporter=spec", "--test-reporter-destination=stdout",
+  "--test-reporter=./tools/test/outcome-reporter.mjs", `--test-reporter-destination=${outFile}`];
 
 const args = process.argv.slice(2);
+const listed = (process.env.HBC2JS_RUN_TESTS_FILES ?? "").split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
 // Test hook: print the plan instead of running it.
 const dry = process.env.HBC2JS_RUN_TESTS_DRY === "1";
-const plan = args.length > 0
-  ? [[process.execPath, [...NODE_FLAGS, "--test", ...args], { HBC2JS_E2E_DEFER: "1" }, "gate"]]
+const plan = args.length > 0 || listed.length > 0
+  ? [[process.execPath, [...NODE_FLAGS, "--test", ...(args.length > 0 ? args : listed)], { HBC2JS_E2E_DEFER: "1" }, "gate"]]
   : [
       ["npm", ["run", "typecheck"], {}, "typecheck"],
       [process.execPath, [...NODE_FLAGS, "--test", ...GATE_GLOBS], { HBC2JS_E2E_DEFER: "1" }, "gate"],
@@ -44,7 +60,103 @@ if (dry) {
   for (const [cmd, a] of plan) console.log([cmd === process.execPath ? "node" : cmd, ...a].join(" "));
   process.exit(0);
 }
+
+const stateDir = process.env.HBC2JS_STATE_DIR || join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "hbc2js");
+const git = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 });
+const sha = git.status === 0 ? git.stdout.trim() : "nosha";
+const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
+const runId = `${sha.slice(0, 12)}-${stamp}-${process.pid}`;
+const runDir = join(stateDir, "runs", runId);
+const t0 = Date.now();
+// Keep the newest 20 run dirs (raw outcomes); the reports in gate-reports/ are kept.
+try {
+  const runsRoot = join(stateDir, "runs");
+  const old = readdirSync(runsRoot).map((n) => ({ n, m: statSync(join(runsRoot, n)).mtimeMs })).sort((a, b) => b.m - a.m).slice(19);
+  for (const { n } of old) rmSync(join(runsRoot, n), { recursive: true, force: true });
+} catch { /* first run */ }
+const loadSamples = [{ at: "start", loadavg: loadavg() }];
+const stages = [];
+const groups = []; // all failures, each {stage, …classify() group, attempts}
+const rerunMode = process.env.HBC2JS_RERUN === "off" ? "off" : "on";
+const rerunMax = Number(process.env.HBC2JS_RERUN_MAX || 5);
+const rerunWallMs = Number(process.env.HBC2JS_RERUN_WALL_MS || 20 * 60_000);
+const readOutcomes = (dir) => parseJsonl(existsSync(join(dir, "outcomes.jsonl")) ? readFileSync(join(dir, "outcomes.jsonl"), "utf8") : "");
+const readTimeouts = (dir) => parseJsonl(existsSync(join(dir, "child-timeouts.jsonl")) ? readFileSync(join(dir, "child-timeouts.jsonl"), "utf8") : "");
+
 for (const [cmd, a, env, stage] of plan) {
-  const s = await run(cmd, a, env, stage);
-  if (s !== 0) process.exit(s);
+  const dir = join(runDir, stage);
+  mkdirSync(dir, { recursive: true });
+  const isNodeTest = cmd === process.execPath;
+  const fullArgs = isNodeTest ? [...a.slice(0, NODE_FLAGS.length), ...reporters(join(dir, "outcomes.jsonl")), ...a.slice(NODE_FLAGS.length)] : a;
+  const stageEnv = { ...env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "0" };
+  const st = Date.now();
+  const r = await run(cmd, fullArgs, stageEnv, stage);
+  stages.push({ stage, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st });
+  const found = isNodeTest ? classify(readOutcomes(dir), readTimeouts(dir)) : [];
+  for (const g of found) groups.push({ stage, env, ...g, attempts: [{ durationMs: g.durationMs, leaves: g.leaves }] });
+  if (r.status !== 0 && (r.timedOut || found.length === 0)) {
+    groups.push({ stage, env, file: null, title: r.timedOut ? `stage ${stage} hung` : `stage ${stage} exited ${r.status}`,
+      eligible: false, classes: [r.timedOut ? "stage-hung" : "stage-exit"], leaves: [], attempts: [] });
+  }
+  // A real failure stops the run as before; a stage whose failures are all eligible continues.
+  if (r.status !== 0 && groups.some((g) => !g.eligible)) break;
 }
+
+// Rerun phase: after every stage has finished.
+const { toRerun, overloaded } = planRerun(groups, { max: rerunMax, mode: rerunMode });
+if (overloaded) console.log(`run-tests: machine overloaded: ${groups.filter((g) => g.eligible).length} timeout failures, not rerun`);
+const ran = [];
+if (toRerun.length > 0) {
+  loadSamples.push({ at: "rerun", loadavg: loadavg() });
+  console.log(`\nrun-tests: rerunning ${toRerun.length} timeout-only failure(s) serially (HBC2JS_RERUN=off disables)`);
+  const deadline = Date.now() + rerunWallMs;
+  const byFile = new Map();
+  for (const g of toRerun) {
+    const k = `${g.stage}\0${resolve(g.file)}`;
+    if (!byFile.has(k)) byFile.set(k, []);
+    byFile.get(k).push(g);
+  }
+  let n = 0;
+  for (const gs of byFile.values()) {
+    const left = deadline - Date.now();
+    if (left <= 0) break;
+    const dir = join(runDir, `rerun-${n++}`);
+    mkdirSync(dir, { recursive: true });
+    const file = relative(process.cwd(), resolve(gs[0].file));
+    const rArgs = [...NODE_FLAGS, ...reporters(join(dir, "outcomes.jsonl")), "--test", "--test-concurrency=1",
+      ...gs.map((g) => `--test-name-pattern=${exactTitlePattern(g.title)}`), file];
+    await run(process.execPath, rArgs, { ...gs[0].env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left);
+    const outcomes = readOutcomes(dir);
+    for (const g of gs) {
+      ran.push(g.title);
+      const top = outcomes.find((o) => o.path.length === 1 && o.path[0] === g.title && resolve(o.file ?? "") === resolve(g.file));
+      g.attempts.push({ durationMs: top?.durationMs ?? null, status: top?.status ?? "not-run", leaves: classify(outcomes, readTimeouts(dir)).filter((x) => x.title === g.title).flatMap((x) => x.leaves) });
+      if (rerunPassed(g, outcomes)) g.loadFlaky = true;
+    }
+  }
+}
+
+// Verdict and report.
+const real = groups.filter((g) => !g.loadFlaky);
+const flaky = groups.filter((g) => g.loadFlaky);
+const exitStatus = real.length === 0 ? 0 : (stages.find((s) => s.status !== 0)?.status || 1);
+loadSamples.push({ at: "end", loadavg: loadavg() });
+const rel = (f) => (f ? relative(process.cwd(), resolve(f)) : "(stage)");
+const secs = (ms) => (ms == null ? "?" : (ms / 1000).toFixed(1));
+const reportDir = join(stateDir, "gate-reports");
+mkdirSync(reportDir, { recursive: true });
+const reportPath = join(reportDir, `${sha.slice(0, 12)}-${stamp}-${process.pid}.json`);
+const report = {
+  version: 1, sha, runId, runDir, argv: args, startedAt: new Date(t0).toISOString(), wallMs: Date.now() - t0, exitStatus,
+  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: 0, admissionWaitedS: 0 },
+  overloaded, rerun: { mode: rerunMode, max: rerunMax, wallMs: rerunWallMs, ran },
+  stages,
+  failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible, verdict: loadFlaky ? "load-flaky" : "real" })),
+  load: loadSamples, slowdown: null, pools: null, admission: null, // L2 / L3 / L4
+};
+writeFileSync(reportPath, JSON.stringify(report, null, 1));
+console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load 0 · admission waited 0 s`);
+for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; slowdown n/a)`);
+for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")})`);
+console.log(`report: ${reportPath}`);
+process.exit(exitStatus);
