@@ -52,10 +52,12 @@ own copy of the text, so a change to the lowering cannot silently unhook them.
 
 `32-class-basic` is the third shape, the **seeded** one: its class has public
 field initialisers, so hermesc seeds the allocation from a literal buffer and
-the emitter prints `Object.assign(Object.create(new.target.prototype), {x: 0,
-y: 0, label: "point"})` -- one statement, one register, and note the bare
+the emitter prints `{__proto__: new.target.prototype, x: 0, y: 0, label:
+"point"}` -- one statement, one register, and note the bare
 `new.target.prototype` rather than the null/primitive-guarded `cond` of
-`NewObjectWithParent`. Refused as R-CT2 in the first landing ("foldable in
+`NewObjectWithParent` (a `__proto__:` entry already maps a primitive to
+Object.prototype). It was `Object.assign(Object.create(...), {...})` until
+hunt9-1214. Refused as R-CT2 in the first landing ("foldable in
 principle; not measured"); **folded since 2026-09-05**, now that it is
 measured: 21 of react-navigation-example-0.85.3's 448 recovered class
 constructors are this shape (9 of them with a private name in scope), against
@@ -86,10 +88,14 @@ the same object on every path, and:
   `return this;` is a real early exit and is kept.
 
 The **seeded** form is the same argument with one extra step. Its allocation
-is `Object.assign(O, L)` where `O` is `Object.create(new.target.prototype)` --
-the same object `[[Construct]]` bound to `this` -- so the whole statement
-becomes `Object.assign(this, L);`: the same call, on the same two arguments,
-in the same position. Nothing is deleted and nothing is reordered, so the
+is `{__proto__: new.target.prototype, ...L}` -- the same object `[[Construct]]`
+bound to `this`, with L's keys DEFINED on it -- so the whole statement
+becomes `Object.defineProperties(this, Object.getOwnPropertyDescriptors(L));`
+in the same position. Defines, never `Object.assign(this, L)`: that is a
+[[Set]] per key, which runs an inherited setter of a field's name and throws
+on a getter-only one, where the VM's NewObjectWithBufferAndParent does neither
+(hunt9-1214, constructs/1045; the checker admits the global `Object` as the
+one new free name). Nothing is deleted and nothing is reordered, so the
 only obligation beyond the base argument is that `L` must not itself read the
 stand-in register (it is evaluated *before* the assignment, so a read there
 would see the pre-allocation value and substituting `this` would not be an
@@ -124,10 +130,10 @@ whose value is a `func`:
      Object.prototype)`, matched exactly (`isNewObjectParentOf`).
    `protoReg` and `reg` may be the same name (v98) or different (v99).
    *Or*, in the **seeded** spelling, one single store of `<reg> =
-   Object.assign(Object.create(new.target.prototype), <object literal>)`;
+   {__proto__: new.target.prototype, <plain entries>}`;
    then `protoReg` is `reg` and the allocation is one statement, not two.
    *Or* the **seeded-split** spelling: `<protoReg> = new.target.prototype`
-   then `<reg> = Object.assign(Object.create(<protoReg>), <object literal>)`
+   then `<reg> = {__proto__: <protoReg>, <plain entries>}`
    -- what expr-rebuild R1a leaves since its evaluation-order rule
    (fix-jsx-read-order) stopped moving the prototype read after the
    `Object`/`.assign`/`.create` reads. Same allocation, same fold; the seed
@@ -157,7 +163,8 @@ whose value is a `func`:
 ## 6. Writer (`rewrite.ts`) and refusals
 
 Delete the two allocation statements -- or, for the seeded form, replace the
-one allocation statement with `Object.assign(this, <the same literal>);` in
+one allocation statement with `Object.defineProperties(this,
+Object.getOwnPropertyDescriptors(<the entries>));` in
 place; substitute `this` for `reg`
 everywhere; demote each dead store to its bare call; strip `reg`/`protoReg`
 from any `let` prologue; drop a trailing `return this;`. `foldAll` is a pure
@@ -167,7 +174,7 @@ function of the statement list, which is what lets the checker re-derive it.
 |---|---|
 | R-CT0 | Not this shape at all (no stand-in, or a holder the body does not declare). Silent — no `W_PASS_REFUSED`. |
 | R-CT1 | Derived class (`superClass !== null`): `this` comes from `super()`. |
-| R-CT2 | A seeded-looking allocation this rung will not fold: the first store's value is a call that is not `Object.assign(Object.create(new.target.prototype), <object literal>)`, or the seed literal reads the stand-in register it is about to become. The plain seeded form itself is folded since 2026-09-05 (sections 2 and 4). |
+| R-CT2 | A seeded-looking allocation this rung will not fold: the first store's value is a `{__proto__: new.target.prototype, ...}` literal with a spread, a computed key or an own `"__proto__"` key, or the seed literal reads the stand-in register it is about to become. The plain seeded form itself is folded since 2026-09-05 (sections 2 and 4). |
 | R-CT3 | The stand-in register is written again, or the prototype temporary outlives the allocation. |
 | R-CT4 | Some path returns something other than the stand-in, or nothing returns it. |
 | R-CT5 | The stand-in name also occurs inside a nested closure. |

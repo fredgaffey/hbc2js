@@ -237,8 +237,8 @@ test("class-recover recovers the base form and consumes every owned install", {}
   for (const version of CLASS_VERSIONS) {
     // `skip: ["ctor-this"]` keeps this test about class-recover alone. Since
     // 2026-09-05 `ctor-this` also folds fixture 32's SEEDED allocation
-    // (`Object.assign(Object.create(new.target.prototype), {...})` ->
-    // `Object.assign(this, {...})`), and part of that fold is dropping the
+    // (`{__proto__: new.target.prototype, ...}` -> `Object.defineProperties(
+    // this, Object.getOwnPropertyDescriptors({...}))`), and part of that fold is dropping the
     // constructor's trailing `return this;` -- which the return-count
     // assertion below would otherwise read as class-recover losing a return.
     // Rescoped, not inverted; the seeded fold has its

@@ -81,30 +81,23 @@ function isNewObjectWithParent(e: Expr, reg: string): boolean {
   return isNewObjectParentOf(e.args[0]!, (x) => isIdentNamed(x, reg));
 }
 
-/** `Object.<name>(...)` -- the emitter's own spelling (a non-computed member
- *  on the global `Object` binding). */
-function isObjectCall(e: Expr, name: string, arity: number): e is Extract<Expr, { k: "call" }> {
-  if (e.k !== "call" || e.args.length !== arity) return false;
-  const c = e.callee;
-  return c.k === "member" && !c.computed && c.obj.k === "ident" && c.obj.name === "Object" && c.prop.k === "lit" && c.prop.text === name;
-}
-
 /** The SEEDED allocation (spec 26 section 6, R-CT2 until 2026-09-05):
- *  `Object.assign(Object.create(new.target.prototype), {...})`, which is what
- *  hermesc emits for a base class that has public field initialisers -- the
- *  field buffer is folded into the allocation itself (32-class-basic). Note
- *  the inner argument is the bare `new.target.prototype`, not the
- *  null/primitive-guarded `cond` of `NewObjectWithParent`. Returns the seed
- *  object literal, or null when this is not that shape (a computed or
- *  non-literal second argument keeps the refusal). */
+ *  `{__proto__: new.target.prototype, ...}`, which is how lower prints the
+ *  `NewObjectWithBufferAndParent` hermesc emits for a base class that has
+ *  public field initialisers -- the field buffer is folded into the
+ *  allocation itself (32-class-basic). Was `Object.assign(Object.create(
+ *  new.target.prototype), {...})` until hunt9-1214 (constructs/1045): a
+ *  [[Set]] per key, where the VM defines them. Returns the seed object
+ *  literal (the entries after `__proto__:`), or null when this is not that
+ *  shape (a spread, a computed key or a second, own "__proto__" key keeps
+ *  the refusal). */
 function seededAllocation(e: Expr, protoReg?: string): Expr | null {
-  if (!isObjectCall(e, "assign", 2)) return null;
-  const base = e.args[0]!;
-  if (!isObjectCall(base, "create", 1)) return null;
-  const inner = base.args[0]!;
-  if (!(protoReg === undefined ? isNewTargetPrototype(inner) : isIdentNamed(inner, protoReg))) return null;
-  const seed = e.args[1]!;
-  return seed.k === "object" ? seed : null;
+  if (e.k !== "object" || e.props.length === 0) return null;
+  const [head, ...rest] = e.props;
+  if (!("key" in head!) || head.computed || head.key !== "__proto__") return null;
+  if (!(protoReg === undefined ? isNewTargetPrototype(head.value) : isIdentNamed(head.value, protoReg))) return null;
+  for (const p of rest) if (!("key" in p) || p.computed || p.key === "__proto__" || p.key === '"__proto__"') return null;
+  return { k: "object", props: rest };
 }
 
 /** The class's own `constructor` member, exactly as `class-recover` installs
@@ -201,7 +194,7 @@ export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly 
     reg = second.name;
     span = 2;
   } else {
-    if (first.value.k === "call") return { code: "R-CT2", reason: "constructor allocates its receiver in a seeded form (Object.assign over Object.create) this rung does not fold yet" };
+    if (first.value.k === "object" && first.value.props[0] !== undefined && "key" in first.value.props[0] && first.value.props[0].key === "__proto__" && isNewTargetPrototype(first.value.props[0].value)) return { code: "R-CT2", reason: "constructor allocates its receiver in a seeded form ({__proto__: new.target.prototype, ...}) this rung does not fold yet" };
     return { code: "R-CT0", reason: "constructor does not open with the new.target.prototype stand-in" };
   }
   // Both holders must be the constructor's OWN locals. A register name is
@@ -228,10 +221,13 @@ export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly 
   if (returns.length === 0) return { code: "R-CT4", reason: "constructor never returns the stand-in" };
   for (const r of returns) if (r.arg === null || !isIdentNamed(r.arg, reg)) return { code: "R-CT4", reason: "some return does not return the stand-in" };
 
-  // The seeded form keeps its `Object.assign` call: the object it seeds IS
-  // `this`, so the whole statement becomes `Object.assign(this, {...});` --
-  // the same call on the same arguments, one statement in place of one.
-  const seededReplacement: Stmt = { k: "expr", expr: { k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "assign" }, computed: false }, args: [THIS, seed ?? THIS] } };
+  // The seeded form's entries are DEFINES on the object it seeds, which IS
+  // `this`: `Object.defineProperties(this, Object.getOwnPropertyDescriptors(
+  // {...}))`, one statement in place of one. Never `Object.assign(this, ...)`
+  // -- a [[Set]] per key runs an inherited setter of a field's name and
+  // throws on a getter-only one (hunt9-1214, constructs/1045).
+  const objCall = (name: string, args: readonly Expr[]): Expr => ({ k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: name }, computed: false }, args });
+  const seededReplacement: Stmt = { k: "expr", expr: objCall("defineProperties", [THIS, objCall("getOwnPropertyDescriptors", [seed ?? THIS])]) };
   const kept = seed !== null && span === 1 ? body.map((s, i) => (i === at ? seededReplacement : s)) : seed !== null ? body.flatMap((s, i) => (i === at ? [] : i === at + 1 ? [seededReplacement] : [s])) : body.filter((_s, i) => i !== at && i !== at + 1);
   // The prototype temporary, when it is a register of its own, must die with
   // the allocation: anything still reading or writing it after the two

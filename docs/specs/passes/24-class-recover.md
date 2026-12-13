@@ -247,11 +247,11 @@ constructor. That is the `-O0` shape. The committed fixtures are `-O`, and at
   function _fn1(a1, a2) {
     // fn#1 "Point"
     "use strict";
-    let assign;
-    assign = Object.assign(Object.create(new.target.prototype), {x: 0, y: 0, label: "point"});
-    assign.x = a1;
-    assign.y = a2;
-    return assign;
+    let obj;
+    obj = {__proto__: new.target.prototype, x: 0, y: 0, label: "point"};
+    obj.x = a1;
+    obj.y = a2;
+    return obj;
   }
 ```
 
