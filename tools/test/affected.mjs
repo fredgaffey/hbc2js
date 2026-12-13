@@ -6,7 +6,9 @@
 // Mapping: static import graph over src/ tests/ tools/ ui/ (import/export-from/import()/
 // require, relative specifiers only) plus "path mentions" -- a repo-relative path written
 // in a file's text (e.g. a test that spawns src/cli/main.ts) counts as a dependency, so a
-// CLI change maps to every test that runs the CLI. A test is affected if its transitive
+// CLI change maps to every test that runs the CLI; `join(root, "src", "cli.ts")`-style segment runs
+// and relative literals count too. Named imports through a pure re-export facade are name-level
+// edges (see docs/TESTING.md). A test is affected if its transitive
 // closure contains a changed file, or its basename contains a changed module's basename.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -30,13 +32,35 @@ function importsOf(text) {
   for (let m; (m = re.exec(text)); ) out.push(m[1]);
   return out.filter((s) => s.startsWith("."));
 }
-function mentionsIn(text, knownPaths) {
+const KNOWN_EXT = [".ts", ".mjs", ".js", ".tsx"];
+function addKnown(out, p, knownPaths) {
+  if (knownPaths.has(p)) out.add(p);
+  else for (const ext of KNOWN_EXT) if (knownPaths.has(p + ext)) { out.add(p + ext); break; }
+}
+// String-literal runs: `"a", "b", "c"` (the arguments of join/resolve), one literal is a run of length 1.
+const LIT = "(?:\"[^\"\\n]*\"|'[^'\\n]*'|`[^`$\\n]*`)";
+const RUN = new RegExp(String.raw`${LIT}(?:\s*,\s*${LIT})*`, "g");
+/** Repo-relative paths a file's text points at: literal `src/x.ts` text, and path-building forms --
+ * `join(root, "src", "cli.ts")`, `resolve(here, "..", "..", "src", "x.ts")`, `"../../src/x.ts"`,
+ * `new URL("../src/cli.ts", import.meta.url)` -- (string-literal segment sequences, taken both
+ * repo-relative with leading ./ ../ dropped and relative to `from`'s directory). */
+export function mentionsIn(text, knownPaths, from = "") {
   const out = new Set();
   const re = /(?:^|[^\w./-])((?:src|tools|ui|tests|docs|skills|third_party)\/[\w./@-]+)/g;
-  for (let m; (m = re.exec(text)); ) {
-    const p = m[1].replace(/[.,;:]+$/, "");
-    if (knownPaths.has(p)) out.add(p);
-    else for (const ext of [".ts", ".mjs", ".js", ".tsx"]) if (knownPaths.has(p + ext)) out.add(p + ext);
+  for (let m; (m = re.exec(text)); ) addKnown(out, m[1].replace(/[.,;:]+$/, ""), knownPaths);
+  for (let m; (m = RUN.exec(text)); ) {
+    const segs = [...m[0].matchAll(new RegExp(LIT, "g"))].map((x) => x[0].slice(1, -1));
+    // every contiguous sub-run (bounded): `join(root, "src", "cli.ts")`, `[cli, "../src/cli.ts", "deps"]`
+    for (let i = 0; i < segs.length; i++) {
+      for (let j = i + 1; j <= Math.min(segs.length, i + 10); j++) {
+        if (segs[j - 1] === "" || /\s/.test(segs[j - 1])) break;
+        const joined = segs.slice(i, j).join("/");
+        const rel = posix.normalize(joined);
+        if (rel.startsWith("/")) continue;
+        addKnown(out, rel.replace(/^(?:\.\.?\/)+/, ""), knownPaths);
+        if (from) addKnown(out, posix.normalize(posix.join(posix.dirname(from), joined)), knownPaths);
+      }
+    }
   }
   return out;
 }
@@ -44,6 +68,148 @@ function resolveSpec(from, spec, known) {
   const base = posix.normalize(posix.join(posix.dirname(from), spec));
   const cands = [base, base.replace(/\.(m?)js$/, ".$1ts"), base.replace(/\.js$/, ".tsx"), `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`, `${base}/index.ts`, `${base}/index.js`];
   return cands.find((c) => known.has(c)) ?? null;
+}
+
+// ---- Re-export facades (name-level edges) ----
+// A *pure facade* is a file whose code is only `export {…} from "x"` / `export * from "x"` /
+// `export * as n from "x"` statements. `import { a } from "<facade>"` then depends on the facade
+// itself (its export list) plus only the module(s) that DEFINE `a`, not on everything the facade
+// re-exports. Anything else -- default/namespace/side-effect/dynamic imports, a name the tool cannot
+// resolve statically, a facade with any local code -- keeps the whole-module edge.
+const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:\\"'`\w])\/\/[^\n]*/g, "$1");
+const REEXPORT = /\bexport\s+(?:type\s+)?(?:\{([^}]*)\}|\*(?:\s+as\s+([\w$]+))?)\s*from\s*["']([^"'\n]+)["']\s*;?/g;
+function nameList(body) { // "a, type b as c" -> [[imported, exported]]
+  return body.split(",").map((x) => x.trim().replace(/^type\s+/, "")).filter(Boolean)
+    .map((x) => { const m = /^([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(x); return m ? [m[1], m[2] ?? m[1]] : null; });
+}
+function exportInfo(text) {
+  const code = stripComments(text);
+  const re = [];
+  for (const m of code.matchAll(REEXPORT)) re.push({ spec: m[3], names: m[1] !== undefined ? nameList(m[1]) : null, ns: m[2] ?? null });
+  const pure = re.length > 0 && code.replace(REEXPORT, "").trim() === "";
+  let local = new Set(); // names this file defines itself (null = cannot tell)
+  if (/\bexport\s+(?:const|let|var)\s*[{[]/.test(code)) local = null;
+  else {
+    for (const m of code.matchAll(/\bexport\s+(?:declare\s+)?(?:default\b|(?:async\s+)?function\s*\*?\s*([\w$]+)|(?:abstract\s+)?class\s+([\w$]+)|(?:const\s+)?enum\s+([\w$]+)|(?:const|let|var)\s+([\w$]+(?:\s*(?::[^=,;]*)?=?[^,;]*,\s*[\w$]+)*)|(?:type|interface|namespace)\s+([\w$]+))/g)) {
+      if (m[0].endsWith("default")) local.add("default");
+      if (m[4]) for (const v of m[4].split(",")) { const n = /^\s*([\w$]+)/.exec(v); if (n) local.add(n[1]); }
+      for (const n of [m[1], m[2], m[3], m[5]]) if (n) local.add(n);
+    }
+    for (const m of code.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}(?!\s*from)/g)) for (const p of nameList(m[1])) { if (!p) { local = null; break; } local.add(p[1]); }
+  }
+  return { pure, re, local };
+}
+function makeResolver(files, known) {
+  const infos = new Map();
+  const info = (f) => { if (!infos.has(f)) { const t = files.get(f); infos.set(f, typeof t === "string" ? exportInfo(t) : null); } return infos.get(f); };
+  // exported names of f, or null when not statically resolvable
+  const names = (f, seen = new Set()) => {
+    const i = info(f); if (!i || i.local === null || seen.has(f)) return null; seen.add(f);
+    const out = new Set(i.local);
+    for (const r of i.re) {
+      if (r.ns) { out.add(r.ns); continue; }
+      if (r.names) { for (const p of r.names) { if (!p) return null; out.add(p[1]); } continue; }
+      const t = resolveSpec(f, r.spec, known); const sub = t && names(t, seen); if (!sub) return null;
+      for (const n of sub) if (n !== "default") out.add(n);
+    }
+    return out;
+  };
+  // the files that define export `name` of pure facade F (null = fall back to whole module)
+  const defining = (F, name, depth = 0) => {
+    const i = info(F); if (!i || !i.pure || depth > 8) return null;
+    const out = new Set(); let explicit = false;
+    for (const r of i.re) {
+      const t = resolveSpec(F, r.spec, known); if (!t) return null;
+      if (r.ns) { if (r.ns === name) { out.add(t); explicit = true; } continue; }
+      if (!r.names) continue;
+      for (const p of r.names) {
+        if (!p) return null;
+        if (p[1] !== name) continue;
+        explicit = true;
+        const sub = info(t)?.pure ? defining(t, p[0], depth + 1) : new Set([t]);
+        if (!sub) return null; for (const x of sub) out.add(x);
+      }
+    }
+    if (explicit) return out;
+    for (const r of i.re) {
+      if (r.ns || r.names) continue;
+      const t = resolveSpec(F, r.spec, known); const n = t && names(t); if (!n) return null;
+      if (!n.has(name) || name === "default") continue;
+      const sub = info(t).pure ? defining(t, name, depth + 1) : new Set([t]);
+      if (!sub) return null; for (const x of sub) out.add(x);
+    }
+    return out.size ? out : null;
+  };
+  return { isFacade: (f) => !!info(f)?.pure, defining };
+}
+/** spec -> Set<imported names> for specs that a file ONLY uses as `import {…} from` / `export {…} from`
+ * (every occurrence named; any default/namespace/side-effect/dynamic/require/`export *` use drops it). */
+export function namedImportsOf(text) {
+  const code = stripComments(text);
+  const all = new Map(); for (const s of importsOf(code)) all.set(s, (all.get(s) ?? 0) + 1);
+  const named = new Map(); const count = new Map();
+  for (const m of code.matchAll(/\b(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']/g)) {
+    const ps = nameList(m[1]); const set = named.get(m[2]) ?? new Set(); named.set(m[2], set);
+    count.set(m[2], (count.get(m[2]) ?? 0) + 1);
+    for (const p of ps) set.add(p ? p[0] : "\0bad");
+  }
+  for (const [s, n] of [...named]) if (all.get(s) !== count.get(s) || n.has("\0bad")) named.delete(s);
+  return named;
+}
+
+const graphCache = new WeakMap(); // files Map -> Map<optsKey, graph>
+/** The dependency graph and every test's transitive closure (cached per files Map and options:
+ * do not mutate a files Map after passing it here). */
+export function graph(files, opts = {}) {
+  const key = `${!!opts.fast}/${opts.facades !== false}`;
+  let byOpts = graphCache.get(files); if (!byOpts) graphCache.set(files, (byOpts = new Map()));
+  if (byOpts.has(key)) return byOpts.get(key);
+  const known = new Set(files.keys());
+  // opts.facades === false: old whole-module edges through re-export facades (cross-check baseline).
+  const deps = new Map(); // file -> Set<dep>
+  const shallow = new Map(); // file -> Set<facade> it uses by name only (facade text, not its re-exports)
+  const res = makeResolver(files, known);
+  for (const [f, text] of files) {
+    if (text === null || !(SRC_EXT.test(f) || f.endsWith(".sh"))) continue;
+    const d = new Set(); const sh = new Set(); const imported = new Set();
+    const named = opts.facades === false ? new Map() : namedImportsOf(text);
+    for (const s of importsOf(text)) {
+      const r = resolveSpec(f, s, known); if (!r) continue;
+      const ns = named.get(s);
+      imported.add(r);
+      if (ns && res.isFacade(r)) {
+        const defs = [...ns].map((n) => res.defining(r, n));
+        if (defs.every(Boolean)) {
+          sh.add(r); for (const x of defs) for (const y of x) d.add(y);
+          // the specifier text used elsewhere too (e.g. a `new URL(...)` of the facade): keep that mention edge
+          if (text.split(s).length - 1 > importsOf(text).filter((x) => x === s).length) imported.delete(r);
+          continue;
+        }
+      }
+      d.add(r);
+    }
+    if (sh.size) shallow.set(f, sh);
+    const fromSrc = !/\.test\.ts$/.test(f); // prose/comment mentions in non-test files are noise: only code-file mentions link
+    // an import specifier is also a string literal: its target is already an (import) edge above
+    for (const p of mentionsIn(text, known, f)) if (p !== f && !imported.has(p) && (!fromSrc || SRC_EXT.test(p) || p.endsWith(".sh")) && !(opts.fast && p.startsWith('src/'))) d.add(p);
+    deps.set(f, d);
+  }
+  const tests = [...known].filter((f) => IS_TEST.test(f));
+  const closure = (t) => {
+    const seen = new Set([t]); const stack = [t];
+    const leaves = new Set();
+    while (stack.length) {
+      const f = stack.pop();
+      for (const d of deps.get(f) ?? []) if (!seen.has(d)) { seen.add(d); if (!IS_TEST.test(d)) stack.push(d); }
+      for (const d of shallow.get(f) ?? []) leaves.add(d);
+    }
+    for (const l of leaves) seen.add(l);
+    return seen;
+  };
+  const closures = new Map(tests.map((t) => [t, closure(t)]));
+  const g = { known, tests, closures, closure, deps, isFacade: res.isFacade };
+  byOpts.set(key, g);
+  return g;
 }
 
 /** files: Map<repoRelPath, text|null>. Returns { full: string|null, tests: string[] } */
@@ -54,23 +220,7 @@ export function computeAffected(changed, files, opts = {}) {
     const hit = ALWAYS_FULL.find((r) => r.test(c));
     if (hit) return { full: `${c} affects every test run`, tests: [] };
   }
-  const known = new Set(files.keys());
-  const deps = new Map(); // file -> Set<dep>
-  for (const [f, text] of files) {
-    if (text === null || !(SRC_EXT.test(f) || f.endsWith(".sh"))) continue;
-    const d = new Set();
-    for (const s of importsOf(text)) { const r = resolveSpec(f, s, known); if (r) d.add(r); }
-    const fromSrc = !/\.test\.ts$/.test(f); // prose/comment mentions in non-test files are noise: only code-file mentions link
-    for (const p of mentionsIn(text, known)) if (p !== f && (!fromSrc || SRC_EXT.test(p) || p.endsWith(".sh")) && !(opts.fast && p.startsWith('src/'))) d.add(p);
-    deps.set(f, d);
-  }
-  const tests = [...known].filter((f) => IS_TEST.test(f));
-  const closure = (t) => {
-    const seen = new Set([t]); const stack = [t];
-    while (stack.length) for (const d of deps.get(stack.pop()) ?? []) if (!seen.has(d)) { seen.add(d); if (!IS_TEST.test(d)) stack.push(d); }
-    return seen;
-  };
-  const closures = new Map(tests.map((t) => [t, closure(t)]));
+  const { known, tests, closures } = graph(files, opts);
   const hits = new Set();
   const mentionedBy = (f) => tests.filter((t) => closures.get(t).has(f));
   for (const c of changed) {
