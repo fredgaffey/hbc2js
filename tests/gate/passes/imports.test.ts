@@ -10,7 +10,7 @@ import { join, resolve, sep } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { REGISTRY } from "../../../src/passes/registry.ts";
 // Passes intentionally unregistered (code kept) — see docs/BUGS.md.
-// `gen-lowered` (spec 37): only the pure analysis (analyse.ts, steps 1-2)
+// `gen-lowered` (spec 37): only the pure analysis (analyse.ts, steps 1-2) and rebuild.ts (step 4, straight-line)
 // exists; it becomes a registered stage-B rung with index/match/rewrite/check
 // in the landing commit, which removes it from this set.
 const DISABLED_PASSES = new Set<string>(["gen-lowered"]);

@@ -21,7 +21,7 @@
 // and re-dispatch edges.
 import type { Expr, Stmt } from "../ast.ts";
 
-export type RefusalReason = "no-provenance" | "protocol-shape" | "role-slot-escape" | "loop-shape" | "path-limit" | "handler-ambiguous";
+export type RefusalReason = "no-provenance" | "protocol-shape" | "role-slot-escape" | "loop-shape" | "path-limit" | "handler-ambiguous" | "not-straight-line" | "frame-escape";
 export interface GenRefusal {
   readonly refused: RefusalReason;
   readonly detail: string;
@@ -44,7 +44,9 @@ export type Exit =
    *  register (else `value` itself). */
   | { readonly k: "suspend"; readonly to: number; readonly value: Expr; readonly source: Expr }
   | { readonly k: "complete"; readonly value: Expr }
-  | { readonly k: "throw"; readonly arg: Expr }
+  /** `sent`: the thrown value is the sent value (abstractly, through any
+   *  catch/rethrow of the emitted trys), i.e. an S5 throw branch. */
+  | { readonly k: "throw"; readonly arg: Expr; readonly sent: boolean }
   /** Back to the dispatch through the landing (S8): `to` is the index
    *  written; `handler` is the handler-slot value the path assumed or wrote
    *  (`"other"`: none of the values the landing compares against). */
@@ -55,6 +57,9 @@ export interface ArmPath {
    *  order, excluding `__pc` writes and role-slot writes (those are
    *  `events`). A non-protocol `if` taken one way appears as `conds`. */
   readonly trace: readonly Stmt[];
+  /** The statements before the dispatch read of the index slot (S2-S4
+   *  entry: register constants, status mirrors, the action/value reads). */
+  readonly pre: readonly Stmt[];
   readonly conds: readonly { readonly test: Expr; readonly taken: boolean }[];
   readonly events: readonly { readonly slot: string; readonly value: number | null }[];
   readonly exit: Exit;
@@ -559,7 +564,7 @@ function scenario(body: Func, found: Found, k: number, action: number, entryHand
   const out: ArmPath[] = [];
   for (const p of execList(body.body, st, cx)) {
     const trace = p.st.trace.slice(p.st.armStart);
-    const base = { trace, conds: p.st.conds, events: p.st.events };
+    const base = { trace, pre: p.st.trace.slice(0, p.st.armStart), conds: p.st.conds, events: p.st.events };
     const f = p.flow;
     if (f.k === "return") {
       if (f.av.t !== "obj") refuse("protocol-shape", `state ${k}: return of a non-iterator-result`);
@@ -571,7 +576,7 @@ function scenario(body: Func, found: Found, k: number, action: number, entryHand
         if (j?.t !== "num" || s?.t !== "num" || s.v !== 1) refuse("protocol-shape", `state ${k}: suspension without a constant index / status 1 (C5)`);
         out.push({ ...base, exit: { k: "suspend", to: (j as { v: number }).v, value: o.value, source: sourceOf(o.value, p.st.trace) } });
       }
-    } else if (f.k === "throw") out.push({ ...base, exit: { k: "throw", arg: f.arg } });
+    } else if (f.k === "throw") out.push({ ...base, exit: { k: "throw", arg: f.arg, sent: isSentAV(f.av) } });
     else if (f.k === "redispatch") {
       const j = p.st.slots.get(found.slots.index);
       if (j?.t !== "num") refuse("protocol-shape", `state ${k}: re-dispatch to a non-constant index`);
@@ -728,3 +733,5 @@ function userLoop(s: Stmt, st: St, cx: Ctx): Path[] {
   st.trace.push(s);
   return [{ st, flow: NORMAL }];
 }
+
+const isSentAV = (v: AV): boolean => (v.t === "exc" ? isSentAV(v.of) : v.t === "value");

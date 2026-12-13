@@ -2,7 +2,8 @@
 
 Catalogue row 18, ladder §5.2 (hard). Status 2026-12-13: spec + fixtures +
 acceptance tests; steps 1-2 (slots, arm graph) built as a pure analysis
-(section 3.1), not yet a registered rung. Fixtures 900-903,
+(section 3.1) and step 4 for straight-line generators (section 3.2), not yet
+a registered rung. Fixtures 900-903,
 `tests/gate/passes/gen-lowered.test.ts` (A1-A3 and the evidence case `todo`).
 
 ## 1. Problem, and what already exists
@@ -189,6 +190,39 @@ it on v99 decompiles of 900-903 (`gen-lowered-inputs/`, parsed back with
   S2 (its trap throws `new TypeError`, not `__hbc_b_throwTypeError`).
 * A source loop with no yield inside one arm is traced whole; one that
   returns/throws/leaves to an outer label refuses `loop-shape` for now.
+
+### 3.2 Step 4 for straight-line generators, as built (`rebuild.ts`)
+
+`rebuildStraightLine(graph)` is pure and returns the `function*` body or a
+refusal; it covers generators with no handler slot (no source `try` around a
+yield, so no step 3), no fork inside a resume arm, no back edge and no
+`yield*`. Each arm's next path (`ArmPath.pre`, the entry/dispatch prologue,
+then `trace`) is split by forward copy propagation: a register assigned a
+pure operand (literal, identifier, `arguments[1]`/value parameter, the
+action) is dropped and substituted into later reads; before a write to a
+name the operand reads, or before any impure statement when it reads a slot
+or global, it is materialised (`r = operand;`) only if still live on the
+path; effect-free dead register writes (the `{value, done}` result objects)
+go; a register computed by the last kept statement folds into the exit. The
+**proof obligation** that dropped code is invisible: dropped writes target
+only registers (dead at every return of the body, i.e. at each suspension)
+or role slots/`__pc` (a kept statement reading a role slot refuses R-GL3;
+`this`/`arguments` R-GL6), and every use was replaced by an operand that
+denotes the same value there. S5 is checked, not assumed: per arm the throw
+branch must drop to a throw of the sent value (`Exit.throw.sent`, followed
+through the emitted catch-alls) and the return branch to `return {value:
+<sent>, done: true}`, with no user statement (R-GL2) — exactly what a native
+generator does at a yield outside any try. A suspension `yield v` threads
+into arm j: if arm j's first kept statement is `X = <sent>` and that is its
+only sent read, the pair becomes `X = yield v` (900: `_e5_0 = yield _e1_0`);
+no sent read gives `yield v;`; otherwise `__sentJ = yield v`. `complete`
+becomes `return v`. Back edges (903 `counterLoop`, 1 -> 1) refuse
+`loop-shape`, a fork `not-straight-line`, a handler slot `not-straight-line`
+(901, 902). Tested in `tests/gate/passes/gen-lowered-rebuild.test.ts`: the
+rebuilt 900 `steps`, wrapped with its stub's parameters and non-role slots,
+reproduces the fixture's next/throw/return interleavings under `node:vm`.
+Left for later steps: forks (rebuild the source `if` from `conds`), loops
+(`restructureSegments` as in `yield-loop`), user `throw` exits.
 
 ## 4. Rejected alternatives
 
