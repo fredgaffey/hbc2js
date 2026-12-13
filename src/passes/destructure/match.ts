@@ -438,7 +438,7 @@ function parseDefaultedPrologueBlock(body: readonly Stmt[], outerLabel: string):
   const finalLo = stripped[stripped.length - 1];
   if (finalLo === undefined || finalLo.k !== "break" || finalLo.label !== outerLabel) return null;
   const init = collapseDefault(stripped.slice(0, -1), tail.value);
-  if (init === null) return null;
+  if (init === null || !cannotThrow(init)) return null; // §8.10: default-may-throw
   return { source, rIter: rIter0, rNextFn, rawTarget: tail.value, doneSet, rIterNew: tail.rIterNew, u: tail.u, init };
 }
 
@@ -488,7 +488,7 @@ function parseDefaultedElementBlock(body: readonly Stmt[], outerLabel: string, r
   const finalLo = strippedLo[strippedLo.length - 1];
   if (finalLo === undefined || finalLo.k !== "break" || finalLo.label !== outerLabel) return null;
   const init = collapseDefault(strippedLo.slice(0, -1), tail.value);
-  if (init === null) return null;
+  if (init === null || !cannotThrow(init)) return null; // §8.10: default-may-throw
 
   return { rawTarget: tail.value, doneSet, rIterNew: tail.rIterNew, u: tail.u, init };
 }
@@ -1697,6 +1697,18 @@ function propKeyOf(text: string): string {
     /* fall through */
   }
   return text;
+}
+
+/** §8.10 (destr2-1213): a default lowered WITHOUT an abrupt-close try
+ *  (every v84-v96 default; HBC 98+ wrap the ones that may throw) must not
+ *  throw, or the recovered pattern would close the iterator where the
+ *  bytecode does not. Conservative: a literal, `undefined`, `this`, or a
+ *  read of a decompiler register (`rN`/`aN`, hoisted, never in TDZ). Calls,
+ *  property gets, `new`, operators and every other identifier refuse. */
+function cannotThrow(e: Expr): boolean {
+  if (e.k === "lit" || e.k === "this") return true;
+  if (e.k !== "ident" || e.global === true) return false;
+  return e.name === "undefined" || /^[ra]\d+$/.test(e.name);
 }
 
 /** Collapses the default body (between the guard and the tail `break`) into
