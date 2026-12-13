@@ -82,7 +82,8 @@ const FROM_PRODUCTION = ["resolveEnv", "envViewOp", "envViewRead", "closureEnvVi
 /** Lower every block of every function of every v99 construct fixture through
  *  the fake and through production; returns mismatches, the count compared
  *  and the opcode coverage. */
-function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared: number; seen: Set<string>; reached: Set<string>; multiFns: number; fakeOnly: number; nulls: number } {
+function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared: number; seen: Set<string>; reached: Set<string>; multiFns: number; fakeOnly: number; nulls: number; fakeOnlyList: string[] } {
+  const fakeOnlyList: string[] = [];
   let compared = 0, multiFns = 0, fakeOnly = 0, nulls = 0;
   const mismatches: string[] = [];
   const seen = new Set<string>();
@@ -140,7 +141,7 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
             // not a mismatch: the AST passes (temp inlining, dead-store removal)
             // fold a statement into its consumer or drop it, so no statement with
             // this origin survives to compare. Pinned by a ceiling below.
-            if (mine.length > 0) fakeOnly++;
+            if (mine.length > 0) { fakeOnly++; fakeOnlyList.push(`${d} fn${fi} @${insn.offset} ${insn.name}`); }
             continue;
           }
           compared++;
@@ -155,8 +156,67 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
       }
     }
   }
-  return { mismatches, compared, seen, reached, multiFns, fakeOnly, nulls };
+  return { mismatches, compared, seen, reached, multiFns, fakeOnly, nulls, fakeOnlyList };
 }
+
+// Instructions the fake lowers but whose production statement no longer exists
+// in the final tree. Not mismatches: the AST passes fold or delete the statement
+// (traced by hand, `decompile --emit-ast`, which prints the passes that fired):
+//  - 74-sibling-env-slots fn15 (Array.isArray(arr) .length === 4): the `LoadParam`,
+//    `GetGlobalObject`/`TryGetById`/`GetByIdShort` and `Call2` temporaries are
+//    absorbed by `expr-rebuild`, `global-access` and `call-shape` into
+//    `r2 = Array.isArray(arr)`, so no statement keeps their origins.
+//  - 12-try-catch-finally-return fn3: `print("finally ran ...")` is rebuilt by
+//    `global-access` (GetGlobalObject/TryGetById -> `print`), `call-shape` (Call2)
+//    and `expr-rebuild` (the string and undefined temporaries inline into the call).
+//  - 520-destructure-holes-all-versions fn2: the `destructure` pass turns the
+//    iterator protocol (Mov, IteratorClose, ...) into `[, r2] = a1;`.
+// This list may only shrink, deliberately: the test fails on any addition or removal.
+const FAKE_ONLY: readonly string[] = [
+  "110-inlined-new-derived-residue fn11 @0 LoadConstTrue",
+  "110-inlined-new-derived-residue fn11 @2 LoadConstUndefined",
+  "110-inlined-new-derived-residue fn11 @4 LoadParam",
+  "110-inlined-new-derived-residue fn11 @7 Call2",
+  "12-try-catch-finally-return fn1 @8 LoadConstString",
+  "12-try-catch-finally-return fn3 @27 GetGlobalObject",
+  "12-try-catch-finally-return fn3 @29 TryGetById",
+  "12-try-catch-finally-return fn3 @35 LoadConstString",
+  "12-try-catch-finally-return fn3 @39 LoadConstUndefined",
+  "12-try-catch-finally-return fn3 @41 Call2",
+  "37-destructuring-array fn0 @885 LoadConstUndefined",
+  "37-destructuring-array fn0 @897 Mov",
+  "490-orphan-multisite-closure fn5 @0 LoadParam",
+  "490-orphan-multisite-closure fn5 @3 TypeOfIs",
+  "490-orphan-multisite-closure fn5 @16 StrictEq",
+  "520-destructure-holes-all-versions fn2 @73 IteratorClose",
+  "520-destructure-holes-all-versions fn3 @129 Mov",
+  "520-destructure-holes-all-versions fn3 @135 IteratorClose",
+  "520-destructure-holes-all-versions fn4 @71 IteratorClose",
+  "520-destructure-holes-all-versions fn5 @108 IteratorClose",
+  "521-destructure-pc-region fn0 @537 LoadConstUndefined",
+  "521-destructure-pc-region fn4 @126 Mov",
+  "521-destructure-pc-region fn5 @97 LoadConstUndefined",
+  "521-destructure-pc-region fn5 @102 IteratorClose",
+  "523-destructure-loop-context fn2 @178 IteratorClose",
+  "65-destructure-hole-rest fn1 @108 IteratorClose",
+  "70-destructure-nested-default fn1 @159 Mov",
+  "70-destructure-nested-default fn2 @61 LoadConstUndefined",
+  "74-sibling-env-slots fn13 @0 LoadParam",
+  "74-sibling-env-slots fn13 @3 TypeOfIs",
+  "74-sibling-env-slots fn13 @16 GetGlobalObject",
+  "74-sibling-env-slots fn13 @18 TryGetById",
+  "74-sibling-env-slots fn13 @24 LoadConstUndefined",
+  "74-sibling-env-slots fn13 @26 Call2",
+  "74-sibling-env-slots fn13 @31 Not",
+  "74-sibling-env-slots fn15 @0 LoadParam",
+  "74-sibling-env-slots fn15 @3 GetGlobalObject",
+  "74-sibling-env-slots fn15 @5 TryGetById",
+  "74-sibling-env-slots fn15 @11 GetByIdShort",
+  "74-sibling-env-slots fn15 @16 Call2",
+  "74-sibling-env-slots fn15 @24 GetByIdShort",
+  "74-sibling-env-slots fn15 @29 LoadConstUInt8",
+  "74-sibling-env-slots fn15 @32 StrictEq",
+];
 
 test("lowerAsm sentinel: the fake context lowers every block of every function of every v99 construct fixture exactly as production does", (t) => {
   const dirs = readdirSync(CONSTRUCTS).filter((d) => existsSync(join(CONSTRUCTS, d, "v99.hbc"))).sort();
@@ -164,12 +224,12 @@ test("lowerAsm sentinel: the fake context lowers every block of every function o
     t.skip("construct fixtures not built (INCONCLUSIVE, not a failure)");
     return;
   }
-  const { mismatches, compared, seen, reached, multiFns, fakeOnly, nulls } = runSentinel(dirs);
+  const { mismatches, compared, seen, reached, multiFns, fakeOnly, nulls, fakeOnlyList } = runSentinel(dirs);
   if (process.env.LOWERASM_SENTINEL_STATS === "1") {
     console.error(`sentinel: ${mismatches.length} mismatches; compared ${compared} instructions; skipped ${multiFns} functions emitted more than once; ${fakeOnly} fake-only instructions; ${nulls} unfaked (null); reached ${reached.size} of ${seen.size} non-terminator opcodes; never reached: ${[...seen].filter((n) => !reached.has(n)).sort().join(" ")}`);
   }
   assert.equal(nulls, 0, "no instruction may hit an unfaked member in the sentinel (those members come from production)");
-  assert.ok(fakeOnly <= 60, `fake-only instructions (folded or dropped by the passes) ${fakeOnly} exceed the pinned ceiling 60 (was 43)`);
+  assert.deepEqual(fakeOnlyList, FAKE_ONLY, "fake-only set changed: a new entry is a lowering divergence to investigate; a vanished one means delete it from FAKE_ONLY");
   assert.deepEqual(mismatches.slice(0, 40), []);
   assert.ok(compared > 40000, `premise: the sentinel compared ${compared} instructions`);
   assert.ok(reached.size >= 110, `premise: the sentinel reached ${reached.size} opcodes`);
