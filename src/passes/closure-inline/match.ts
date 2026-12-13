@@ -9,7 +9,7 @@ import { identUsesMany, stmtLists, walk } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { closureFunctionId } from "../tree.ts";
-import { unwrapNameOnly } from "../fn-naming/name-only.ts";
+import { unwrapNameOnly } from "../ast.ts";
 import type { FunctionCfg } from "../tree.ts";
 
 export interface ClosureInlineSite {

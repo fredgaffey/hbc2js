@@ -20,7 +20,7 @@
 // as the hoisted declaration was. Pure AST functions; `nameOnlyCheck` is the
 // class's checker obligation.
 import type { Expr, Stmt } from "../ast.ts";
-import { freeNames, identUses, mapStmts, printProgram, walk } from "../ast.ts";
+import { freeNames, identUses, mapStmts, nameOnlyExpr, printProgram, unwrapNameOnly, walk } from "../ast.ts";
 import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE } from "./match.ts";
 
 /** One name-only site: `_fnN` (`from`) gets `.name` `raw`. */
@@ -47,26 +47,9 @@ export function nameOnlyKeyOk(raw: string): NameOnlyRefusal | null {
   return null;
 }
 
-/** `{ raw: <fn> }.raw` */
-export function nameOnlyExpr(raw: string, fn: Expr & { readonly k: "func" }): Expr {
-  return {
-    k: "member",
-    obj: { k: "object", props: [{ key: raw, computed: false, value: { ...fn, name: null } }] },
-    prop: { k: "lit", text: raw },
-    computed: false,
-  };
-}
-
-/** The `func` a `{ raw: function () {...} }.raw` node wraps, else `null`. */
-export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Expr & { readonly k: "func" } } | null {
-  if (e.k !== "member" || e.computed || e.prop.k !== "lit" || e.obj.k !== "object") return null;
-  const props = e.obj.props;
-  if (props.length !== 1) return null;
-  const p = props[0]!;
-  if ("k" in p || p.computed || p.key !== e.prop.text) return null;
-  if (p.value.k !== "func" || p.value.name !== null || p.value.sameFrame === true) return null;
-  return { raw: p.key, fn: p.value };
-}
+// nameOnlyExpr / unwrapNameOnly live in the framework (../ast.ts): closure-inline
+// also reads the name-only shape, and a rung may import only the framework (D12a).
+export { nameOnlyExpr, unwrapNameOnly } from "../ast.ts";
 
 const isPreamble = (s: Stmt): boolean => s.k === "func" || s.k === "comment" || s.k === "directive";
 

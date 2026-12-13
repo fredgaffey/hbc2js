@@ -6,7 +6,7 @@ import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { ClosureInlineSite } from "./match.ts";
 import { nameOnlyDecl } from "./match.ts";
-import { unwrapNameOnly } from "../fn-naming/name-only.ts";
+import { unwrapNameOnly } from "../ast.ts";
 
 export function inlineAt(body: readonly Stmt[], site: ClosureInlineSite): readonly Stmt[] {
   const moving = new Set(site.names);
