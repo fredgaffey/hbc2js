@@ -41,6 +41,17 @@ test("lowerAsm: the new triple fuses through the real planBlock (§7.5), v96 and
   assert.equal(lowerAsm({ asm: ["CreateThisForNew r2, r0, 0", "Construct r3, r0, 1", "SelectObject r4, r2, r3"] }).js, "r3 = new r0();\nr4 = r3;");
 });
 
+test("lowerAsm (13e92cf0, post-merge pin): an accessor half the block never writes is a literal undefined and is left out", () => {
+  // In lowerAsm the block is the whole function with no predecessors, so a
+  // register nothing writes still holds its initial `undefined`
+  // (noDefinedWriterReaches): only the written half reaches the descriptor.
+  assert.equal(lowerAsm({ asm: ["NewObject r0", "Mov r2, r5", "DefineOwnGetterSetterByVal r0, r1, r2, r3, 1"] }).line(2), "Object.defineProperty(r0, r1, {get: r2, enumerable: true, configurable: true});");
+  // Neither half written: both are left out.
+  assert.equal(lowerAsm({ asm: ["NewObject r0", "DefineOwnGetterSetterByVal r0, r1, r2, r3, 1"] }).line(1), "Object.defineProperty(r0, r1, {enumerable: true, configurable: true});");
+  // Both halves really written: both stay.
+  assert.equal(lowerAsm({ asm: ["NewObject r0", "Mov r2, r5", "Mov r3, r4", "DefineOwnGetterSetterByVal r0, r1, r2, r3, 1"] }).line(3), "Object.defineProperty(r0, r1, {get: r2, set: r3, enumerable: true, configurable: true});");
+});
+
 // --- error modes -----------------------------------------------------------
 
 test("lowerAsm: an unknown mnemonic or a wrong operand count throws before lowering", () => {
