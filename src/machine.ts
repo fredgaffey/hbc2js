@@ -206,6 +206,7 @@ function intFlag(argv: readonly string[], name: string, dflt: number): number {
   const i = argv.indexOf(name);
   if (i < 0) return dflt;
   const raw = argv[i + 1];
+  if (raw === undefined) throw usage(`${name} requires a value (a non-negative integer)`);
   const n = Number(raw);
   if (raw === undefined || raw.trim() === "" || !Number.isInteger(n) || n < 0) throw usage(`${name} expects a non-negative integer, got ${JSON.stringify(raw)}`);
   return n;
@@ -249,7 +250,9 @@ export function runModules(argv: readonly string[]): number {
 
 function writeTextError(e: unknown): number {
   if (e instanceof Hbc2jsError) {
-    process.stderr.write(`hbc2js: ${e.code}: ${e.message}\n`);
+    // Hbc2jsError.message already carries its "CODE: " prefix; print the code once.
+    const bare = e.message.startsWith(`${e.code}: `) ? e.message.slice(e.code.length + 2) : e.message;
+    process.stderr.write(`hbc2js: ${e.code}: ${bare}\n`);
     return machineExitCode(e.code);
   }
   process.stderr.write(`hbc2js: ${ErrorCode.E_INTERNAL}: ${e instanceof Error ? e.message : String(e)}\n`);

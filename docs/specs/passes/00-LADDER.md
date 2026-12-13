@@ -78,13 +78,13 @@ front end collapses the dispatcher. The obfuscation rung that remains is
 | `jsx-recover` | D20, R6 | 59, bundles | all | `React.createElement(T, p, …c)` / `jsx(T, {…children})` trees → JSX (opt-in `--jsx`; spilled callee/type/config registers resolved and absorbed per spec 08 implementation notes) | **merged 2026-09-01**, opt-in; §5.3; **reordered 2026-09-03 (D23)** to last-of-structure-recovery (was last overall), before the renaming block |
 | `string-array-decode` | R7 (needs row) | `.obf` variants | all | obfuscator string-array accessor `_0x…(i)` → the literal | **hard** §5.5 |
 | `iife-reconstruct` | R13 | 75, bundles | 98, 99 (84/94/96 do not inline these IIFEs) | a function owning several SIBLING environments (`hermesc -O` inlined an IIFE but kept the callee's environment) -> each environment's contiguous statement range wrapped back as `(function { ... });` | **landed 2026-09-05**, and **not a rung**: it is an emit-side placement step, `src/emit/iife-reconstruct.ts`, spec [`27-iife-reconstruct.md`](27-iife-reconstruct.md) SS3 (it needs the env graph's parent relation and `closureCreationSites`, neither of which reaches `src/passes`). Listed here so the ladder stays the single inventory. |
-| `closure-naming` | R5 cross-function part | 860, 910-912, 22 | all (v98/v99 inline most single-closure slots away) | an env slot holding one named closure, stored once at the top of its owner -> that closure's own name in every function touching the slot | **v1 landed 2026-12-13, v2 (escape rule, try/labeled stores, register-alias stores) 2026-12-13**, spec [`38-closure-naming.md`](38-closure-naming.md), `src/passes/closure-naming/` + the module half `src/analysis/closure-slots.ts` (`ModuleView.closureSlotNames`); `after: [fn-naming, web-dead-store]`, `before: [var-naming]`. Slots without a once-stored named closure keep `_eD_S` |
+| `closure-naming` | R5 cross-function part | 860, 910-912, 970, 1021, 22 | all (v98/v99 inline most single-closure slots away) | an env slot holding one named closure, stored once at the top of its owner -> that closure's own name in every function touching the slot | **v1 landed 2026-12-13, v2 (escape rule, try/labeled stores, register-alias stores), v3 (function-expression store) and the section 7 slot-order rule 2026-12-13; R-CN7 2026-12-14**, spec [`38-closure-naming.md`](38-closure-naming.md), `src/passes/closure-naming/` + the module half `src/analysis/closure-slots.ts` (`ModuleView.closureSlotNames`); `after: [fn-naming, web-dead-store]`, `before: [var-naming]`. Slots without a once-stored named closure keep `_eD_S` |
 
 Not rungs: `29-promise-chaining`, `31-microtask-ordering`, `50-this-binding`
 (no idiom); `30-async-generator` (uncompilable); `21-iife-closures` (module
 wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
-**Count (2026-12-13): 49 registered passes** (11 stage A, 38 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a), `label-clean-late` (spec 06 §9), `web-dead-store` (spec 35, R19), `call-shape-late` (spec 04 §4 R3k), `spread-rest-class` (spec 17 §10, the class-method run of `spread-rest`). `closure-naming` (spec 38, v1 and v2) landed 2026-12-13. Still unshipped: `gen-lowered`, `string-array-decode` (§5 hard rows); the ordering diagram below names them as planned positions only.
+**Count (2026-12-13): 49 registered passes** (11 stage A, 38 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a), `label-clean-late` (spec 06 §9), `web-dead-store` (spec 35, R19), `call-shape-late` (spec 04 §4 R3k), `spread-rest-class` (spec 17 §10, the class-method run of `spread-rest`). `closure-naming` (spec 38: v1, v2, v3 and the section 7 slot-order rule) landed 2026-12-13; R-CN7 2026-12-14. Still unshipped: `gen-lowered`, `string-array-decode` (§5 hard rows); the ordering diagram below names them as planned positions only.
 
 ### Registered order (authoritative: `src/passes/registry.ts`)
 
@@ -351,13 +351,16 @@ region's membership. Row 18 still lists what is unpinned (action codes > 2,
 try-nesting histogram of generators in the RN template bundle; confirm the
 driver-function shape for async (row 19) so `async-recovery` shares the
 matcher.
-*Spec:* [`37-gen-lowered.md`](37-gen-lowered.md) (2026-12-13, not yet
-implemented) pins the measured v98/v99 shape (identical at both versions):
+*Spec:* [`37-gen-lowered.md`](37-gen-lowered.md) (2026-12-13). Steps 1-2
+(slots, arm graph) and step 4 for generators with no source `try` around a
+yield (plus the section 3.3 forks/throws/loops) are built as pure code
+(`src/passes/gen-lowered/analyse.ts`, `rebuild.ts`, with unit tests), not yet a
+registered rung. It pins the measured v98/v99 shape (identical at both versions):
 four per-function env slots (status, resume index, handler index, thrown
 value), the source `try` as a handler-index slot plus a `while (true)` re-dispatch
 rather than a bytecode region, `finally` bodies duplicated into every
-`.return()` arm, and `yield*` as an inlined delegation loop. Fixtures 900-903
-and `tests/gate/passes/gen-lowered.test.ts` (acceptance cases `todo`) are
+`.return()` arm, and `yield*` as an inlined delegation loop. Fixtures 900-906
+and `tests/gate/passes/gen-lowered.test.ts` (acceptance cases still `todo`) are
 its evidence; the Hermes v98/v99 VMs agree with Node on all four.
 
 ### 5.3 `jsx-recover` (D20)
@@ -380,6 +383,8 @@ must be chosen once per slot and applied in all of them, which no per-site
 function touching the slot (shadowing across depths). This is a module-level
 analysis, i.e. a framework addition (§7.4), not a bigger matcher.
 *Fallback:* `_eD_S` stays (already readable and unique).
+*Status (2026-12-14):* landed, spec 38 (registered after web-dead-store, before
+var-naming); slots without a once-stored named closure keep `_eD_S`.
 *Evidence:* per-bundle histogram of slot uses per slot and name-evidence
 availability; confirm rows 13/14 at 96/98.
 
@@ -396,7 +401,9 @@ a measured count of decodable sites in the hardened tier.
 *Status (2026-12-13):* spec 36 written; the pure decoder core
 (`src/passes/string-array-decode/decoders.ts`, whitelisted none/base64/rc4
 families with the accessor's cache modelled, no code execution) is tested;
-the bytecode matcher and row R20 are queued as skipped acceptance tests.
+the stage-B matcher (`match.ts`, 4 fixtures at v94/v99) is tested too; the
+every-variant sweep, catalogue row R20 and registration are still queued
+(skipped acceptance tests).
 
 ---
 
