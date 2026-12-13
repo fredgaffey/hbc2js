@@ -219,6 +219,50 @@ function excAttribution(list: readonly Stmt[], tries: readonly TryInfo[]): { rea
   return { openReads: totalFn - sumOwn, ownReads };
 }
 
+/** Reads of `__exc` that can run AFTER `target`'s handler has stored its
+ *  copy without passing through `target` again: every read in a statement
+ *  that follows `target`'s enclosing statement at any level of the path from
+ *  the function root, plus every read inside a loop on that path (the back
+ *  edge). HBC 84-96 can lay a nested catch's `Catch` out after the nested
+ *  region, so the decompiled read of the nested exception sits in the OUTER
+ *  handler after the nested try (hunt12-1214, fixture 1110); attributing it
+ *  to the outer handler alone deleted the nested copy as dead. */
+function readsAfterTry(list: readonly Stmt[], target: TryStmt): number {
+  const children = (s: Stmt): (readonly Stmt[])[] => {
+    switch (s.k) {
+      case "if":
+        return [s.then, s.else];
+      case "while":
+      case "do-while":
+      case "for":
+      case "labeled":
+      case "iife":
+        return [s.body];
+      case "try":
+        return [s.block, s.handler];
+      case "switch":
+        return [s.cases.flatMap((c) => c.body)];
+      default:
+        return [];
+    }
+  };
+  const targetReads = identUses([target], "__exc").reads;
+  const walk = (l: readonly Stmt[]): number | null => {
+    for (let i = 0; i < l.length; i++) {
+      const s = l[i]!;
+      let inner: number | null = null;
+      if (s === target) inner = 0;
+      else for (const c of children(s)) if ((inner = walk(c)) !== null) break;
+      if (inner === null) continue;
+      let n = inner + identUses(l.slice(i + 1), "__exc").reads;
+      if (s !== target && (s.k === "while" || s.k === "do-while" || s.k === "for")) n += identUses([s], "__exc").reads - targetReads;
+      return n;
+    }
+    return null;
+  };
+  return walk(list) ?? 0;
+}
+
 /** The whole-function analysis, spec 22 §4.2. `null` (via `.ok === false`)
  *  for every C1-C3 whole-function refusal and for "nothing-dead" (PL-08's
  *  fixed point). C4's per-function refusal ("no __pc store may be deleted
@@ -270,7 +314,7 @@ export function analyze(list: readonly Stmt[]): Analysis {
   if (openReads === 0) {
     for (const t of tries) {
       if (t.excCopyStmt === null) continue;
-      if ((ownReads.get(t.node) ?? 0) === 0) deadExcCopies.push(t.excCopyStmt);
+      if ((ownReads.get(t.node) ?? 0) === 0 && readsAfterTry(list, t.node) === 0) deadExcCopies.push(t.excCopyStmt);
     }
   }
 
