@@ -136,3 +136,25 @@ the module half), 911 (passed, called through a hoisted reader, stored on an
 object: all refused at every version), 912 (store inside a top-level `try`
 renamed at every version; a function returned after the try that reads the
 slot refuses).
+
+## 6. v3: the function-expression store (2026-12-13, land2-1213)
+
+Since clospos-1213 (spec 05, ROUNDTRIP-RESIDUAL cause E) a closure created
+outside its host's entry block is printed as a function expression at its
+creation site, so the store reaches this pass as `V = function NAME(...) {...};
+slot = V;` (V a register; var-naming later folds it into `let V = ...`) or as
+`slot = function NAME(...) {...};`, with no hoisted declaration. Choice: keep
+the expression where it is created and rename the slot to NAME there: the
+slot's `let` becomes `let NAME`, the store becomes `NAME = function (...)
+{...};` at the same site, and V (its `let` entry and its definition) goes.
+The inner name is dropped unless the function's own text mentions NAME: an
+anonymous function expression assigned to a plain identifier gets `.name`
+NAME by NamedEvaluation, so dropping it is exact; when the body refers to
+NAME it keeps its own binding. Extra conditions on top of section 3 and the
+section 5 escape rule: V is mentioned nowhere else in the owner frame
+(`alias-store`), and NAME occurs nowhere in the owner body outside that
+function expression and is not a parameter (`nested-occurrence`). Rejected:
+narrowing clospos to hoist again when the slot is once-stored, which would
+put back the round-trip `CreateClosure` move that clospos removed. Pinned by
+the v3 unit tests in `tests/gate/passes/closure-naming.test.ts` and by
+fixtures 910/912 (`closure-naming-v2.test.ts`).

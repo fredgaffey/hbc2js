@@ -103,3 +103,45 @@ test("closure-naming: a call before the store refuses only when it can reach a c
   b.splice(2, 1, { k: "expr", expr: { k: "call", callee: id("use"), args: [] } as never });
   assert.equal(verdict(b), "read-before-store");
 });
+
+// v3 (spec 38 section 7, land2-1213): clospos-1213 prints a closure created
+// off the entry block as an expression at its site, so the store is
+// `let fn = function NAME() {...}; slot = fn;` (or `slot = function NAME`).
+import { applyRenames } from "../../../src/passes/closure-naming/rewrite.ts";
+import { printProgram } from "../../../src/emit/print.ts";
+
+const fexpr = (name: string | null, body: readonly Stmt[]) => ({ k: "func", name, params: [], body }) as never;
+const exprOwner = (value: "alias" | "direct", selfRef = false, extra: readonly Stmt[] = []): Stmt[] => {
+  const f = fexpr("helper", [{ k: "return", arg: selfRef ? id("helper") : lit("1") }]);
+  return [
+    { k: "decl", kind: "let", names: ["_e1_0"] },
+    ...(value === "alias" ? [{ k: "init", kind: "let", name: "fn", value: f } as Stmt] : []),
+    { k: "expr", expr: { k: "assign", target: id("_e1_0"), value: value === "alias" ? id("fn") : f } },
+    fn("use", [{ k: "return", arg: { k: "call", callee: id("_e1_0"), args: [] } as never }]),
+    ...extra,
+  ];
+};
+const renamed = (body: readonly Stmt[]): string => {
+  const r = classify(body, ctxFor())[0]!;
+  assert.ok(r.ok, `refused: ${r.ok ? "" : r.reason}`);
+  return printProgram(applyRenames(body, [r.rename]));
+};
+
+test("closure-naming v3: a function-expression store (alias or direct) names the slot; the store becomes NAME = function", () => {
+  for (const shape of ["alias", "direct"] as const) {
+    const out = renamed(exprOwner(shape));
+    assert.match(out, /let helper;/, out);
+    assert.match(out, /helper = function \(\) \{|helper = function\(\) \{/, out);
+    assert.match(out, /return helper\(\);/, out);
+    assert.doesNotMatch(out, /_e1_0|\bfn\b/, out);
+  }
+  // The inner name stays when the body refers to it (its own binding).
+  assert.match(renamed(exprOwner("alias", true)), /helper = function helper\(\)/);
+});
+
+test("closure-naming v3: the expression shape refuses when the alias or the name is used elsewhere", () => {
+  const read = (n: string): Stmt => ({ k: "expr", expr: { k: "call", callee: id(n), args: [] } as never });
+  assert.equal(verdict(exprOwner("alias", false, [read("fn")])), "alias-store");
+  assert.equal(verdict(exprOwner("alias", false, [read("helper")])), "nested-occurrence");
+  assert.equal(verdict(exprOwner("direct", false, [fn("other", [read("helper")])])), "nested-occurrence");
+});

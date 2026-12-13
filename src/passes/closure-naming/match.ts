@@ -8,7 +8,7 @@
 // made once and applied everywhere. The module-level half (one store, made
 // by the owner, of a named closure; no copies/factories/unresolved
 // accesses) is `ModuleView.closureSlotNames` (src/analysis/closure-slots.ts).
-import type { Stmt } from "../ast.ts";
+import type { Expr, Stmt } from "../ast.ts";
 import { isSafeIdentifier, walkFrame } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -21,6 +21,11 @@ export interface ClosureRename {
   readonly storeIndex: number;
   /** The store statement itself (object identity), deleted by the rewrite. */
   readonly store: Stmt;
+  /** v3 (spec 38 section 7): the closure is a function expression at its
+   *  site (clospos-1213), not a hoisted declaration. The store becomes
+   *  `NAME = function [NAME](...) {...};` and `alias` (the
+   *  `let fn = function NAME...` register copy, if any) is deleted. */
+  readonly expr?: { readonly fn: Expr & { readonly k: "func" }; readonly alias: Stmt | null; readonly aliasName: string | null };
 }
 export interface ClosureNamingSite {
   readonly renames: readonly ClosureRename[];
@@ -29,8 +34,54 @@ export type ClosureNamingMatch = Match<readonly Stmt[], ClosureNamingSite>;
 
 export type RefuseReason = "no-store" | "alias-store" | "no-declaration" | "no-slot-decl" | "read-before-store" | "abrupt-before-store" | "owner-binding" | "nested-occurrence" | "unsafe-name";
 
+/** `slot = V;` -> V; `slot = function N(...) {...};` (v3) -> the FUNC marker. */
+const FUNC = "\u0000func";
 const isStoreOf = (s: Stmt, slot: string): string | null =>
-  s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === slot && s.expr.value.k === "ident" ? s.expr.value.name : null;
+  s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === slot
+    ? s.expr.value.k === "ident" ? s.expr.value.name : s.expr.value.k === "func" && s.expr.value.name !== null ? FUNC : null
+    : null;
+
+/** Does any string value under `body` equal `n`, skipping the objects in
+ *  `skip` and `skipDeclName` inside `decl` statements? A `raw` node counts
+ *  (it can hide any name). */
+function mentions(body: readonly Stmt[], n: string, skip: ReadonlySet<object>, skipDeclName: string | null = null): boolean {
+  let hit = false;
+  JSON.stringify(body, (k, v: unknown) => {
+    if (hit || (typeof v === "object" && v !== null && skip.has(v))) return undefined;
+    if (typeof v === "object" && v !== null && (v as { k?: string }).k === "decl" && skipDeclName !== null) {
+      const d = v as { names: readonly string[] };
+      return { ...d, names: d.names.filter((x) => x !== skipDeclName) };
+    }
+    if ((typeof v === "string" && k !== "text" && v === n) || (k === "k" && v === "raw")) hit = true;
+    return v;
+  });
+  return hit;
+}
+
+/** v3 expression shape: the store's value is `function NAME`, directly or
+ *  through `let V = function NAME...;` earlier in the store's list, V read
+ *  nowhere else. Returns the function and the alias statement, or a reason. */
+function exprForm(body: readonly Stmt[], at: StoreLevel, store: Stmt, stored: string, name: string, params: readonly string[]): NonNullable<ClosureRename["expr"]> | RefuseReason {
+  let fn: Expr & { k: "func" };
+  let alias: Stmt | null = null;
+  if (stored === FUNC) {
+    const v = (store as Stmt & { k: "expr" }).expr as Expr & { k: "assign" };
+    fn = v.value as Expr & { k: "func" };
+  } else {
+    if (SLOT_NAME.test(stored)) return "alias-store";
+    // `let V = function N...;` or, before var-naming folds it, `V = function N...;`.
+    const valueOf = (x: Stmt): Expr | null =>
+      x.k === "init" && x.name === stored ? x.value : x.k === "expr" && x.expr.k === "assign" && x.expr.target.k === "ident" && x.expr.target.name === stored ? x.expr.value : null;
+    alias = at.list.slice(0, at.index).find((x) => valueOf(x)?.k === "func") ?? null;
+    const value = alias === null ? null : valueOf(alias);
+    if (alias === null || value === null || value.k !== "func") return "alias-store";
+    fn = value;
+    if (mentions(body, stored, new Set<object>([alias, store]), stored)) return "alias-store";
+  }
+  if (fn.name !== name) return "alias-store";
+  if (params.includes(name) || mentions(body, name, new Set<object>([fn]))) return "nested-occurrence";
+  return { fn, alias, aliasName: alias === null ? null : stored };
+}
 
 /** One level of the path from the owner's top-level list down to the store:
  *  the list, the index in it, and (below the top) the labeled/`try` statement
@@ -245,9 +296,17 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
     const store = last?.list[last.index];
     const stored = store === undefined ? null : isStoreOf(store, c.slotName);
     if (path === null || last === undefined || store === undefined || stored === null) return fail("no-store");
-    if (stored !== c.name && !aliasOf(body, last, stored, c.name)) return fail("alias-store");
     const storeIndex = path[0]!.index;
-    if (topFuncs.get(c.name) !== 1) return fail("no-declaration");
+    if (topFuncs.get(c.name) !== 1) {
+      // v3: no hoisted declaration; the closure may be an expression at the store.
+      const form = stored === c.name ? "no-declaration" : exprForm(body, last, store, stored, c.name, ctx.fnParams?.names ?? []);
+      if (typeof form === "string") return fail(form === "alias-store" && stored !== FUNC && aliasOf(body, last, stored, c.name) ? "no-declaration" : form);
+      if (!body.some((s) => s.k === "decl" && s.names.includes(c.slotName))) return fail("no-slot-decl");
+      const escape = escapes(body, path, c.slotName);
+      if (escape !== null) return fail(escape);
+      return { ok: true as const, rename: { slotName: c.slotName, name: c.name, storeIndex, store, expr: form } };
+    }
+    if (stored === FUNC || (stored !== c.name && !aliasOf(body, last, stored, c.name))) return fail("alias-store");
     if (!body.some((s) => s.k === "decl" && s.names.includes(c.slotName))) return fail("no-slot-decl");
     const escape = escapes(body, path, c.slotName);
     if (escape !== null) return fail(escape);
