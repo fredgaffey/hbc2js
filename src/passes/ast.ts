@@ -22,6 +22,9 @@ import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } f
 // file) is. Without this re-export no stage-B rung could be typed at all.
 export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 export { p } from "../emit/ast.ts";
+// Statement shape (one per-kind table of child lists and heads; review 2026-12-13 candidate 1).
+export { childLists, childSlots, escapingBareBreaks, frameStmts, labelUses, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
+export type { Part, Slot, SlotField } from "../emit/stmt-shape.ts";
 import type { Pattern, PatternElement } from "../emit/ast.ts";
 
 // docs/specs/passes/05-fn-naming.md §6 obligation 3 ("printing `before`, and
