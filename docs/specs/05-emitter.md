@@ -230,6 +230,14 @@ itself is still one store. The lowering marks slot bindings `env: true`. The sam
 `tests/gate/emit/incdec-1213.test.ts` and cause A in
 `tests/gate/emit/rtclass-1213-residual.test.ts`.
 
+**`TryPutById`** (huntk-1214). hermesc's strict-mode store to an undeclared
+global: "set a property by string index, or throw if not defined". It lowers
+like `TryGetById`: `if (!("x" in global)) throw new ReferenceError("Property 'x'
+doesn't exist")` before the store, so the store never creates the global. Lowered
+as a plain `PutById` it silently created the global. Test:
+`tests/gate/decompile/huntk-1214-strict-global-store.test.ts` (fixture 1240,
+run under a Hermes VM).
+
 **Literal buffers** (HBC-FORMAT §6). `NewArrayWithBuffer[Long] dst, sizeHint,
 numElems, bufIdx` → an array literal built from `readLiterals(arrayBuffer,
 bufIdx, numElems)`. For v≤96 `NewObjectWithBuffer` carries key- and value-buffer
