@@ -20,10 +20,10 @@
 // after every one of K splices. On a large bundle's global function (K≈440
 // module factories over a 6 MB body) that was hours, and the reason the M5
 // pipeline was ~250x slower than the baseline. The
-// batched match is O(B): the body-wide sets are computed once per
-// classification, the per-name read counts in one walk (`identUsesMany`).
+// batched match is O(B): the body-wide scope index is computed once per
+// classification.
 import type { Stmt } from "../ast.ts";
-import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
+import { isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { NameOnlySite } from "./name-only.ts";
@@ -58,8 +58,7 @@ export type RefuseReason =
   | "emitter-name-class"
   | "captures-free-name"
   | "already-declared"
-  | "duplicate-name"
-  | "ambiguous-name";
+  | "duplicate-name";
 
 export type ClassifyResult = { readonly ok: true; readonly site: FnNamingRename } | { readonly ok: false; readonly reason: RefuseReason };
 
@@ -101,14 +100,13 @@ const LITERAL_GLOBAL_NAMES: ReadonlySet<string> = new Set(["undefined", "NaN", "
 // `.push`/`.splice`/index-assignment on a live `Stmt[]` -- none touch a live
 // body.)
 //
-// This file already has its own per-call memo (`BodyFacts.declared`
-// below, `??=` on a private field) so within one `classifyAll` call every
-// candidate shares one walk -- the P-1 fix already landed here. What this
-// WeakMap adds is memoising *across* the separate `BodyFacts` instances that
-// `match` (via `classifyAll`) and `check.ts` each construct fresh on the
-// same `fnBody` identity for the one site this pass fires on per function:
-// without it, `declaredNames(fnBody)` still ran twice per function (once
-// per `BodyFacts` instance), not once per candidate.
+// This file already has its own per-call memo (the `??=` scope index in
+// `classifyAll`) so within one `classifyAll` call every candidate shares
+// one walk -- the P-1 fix already landed here. What this WeakMap adds is
+// memoising *across* the separate classifications that `match` and
+// `check.ts` each run fresh on the same `fnBody` identity for the one site
+// this pass fires on per function: without it, `declaredNames(fnBody)`
+// still ran twice per function, not once per candidate.
 const declaredNamesMemo = new WeakMap<readonly Stmt[], Set<string>>();
 
 /** Names bound anywhere reachable from `stmts` — `decl`/`init` names, a
@@ -275,93 +273,24 @@ export function renameHygiene(index: ScopeIndex, from: string, to: string, decla
 }
 
 // ---------------------------------------------------------------------------
-// §4 R4b — name from the one qualifying assignment site, when `functionName`
-// is empty.
+// §4 R4b — WITHDRAWN (decision Q3, fixture 1154). An empty `functionName`
+// means hermesc found no NamedEvaluation site, so the runtime `.name` is ""
+// (ES2024 13.15.2: a member-target assignment does no NamedEvaluation). No
+// assignment site may supply a name; the candidate stays `_fnN`.
 // ---------------------------------------------------------------------------
 
-/** `{from, key}` of a root-level statement of the shape `X.key = ident(from)`
- *  (a `member` write, `computed:false`) or `{k:"init", name:key, value:
- *  ident(from)}` — `null` for anything else. Root-level statements only
- *  (§4 R4b: "the root list contains exactly one statement of the form…"),
- *  never recursing into a nested list. */
-function assignmentKey(s: Stmt): { readonly from: string; readonly key: string } | null {
-  if (s.k === "init" && s.value.k === "ident") return { from: s.value.name, key: s.name };
-  if (s.k === "expr" && s.expr.k === "assign") {
-    const { target, value } = s.expr;
-    if (target.k === "member" && !target.computed && target.prop.k === "lit" && value.k === "ident") {
-      return { from: value.name, key: target.prop.text };
-    }
-  }
-  return null;
-}
-
-/** The body-wide facts every candidate's verdict is read against, each
- *  computed at most once per classification and only when some candidate
- *  gets far enough to need it (a body whose candidates are all refused by
- *  name alone never pays for a walk). This is the whole of the P-1 fix on
- *  the matcher side: before, every one of these was recomputed per
- *  candidate, per driver iteration. */
-class BodyFacts {
-  #reads: Map<string, number> | undefined;
-  #keys: Map<string, string[]> | undefined;
-  readonly #list: readonly Stmt[];
-  readonly #fnBody: readonly Stmt[];
-  readonly #anonymous: readonly string[];
-  constructor(list: readonly Stmt[], fnBody: readonly Stmt[], anonymous: readonly string[]) {
-    this.#list = list;
-    this.#fnBody = fnBody;
-    this.#anonymous = anonymous;
-  }
-  scopes(): ScopeIndex {
-    return scopeIndex(this.#fnBody);
-  }
-  /** `identUses(fnBody, from).reads` for every anonymous candidate, one walk. */
-  reads(from: string): number {
-    if (this.#reads === undefined) {
-      this.#reads = new Map();
-      for (const [name, u] of identUsesMany(this.#fnBody, this.#anonymous)) this.#reads.set(name, u.reads);
-    }
-    return this.#reads.get(from) ?? 0;
-  }
-  /** R4b's root-level assignment keys, grouped by the `_fnN` they assign. */
-  keys(from: string): readonly string[] {
-    if (this.#keys === undefined) {
-      this.#keys = new Map();
-      for (const s of this.#list) {
-        const a = assignmentKey(s);
-        if (a === null || !FN_RE.test(a.from)) continue;
-        const bucket = this.#keys.get(a.from);
-        if (bucket === undefined) this.#keys.set(a.from, [a.key]);
-        else bucket.push(a.key);
-      }
-    }
-    return this.#keys.get(from) ?? [];
-  }
-}
-
-/** §4 condition 2 + R4b: the evidence name for function-table index `n`, or
- *  the specific refusal when none qualifies. `functionName` wins outright
- *  when non-empty; R4b's assignment-site fallback only ever runs when it is
- *  empty. */
-function evidenceName(facts: BodyFacts, module: ModuleView, n: number): { readonly raw: string } | { readonly reason: "anonymous" | "ambiguous-name" } {
+/** §4 condition 2: the evidence name for function-table index `n`, or
+ *  `anonymous` when `functionName` is empty. */
+function evidenceName(module: ModuleView, n: number): { readonly raw: string } | { readonly reason: "anonymous" } {
   const declared = module.functionName(n);
-  if (declared !== "") return { raw: declared };
-  const from = `_fn${n}`;
-  const keys = facts.keys(from);
-  if (keys.length > 1) return { reason: "ambiguous-name" };
-  if (keys.length === 0) return { reason: "anonymous" };
-  // Exactly one candidate site: it must also be `from`'s *only* read in the
-  // whole function, or the evidence is not trustworthy (some other read
-  // could be the "real" use `from` was captured for).
-  if (facts.reads(from) !== 1) return { reason: "anonymous" };
-  return { raw: keys[0]! };
+  return declared !== "" ? { raw: declared } : { reason: "anonymous" };
 }
 
 /** §4 conditions 2 (minus condition 6, which is cross-candidate) for one
  *  `_fnN` candidate. */
-function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaration: boolean): { readonly raw: string | null; readonly reason: RefuseReason | null } {
+function classifyOne(scopes: () => ScopeIndex, module: ModuleView, n: number, declaration: boolean): { readonly raw: string | null; readonly reason: RefuseReason | null } {
   if (module.isGlobalFunction(n)) return { raw: null, reason: "global-function" };
-  const evidence = evidenceName(facts, module, n);
+  const evidence = evidenceName(module, n);
   if ("reason" in evidence) return { raw: null, reason: evidence.reason };
   const raw = evidence.raw;
   // Both keep `raw`: the name-only class (section 4a) gives `.name` through
@@ -372,7 +301,7 @@ function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaratio
   // key (`{"r0": f}["r0"]`); `nameOnlyKeyOk` still refuses `_fnN`.
   if (EMITTER_NAME_CLASS_RE.test(raw)) return { raw, reason: "emitter-name-class" };
   if (LITERAL_GLOBAL_NAMES.has(raw)) return { raw, reason: "captures-free-name" };
-  const hygiene = renameHygiene(facts.scopes(), `_fn${n}`, raw, declaration);
+  const hygiene = renameHygiene(scopes(), `_fn${n}`, raw, declaration);
   // `captures-free-name` keeps `raw`: the name-only class (section 4a) may
   // still give the function its `.name` without binding it.
   if (hygiene !== null) return { raw: hygiene === "captures-free-name" ? raw : null, reason: hygiene };
@@ -422,10 +351,12 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
       },
     });
   });
-  const anonymous = candidates.filter((c) => !module.isGlobalFunction(c.n) && module.functionName(c.n) === "").map((c) => `_fn${c.n}`);
-  const facts = new BodyFacts(list, fnBody, anonymous);
+  // The scope index is built at most once per classification, and only when
+  // some candidate gets as far as the hygiene check (P-1).
+  let index: ScopeIndex | undefined;
+  const scopes = (): ScopeIndex => (index ??= scopeIndex(fnBody));
   const raw = candidates.map((c) => {
-    const r = classifyOne(facts, module, c.n, c.declaration);
+    const r = classifyOne(scopes, module, c.n, c.declaration);
     return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason };
   });
   const counts = new Map<string, number>();

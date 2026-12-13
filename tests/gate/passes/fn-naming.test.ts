@@ -83,35 +83,32 @@ test("positive: a recursive self-reference inside the function's own body is ren
 });
 
 // ---------------------------------------------------------------------------
-// §4 R4b — name from the one qualifying assignment site.
+// §4 R4b — WITHDRAWN (decision Q3): an empty functionName is never named
+// from an assignment site. More negatives: fn-naming-r4b-withdrawn.test.ts.
 // ---------------------------------------------------------------------------
 
-test("positive: R4b recovers a name from a `X.key = _fnN` member write when functionName is empty", () => {
+test("anonymous: an empty-name function written once to `X.key` keeps `_fnN` (R4b withdrawn: .name is \"\" for a member target)", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt(assignExpr(member(id("r0"), "demo"), id("_fn1")))];
   const module = fakeModule({ 1: "" });
-  const ctx = ctxFor(before, module);
-  const m = match(before, ctx);
-  assert.ok(m !== null);
-  assert.equal(m.data.renames[0]!.to, "demo");
-  const after = rewrite(m);
-  assert.deepEqual(check(before, after, ctx), { ok: true });
+  assert.equal(match(before, ctxFor(before, module)), null);
+  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "anonymous" });
 });
 
-test("R4b's `init`-form evidence is recognised, but re-running condition 5 always refuses it: `key` is itself declared by the very `init` statement that names it, so renaming would redeclare that binding (`let helper = helper;`, invalid)", () => {
+test("anonymous: an empty-name function bound by `let key = _fnN` keeps `_fnN` (an empty name means the binding was not a NamedEvaluation site)", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), initStmt("helper", id("_fn1")), exprStmt({ k: "call", callee: id("helper"), args: [] })];
   const module = fakeModule({ 1: "" });
   assert.equal(match(before, ctxFor(before, module)), null);
-  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "already-declared" });
+  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "anonymous" });
 });
 
-test("ambiguous-name: R4b refuses when two statements assign the same _fnN", () => {
+test("anonymous: two member writes of one empty-name _fnN are refused as anonymous", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt(assignExpr(member(id("r0"), "a"), id("_fn1"))), exprStmt(assignExpr(member(id("r0"), "b"), id("_fn1")))];
   const module = fakeModule({ 1: "" });
   assert.equal(match(before, ctxFor(before, module)), null);
-  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "ambiguous-name" });
+  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "anonymous" });
 });
 
-test("anonymous: R4b's one candidate site is refused when _fnN has more than one read elsewhere too", () => {
+test("anonymous: a member write plus another read of an empty-name _fnN", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt(assignExpr(member(id("r0"), "demo"), id("_fn1"))), exprStmt({ k: "call", callee: id("_fn1"), args: [] })];
   const module = fakeModule({ 1: "" });
   assert.equal(match(before, ctxFor(before, module)), null);

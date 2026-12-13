@@ -68,7 +68,7 @@ iteration produced exactly the same output at O(K²·B) cost (K candidates
 re-classified, each with whole-body walks, after every one of K splices; a
 React Native bundle's global function has K≈440 over a multi-megabyte body —
 hours). The batched match computes conditions 4–5's body-wide sets once per
-classification and R4b's read counts in one walk (`identUsesMany`), O(B).
+classification (the scope index is built once, lazily), O(B).
 Qualification —
 all required:
 
@@ -98,7 +98,7 @@ the body. Each distinct `N` found as an expression name (and not also a root
 as a declaration is; every site carrying `_fnN` is renamed alike. The name
 binds only inside the expression, and conditions 4-5 are computed over the
 whole `ctx.fnBody`, which contains it, so no reference in the body can be
-captured. R4b never applies (an expression has no `X.key = _fnN` site).
+captured.
 The checker pairs function-expression names of `before`/`after` in walk
 order (the rename changes no structure) and treats each `(from, to)` pair
 once.
@@ -190,12 +190,16 @@ three names are always classified `captures-free-name` (so the name-only
 class gives them `.name` without a binding), and the checker refuses them as
 an alpha-rename target.
 
-**R4b — name from the assignment site.** When `raw` is empty (anonymous) and the
-root list contains exactly one statement of the form `X.key = _fnN` (a `member`
-write with `computed:false`) or `{k:"init", name:key, value: ident _fnN}`, and
-`_fnN` has exactly one read in `ctx.fnBody`, use `key` as `raw` and re-run
-conditions 2–6. Refuse when there is more than one such site
-(`ambiguous-name`).
+**R4b: withdrawn** (hunt10-1214, decision Q3, fixture
+`1154-r4b-member-key-name`). It used to take `raw` from the one root-level
+`X.key = _fnN` (or `let key = _fnN`) site when `functionName` was empty, which
+turned a runtime `.name` of `""` into `"key"`. The rule now: an empty
+`functionName` means hermesc found no NamedEvaluation site, so `.name` is `""`
+(ES2024 13.15.2: an assignment to a member target does no NamedEvaluation), and
+no assignment site may supply a name. The candidate is refused as `anonymous`
+and stays `_fnN`. Section 4a's name-only class now only sees `functionName`
+values. Readability cost: 34 of 1,479 v94 corpus functions (76.6% to 74.3%
+named, section 7).
 
 ## 5. Writer
 
@@ -240,7 +244,7 @@ statement order, no expression shape, no comment text.
 
 **Refuse (per-site):** `global-function`, `anonymous`, `unsafe-identifier`,
 `reserved-word`, `emitter-name-class`, `captures-free-name`, `already-declared`,
-`duplicate-name`, `ambiguous-name`. Every refusal leaves `_fnN`, which is
+`duplicate-name`. Every refusal leaves `_fnN`, which is
 already unique and correct — the fallback costs readability only.
 
 **Obfuscated input.** `.obf` variants carry names like `_0x3a2f`; those are

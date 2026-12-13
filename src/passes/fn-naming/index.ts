@@ -7,8 +7,8 @@ import { rewrite } from "./rewrite.ts";
 
 /** Rename a generated `_fnN` top-level binding (and every reference to it,
  *  including a recursive self-reference inside its own body) to a readable
- *  name recovered from the bytecode's own function-name table, or — when
- *  that is empty — the one property/variable it is unambiguously assigned to
+ *  name recovered from the bytecode's own function-name table (an empty
+ *  entry means `.name` is "", so the binding stays `_fnN`)
  *  — docs/LOWERING-CATALOGUE.md row R4, docs/specs/passes/05-fn-naming.md.
  *  Stage B, pure alpha-renaming: no statement moves, no expression changes
  *  shape — the first rung of D23's renaming block (`registry.ts`), which
