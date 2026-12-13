@@ -88,6 +88,8 @@ test("D12a rerun: a `rerunOf` entry is a registered self-contained pass's own ma
     assert.equal(p.match, base.match, `${p.name}.match is not ${base.name}'s`);
     assert.equal(p.rewrite, base.rewrite, `${p.name}.rewrite is not ${base.name}'s`);
     assert.equal(p.check, base.check, `${p.name}.check is not ${base.name}'s`);
+    // P-1 F2: a rerun inherits its pass's null certificate through the spread.
+    assert.equal(p.nullCertificate, base.nullCertificate, `${p.name}.nullCertificate is not ${base.name}'s`);
     assert.equal(p.stage, base.stage, `${p.name}: a rerun keeps its pass's stage`);
     assert.ok(REGISTRY.indexOf(p) > REGISTRY.indexOf(base), `${p.name} must run after ${base.name}`);
     assert.ok(statSync(join(repoRoot(), "tests", "gate", "passes", `${p.name}.test.ts`)).isFile(), `tests/gate/passes/${p.name}.test.ts is missing`);

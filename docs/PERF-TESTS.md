@@ -256,6 +256,31 @@ map once with a cold `countUses` and throw `E_PASS_CRASH` on any difference
 nested carry because it holds positions within one list. The
 `exceptionLiveRegisters` half of F1 is not carried yet.
 
+## Null certificates for unchanged statement lists (P-1 F2, 2026-12-14)
+
+`applyAstPasses` re-matched every statement list after each accepted fold,
+although `spliceList` keeps the identity of every list off the edited spine and
+stage-B lists are immutable. A stage-B pass may now define the optional
+`Pass.nullCertificate(list, ctx)`. The driver calls it right after `match`
+returned `null` and stores the certificate per list, for one pass on one
+function only. While the list keeps its identity and `holds(ctx)` is true, the
+driver skips the re-match and replays the `ctx.refuse` calls the null match
+made. The driver records those calls itself. `work` is still charged in full
+per round, so `W_PASS_BUDGET` is unchanged. Only `expr-rebuild` adopts it. Its
+certificate is the list of whole-function facts the null match actually
+consulted, each with its yes/no answer: DB (`registerUses` equals
+`{r, 1, 0}`), EX (`exceptionLiveRegisters(fnBody, list)` has the register) and
+RJ (`rejectedCandidates` still maps the store to the same array). RJ is always
+re-checked. DB and EX are skipped when `fnBody` is the one the facts came from.
+The pin is `tests/gate/passes/expr-rebuild-null-cert.test.ts`. It is counted
+and load-immune: 300 refused inner lists plus 300 root folds must cost at most
+`3*(M+K)` `classifySite` calls. Without certificates this is 90,900; with them
+it is 900. The test also covers on/off differentials, DB, EX and RJ flips,
+refusal replay, the budget, and a deliberately optimistic certificate. With
+`HBC2JS_PERF_SHADOW=1`, every certificate hit also runs the real `match` and
+throws `E_PASS_CRASH` `null-certificate mismatch` if it returns a site or makes
+a different refusal sequence.
+
 ## Running a subset: `npm test -- <paths>`
 
 `npm test` runs `tools/run-tests.mjs`. With no arguments it is the full gate
