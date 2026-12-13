@@ -138,7 +138,8 @@ export function objectKeys(mod: HbcModule, keyBufferOffset: number, numProps: nu
   return values.map((v) => {
     if (v === null) throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, `object key buffer at ${keyBufferOffset} does not hold ${numProps} keys`, { functionIndex, offset: insnOffset, section: "emit/literals" });
     if (v.kind === "string") return mod.strings.get(v.stringId);
-    if (v.kind === "integer" || v.kind === "number") return renderNumber(v.value);
+    // A property name is ToPropertyKey of the number: -0 is "0" (hunt5-1214, constructs/1042).
+    if (v.kind === "integer" || v.kind === "number") return String(v.value);
     throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, `object key literal of kind ${v.kind} is not a property name`, { functionIndex, offset: insnOffset, section: "emit/literals" });
   });
 }
@@ -218,7 +219,7 @@ export function objectKeysTolerant(mod: HbcModule, keyBufferOffset: number, numP
       continue;
     }
     if (v.kind === "integer" || v.kind === "number") {
-      keys.push(renderNumber(v.value));
+      keys.push(String(v.value));
       continue;
     }
     return null;

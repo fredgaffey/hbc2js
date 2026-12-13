@@ -454,6 +454,11 @@ backwards and forwards over consecutive sibling statements that are plain
 9. `rSrc` is not written inside the run except as its own last plain read's
    target (`greet` v94 reuses `r2` as both source and target of `.greeting` —
    legal only on the **final** read; anywhere else, `source-clobbered`).
+   "Written" counts every write in the statement, including one nested in a
+   defaulted block: a nested-object default `r: { p: z = 5 } = {}` lowers its
+   outer default into the source register itself (`L: { r1 = r1.r; if (r1 !==
+   u) break L; r1 = {}; }`) and reads `p` off the new `r1`; fusing both blocks
+   read `p` off the outer object (gen1-1214, fixture 1120, every version).
 10. For the rest unit: the excluded-keys literal's keys are exactly the
     pattern's plucked keys, every value is `0`, the object is built
     immediately before the call and never read again (`rest-exclusion-shape`);

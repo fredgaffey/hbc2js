@@ -31,7 +31,7 @@
 // the same defaults from `before` alone, and `rewrite.ts`/`check.ts` share
 // `buildFunc`.
 import type { Expr, Param, Stmt } from "../ast.ts";
-import { freeNames, identUses, isPureStmt, isRegisterName, walk, propParts, exprChildren, mapExprChildren } from "../ast.ts";
+import { freeNames, identUses, isPureStmt, liveOnEntry, isRegisterName, walk, propParts, exprChildren, mapExprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 /** A `func` node reached either directly (`{k:"func"}` statement) or
@@ -150,6 +150,13 @@ function collapseToIife(stmts: readonly Stmt[], rX: string, localTemps: Readonly
   body.push({ k: "return", arg: last.expr.value });
   const func: Expr = { k: "func", name: null, params: [], body };
   return { k: "call", callee: func, args: [] };
+}
+
+/** `e` reads `this` or `arguments` of the current frame (never looking
+ *  inside a nested `func`, which has its own). */
+function readsFrameBinding(e: Expr): boolean {
+  if (e.k === "this" || e.k === "argumentsObject") return true;
+  return exprChildren(e).some(readsFrameBinding);
 }
 
 /** Every register name read by `e` — an assignment's own `ident` target is
@@ -466,6 +473,17 @@ export function classifyFunc(F: FuncLike): ClassifyResult {
 
     const localTemps = new Set(produced);
     localTemps.delete(rX!);
+    // hunt6-1214 (fixtures 1050/1051): `collapseToIife` gives every temp a
+    // fresh IIFE-local `let`, so a temp the body still reads after this block
+    // (`f(a, b = (a = 3))` at v99: `a` lives in a register the default
+    // writes) would lose that write; and a `function` IIFE has its own
+    // `this`/`arguments`, so a default reading either would see the IIFE's.
+    // Leave both in the labeled-block form.
+    if (localTemps.size > 0) {
+      const liveAfter = liveOnEntry(B.slice(i + 1));
+      if ([...localTemps].some((t) => liveAfter.has(t))) break;
+      if (defaultBodyStmts.some((st) => st.k === "expr" && readsFrameBinding(st.expr))) break;
+    }
     const init = localTemps.size === 0 ? collapseToInit(defaultBodyStmts, rX!) : collapseToIife(defaultBodyStmts, rX!, localTemps);
     if (init === null) break; // unlowerable-default
 

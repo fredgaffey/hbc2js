@@ -13,7 +13,7 @@ import vm from "node:vm";
 import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Expr, Param, Stmt } from "../emit/ast.ts";
-import { expr as printExprAt, printProgram } from "../emit/print.ts";
+import { expr as printExprAt, printParseCheckSource } from "../emit/print.ts";
 import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } from "./types.ts";
 
 // F8 gap (spec `docs/specs/passes/02-expr-rebuild.md`): a stage-B rung's
@@ -21,7 +21,7 @@ import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } f
 // `../../emit/ast.ts` is not on D12a's allowlist — only `../ast.ts` (this
 // file) is. Without this re-export no stage-B rung could be typed at all.
 export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
-export { p } from "../emit/ast.ts";
+export { isNewObjectParentOf, p } from "../emit/ast.ts";
 import type { Pattern, PatternElement } from "../emit/ast.ts";
 
 // docs/specs/passes/05-fn-naming.md §6 obligation 3 ("printing `before`, and
@@ -1249,7 +1249,9 @@ export function parses(stmts: readonly Stmt[]): boolean {
   if (memo !== undefined) return memo;
   let ok: boolean;
   try {
-    const src = printProgram([{ k: "func", name: "_hbc2js_parses_check", params: [], body: stmts }]);
+    // Byte-identical to `printProgram` of the same wrapper, with unchanged
+    // statements' lines reused across calls (parseguard-1214).
+    const src = printParseCheckSource(stmts);
     new vm.Script(src);
     ok = true;
   } catch {

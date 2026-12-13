@@ -3,15 +3,15 @@
 // against that fresh re-derivation (the ladder's standing discipline —
 // see `try-clean/check.ts`, the same "whole-function one-shot delete"
 // shape).
-import { exceptionLiveDeletion, freeNames, newlyLiveOnEntry, parses } from "../ast.ts";
+import { exceptionLiveDeletion, freeNames, jsonEqual, newlyLiveOnEntry, parses } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { applyAnalysis } from "./analysis.ts";
 import { match } from "./match.ts";
 
-function deepEqual(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
-}
+// `jsonEqual`: the stringify comparison without re-serialising the statements
+// `before` and `after` share by identity (was a whole-body stringify per site).
+const deepEqual = jsonEqual;
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const m = match(before, ctx);

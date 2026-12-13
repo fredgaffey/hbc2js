@@ -102,7 +102,7 @@ export function localDisc(e: Expr, fnBody: readonly Stmt[]): string | null {
  *  immutable) — the matcher asks it for every `if` test operand of every
  *  list, and each uncached ask is a walk of the whole function. */
 const fnUsesMemo = new WeakMap<readonly Stmt[], Map<string, ReturnType<typeof identUses>>>();
-function fnUses(fnBody: readonly Stmt[], name: string): ReturnType<typeof identUses> {
+export function fnUses(fnBody: readonly Stmt[], name: string): ReturnType<typeof identUses> {
   let m = fnUsesMemo.get(fnBody);
   if (m === undefined) fnUsesMemo.set(fnBody, (m = new Map()));
   let u = m.get(name);
@@ -209,30 +209,33 @@ function climb(path: Path, m: readonly Stmt[], q: number, t: string): Stmt[] | "
 /** `compareOnlyTemp` is a whole-function walk, asked once per chain link;
  *  pure in (body, name, store), so memoised per body identity. */
 const compareOnlyMemo = new WeakMap<readonly Stmt[], Map<string, Map<Stmt | undefined, boolean>>>();
-export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, store?: Stmt): boolean {
+export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, d: string, store?: Stmt): boolean {
   let byName = compareOnlyMemo.get(fnBody);
   if (byName === undefined) compareOnlyMemo.set(fnBody, (byName = new Map()));
-  let byStore = byName.get(t);
-  if (byStore === undefined) byName.set(t, (byStore = new Map()));
+  let byStore = byName.get(`${t}\0${d}`);
+  if (byStore === undefined) byName.set(`${t}\0${d}`, (byStore = new Map()));
   let v = byStore.get(store);
-  if (v === undefined) byStore.set(store, (v = compareOnlyTempUncached(fnBody, t, store)));
+  if (v === undefined) byStore.set(store, (v = compareOnlyTempUncached(fnBody, t, d, store)));
   return v;
 }
 
 /** `store` (a literal store of `t`) reaches no read of `t` outside `arm`
  *  but the compares: the store can travel with `arm` alone. */
-export function armOnlyTemp(fnBody: readonly Stmt[], t: string, store: Stmt, arm: readonly Stmt[]): boolean {
-  return compareOnlyTempUncached(fnBody, t, store, new Set(arm));
+export function armOnlyTemp(fnBody: readonly Stmt[], t: string, d: string, store: Stmt, arm: readonly Stmt[]): boolean {
+  return compareOnlyTempUncached(fnBody, t, d, store, new Set(arm));
 }
 
-function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stmt, skip?: ReadonlySet<Stmt>): boolean {
+function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, d: string, store?: Stmt, skip?: ReadonlySet<Stmt>): boolean {
   if (!isRegisterName(t) || fnUses(fnBody, t).nested !== 0) return false;
   const isT = (e: Expr): boolean => e.k === "ident" && e.name === t;
+  // only `t === d` is consumed by the raise; `t === x` for any other x reads
+  // the stored constant (an inner switch reusing it; hunt4-1214, fixture 1030)
+  const isD = (e: Expr): boolean => e.k === "ident" && e.name === d && e.global !== true;
   const visit = (l: readonly Stmt[], path: Path): boolean => l.every((s, k) => {
     if (s.k === "func" || s.k === "classdecl" || skip?.has(s) === true) return true;
     const own = ownPart(s, t);
     if (own === null) return false;
-    if (identUses([own], t).reads > 0 && !(s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && !(isT(s.test.left) && isT(s.test.right)))) {
+    if (identUses([own], t).reads > 0 && !(s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && ((isT(s.test.left) && isD(s.test.right)) || (isD(s.test.left) && isT(s.test.right))))) {
       const defs = climb(path, l, k, t);
       if (defs === null) return false;
       // "entry": the function start, where `t` holds no store of ours
@@ -315,11 +318,11 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
         if (isKey(t.other)) key = t.other;
         else if (t.other.k === "ident" && !temps.has(t.other.name)) key = constRegister(fnBody, t.other.name, list);
         else if (t.other.k === "ident" && temps.has(t.other.name) && temps.size === 1) {
-          if (compareOnlyTemp(fnBody, t.other.name, tempStore)) key = temps.get(t.other.name)!;
+          if (compareOnlyTemp(fnBody, t.other.name, t.d, tempStore)) key = temps.get(t.other.name)!;
           else if (tempStore !== undefined) {
             key = temps.get(t.other.name)!;
             const arm = s.test.k === "bin" && s.test.op === "!==" ? cur.slice(k + 1) : s.then;
-            liveStore = armOnlyTemp(fnBody, t.other.name, tempStore, arm) ? "arm" : "carry";
+            liveStore = armOnlyTemp(fnBody, t.other.name, t.d, tempStore, arm) ? "arm" : "carry";
           }
         }
         if (key !== null && temps.size > 0 && !(temps.size === 1 && t.other.k === "ident" && temps.has(t.other.name))) key = null;

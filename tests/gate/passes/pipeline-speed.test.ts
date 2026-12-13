@@ -279,9 +279,20 @@ test("P-1: on rn-template, decompiling with every pass on costs at most 12x pass
 // and in every one the only provenance change is an added `for-in@N` (for-in
 // now accepts the extra `continue` back edges and Mov header prefix, spec 21),
 // with the loop body regrouped under the recovered for-in.
+//
+// Pin moved 2026-12-14 at land8-1214 (hunt1b-1214 merge, PL-12). Old hash
+// 11a1975c..., new hash 5a94caf0.... The whole move comes from hunt1b alone
+// (the tree at the hunt1b merge commit hashes to 5a94caf0 too). Reviewed tree
+// diff: 7 of 4199 functions change, exactly the 7 with "duplicated" > 0
+// (fn#626, #637, #2015, #2277, #2288, #3251, #3388): the stage-A driver now
+// refuses their if-chain / try-shape / try-tail sites whose blocks the
+// structurer prints more than once, so those sites drop out of provenance
+// (a few label-clean entries are added or removed with them) and the bodies
+// keep the unrecovered structure. The other merges in the batch change only
+// emitted code, which this tree text does not carry.
 test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts register-delta rewrite", () => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
   const text = decompileTree(bytes, { passes: {}, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
   const hash = createHash("sha256").update(text).digest("hex");
-  assert.equal(hash, "11a1975cf89368b920cae69d56c11dd00079e9600a40ce80c7202d61b09dd07f");
+  assert.equal(hash, "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b");
 });

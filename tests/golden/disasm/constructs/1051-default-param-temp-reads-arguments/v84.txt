@@ -1,0 +1,91 @@
+; hbc2js disassembly of 1051-default-param-temp-reads-arguments/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=4 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000130 size=200
+  0000  DeclareGlobalVar     s8 "obj"
+  0005  DeclareGlobalVar     s6 "countArgs"
+  000a  DeclareGlobalVar     s5 "lastArg"
+  000f  CreateEnvironment    r2
+  0011  CreateClosure        r1, r2, f1 "countArgs"
+  0016  GetGlobalObject      r0
+  0018  PutById              r0, r1, #c1, s6 "countArgs"
+  001e  CreateClosure        r1, r2, f2 "lastArg"
+  0023  PutById              r0, r1, #c2, s5 "lastArg"
+  0029  NewObject            r1
+  002b  LoadConstString      r3, s2 "T"
+  002f  PutNewOwnByIdShort   r1, r3, s10 "tag"
+  0033  CreateClosure        r2, r2, f3 "m"
+  0038  PutNewOwnByIdShort   r1, r2, s7 "m"
+  003c  PutById              r0, r1, #c3, s8 "obj"
+  0042  TryGetById           r5, r0, #c1, s9 "print"
+  0048  GetByIdShort         r1, r0, #c2, s6 "countArgs"
+  004d  LoadConstUndefined   r3
+  004f  Call1                r4, r1, r3
+  0053  GetByIdShort         r2, r0, #c2, s6 "countArgs"
+  0058  LoadConstUInt8       r1, 9
+  005b  Call3                r2, r2, r3, r3, r1
+  0061  GetByIdShort         r6, r0, #c2, s6 "countArgs"
+  0066  LoadConstUInt8       r1, 4
+  0069  Call2                r1, r6, r3, r1
+  006e  Call4                r1, r5, r3, r4, r2, r1
+  0075  TryGetById           r4, r0, #c1, s9 "print"
+  007b  GetByIdShort         r1, r0, #c3, s5 "lastArg"
+  0080  Call1                r2, r1, r3
+  0084  GetByIdShort         r5, r0, #c3, s5 "lastArg"
+  0089  LoadConstString      r1, s4 "q"
+  008d  Call3                r1, r5, r3, r3, r1
+  0093  Call3                r1, r4, r3, r2, r1
+  0099  TryGetById           r2, r0, #c1, s9 "print"
+  009f  GetByIdShort         r4, r0, #c4, s8 "obj"
+  00a4  GetByIdShort         r1, r4, #c5, s7 "m"
+  00a9  Call1                r1, r1, r4
+  00ad  GetByIdShort         r5, r0, #c4, s8 "obj"
+  00b2  GetByIdShort         r4, r5, #c5, s7 "m"
+  00b7  LoadConstUInt8       r0, 1
+  00ba  Call3                r0, r4, r5, r3, r0
+  00c0  Call3                r0, r2, r3, r1, r0
+  00c6  Ret                  r0
+
+function #1 "countArgs"  params=1 frame=5 env=0 flags=dbg  @0x000001f8 size=41
+  0000  LoadParam            r2, 1
+  0003  LoadParam            r1, 2
+  0006  LoadConstUndefined   r0
+  0008  LoadConstUndefined   r3
+  000a  JStrictNotEqual      L1, r2, r0
+  000e  GetArgumentsLength   r2, r3
+L1:
+  0011  JStrictNotEqual      L2, r1, r0
+  0015  LoadConstZero        r0
+  0017  GetArgumentsPropByVal r1, r0, r3
+L2:
+  001b  LoadConstString      r0, s1 ","
+  001f  Add                  r0, r2, r0
+  0023  Add                  r0, r0, r1
+  0027  Ret                  r0
+
+function #2 "lastArg"  params=1 frame=4 env=0 flags=dbg  @0x00000221 size=42
+  0000  LoadParam            r0, 1
+  0003  LoadConstUndefined   r2
+  0005  LoadConstUndefined   r1
+  0007  JStrictNotEqual      L1, r0, r2
+  000b  GetArgumentsLength   r3, r1
+  000e  LoadConstUInt8       r2, 1
+  0011  Sub                  r2, r3, r2
+  0015  GetArgumentsPropByVal r3, r2, r1
+  0019  LoadConstString      r2, s0 "!"
+  001d  Add                  r2, r3, r2
+  0021  GetArgumentsLength   r1, r1
+  0024  Add                  r0, r2, r1
+L1:
+  0028  Ret                  r0
+
+function #3 "m"  params=1 frame=4 env=0 flags=dbg  @0x0000024b size=27
+  0000  LoadParam            r0, 1
+  0003  LoadConstUndefined   r2
+  0005  LoadConstUndefined   r1
+  0007  JStrictNotEqual      L1, r0, r2
+  000b  LoadThisNS           r2
+  000d  GetByIdShort         r2, r2, #c1, s10 "tag"
+  0012  GetArgumentsLength   r1, r1
+  0015  Add                  r0, r2, r1
+L1:
+  0019  Ret                  r0

@@ -10,6 +10,7 @@
 // refused with an R-IN code (section 9.3) and left exactly as it was.
 import type { Expr, Stmt } from "../ast.ts";
 import { stmtLists, walk } from "../ast.ts";
+import { isNewObjectParentOf } from "../ast.ts";
 
 type ClassExpr = Extract<Expr, { k: "class" }>;
 /** The class's own `constructor` member, exactly as `class-recover` installs it. */
@@ -447,7 +448,8 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
 function isMemberCall(callee: Expr, obj: string, prop: string): boolean {
   return callee.k === "member" && !callee.computed && isIdent(callee.obj, obj) && callee.prop.k === "lit" && callee.prop.text === prop;
 }
-/** `X = Object.create(P === null ? null : typeof P === "object" ? P : Object.prototype);`
+/** `X = Object.create(P === null ? null : typeof P === "object" || typeof P === "function" ? P : Object.prototype);`
+ *  (the shared `newObjectParent` shape of `src/emit/ast.ts`)
  *  (X and P the same register or not): the receiver register X, or `null`. */
 function createdFrom(s: Stmt | undefined, p: string): string | null {
   const st = store(s);
@@ -455,12 +457,7 @@ function createdFrom(s: Stmt | undefined, p: string): string | null {
 }
 function isObjectCreateOf(v: Expr, x: string): boolean {
   if (v.k !== "call" || !isMemberCall(v.callee, "Object", "create") || v.args.length !== 1) return false;
-  const want: Expr = { k: "cond", test: { k: "bin", op: "===", left: ident(x), right: { k: "lit", text: "null" } } as Expr, then: { k: "lit", text: "null" }, else: { k: "cond", test: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: ident(x) }, right: { k: "lit", text: '"object"' } } as Expr, then: ident(x), else: { k: "member", obj: ident("Object"), prop: { k: "lit", text: "prototype" }, computed: false } } };
-  return sameShape(v.args[0]!, want);
-}
-function sameShape(a: Expr, b: Expr): boolean {
-  const norm = (e: unknown): unknown => (Array.isArray(e) ? e.map(norm) : e !== null && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== "global" && k !== "comment").map(([k, v]) => [k, norm(v)])) : e);
-  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+  return isNewObjectParentOf(v.args[0]!, (e) => e.k === "ident" && e.name === x);
 }
 function isSuperTwiceGuard(s: Stmt | undefined, t: string): boolean {
   if (s === undefined || s.k !== "if" || s.else.length !== 0 || s.then.length !== 1) return false;

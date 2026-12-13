@@ -39,8 +39,16 @@ the same allocation; the rung accepts either (section 5).
 handling, and `src/emit/lower.ts` lowers it verbatim:
 
 ```js
-Object.create(p === null ? null : typeof p === "object" ? p : Object.prototype)
+Object.create(p === null ? null : typeof p === "object" || typeof p === "function" ? p : Object.prototype)
 ```
+
+The VM's test is "is an object", and a function is one: a function parent is
+the prototype (fnparent-1214, `constructs/1043`/`1044`; the guard once read
+`typeof p === "object"` alone and dropped a function parent for
+`Object.prototype`). The guard is built by `newObjectParent` in
+`src/emit/ast.ts` and recognised by `isNewObjectParentOf` beside it; this
+rung and inline-new both match through that predicate, never through their
+own copy of the text, so a change to the lowering cannot silently unhook them.
 
 `32-class-basic` is the third shape, the **seeded** one: its class has public
 field initialisers, so hermesc seeds the allocation from a literal buffer and
@@ -112,7 +120,8 @@ whose value is a `func`:
    * `<protoReg> = new.target.prototype` (`new.target` is a `lit` node —
      `src/emit/function.ts`'s `newTargetExpr`), then
    * `<reg> = Object.create(<protoReg> === null ? null : typeof <protoReg>
-     === "object" ? <protoReg> : Object.prototype)`, matched literally.
+     === "object" || typeof <protoReg> === "function" ? <protoReg> :
+     Object.prototype)`, matched exactly (`isNewObjectParentOf`).
    `protoReg` and `reg` may be the same name (v98) or different (v99).
    *Or*, in the **seeded** spelling, one single store of `<reg> =
    Object.assign(Object.create(new.target.prototype), <object literal>)`;

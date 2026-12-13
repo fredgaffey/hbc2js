@@ -208,6 +208,16 @@ same register does not rescue a read before it — a single read anywhere in the
 handler refuses the annotation. Nested functions cannot see a register, so no
 closure clause is needed.
 
+The binding also stays when the catch register is read after the handler
+(the forward liveness walk over normal and exception edges added by the
+2026-11-26 sweep). At HBC 84-96 that walk also follows each `SaveGenerator`
+to its resume block (gen4-1214, fixture 1151): a generator's `finally` that
+yields catches the exception into a register and rethrows it only after
+resuming, and the resume arrives through the resume switch, not a CFG edge.
+Without the virtual edge the walk printed `catch { }` and the generator
+rethrew a stale register. The other 98 try/generator construct fixtures
+decompile byte-identically.
+
 Refusals (each a distinct, counted `abandoned` reason): `already-annotated`,
 `no-structured-context`, `dispatch-nest`, `region-missing`,
 `over-reach-can-throw`, `handler-reads-catch-register`, and `nothing-to-say`
@@ -276,6 +286,16 @@ after the `try`). Then:
 Why sound: with no open read, every read executes inside the handler whose copy
 covers it, and that copy is kept by the rule; a deleted copy has no read
 attributed to it, so nothing observes the value it wrote.
+
+**Reads after a nested try (hunt12-1214, fixture 1110).** "Every read executes
+inside the handler whose copy covers it" fails when a nested `try` sits inside a
+handler: HBC 84-96 can lay the nested catch's `Catch` out after the nested
+region, so its decompiled read (`r3 = __exc;`) lands in the outer handler
+*after* the nested `try`, and reads the nested copy. So a copy is deleted only
+if, additionally, no `__exc` read follows its `try` on the path from the
+function root (later siblings at every level) and no loop on that path reads
+`__exc` (the back edge reaches earlier reads). Reads before the nested `try`
+still let its copy go; all 79 catch fixtures decompile byte-identically.
 
 **Frames.** `let __pc = -1;` is deleted iff no `__pc` reference of any kind
 survives in the function; `let __exc;` iff no `__exc` reference survives.
