@@ -801,13 +801,18 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
       // read of `reg` must be the first observable evaluation, or folding
       // moves `E` past it (`rT = X.Text; r = R.createElement(rT, …)` read
       // `R.createElement` before `X.Text`). Bindings read ahead of it must
-      // not be written by `E`.
+      // not be written by `E`. `E` is impure here (a call, say), so it may
+      // write a captured variable: an env-slot read `_eN_k` ahead of it would
+      // see the old value -- `arraySpread(T, _e1_0, rI)` with `rI` the
+      // previous spread, whose iterator reassigns the variable (huntf-1214,
+      // fixture 1190). Registers are this frame's own; the other non-global
+      // names here (`_fnN` closures, `__hbc_*` helpers) are never written.
       const tl = topLevelExprOf(list[j]!);
       const names: string[] = [];
       if (tl === null || firstReadOrder(tl, reg, names) !== "found") return { ok: false, reason: "impure-move" };
       if (names.length > 0) {
         const own = [{ k: "expr", expr: value } as Stmt];
-        if (names.some((n) => identUses(own, n).writes !== 0)) return { ok: false, reason: "impure-move" };
+        if (names.some((n) => envIdOf(n) !== null || identUses(own, n).writes !== 0)) return { ok: false, reason: "impure-move" };
       }
     }
     // If `L[j]` is itself a plain store to `reg` (self-referential, e.g. a
