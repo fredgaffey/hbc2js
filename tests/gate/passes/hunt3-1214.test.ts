@@ -30,3 +30,10 @@ const ALL = ["v84", "v94", "v96", "v98", "v99"];
 test("hunt3-1214: a function named undefined/NaN/Infinity keeps reading the literal value (1020)", () => {
   runFixture("1020-fn-name-literal-global", ALL);
 });
+
+// closure-naming renamed an env slot to the closure's bytecode name
+// `arguments` (implicitly rebound in every inner function) or a literal-value
+// name; the inner closure's call then read the wrong binding.
+test("hunt3-1214: closure-naming never names a slot arguments/undefined/NaN/Infinity (1021)", () => {
+  runFixture("1021-closure-naming-implicit-name", ALL);
+});
