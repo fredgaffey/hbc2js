@@ -155,3 +155,14 @@ regressions (`constructs/1070-proto-literal-define`,
 `adversarial/86-proto-shorthand-own-key`,
 `tests/gate/decompile/emit-hunt-1214.test.ts`) run against this
 implementation.
+
+**Receiver rule for `PutNewOwnById`/`DefineOwnById` (huntq-1214, constructs/1280).** These are
+`[[DefineOwnProperty]]`, never `[[Set]]`. The emitter prints `o.k = v` only when `o` is written
+solely by a fresh `NewObject`/`NewObjectWithBuffer` (the literal this page describes, so the
+object-literal pass can fold the store back into a key); any other receiver gets an all-true
+`Object.defineProperty`. The case that forced the rule: hermesc v98/v99 compile a class field
+`x = 5` to `DefineOwnById` on `this`, and `this.x = 5` ran a base-class setter `x` (or threw on a
+getter-only `x`). Still open: an *unfolded* store into a fresh literal (a store left behind
+when the fold is refused, e.g. after a conditional value on v84, or a residual `arr[i] = v` from
+`PutOwnByIndex`/`DefineOwnInDenseArray`) is printed as `[[Set]]` and observes an accessor installed
+on `Object.prototype`/`Array.prototype` for that key.
