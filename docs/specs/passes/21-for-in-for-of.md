@@ -243,8 +243,8 @@ when (a) every prefix instruction is a `Mov`, (b) none reads or writes
 `k`/`e`/`obj`/`idx`/`size` (so its order relative to `GetNextPName` is
 unobservable), and (c) nothing `break`s to the loop label (such an exit
 would skip the trailing copy); otherwise refuse. `for-of` keeps the strict
-one-`continue` P2. Header phis that are not loop-invariant copies but
-loop-carried values (a counter) are still refused only if they fail (a)–(c).
+one-`continue` P2. The argument does not need the copies to be
+loop-invariant: a loop-carried counter's phi `Mov`s qualify too.
 
 ### 4.2 `for-of` preconditions
 
