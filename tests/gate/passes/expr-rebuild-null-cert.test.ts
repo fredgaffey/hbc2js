@@ -231,3 +231,28 @@ test("F2 budget unchanged: W_PASS_BUDGET fires at the same round with certificat
     assert.ok(on.diagnostics.some((d) => d.code === "W_PASS_BUDGET"), "the small budget must fire");
   });
 });
+
+test("F6 lastNull is cleared once read: a second nullCertificate call for the same list yields nothing", () => {
+  const list: readonly Stmt[] = [exprStmt(callN("a"))];
+  const ctx = { ...baseCtx, applied: [], structured: null, parentOf: null, fnBody: list } as unknown as PassContext;
+  assert.equal(exprMatch(list, ctx), null);
+  assert.notEqual(exprRebuild.nullCertificate!(list, ctx), undefined);
+  assert.equal(exprRebuild.nullCertificate!(list, ctx), undefined);
+});
+
+test("F6 a throw inside nullCertificate is reported as such, not as a match throw", () => {
+  const body: readonly Stmt[] = [exprStmt(callN("a"))];
+  const bad: StmtPass = {
+    name: "cert-thrower",
+    stage: "B",
+    targets: [],
+    catalogue: [],
+    match: () => null,
+    rewrite: (m) => m.root as readonly Stmt[],
+    check: () => ({ ok: true }),
+    nullCertificate: () => {
+      throw new Error("boom");
+    },
+  };
+  assert.throws(() => run(body, [bad], true), (e: Error) => /threw in nullCertificate: boom/.test(e.message) && !/threw in match/.test(e.message));
+});

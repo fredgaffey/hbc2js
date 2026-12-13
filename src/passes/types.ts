@@ -136,7 +136,10 @@ export interface Pass<TNode = unknown, TData = unknown> {
    * same `list` and `ctx`. Returns a certificate for that null verdict, or
    * `undefined` (no memo). While it holds and `list` keeps its identity, the
    * driver skips the re-match and replays the recorded refusals. A rerun
-   * entry inherits it through the registry's object spread.
+   * entry inherits it through the registry's object spread. Must never be
+   * optimistic. Soundness assumes stage-B Stmts and lists are never mutated
+   * in place (list identity stands for every list-local input); a pass that
+   * patches a node in place would leave certificates stale in silence.
    */
   nullCertificate?(list: TNode, ctx: PassContext): NullCertificate | undefined;
   /**

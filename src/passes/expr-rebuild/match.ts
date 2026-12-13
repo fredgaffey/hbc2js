@@ -933,6 +933,7 @@ let lastNull: { readonly list: readonly Stmt[]; readonly fnBody: readonly Stmt[]
  *  fnBody, so they are skipped when fnBody is the one the facts came from. */
 export function nullCertificate(list: readonly Stmt[], ctx: PassContext): NullCertificate | undefined {
   const last = lastNull;
+  lastNull = null; // read once: do not pin this function's AST until the next match
   if (last === null || last.list !== list || last.fnBody !== (ctx.fnBody ?? list)) return undefined;
   const { facts, fnBody: issued } = last;
   return {

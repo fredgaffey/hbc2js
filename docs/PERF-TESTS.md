@@ -256,6 +256,17 @@ map once with a cold `countUses` and throw `E_PASS_CRASH` on any difference
 nested carry because it holds positions within one list. The
 `exceptionLiveRegisters` half of F1 is not carried yet.
 
+The window is held in a single module slot that `carryFnBodyFacts` reads and
+clears on every splice, root or nested, and only applies when the slot's
+`before`/`after` are exactly the driver's `list`/`after`. The first version
+used a `WeakMap` keyed on `after` whose values held `before` strongly. Each
+`before` was the previous generation's `after` key, so the newest list kept
+every earlier generation alive (unbounded memory over a long fold run). A
+GC-based test (`--expose-gc` set at runtime, `WeakRef` to generation 0) and a
+structural test (no window held after a fold run) pin this. The shadow check
+also runs for carried maps read through `registerUsesIfMemoised`, which is the
+path `isDeadAfter` uses. `HBC2JS_PERF_SHADOW` is read at call time.
+
 ## Null certificates for unchanged statement lists (P-1 F2, 2026-12-14)
 
 `applyAstPasses` re-matched every statement list after each accepted fold,
