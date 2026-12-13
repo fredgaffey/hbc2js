@@ -12,6 +12,7 @@ import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import { parseHbc } from "../parse/module.ts";
 import type { HbcModule } from "../parse/types.ts";
 import { astPassHook, passHook } from "../passes/index.ts";
+import { freeNames } from "../passes/ast.ts";
 import type { PassPipelineOptions } from "../passes/index.ts";
 import { helperPrelude } from "../runtime/helpers.ts";
 import { resolveStartupModuleIds, type StringModuleIds } from "./entry.ts";
@@ -332,6 +333,17 @@ export function scanFnIdentifiers(text: string): { readonly declared: readonly n
   return { declared, referenced };
 }
 
+/** The parent-environment names (`_e<env>_<slot>`) a webpack entry closure
+ *  reads without declaring, sorted: each gets a `var` binding in
+ *  `__hbc_wpEntry`. */
+export function entryFreeEnvNames(stmts: readonly Stmt[]): string[] {
+  // Structural, not a regex over the printed text: there `[(,]\s*_eN_M`
+  // (meant for a parameter list) also matched a call argument, dropping the
+  // binding of a slot passed to a call, and a string literal spelling an env
+  // name gained one (tests/gate/split/entry-free-env-names.test.ts).
+  return [...freeNames(stmts)].filter((n) => /^_e\d+_\d+$/.test(n)).sort();
+}
+
 /** The transitive closure of functions `rootText` references but does not
  *  declare, in pull order, each exactly once. A pulled function counts as
  *  declared the moment it is pulled -- not only when its printed text matches
@@ -564,12 +576,12 @@ export function splitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitR
       const g = bodies.get(idx);
       return isFuncStmt(g) ? g : undefined;
     }, (g) => printProgram([g], printOpts), () => {});
-    const text = printProgram([{ ...f, name: "entry", body: extra.length > 0 ? withExtraDeclarations(f.body, extra) : f.body }], printOpts);
+    const entry = [{ ...f, name: "entry", body: extra.length > 0 ? withExtraDeclarations(f.body, extra) : f.body }];
+    const text = printProgram(entry, printOpts);
     // Its free parent-environment names (\`_e<env>_<slot>\`): the require
     // slot is the registry's require, a slot the runtime stored a fresh
     // object in is \`__webpack_exports__\`; anything else starts undefined.
-    const declared = new Set([...text.matchAll(/(?:\b(?:let|var|const|function)\s+|[(,]\s*)(_e\d+_\d+)\b/g)].map((x) => x[1]!));
-    const free = [...new Set([...text.matchAll(/(?<![\w$])_e\d+_(\d+)\b/g)].map((x) => x[0]))].filter((n) => !declared.has(n)).sort();
+    const free = entryFreeEnvNames(entry);
     const binds = free.map((n) => {
       const slot = Number(n.slice(n.lastIndexOf("_") + 1));
       if (slot === ec.requireSlot) return `  var ${n} = __hbc_wpRequire;`;

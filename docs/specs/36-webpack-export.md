@@ -51,6 +51,12 @@ IIFE's environment, which a standalone file cannot recreate.
   object (a slot the runtime stored `{}` in, `__webpack_exports__`). Export
   writes it to `src/_hbc/entry.js`, required last from `index.js` in place
   of `__hbc.r(entry)`; the ids it requires leave `startupModuleIds`.
+  The free environment names are the entry AST's free identifiers of the
+  `_e<env>_<slot>` form (`entryFreeEnvNames`), not a regex over its printed
+  text: the text scan counted `f(_e1_3)` as a declaration (a slot passed to a
+  call lost its binding and the entry threw a ReferenceError) and bound env
+  names spelled inside string literals
+  (`tests/gate/split/entry-free-env-names.test.ts`).
 - Re.Pack's runtime state (`__webpack_require__.repack`, `self.__repack__`
   and `ScriptManager.init()` on module 58667-style startup exports) is not
   recreated beyond an empty `repack.shared` object.
