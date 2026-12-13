@@ -392,6 +392,58 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
   return { disc: d, repl: [...list.slice(0, i), sw, ...list.slice(consumedTo)] };
 }
 
+/** `list` lies inside a `try` block, handler or finalizer of `fnBody` (a
+ *  throwing statement could let a handler see a register a dropped store
+ *  would have set). `null` list not found: treated as under a try. */
+function underTry(fnBody: readonly Stmt[], list: readonly Stmt[]): boolean {
+  const walk = (l: readonly Stmt[], inTry: boolean): boolean | null => {
+    if (l === list) return inTry;
+    for (const s of l) {
+      if (s.k === "func" || s.k === "classdecl") continue;
+      for (const k of childLists(s).lists) { const r = walk(k, inTry || s.k === "try"); if (r !== null) return r; }
+    }
+    return null;
+  };
+  return walk(fnBody, false) ?? true;
+}
+
+function hasJump(stmts: readonly Stmt[]): boolean {
+  return stmts.some((s) => s.k === "break" || s.k === "continue" || (s.k !== "func" && s.k !== "classdecl" && childLists(s).lists.some(hasJump)));
+}
+
+/** `body[p]` is a literal store `t = K` to an uncaptured register (not `d`)
+ *  that is dead in its arm: walking the arm's statements after it, `t` is
+ *  overwritten at top level (by a store not reading it) or the function is
+ *  left by a top-level `return`/`throw` before any statement reads `t` or
+ *  could jump elsewhere (a break, a continue, falling off the arm's end into
+ *  the next arm or past the switch all keep the store). The checker's lazy
+ *  stores prove the same drop (section 4a); off under a `try`. */
+function deadCopy(body: readonly Stmt[], p: number, d: string, fnBody: readonly Stmt[]): boolean {
+  const s = body[p]!;
+  if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.value.k !== "lit") return false;
+  const t = s.expr.target.name;
+  if (t === d || !isRegisterName(t) || fnUses(fnBody, t).nested > 0) return false;
+  for (let q = p + 1; q < body.length; q++) {
+    const x = body[q]!;
+    if (x.k === "expr" && x.expr.k === "assign" && x.expr.target.k === "ident" && x.expr.target.name === t) return identUses([{ k: "expr", expr: x.expr.value }], t).reads === 0;
+    if (identUses([x], t).reads > 0 || hasJump([x])) return false;
+    if (x.k === "return" || x.k === "throw") return true;
+  }
+  return false;
+}
+
+/** The site's output with dead literal stores dropped from the arms of its
+ *  `switch (d)` statements (top level, or inside a kept label). */
+function pruneDead(repl: readonly Stmt[], d: string, fnBody: readonly Stmt[], list: readonly Stmt[]): readonly Stmt[] {
+  if (underTry(fnBody, list)) return repl;
+  const one = (s: Stmt): Stmt => {
+    if (s.k === "labeled") return { ...s, body: s.body.map(one) };
+    if (s.k !== "switch" || s.disc.k !== "ident" || s.disc.name !== d) return s;
+    return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: c.body.filter((_, p) => !deadCopy(c.body, p, d, fnBody)) })) };
+  };
+  return repl.map(one);
+}
+
 /** C3: a default that is nothing but a switch on the same discriminant. */
 function flattenAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { disc: string; repl: readonly Stmt[] } | null {
   const s = list[i]!;
@@ -576,7 +628,7 @@ function segmentMerge(list: readonly Stmt[], i: number, L: string, P: readonly S
 export function match(list: readonly Stmt[], ctx: PassContext): ChainMatch | null {
   const fnBody = ctx.fnBody ?? list;
   const at = { functionIndex: ctx.functionIndex, offset: 0 };
-  const hit = (rule: ChainSite["rule"], disc: string, after: readonly Stmt[]): ChainMatch => ({ root: list, nodes: [list], data: { rule, disc, after }, at });
+  const hit = (rule: ChainSite["rule"], disc: string, after: readonly Stmt[]): ChainMatch => ({ root: list, nodes: [list], data: { rule, disc, after: pruneDead(after, disc, fnBody, list) }, at });
   for (let i = 0; i < list.length; i++) {
     const s = list[i]!;
     if (s.k === "if" || (s.k === "expr" && s.expr.k === "assign")) {
