@@ -59,7 +59,10 @@ list (slot `newFunction`), an absent `finalizer` stays absent. Rungs use
 `childLists`/`frameStmts` for a same-frame read-only walk,
 `childSlots`/`mapChildLists` when they need jump meaning or an
 identity-preserving rebuild, and `labelUses`/`escapingBareBreaks` instead of
-re-deriving them. `tests/gate/passes/stmt-shape.test.ts` holds the sentinel
+re-deriving them. Those two queries stop at an `iife` body (a new function:
+no label or bare `break` crosses it), as value-join's and switch-chain's
+copies did; label-clean-late's copy used to cross it, so that rung keeps a
+local crossing walk as a migration shim. `tests/gate/passes/stmt-shape.test.ts` holds the sentinel
 (every walker reaches every list and head of every kind) and a ratchet on the
 remaining private child-list copies, which may only shrink.
 ## 2. F2 — PL-06 readability rows

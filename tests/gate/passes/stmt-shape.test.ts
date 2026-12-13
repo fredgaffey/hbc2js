@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
+import { classify as classifyLate } from "../../../src/passes/label-clean-late/match.ts";
 import { childLists, childSlots, escapingBareBreaks, frameStmts, labelUses, mapChildLists, mapParts, mapStmts, spliceList, stmtLists, walk } from "../../../src/passes/ast.ts";
 
 let n = 0;
@@ -130,6 +131,18 @@ test("stmt-shape: labelUses and escapingBareBreaks", () => {
   ];
   assert.deepEqual(labelUses(body, "A"), { breaks: 3, continues: 1 });
   assert.equal(escapingBareBreaks(body), 2);
+});
+
+// critique-stmtshape-1213 item 1: an `iife` body is a new function, so the
+// tier-3 queries stop there (as value-join's and switch-chain's pre-module
+// copies did); label-clean-late keeps its old crossing walk as a shim.
+test("stmt-shape: labelUses and escapingBareBreaks stop at an iife body (critique-stmtshape-1213)", () => {
+  const brk = (label: string | null): Stmt => ({ k: "break", label });
+  const body: readonly Stmt[] = [brk("A"), { k: "iife", body: [brk("A"), { k: "continue", label: "A" }, brk(null)] }];
+  assert.deepEqual(labelUses(body, "A"), { breaks: 1, continues: 0 });
+  assert.equal(escapingBareBreaks(body), 0);
+  const lab: Stmt = { k: "labeled", label: "A", body: [{ k: "iife", body: [brk("A")] }] };
+  assert.equal(classifyLate(lab), null, "label-clean-late still counts the use inside the iife (its pre-module rule), so keeps the label");
 });
 
 // Ratchet: files outside stmt-shape.ts that still enumerate a switch's case

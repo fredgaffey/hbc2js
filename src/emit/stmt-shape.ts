@@ -188,23 +188,29 @@ export function mapChildLists(s: Stmt, f: (list: readonly Stmt[], slot: Slot) =>
 
 // ---- Tier 3: queries with at least two callers. ----
 
-/** `break label` / `continue label` anywhere in `list`'s frame. */
+/** `break label` / `continue label` in `list` and its nested child lists,
+ *  stopping at a new function (`iife` body, `func`): labels never cross one. */
 export function labelUses(list: readonly Stmt[], label: string): { readonly breaks: number; readonly continues: number } {
   let breaks = 0;
   let continues = 0;
-  for (const s of frameStmts(list)) {
-    if (s.k === "break" && s.label === label) breaks++;
-    else if (s.k === "continue" && s.label === label) continues++;
-  }
+  const visit = (l: readonly Stmt[]): void => {
+    for (const s of l) {
+      if (s.k === "break" && s.label === label) breaks++;
+      else if (s.k === "continue" && s.label === label) continues++;
+      for (const sl of childSlots(s)) if (!sl.newFunction) visit(sl.list);
+    }
+  };
+  visit(list);
   return { breaks, continues };
 }
 
-/** Bare `break`s in `list` not captured by a nested loop or `switch`. */
+/** Bare `break`s in `list` not captured by a nested loop or `switch`; a new
+ *  function (`iife` body) captures them too. */
 export function escapingBareBreaks(list: readonly Stmt[]): number {
   let n = 0;
   for (const s of list) {
     if (s.k === "break" && s.label === null) n++;
-    for (const sl of childSlots(s)) if (!sl.breaks) n += escapingBareBreaks(sl.list);
+    for (const sl of childSlots(s)) if (!sl.breaks && !sl.newFunction) n += escapingBareBreaks(sl.list);
   }
   return n;
 }
