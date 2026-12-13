@@ -336,3 +336,36 @@ for (const version of [84, 94, 96, 99] as const) {
     }
   });
 }
+
+// docs/BUGS.md row 2026-09-08 (class-recover or src/emit, unbisected): a
+// derived class defined inside a helper function -- so the defining frame
+// returns the class instead of constructing it -- was seen decompiling as
+// `class B extends r1` with `let r1;` never assigned, with or without the
+// private-fields rung. Fixture `82-derived-class-in-helper` pins both shapes
+// (a plain derived class whose superclass is a helper parameter, and one with
+// a private field whose superclass is a module-level class). The row no longer
+// reproduced on 0.1.3 when the fixture was written (classhelper-1213); this
+// keeps it that way: every `extends X` names a binding that is assigned, and
+// the program prints expected.txt.
+for (const version of [98, 99] as const) {
+  for (const skip of [[], ["private-fields"]] as const) {
+    test(`82-derived-class-in-helper v${version}${skip.length ? " (skip private-fields)" : ""}: the superclass binding of a class defined in a helper survives`, async () => {
+      const name = "82-derived-class-in-helper";
+      const src = decompile(new Uint8Array(readFileSync(path(name, version))), { resolveV98Ambiguity: true, moduleName: name, passes: { skip: [...skip] } }).code;
+      const supers = [...src.matchAll(/\bclass \w+ extends ([\w$]+)/g)].map((m) => m[1]!);
+      for (const s of supers) {
+        assert.match(src, new RegExp(`\\b${s.replace(/\$/g, "\\$")} = (?!=)`), `superclass binding '${s}' is never assigned:\n${src}`);
+      }
+      const expected = readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", name, "expected.txt"), "utf8").trimEnd().split("\n");
+      const dir = mkdtempSync(join(tmpdir(), "hbc2js-class-helper-"));
+      try {
+        const candidatePath = join(dir, "candidate.js");
+        writeFileSync(candidatePath, src);
+        const candidate = await runProgram(candidatePath, { timeout: 10000 });
+        assert.deepEqual(printLines(candidate.records), expected, `decompiled v${version} output diverges from the oracle:\n${src}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
