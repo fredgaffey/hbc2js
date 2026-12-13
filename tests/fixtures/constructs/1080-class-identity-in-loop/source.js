@@ -25,6 +25,20 @@ function twoSites(flag) {
   if (flag) C = class { static t = 1; }; else C = class { static t = 2; };
   return C.t;
 }
+// the superclass register is also the destination (`CreateDerivedClass r11,
+// r10, r9, r11`, fixture 89's shape) inside a loop: the inlined constructor
+// must be evaluated once and linked to the superclass read before the write
+function aliased(n) {
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    class A { constructor(a) { this.base = a; } who() { return "A" + this.base; } }
+    class Arrow extends A { handle = () => this.base + 1; constructor(x) { super(x); this.w = x; } call() { return this.handle() + this.w; } }
+    out.push(Arrow);
+  }
+  return out;
+}
+var cs = aliased(3);
+print("aliased", cs[0] === cs[1], new cs[2](4).call(), new cs[0](1).who(), Object.getPrototypeOf(cs[0]) === Object.getPrototypeOf(cs[1]));
 print("methods", methods(3));
 print("statics", statics(3));
 print("derived", derived(3));
