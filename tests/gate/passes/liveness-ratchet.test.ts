@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 
 const PRIVATE_HELPERS = 26;
-const LEGACY_IMPORTS = 35;
+const LEGACY_IMPORTS = 34;
 // prelanding-liveness 4: rungs reach liveness only through ../ast.ts (D12a).
 // Any import of ../ast-walk.ts or ../liveness.ts (named, `* as`, re-export,
 // dynamic) bypasses LEGACY_IMPORTS; pinned at 0.
