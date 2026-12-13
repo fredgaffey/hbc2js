@@ -184,12 +184,15 @@ the all-edges rule itself has one copy, `ast-walk.ts`'s `liveAfterTail`, which
 (identical answers; `tests/gate/passes/liveness-module.test.ts` holds the edge
 table and the construct-corpus differential). A list not identity-reachable
 from `fnBody` still gets the legacy answer but is counted
-(`livenessStrayQueries`); `setLivenessStrict(true)` makes it throw
+(`livenessStrayQueries`); `setLivenessStrict(true)` (test switches, imported
+from `liveness.ts` directly, not re-exported by `ast.ts`) makes it throw
 `LivenessUnknownList`; `tests/gate/passes/liveness-stray.test.ts` decompiles a
 construct-corpus sample (every `#private` fixture plus every 6th) in strict
 mode and asserts zero stray queries from migrated callers.
 `tests/gate/passes/liveness-ratchet.test.ts` pins the
-rung-private liveness helpers and legacy-helper imports (shrink-only).
+rung-private liveness helpers and legacy-helper imports (shrink-only; the
+legacy list includes `hoistCrossesLiveThrow`, `handlerEndsAbruptly` and
+`leavesEarly`, added on main after LV1).
 First caller (LV2): private-fields' `deadAfter` (match) asks `regDeadAfter`
 directly, and `deletedStoreLiveAfterGuard` (check) re-keys each deleted store
 to the statement liveness is asked after and takes `edit(...)`'s `store-live`

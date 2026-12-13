@@ -12,12 +12,14 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 
 const PRIVATE_HELPERS = 26;
-const LEGACY_IMPORTS = 35;
+const LEGACY_IMPORTS = 39;
 
 const LEGACY = [
   "exceptionLiveRegisters", "continuationAfter", "liveOnEntry", "storeLiveAfter", "newlyLiveOnEntry",
   "droppedExceptionLiveWrite", "exceptionLiveDeletion", "deletedStoreLive", "registerUses",
   "registerUsesIfMemoised", "noteRegisterUsesSplice",
+  // Added on main after LV1 (critique-liveness 3): legacy entry points too.
+  "hoistCrossesLiveThrow", "handlerEndsAbruptly", "leavesEarly",
 ];
 
 function rungFiles(): { path: string; src: string }[] {
@@ -53,4 +55,12 @@ test("liveness ratchet: rung-private liveness helpers and legacy liveness import
   assert.ok(imports.length <= LEGACY_IMPORTS, `new legacy liveness import (use the liveness module):\n${imports.join("\n")}`);
   assert.equal(helpers.length, PRIVATE_HELPERS, "helpers went down: lower PRIVATE_HELPERS to the new count");
   assert.equal(imports.length, LEGACY_IMPORTS, "imports went down: lower LEGACY_IMPORTS to the new count");
+});
+
+// critique-liveness 5.6: the module's test knobs (strict mode, the stray
+// counter) are not rung API; tests import them from src/passes/liveness.ts.
+test("liveness: the test switches are not re-exported through the rung facade (ast.ts)", async () => {
+  const facade = await import("../../../src/passes/ast.ts");
+  for (const k of ["setLivenessStrict", "livenessStrayQueries", "resetLivenessStrayQueries", "LivenessUnknownList"]) assert.ok(!(k in facade), `ast.ts re-exports test switch ${k}`);
+  for (const k of ["regDeadAfter", "regDeadAfterTail", "liveAfter", "regThrowLive", "edit", "uses"]) assert.ok(k in facade, `ast.ts must re-export ${k}`);
 });

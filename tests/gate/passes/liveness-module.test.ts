@@ -15,18 +15,15 @@ import {
   exceptionLiveRegisters,
   isRegisterName,
   liveAfter,
-  LivenessUnknownList,
-  livenessStrayQueries,
   regDeadAfter,
   regDeadAfterTail,
   registerUses,
   regThrowLive,
-  resetLivenessStrayQueries,
-  setLivenessStrict,
   stmtLists,
   storeLiveAfter,
   uses,
 } from "../../../src/passes/ast.ts";
+import { LivenessUnknownList, livenessStrayQueries, resetLivenessStrayQueries, setLivenessStrict } from "../../../src/passes/liveness.ts";
 import { jsToStmts } from "../../support/js-to-stmts.ts";
 import { livenessCorpus } from "../../support/liveness-corpus.ts";
 import { repoRoot } from "../../support/paths.ts";

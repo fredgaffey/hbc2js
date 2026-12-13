@@ -1817,4 +1817,5 @@ export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Ex
 
 
 // Register liveness module (landing LV1, src/passes/liveness.ts); rungs import it from here (D12a).
-export { edit, liveAfter, LivenessUnknownList, livenessStrayQueries, regDeadAfter, regDeadAfterTail, regThrowLive, resetLivenessStrayQueries, setLivenessStrict, uses, type LiveViolation, type LiveViolationKind } from "./liveness.ts";
+export { edit, liveAfter, regDeadAfter, regDeadAfterTail, regThrowLive, uses, type LiveViolation, type LiveViolationKind } from "./liveness.ts";
+// Its test switches (setLivenessStrict, livenessStrayQueries, ...) are not rung API: tests import ./liveness.ts directly.
