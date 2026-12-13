@@ -293,6 +293,19 @@ enclosing `try` blocks and scans each handler and its continuation itself.
 Fixture 690-catch-reads-prior-store; unit test
 `tests/gate/passes/expr-rebuild-handler-continuation.test.ts`.
 
+Narrowed 2026-12-13 (liveness-review-1213, design reviews of the liveness
+helpers): a handler's top-level store only kills its register for the
+continuation when no earlier handler statement can `break`/`continue` out
+past it (`leavesEarly`), and a handler only "ends abruptly" when, besides
+its last statement returning or throwing, no statement in it can
+`break`/`continue` out. `catch (e) { if (c) break L; h = e.v; }` hands the
+try block's intermediate `h` to the code after `L`: at HBC 98/99 hermesc
+keeps it in a temp and `Mov`s it into `h`'s register between the two calls,
+and that Mov was folded away. Both `exceptionLiveRegisters` and the
+checker's `readAfterEnclosingHandler` changed. Fixture
+980-catch-break-before-store; unit test
+`tests/gate/passes/liveness-review-1213.test.ts`.
+
 ## 12. Amendment 2026-11-30 — sound prefilter classes (exprpre-1130)
 
 Classifying the section-9 skips (throwaway instrumentation on the
