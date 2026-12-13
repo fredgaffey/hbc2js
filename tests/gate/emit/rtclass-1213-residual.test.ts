@@ -3,8 +3,8 @@
 // `diff:LoadConst(operand)`, `diff:LoadParam/LoadConst`,
 // `diff:LoadConst/GetGlobalObject` and `diff:LoadConst/CreateClosure` on
 // rn-template-0.72. Each pins one fixture function to round-trip identity
-// (decompile -> hermesc -O -> same normalised bytecode). They are `todo`
-// until the fixes land: the causes are classified, not fixed yet.
+// (decompile -> hermesc -O -> same normalised bytecode). Cause A is fixed (incdec-1213);
+// the others stay `todo` until their fixes land.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ function assertRoundTrip(fixture: string, names: readonly string[], versions: re
   }
 }
 
-test("rtclass-1213 cause A: Inc/Dec print as `++`/`--`, not a typeof-bigint conditional (fixture 920)", { todo: "fix not implemented: src/emit/lower.ts Inc/Dec" }, (t) => {
+test("rtclass-1213 cause A: Inc/Dec print as `++`/`--`, not a typeof-bigint conditional (fixture 920)", (t) => {
   assertRoundTrip("920-inc-bigint-guard", ["bump", "pre", "down"], [94, 96, 98, 99], (w) => t.skip(w));
 });
 

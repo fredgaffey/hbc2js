@@ -645,10 +645,14 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "Dec": {
       // "JS increment, skips number check": ToNumeric then ±1, so a BigInt
       // operand must stay a BigInt rather than being coerced by unary `+`.
+      // The tree keeps that expansion (every pass reads it as an ordinary
+      // conditional); the `incdec` mark lets the printer render it as
+      // prefix `++`/`--` on the destination, the form hermesc compiles back
+      // to this one opcode (incdec-1213, docs/specs/05-emitter.md).
       const s = RG(insn, 1);
       const op = name === "Inc" ? "+" : "-";
       const isBig = bin("===", un("typeof ", s), lit('"bigint"'));
-      return set(V(insn, 0), { k: "cond", test: isBig, then: bin(op, s, lit("1n")), else: bin(op, un("+", s), num(1)) });
+      return set(V(insn, 0), { k: "cond", test: isBig, then: bin(op, s, lit("1n")), else: bin(op, un("+", s), num(1)), incdec: name === "Inc" ? "++" : "--" });
     }
     case "ToNumber":
       return set(V(insn, 0), un("+", RG(insn, 1)));

@@ -82,7 +82,14 @@ export type Expr =
   | { readonly k: "logical"; readonly op: "&&" | "||" | "??"; readonly left: Expr; readonly right: Expr }
   | { readonly k: "unary"; readonly op: "!" | "-" | "+" | "~" | "typeof " | "void " | "delete "; readonly arg: Expr }
   | { readonly k: "assign"; readonly target: Expr; readonly value: Expr }
-  | { readonly k: "cond"; readonly test: Expr; readonly then: Expr; readonly else: Expr }
+  /**
+   * `incdec` (incdec-1213): set only by the `Inc`/`Dec` lowering, whose
+   * `test ? X ± 1n : +X ± 1` is the spec's ToNumeric-then-±1. The printer
+   * renders an assignment or `let`/`var` init of such a node as prefix
+   * `++`/`--` on the binding (`t = X; ++t`), which hermesc compiles back to
+   * the one `Inc`/`Dec`; anywhere else the expansion prints as is.
+   */
+  | { readonly k: "cond"; readonly test: Expr; readonly then: Expr; readonly else: Expr; readonly incdec?: "++" | "--" }
   | { readonly k: "array"; readonly elements: readonly Expr[] }
   | { readonly k: "object"; readonly props: readonly (ObjectProp | SpreadProp)[] }
   | { readonly k: "seq"; readonly exprs: readonly Expr[] }
