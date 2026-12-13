@@ -63,24 +63,31 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   // touches none of the enumerator registers (checked below) and nothing
   // `break`s straight out of the loop label (that exit would skip the copy).
   const prefix = insns.slice(0, -2);
-  if (prefix.some((i) => i.name !== "Mov") || (prefix.length > 0 && usesOf(node.body, node.label).breaks !== 0)) return null;
+  // Everything above is "is this a for-in at all" (silent: every ordinary loop
+  // fails it). From here the loop IS a `GetNextPName` loop, so each refusal
+  // reports its spec 21 §4.1 reason through `ctx.refuse` (W_PASS_REFUSED).
   if (getNext.name !== "GetNextPName" || !jmp.name.startsWith("JmpUndefined")) return null;
+  const no = (reason: string): null => {
+    ctx.refuse?.(node, reason);
+    return null;
+  };
+  if (prefix.some((i) => i.name !== "Mov") || (prefix.length > 0 && usesOf(node.body, node.label).breaks !== 0)) return no("P3-header-prefix");
   const k = regOperand(getNext, 0);
   const e = regOperand(getNext, 1);
   const obj = regOperand(getNext, 2);
   const idx = regOperand(getNext, 3);
   const size = regOperand(getNext, 4);
-  if (k === undefined || e === undefined || obj === undefined || idx === undefined || size === undefined) return null;
+  if (k === undefined || e === undefined || obj === undefined || idx === undefined || size === undefined) return no("P3-operands");
   const testReg = jmp.operands.find((o) => o.role === "reg")?.value;
-  if (testReg !== k) return null; // the guard must test GetNextPName's own destination
+  if (testReg !== k) return no("P3-guard-register"); // the guard must test GetNextPName's own destination
   const enumRegs = new Set([k, e, obj, idx, size]);
-  if (prefix.some((i) => i.operands.some((o) => o.role === "reg" && enumRegs.has(o.value)))) return null;
+  if (prefix.some((i) => i.operands.some((o) => o.role === "reg" && enumRegs.has(o.value)))) return no("P3-header-prefix");
 
   // Which arm of the inner guard leaves the loop? Exactly one of then/else
   // must be a bare `break <label>`.
   const innerThenLabel = soleBreakLabel(guard.then);
   const innerElseLabel = soleBreakLabel(guard.else);
-  if ((innerThenLabel === null) === (innerElseLabel === null)) return null;
+  if ((innerThenLabel === null) === (innerElseLabel === null)) return no("P3-exit-arm");
   const negate = innerThenLabel !== null;
   const innerExitLabel = negate ? innerThenLabel! : innerElseLabel!;
 
@@ -90,16 +97,17 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   // is bS; a flatter shape — `block bS; if bS {...}; loop` as plain
   // siblings — is accepted too (`findSetup` tries both).
   const setup = findSetup(node, ctx);
-  if (setup === null || setup.exitLabel !== innerExitLabel) return null; // both guards, same exit (P5)
+  if (setup === null) return no("P4-no-setup");
+  if (setup.exitLabel !== innerExitLabel) return no("P5-exit-label-mismatch"); // both guards, same exit (P5)
 
   // P6: e/idx/size are private enumerator state — written and read by
   // nothing but the GetPNameList/GetNextPName pair, anywhere in the function.
   const setupInsns = instructionsOf(fn, setup.block);
-  if (setupInsns === null || setupInsns.length < 2) return null;
+  if (setupInsns === null || setupInsns.length < 2) return no("P4-no-setup");
   const gpl = setupInsns[setupInsns.length - 2]!;
   const gplJmp = setupInsns[setupInsns.length - 1]!;
-  if (gpl.name !== "GetPNameList" || !gplJmp.name.startsWith("JmpUndefined")) return null;
-  if (regOperand(gpl, 0) !== e || regOperand(gpl, 1) !== obj || regOperand(gpl, 2) !== idx || regOperand(gpl, 3) !== size) return null;
+  if (gpl.name !== "GetPNameList" || !gplJmp.name.startsWith("JmpUndefined")) return no("P4-no-setup");
+  if (regOperand(gpl, 0) !== e || regOperand(gpl, 1) !== obj || regOperand(gpl, 2) !== idx || regOperand(gpl, 3) !== size) return no("P4-setup-registers");
   // Hermes reuses register numbers across disjoint live ranges (D23's "webs"),
   // so a whole-function scan would refuse on an unrelated earlier/later reuse
   // of the same register number; scope the "private" check to this
@@ -108,7 +116,7 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   // number for something else entirely) plus the loop's own subtree.
   const ranges = new Map<number, number>([[setup.block, setupInsns.length - 2]]);
   for (const b of blocksOf(node.body)) if (!ranges.has(b)) ranges.set(b, 0);
-  if (!isPrivateEnumeratorState(fn, ranges, e) || !isPrivateEnumeratorState(fn, ranges, idx) || !isPrivateEnumeratorState(fn, ranges, size)) return null;
+  if (!isPrivateEnumeratorState(fn, ranges, e) || !isPrivateEnumeratorState(fn, ranges, idx) || !isPrivateEnumeratorState(fn, ranges, size)) return no("P6-enumerator-state-shared");
 
   // P7: the binding must not escape as outer state. Walked from the
   // exhaustion branch's own target — the CFG's "branch-taken" edge off `bH`,
@@ -116,7 +124,7 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   // not from `bH` itself, which would also see `k` read on every iteration
   // of the loop body via the *continue* edge and always report "live".
   const exit = fn.graph.cfg.blocks[bH]?.succs.find((s) => s.kind === "branch-taken")?.to;
-  if (exit === undefined || registerLiveAfter(fn, exit, 0, k)) return null;
+  if (exit === undefined || registerLiveAfter(fn, exit, 0, k)) return no("P7-binding-live-after");
 
   const form: IterForm = { kind: "for-in", cond: bH, at: "head", negate, iter: bH, setup: setup.block, close: [], binding: k, source: obj };
   const start = fn.graph.blocks[bH]?.block?.start ?? 0;
