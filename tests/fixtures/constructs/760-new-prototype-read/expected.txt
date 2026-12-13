@@ -1,0 +1,4 @@
+make 1 2 true
+traced 5 2 true get:prototype
+withCall 7 1 arg,get:prototype
+promise 3

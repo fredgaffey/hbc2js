@@ -432,7 +432,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     const to = range?.to ?? aug.block.instructions.length;
     if (from === 0 && tryPlan.needsPc) out.push(assign(id(PC_VAR), num(blockId)));
     if (from === 0 && input.provenanceComments && aug.block.start >= 0) out.push({ k: "comment", text: `@0x${aug.block.start.toString(16)}` });
-    const plan = planBlock(aug.block, fn.instructions, f.argBase);
+    const plan = planBlock(aug.block, fn.instructions, f.argBase, f.mod.strings);
     const folded = finallySkips.get(blockId);
     const deadClose = deadIterCloses.get(blockId);
     for (const [i, insn] of aug.block.instructions.entries()) {
