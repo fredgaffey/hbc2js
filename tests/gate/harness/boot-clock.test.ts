@@ -147,3 +147,83 @@ test("T6b re-armed interval takes a fresh seq", () => {
   // iv@10 creates t@15; iv re-armed @20 (fresh seq) after x created earlier at @20
   assert.deepEqual(ev(ctx, "log"), ["iv", "t", "x"]);
 });
+
+test("T7 non-numeric delays: JS fragment equals reference", () => {
+  const delays = ['"100"', "undefined", "NaN", "-5", "Infinity"];
+  for (const d of delays) {
+    const ctx = ctxWith();
+    ev(ctx, `var log=[];var S=__hbcSched;S.setTimeout(function(){log.push('a@'+S.now())},${d});S.setTimeout(function(){log.push('b@'+S.now())},3);
+      var n=0;var iv=S.setInterval(function(){if(++n==3)S.clear(iv)},${d});`);
+    runAll(ctx);
+    const L = new RefLoop(DEFAULT_DETERMINISM);
+    const ref: string[] = [];
+    const dv = eval(d) as never;
+    L.setTimeout(() => ref.push(`a@${L.now()}`), dv);
+    L.setTimeout(() => ref.push(`b@${L.now()}`), 3);
+    let n = 0;
+    const iv = L.setInterval(() => { if (++n === 3) L.clear(iv); }, dv);
+    L.runAll();
+    assert.deepEqual(ev(ctx, "log"), ref, d);
+    assert.equal(typeof ev(ctx, "Date.now()"), "number", d);
+  }
+  const ctx = ctxWith();
+  ev(ctx, `var log=[];__hbcSched.setTimeout(function(){log.push(Date.now())},"100")`);
+  runAll(ctx);
+  assert.deepEqual(ev(ctx, "log"), [DEFAULT_DETERMINISM.epochMs + 100]);
+});
+
+test("T8 requestIdleCallback passes a deterministic IdleDeadline; JS equals reference", () => {
+  const ctx = ctxWith();
+  ev(ctx, `var got=[];__hbcSched.requestIdleCallback(function(d){got.push([d.didTimeout,d.timeRemaining(),typeof d.timeRemaining,__hbcSched.now()])})`);
+  runAll(ctx);
+  assert.deepEqual(ev(ctx, "got"), [[false, 50, "function", 16]]);
+  const L = new RefLoop(DEFAULT_DETERMINISM);
+  const ref: unknown[] = [];
+  L.requestIdleCallback((d) => ref.push([d.didTimeout, d.timeRemaining(), "function", L.now()]));
+  L.runAll();
+  assert.deepEqual(ref, [[false, 50, "function", 16]]);
+});
+
+test("T9 setImmediate chain counts toward the step cap, in both", () => {
+  const ctx = ctxWith();
+  ev(ctx, "var c=0;(function f(){c++;__hbcSched.setImmediate(f)})()");
+  let r: unknown = null, i = 0;
+  for (; r === null && i < 1000; i++) r = ev(ctx, "__hbcSched.step(1e9,25)");
+  assert.equal(r, "step-cap");
+  assert.equal(ev(ctx, "c"), 26);
+  const L = new RefLoop(DEFAULT_DETERMINISM);
+  let c = 0;
+  const f = (): void => { c++; L.setImmediate(f); };
+  f();
+  let rr: string | null = null;
+  for (let j = 0; rr === null && j < 1000; j++) rr = L.step(1e9, 25);
+  assert.equal(rr, "step-cap");
+  assert.equal(c, 26);
+});
+
+test("T10 Date.now override and descriptors behave like a real Date", () => {
+  const ctx = ctxWith();
+  assert.equal(ev(ctx, "Date.now.name"), "now");
+  assert.equal(ev(ctx, "Object.getOwnPropertyDescriptor(Date,'now').value()"), DEFAULT_DETERMINISM.epochMs);
+  assert.equal(ev(ctx, "Object.getOwnPropertyDescriptor(Date,'now').value === Date.now"), true);
+  assert.equal(ev(ctx, "var d=Object.getOwnPropertyDescriptor(Date,'now');d.writable&&d.configurable&&!d.enumerable"), true);
+  assert.equal(ev(ctx, "Date.now=function(){return 42};Date.now()"), 42);
+  assert.equal(ev(ctx, "Object.getOwnPropertyDescriptor(Date,'now').value()"), 42);
+  assert.equal(ev(ctx, "Object.defineProperty(Date,'now',{value:function(){return 7}});Date.now()"), 7);
+  assert.equal(ev(ctx, "Object.keys(Date).indexOf('now')"), -1);
+});
+
+test("T11 frozen performance still gets the virtual clock, or a host diagnostic", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext("globalThis.performance=Object.freeze({now:function(){return 123456}})", ctx);
+  vm.runInContext([PRNG_JS, clockPreludeJs(DEFAULT_DETERMINISM), runLoopJs()].join("\n;\n"), ctx);
+  assert.equal(ev(ctx, "performance.now()"), 0);
+  // not even redefinable: a diagnostic is reported
+  const ctx2 = vm.createContext({});
+  vm.runInContext(
+    "var diags=[];var __hbcOnDiag=function(m){diags.push(m)};Object.defineProperty(globalThis,'performance',{value:Object.freeze({now:function(){return 9}}),writable:false,configurable:false})",
+    ctx2,
+  );
+  vm.runInContext([PRNG_JS, clockPreludeJs(DEFAULT_DETERMINISM), runLoopJs()].join("\n;\n"), ctx2);
+  assert.deepEqual(ev(ctx2, "diags"), ["performance.now not virtualised"]);
+});

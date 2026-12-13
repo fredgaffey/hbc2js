@@ -8,10 +8,17 @@
 //   __hbcMakePrng, __hbcStreamSeed, __hbcStream   (PRNG_JS)
 //   __hbcRealDate, __hbcClock                     (clockPreludeJs)
 //   __hbcSched                                    (runLoopJs)
-// Hooks the host may define before the fragments run: __hbcOnCreep(now) is
+// Hooks the host may define before the fragments run: __hbcOnDiag(msg) reports
+// an install problem; __hbcOnCreep(now) is
 // called once per turn at the first creep; __hbcRunGuarded(fn, args) wraps
 // timer callbacks; __hbcRunRn(rn) runs an RN native timer entry.
 import { makePrng } from "../sandbox.ts";
+
+/** Host ToNumber on a delay; non-positive and NaN become 0 (same rule as the JS fragment). */
+function delay(ms: unknown): number {
+  const d = +(ms as number);
+  return d > 0 ? d : 0;
+}
 
 export interface DeterminismSettings {
   readonly seed: number; // uint32
@@ -96,19 +103,38 @@ export function clockPreludeJs(s: DeterminismSettings): string {
     return now;
   }
   var RealDate = g.Date;
-  var dateNow = function now_() { return epoch + read(); };
+  var dateNow = function now() { return epoch + read(); };
+  // an own, writable, configurable, non-enumerable "now" on the real Date: reads,
+  // assignments (Date.now = x), defineProperty and descriptors then all agree
+  Object.defineProperty(RealDate, "now", { value: dateNow, writable: true, configurable: true, enumerable: false });
   var DateProxy = new Proxy(RealDate, {
     construct: function (t, args, nt) {
       return Reflect.construct(t, args.length === 0 ? [epoch + read()] : args, nt === DateProxy ? t : nt);
     },
-    apply: function (t) { return new t(epoch + read()).toString(); },
-    get: function (t, k) { return k === "now" ? dateNow : t[k]; }
+    apply: function (t) { return new t(epoch + read()).toString(); }
   });
   RealDate.prototype.constructor = DateProxy;
   g.__hbcRealDate = RealDate;
   g.Date = DateProxy;
-  if (g.performance && typeof g.performance === "object") { try { g.performance.now = read; } catch (e) {} }
-  else g.performance = { now: read };
+  // performance: assign, else define on it, else replace globalThis.performance
+  // (frozen/non-extensible), else report a host diagnostic. Never silently real.
+  function diag(m) { if (typeof __hbcOnDiag === "function") __hbcOnDiag(m); }
+  var perf = g.performance;
+  if (perf && typeof perf === "object") {
+    try { perf.now = read; } catch (e) {}
+    if (perf.now !== read) {
+      try { Object.defineProperty(perf, "now", { value: read, writable: true, configurable: true }); } catch (e) {}
+    }
+    if (perf.now !== read) {
+      try {
+        var np = Object.create(perf);
+        Object.defineProperty(np, "now", { value: read, writable: true, configurable: true, enumerable: true });
+        Object.defineProperty(g, "performance", { value: np, writable: true, configurable: true, enumerable: true });
+      } catch (e) {}
+    }
+    if (g.performance.now !== read) diag("performance.now not virtualised");
+  } else g.performance = { now: read };
+  // only replaced when the host defined it before this prelude ran (D3 orders host globals first)
   if (typeof g.nativePerformanceNow !== "undefined") g.nativePerformanceNow = read;
   g.__hbcClock = {
     read: read,
@@ -132,14 +158,14 @@ var __hbcSched = (function () {
     else fn.apply(null, args || []);
   }
   function add(fn, rn, ms, every, args) {
-    var d = ms > 0 ? ms : 0;
+    var d = +ms; if (!(d > 0)) d = 0;
     var t = { id: nextId++, seq: ++seq, at: C.now() + d, fn: fn, rn: rn, args: args, every: every, dead: false };
     timers.push(t);
     return t.id;
   }
   function boundary() { return (Math.floor(C.now() / 16) + 1) * 16; }
-  function addAt(fn, at) {
-    var t = { id: nextId++, seq: ++seq, at: at, fn: fn, rn: null, args: [], every: 0, dead: false, raf: true };
+  function addAt(fn, at, kind) {
+    var t = { id: nextId++, seq: ++seq, at: at, fn: fn, rn: null, args: [], every: 0, dead: false, kind: kind };
     timers.push(t);
     return t.id;
   }
@@ -150,7 +176,10 @@ var __hbcSched = (function () {
   function step(horizonMs, maxSteps) {
     C.startTurn();
     while (imm.length && imm[0].dead) imm.shift();
-    if (imm.length) { var e = imm.shift(); guarded(e.fn, e.args); return null; }
+    if (imm.length) {
+      if (++steps > maxSteps) return "step-cap";
+      var e = imm.shift(); guarded(e.fn, e.args); return null;
+    }
     var best = null, live = [];
     for (var i = 0; i < timers.length; i++) {
       var t = timers[i];
@@ -164,16 +193,16 @@ var __hbcSched = (function () {
     C.advanceTo(best.at);
     if (best.every > 0) { best.at = C.now() + best.every; best.seq = ++seq; } else best.dead = true;
     if (best.rn !== null) { if (typeof __hbcRunRn === "function") __hbcRunRn(best.rn); }
-    else guarded(best.fn, best.raf ? [C.now()] : best.args);
+    else guarded(best.fn, best.kind === "raf" ? [C.now()] : best.kind === "idle" ? [{ didTimeout: false, timeRemaining: function () { return 50; } }] : best.args);
     return null;
   }
   return {
     now: function () { return C.now(); },
     setTimeout: function (fn, ms) { return add(fn, null, ms, 0, Array.prototype.slice.call(arguments, 2)); },
-    setInterval: function (fn, ms) { return add(fn, null, ms, ms > 1 ? ms : 1, Array.prototype.slice.call(arguments, 2)); },
+    setInterval: function (fn, ms) { var d = +ms; return add(fn, null, ms, d > 1 ? d : 1, Array.prototype.slice.call(arguments, 2)); },
     setImmediate: function (fn) { var e = { id: nextId++, fn: fn, args: Array.prototype.slice.call(arguments, 1), dead: false }; imm.push(e); return e.id; },
-    requestAnimationFrame: function (fn) { return addAt(fn, boundary()); },
-    requestIdleCallback: function (fn) { return addAt(fn, boundary()); },
+    requestAnimationFrame: function (fn) { return addAt(fn, boundary(), "raf"); },
+    requestIdleCallback: function (fn) { return addAt(fn, boundary(), "idle"); },
     addRn: function (rn, ms, every) { return add(null, rn, ms, every > 0 ? every : 0, []); },
     clear: clear,
     step: step
@@ -186,10 +215,10 @@ interface RefTimer {
   id: number;
   seq: number;
   at: number;
-  fn: (...a: unknown[]) => void;
+  fn: (...a: never[]) => void;
   every: number;
   dead: boolean;
-  raf: boolean;
+  kind: "timer" | "raf" | "idle";
 }
 
 /** Node-side reference of the same ordering rules (no creep: it has no JS
@@ -197,6 +226,7 @@ interface RefTimer {
 export class RefLoop {
   private nowMs = 0;
   private seq = 0;
+  private steps = 0; // lives as long as the loop, like the JS scheduler's counter
   private nextId = 1;
   private imm: Array<{ id: number; fn: () => void; dead: boolean }> = [];
   private timers: RefTimer[] = [];
@@ -207,16 +237,17 @@ export class RefLoop {
   now(): number {
     return this.nowMs;
   }
-  private add(fn: () => void, ms: number, every: number, raf = false, at?: number): number {
-    const t: RefTimer = { id: this.nextId++, seq: ++this.seq, at: at ?? this.nowMs + Math.max(0, ms), fn, every, dead: false, raf };
+  private add(fn: RefTimer["fn"], ms: unknown, every: number, kind: RefTimer["kind"] = "timer", at?: number): number {
+    const t: RefTimer = { id: this.nextId++, seq: ++this.seq, at: at ?? this.nowMs + delay(ms), fn, every, dead: false, kind };
     this.timers.push(t);
     return t.id;
   }
-  setTimeout(fn: () => void, ms: number): number {
+  setTimeout(fn: () => void, ms?: unknown): number {
     return this.add(fn, ms, 0);
   }
-  setInterval(fn: () => void, ms: number): number {
-    return this.add(fn, ms, Math.max(1, ms));
+  setInterval(fn: () => void, ms?: unknown): number {
+    const d = +(ms as number);
+    return this.add(fn, ms, d > 1 ? d : 1);
   }
   setImmediate(fn: () => void): number {
     const e = { id: this.nextId++, fn, dead: false };
@@ -224,16 +255,20 @@ export class RefLoop {
     return e.id;
   }
   requestAnimationFrame(fn: () => void): number {
-    return this.add(fn, 0, 0, true, (Math.floor(this.nowMs / 16) + 1) * 16);
+    return this.add(fn, 0, 0, "raf", (Math.floor(this.nowMs / 16) + 1) * 16);
+  }
+  requestIdleCallback(fn: (d: { didTimeout: boolean; timeRemaining(): number }) => void): number {
+    return this.add(fn, 0, 0, "idle", (Math.floor(this.nowMs / 16) + 1) * 16);
   }
   clear(id: number): void {
     for (const t of this.timers) if (t.id === id) t.dead = true;
     for (const e of this.imm) if (e.id === id) e.dead = true;
   }
   /** One turn. Returns null, or "drained" / "step-cap". */
-  step(horizonMs = 1e9, maxSteps = 1e5, counter = { n: 0 }): string | null {
+  step(horizonMs = 1e9, maxSteps = 1e5): string | null {
     while (this.imm.length && this.imm[0]!.dead) this.imm.shift();
     if (this.imm.length) {
+      if (++this.steps > maxSteps) return "step-cap";
       this.imm.shift()!.fn();
       return null;
     }
@@ -241,17 +276,18 @@ export class RefLoop {
     let best: RefTimer | null = null;
     for (const t of this.timers) if (best === null || t.at < best.at || (t.at === best.at && t.seq < best.seq)) best = t;
     if (best === null || best.at > horizonMs) return "drained";
-    if (++counter.n > maxSteps) return "step-cap";
+    if (++this.steps > maxSteps) return "step-cap";
     if (best.at > this.nowMs) this.nowMs = best.at;
     if (best.every > 0) {
       best.at = this.nowMs + best.every;
       best.seq = ++this.seq;
     } else best.dead = true;
-    best.fn();
+    if (best.kind === "raf") (best.fn as () => void)();
+    else if (best.kind === "idle") (best.fn as (d: unknown) => void)({ didTimeout: false, timeRemaining: () => 50 });
+    else best.fn();
     return null;
   }
   runAll(): void {
-    const c = { n: 0 };
-    while (this.step(1e9, 1e5, c) === null);
+    while (this.step(1e9, 1e5) === null);
   }
 }
