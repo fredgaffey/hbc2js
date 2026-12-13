@@ -151,6 +151,24 @@ property define — and `PutById` — a full `[[Set]]` — both print `o.k = v`)
 `ast.ts` may therefore import `src/emit/ast.ts`, `src/emit/print.ts`,
 `src/emit/origin.ts` and `src/cfg/types.ts`; a pass still may not.
 
+**Liveness module** (`src/passes/liveness.ts`, re-exported from `ast.ts`;
+landing LV1 of the liveness plan). New rung code asks liveness through it, not
+through the helpers above: `regDeadAfter(fnBody, list, i, reg)` (true only with
+a proof over every path: rest of list, continuation, loop re-entry, exception
+edges, sameFrame resume), `regDeadAfterTail` (the rest of `origin` already
+rewritten), `liveAfter` (set form), `edit(fnBody, before, after, deleted?)`
+(checker oracle, tagged violations `exposed` / `throw-live-drop` /
+`store-live` / `throw-live-deletion`, one per legacy checker so a migrating
+rung filters to what it checks today) and `uses`. No query takes an options
+bag or edge subset; internally a "dead" verdict is a branded value only the
+all-edges analysis constructs. In LV1 it is a wrapper over the helpers above
+(identical answers; `tests/gate/passes/liveness-module.test.ts` holds the edge
+table and the construct-corpus differential). A list not identity-reachable
+from `fnBody` still gets the legacy answer but is counted
+(`livenessStrayQueries`); `setLivenessStrict(true)` makes it throw
+`LivenessUnknownList`. `tests/gate/passes/liveness-ratchet.test.ts` pins the
+rung-private liveness helpers and legacy-helper imports (shrink-only).
+
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)
 
 Files under `src/passes/<name>/` may import **only**:

@@ -3573,3 +3573,6 @@ export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Ex
   return { raw: p.key, fn: p.value };
 }
 
+
+// Register liveness module (landing LV1, src/passes/liveness.ts); rungs import it from here (D12a).
+export { edit, liveAfter, LivenessUnknownList, livenessStrayQueries, regDeadAfter, regDeadAfterTail, resetLivenessStrayQueries, setLivenessStrict, uses, type LiveViolation, type LiveViolationKind } from "./liveness.ts";
