@@ -1,0 +1,16 @@
+[
+  "for-in | for-of",
+  "for-of | switch-raise",
+  "switch-raise | if-chain",
+  "if-chain | try-tail",
+  "globalthis-dead-store | call-shape",
+  "spread-rest | template-literal",
+  "hermes-internal-dead-store | optional-chain",
+  "optional-chain | object-literal",
+  "object-literal | array-literal",
+  "value-join | yield-recovery",
+  "switch-chain | arguments-form",
+  "arguments-form | literal-forms",
+  "literal-forms | try-clean",
+  "try-clean | class-recover"
+]

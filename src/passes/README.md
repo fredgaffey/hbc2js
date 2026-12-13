@@ -57,9 +57,17 @@ sidecar field on it), so it must reach the same fixed point structurally:
 `match` must return `null` on its own `rewrite`'s output, not merely on the
 original shape.
 
-Registration is one line in `src/passes/registry.ts`. Order there is explicit
-data, not import order. A rung whose output is not runnable JS (`jsx-recover`,
-D20) sets `optIn: true`: it is registered, ordered, catalogued and tested like
+Registration is one entry in `src/passes/ladder.ts`, the one ladder file:
+position (order there = run order), a mandatory one-line `why`, `spec`, and
+the rung's `after`/`before`, version `gate` (`{ minHbc?, maxHbc?, layouts? }`
+as data) and `optIn`. A pass object in `<rung>/index.ts` carries none of
+these (it says what the rung does, not where it runs); `registry.ts` derives
+`REGISTRY` from the ladder, and a late rerun is written only as
+`rerun(base, {...})`. Then `UPDATE_PASS_ORDER=1 npm test --
+tests/gate/passes/pass-order.test.ts` regenerates the flat rendering
+`tests/gate/passes/pass-order.expected`, which also checks every declared
+constraint, name and gate. A rung whose output is not runnable JS (`jsx-recover`,
+D20) sets `optIn: true` in its ladder entry: it is registered, ordered, catalogued and tested like
 any other, but `enabledPasses` drops it unless `optIn: [name]` (the CLI's
 `--jsx`) selects it — so the default pipeline, the one the equivalence gate
 executes, never runs it.

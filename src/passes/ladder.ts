@@ -198,3 +198,9 @@ export const LADDER: readonly Rung[] = [
     { pass: varNaming, spec: "passes/07 §8", after: ["expr-rebuild", "call-shape", "fn-naming"], why: "names the final tree with fn-naming's names in its collision set" },
   ]),
 ];
+
+/** Pass directories deliberately not in the ladder (code kept, planned). */
+export const UNREGISTERED: readonly { readonly dir: string; readonly why: string }[] = [
+  { dir: "string-array-decode", why: "decoder core + matcher only (spec 36 §4); registered once catalogue row R20 is confirmed (spec 36 §8, PL-06)" },
+  { dir: "gen-lowered", why: "spec 37: pure analysis + straight-line rebuild only; becomes a stage-B rung in its landing commit" },
+];
