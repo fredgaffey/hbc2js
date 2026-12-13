@@ -101,10 +101,21 @@ export function catchRegisterLiveAfterHandler(node: TryNode, ctx: PassContext): 
   const reg = node.catchRegister;
   const inHandler = new Set(blocksOf(node.handler));
   const excSuccs = (b: number): number[] => regions.filter((r) => r.bodyBlocks.has(b)).map((r) => r.handlerBlock);
+  // gen4-1214 (fixture 1151): a v<=96 generator resumes after a `yield` through
+  // its resume switch, not a CFG edge, with the register frame the matching
+  // `SaveGenerator` saved — a `finally` that yields rethrows the catch register
+  // only after resuming. The save block's resume block is a virtual successor.
+  const cfg = structured.graph.cfg;
+  const resumeSuccs = (b: number): number[] => {
+    const blk = cfg.blocks[b];
+    if (blk === undefined || blk.start < 0) return [];
+    return (cfg.generator?.suspendPoints ?? []).filter((sp) => sp.saveOffset >= blk.start && sp.saveOffset < blk.end).map((sp) => sp.resumeBlock);
+  };
   const work: number[] = [];
   for (const b of inHandler) {
     for (const e of structured.graph.blocks[b]?.succs ?? []) if (!inHandler.has(e.to)) work.push(e.to);
     for (const h of excSuccs(b)) if (!inHandler.has(h)) work.push(h);
+    for (const rb of resumeSuccs(b)) if (!inHandler.has(rb)) work.push(rb);
   }
   const seen = new Set<number>();
   while (work.length > 0) {
@@ -121,6 +132,7 @@ export function catchRegisterLiveAfterHandler(node: TryNode, ctx: PassContext): 
     }
     for (const h of excSuccs(b)) work.push(h);
     if (!killed) for (const e of structured.graph.blocks[b]?.succs ?? []) work.push(e.to);
+    if (!killed) for (const rb of resumeSuccs(b)) work.push(rb);
   }
   return false;
 }
