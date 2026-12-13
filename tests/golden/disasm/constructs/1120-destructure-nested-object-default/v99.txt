@@ -1,0 +1,109 @@
+; hbc2js disassembly of 1120-destructure-nested-object-default/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=4 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=strict,dbg,overflowed  @0x0000017c size=195
+  0000  DeclareGlobalVar     s6 "id"
+  0005  DeclareGlobalVar     s3 "g"
+  000a  DeclareGlobalVar     s5 "h"
+  000f  GetGlobalObject      r2
+  0011  LoadConstUndefined   r1
+  0013  CreateClosure        r3, r1, f1 "id"
+  0018  PutByIdStrict        r2, r3, #c0, s6 "id"
+  001e  CreateClosure        r3, r1, f2 "g"
+  0023  PutByIdStrict        r2, r3, #c1, s3 "g"
+  0029  CreateClosure        r3, r1, f3 "h"
+  002e  PutByIdStrict        r2, r3, #c2, s5 "h"
+  0034  TryGetById           r4, r2, #c0, s4 "console"
+  003a  GetByIdShort         r3, r4, #c1, s2 "log"
+  003f  GetByIdShort         r6, r2, #c2, s3 "g"
+  0044  NewObjectWithBuffer  r5, sh0(numProps=3), lit@0x0000
+  004a  NewObjectWithBuffer  r7, sh1(numProps=1), lit@0x0006
+  0050  PutOwnBySlotIdx      r5, r7, 2
+  0054  LoadConstUInt8       r0, 1
+  0057  Call3                r5, r6, r1, r0, r5
+  005d  NewArray             r6, 4
+  0061  DefineOwnInDenseArray r6, r5, 0
+  0065  GetByIdShort         r7, r2, #c2, s3 "g"
+  006a  LoadConstZero        r0
+  006c  NewObjectWithBuffer  r5, sh2(numProps=2), lit@0x000b
+  0072  Call3                r5, r7, r1, r0, r5
+  0078  DefineOwnInDenseArray r6, r5, 1
+  007c  GetByIdShort         r7, r2, #c3, s5 "h"
+  0081  NewObjectWithBuffer  r5, sh3(numProps=1), lit@0x0010
+  0087  NewObjectWithBuffer  r8, sh1(numProps=1), lit@0x0011
+  008d  PutOwnBySlotIdx      r5, r8, 0
+  0091  Call2                r5, r7, r1, r5
+  0096  DefineOwnInDenseArray r6, r5, 2
+  009a  GetByIdShort         r5, r2, #c3, s5 "h"
+  009f  NewObjectWithBuffer  r2, sh4(numProps=1), lit@0x0006
+  00a5  Call2                r2, r5, r1, r2
+  00aa  DefineOwnInDenseArray r6, r2, 3
+  00ae  GetByIdShort         r5, r6, #c4, s7 "join"
+  00b3  LoadConstString      r2, s1 "|"
+  00b7  Call2                r2, r5, r6, r2
+  00bc  Call2                r2, r3, r4, r2
+  00c1  Ret                  r2
+
+function #1 "id"  params=3 frame=1 env=0 flags=strict  @0x0000023f size=5
+  0000  LoadParam            r0, 2
+  0003  Ret                  r0
+
+function #2 "g"  params=3 frame=18 env=0 flags=strict,dbg,overflowed  @0x00000244 size=107
+  0000  LoadParam            r3, 1
+  0003  LoadParam            r4, 2
+  0006  GetByIdShort         r7, r4, #c0, s8 "p"
+  000b  LoadConstUndefined   r2
+  000d  JStrictNotEqual      L1, r7, r2
+  0011  Mov                  r7, r3
+L1:
+  0014  GetByIdShort         r6, r4, #c1, s9 "q"
+  0019  JStrictNotEqual      L2, r6, r2
+  001d  LoadConstUndefined   r6
+L2:
+  001f  GetByIdShort         r4, r4, #c2, s10 "r"
+  0024  JStrictNotEqual      L3, r4, r2
+  0028  NewObject            r4
+L3:
+  002a  GetByIdShort         r5, r4, #c0, s8 "p"
+  002f  JStrictNotEqual      L4, r5, r2
+  0033  GetGlobalObject      r4
+  0035  GetByIdShort         r4, r4, #c3, s6 "id"
+  003a  LoadConstInt         r0, -1
+  0040  LoadConstUInt8       r1, 10
+  0043  Call3                r3, r4, r2, r1, r0
+  0049  Mov                  r5, r3
+L4:
+  004c  NewArray             r4, 4
+  0050  DefineOwnInDenseArray r4, r7, 0
+  0054  DefineOwnInDenseArray r4, r6, 1
+  0058  DefineOwnInDenseArray r4, r5, 2
+  005c  DefineOwnInDenseArray r4, r3, 3
+  0060  GetByIdShort         r3, r4, #c4, s7 "join"
+  0065  Call1                r3, r3, r4
+  0069  Ret                  r3
+
+function #3 "h"  params=2 frame=14 env=0 flags=strict,dbg,overflowed  @0x000002af size=79
+  0000  LoadParam            r2, 1
+  0003  GetByIdShort         r5, r2, #c0, s9 "q"
+  0008  LoadConstUndefined   r1
+  000a  JStrictNotEqual      L1, r5, r1
+  000e  LoadConstUInt8       r5, 4
+L1:
+  0011  GetByIdShort         r2, r2, #c1, s10 "r"
+  0016  JStrictNotEqual      L2, r2, r1
+  001a  NewObject            r2
+L2:
+  001c  GetByIdShort         r4, r2, #c2, s8 "p"
+  0021  JStrictNotEqual      L3, r4, r1
+  0025  LoadConstUInt8       r4, 5
+L3:
+  0028  GetByIdShort         r2, r2, #c0, s9 "q"
+  002d  JStrictNotEqual      L4, r2, r1
+  0031  LoadConstUInt8       r2, 6
+L4:
+  0034  NewArray             r3, 3
+  0038  DefineOwnInDenseArray r3, r5, 0
+  003c  DefineOwnInDenseArray r3, r4, 1
+  0040  DefineOwnInDenseArray r3, r2, 2
+  0044  GetByIdShort         r2, r3, #c3, s7 "join"
+  0049  Call1                r2, r2, r3
+  004d  Ret                  r2
