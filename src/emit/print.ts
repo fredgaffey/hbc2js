@@ -374,6 +374,11 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
         // `(function _fn3() {...})(a, b)` once closure-inline, spec 32, put
         // it there) would parse as a declaration or a block, silently
         // dropping the call: parenthesise the whole expression.
+        const inc = s.expr.k === "assign" ? incDecUpdate(s.expr.target, s.expr.value) : null;
+        if (inc !== null) {
+          out.push(inc.operand === inc.name ? `${p}${inc.op}${inc.name};` : `${p}${inc.name} = ${inc.operand}; ${inc.op}${inc.name};`);
+          return;
+        }
         const text = expr(s.expr, 0);
         out.push(/^(?:async\s+)?function\b|^\{/.test(text) ? `${p}(${text});` : `${p}${text};`);
       }
@@ -382,8 +387,16 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
       if (s.names.length === 0) return;
       out.push(`${p}${s.kind} ${s.names.join(", ")};`);
       return;
-    case "init":
+    case "init": {
+      // incdec-1213: `let t = X; ++t;` (never for `const`, nor `let x = x`).
+      const inc = s.kind === "const" ? null : incDecUpdate({ k: "ident", name: s.name }, s.value);
+      if (inc !== null && inc.operand !== inc.name) {
+        out.push(`${p}${s.kind} ${s.name} = ${inc.operand}; ${inc.op}${s.name};`);
+        return;
+      }
       out.push(`${p}${s.kind} ${s.name} = ${expr(s.value, ASSIGNMENT)};`);
+      return;
+    }
       return;
     case "if": {
       out.push(`${p}if (${expr(s.test, 0)}) {`);
@@ -500,6 +513,26 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
   }
 }
 
+/**
+ * incdec-1213 (docs/specs/05-emitter.md): `target = value` where `value` is
+ * the `Inc`/`Dec` lowering's marked `typeof X === "bigint" ? X ± 1n : +X ± 1`
+ * and both `target` and `X` are plain identifiers. Prefix `++`/`--` on a
+ * binding is exactly ToNumeric then ±1 (Number or BigInt) stored back, so
+ * `target = X; ++target` is that assignment, and it is the source form
+ * hermesc compiles to the single opcode. Any other shape (a pass rewrote
+ * an operand, a member target) keeps printing the expansion.
+ */
+function incDecUpdate(target: Expr, value: Expr): { readonly name: string; readonly operand: string; readonly op: "++" | "--" } | null {
+  if (target.k !== "ident" || value.k !== "cond" || value.incdec === undefined) return null;
+  const sign = value.incdec === "++" ? "+" : "-";
+  const { test: t, then: a, else: b } = value;
+  if (t.k !== "bin" || t.op !== "===" || t.left.k !== "unary" || t.left.op !== "typeof " || t.left.arg.k !== "ident" || t.right.k !== "lit" || t.right.text !== '"bigint"') return null;
+  const x = t.left.arg.name;
+  if (a.k !== "bin" || a.op !== sign || a.left.k !== "ident" || a.left.name !== x || a.right.k !== "lit" || a.right.text !== "1n") return null;
+  if (b.k !== "bin" || b.op !== sign || b.left.k !== "unary" || b.left.op !== "+" || b.left.arg.k !== "ident" || b.left.arg.name !== x || b.right.k !== "lit" || b.right.text !== "1") return null;
+  return { name: target.name, operand: x, op: value.incdec };
+}
+
 /** Renders `e`, parenthesised when its precedence is below `min`. */
 export function expr(e: Expr, min: number): string {
   const text = render(e);
@@ -608,8 +641,11 @@ function render(e: Expr): string {
       const sep = (e.op === "-" && inner.startsWith("-")) || (e.op === "+" && inner.startsWith("+")) ? " " : "";
       return `${e.op}${sep}${inner}`;
     }
-    case "assign":
+    case "assign": {
+      const inc = incDecUpdate(e.target, e.value);
+      if (inc !== null) return inc.operand === inc.name ? `${inc.op}${inc.name}` : `(${inc.name} = ${inc.operand}, ${inc.op}${inc.name})`;
       return `${expr(e.target, MEMBER)} = ${expr(e.value, ASSIGNMENT)}`;
+    }
     case "yield": // F25-1
       return e.arg === null ? (e.delegate ? "yield*" : "yield") : `yield${e.delegate ? "*" : ""} ${expr(e.arg, ASSIGNMENT)}`;
     case "await": // F25-1

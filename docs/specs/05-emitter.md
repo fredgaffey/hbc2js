@@ -167,6 +167,24 @@ stage-B pass.
 `n`, from spec 01 §3.6's two's-complement decoder. `46-bigint-arithmetic` has 6
 entries at v94/v98/v99 and is the test.
 
+**`Inc`/`Dec`** (incdec-1213). The opcode is ToNumeric then ±1 by Number or
+BigInt arithmetic. The tree keeps it as the expansion
+`typeof X === "bigint" ? X ± 1n : +X ± 1`, so passes see an ordinary
+conditional that reads `X`. The node carries an `incdec` mark, and the printer
+renders an assignment or `let`/`var` init of a marked, still-intact expansion
+to identifiers as prefix `++`/`--` on the binding: `++x` when target and
+operand are the same, `t = x; ++t` (`let t = x; ++t`) as a statement, and
+`(t = x, ++t)` inside an expression such as a `for` update. Prefix `++` on a
+binding is exactly that spec operation stored back. The point is the
+round trip: hermesc compiles the expansion to a `TypeOf`, a branch and the
+constants `1n`/`"bigint"`, but compiles the prefix form back to one `Inc`
+(fixture `920-inc-bigint-guard`; cause A of `docs/e2e/ROUNDTRIP-RESIDUAL-1213.md`).
+A `const` init, a member target, or a result folded into a larger expression
+has no binding to update, so it keeps the expansion. The same applies to
+`ToNumeric` feeding a postfix `x++`, which is left for a follow-up. Tests:
+`tests/gate/emit/incdec-1213.test.ts` and cause A in
+`tests/gate/emit/rtclass-1213-residual.test.ts`.
+
 **Literal buffers** (HBC-FORMAT §6). `NewArrayWithBuffer[Long] dst, sizeHint,
 numElems, bufIdx` → an array literal built from `readLiterals(arrayBuffer,
 bufIdx, numElems)`. For v≤96 `NewObjectWithBuffer` carries key- and value-buffer
