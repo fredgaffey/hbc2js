@@ -1255,7 +1255,11 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterBegin"), [RG(insn, 1)])));
       setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
-      setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
+      // The VM writes operand 1 (source/next) first and the iterator last
+      // ("in case it is the same register"); from HBC 98 hermesc emits
+      // `IteratorBegin rN, rN` when the next method is dead (`var [] = it`),
+      // so the iterator must be what survives. Fixture 1155.
+      if (V(insn, 1) !== V(insn, 0)) setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
     case "IteratorNext": {
@@ -1263,7 +1267,8 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterNext"), [RG(insn, 1), RG(insn, 2)])));
       setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
-      setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
+      // Same write order as IteratorBegin: the value (operand 0) is written last.
+      if (V(insn, 1) !== V(insn, 0)) setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
     case "IteratorClose":
