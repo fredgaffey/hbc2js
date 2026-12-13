@@ -99,11 +99,13 @@ test("ctor-this: 76-class-fields-private keeps the documented private-field resi
   // The seeded fold is not enough for `private-fields` here: the `#name`
   // symbols live in module environment slots and the accessors copy them into
   // a register first. Neither is a shape that rung recognises, so the accesses
-  // stay symbol-keyed -- pinned so the day it changes is a deliberate one.
+  // stay helper calls -- pinned so the day it changes is a deliberate one.
+  // privwm-1213: a private name is a WeakMap (`__hbc_privName`) and the
+  // install `__hbc_privAdd(this, ...)`; was a Symbol and a defineProperty.
   for (const version of ["v98", "v99"] as const) {
     const on = js("76-class-fields-private", version);
-    assert.match(on, /Object\.defineProperty\(this, \w+, \{value:/);
-    assert.match(on, /Symbol\("#reading"\)/);
+    assert.match(on, /__hbc_privAdd\(this, \w+, /);
+    assert.match(on, /__hbc_privName\("#reading"\)/);
     assert.doesNotMatch(on, /this\.#reading/);
   }
 });

@@ -71,13 +71,13 @@ export function ctorShape(body: readonly Stmt[]): string {
   return s.k;
 }
 
-/** `Symbol("#name")` anywhere in the statement list that holds the class. */
+/** `__hbc_privName("#name")` anywhere in the statement list that holds the class. */
 export function hasPrivateNames(list: readonly Stmt[]): boolean {
   let found = false;
   walk(list, {
     expr: (e) => {
       if (e.k !== "call" || e.args.length !== 1) return;
-      if (e.callee.k !== "ident" || e.callee.name !== "Symbol") return;
+      if (e.callee.k !== "ident" || e.callee.name !== "__hbc_privName") return;
       const a = e.args[0]!;
       if (a.k === "lit" && a.text.startsWith('"#')) found = true;
     },

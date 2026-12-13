@@ -76,8 +76,9 @@ for (const version of ["v98", "v99"] as const) {
   test(`private methods: ${TWIN} ${version} -- a method read as a value refuses the class`, () => {
     const on = twinJs(version, "on");
     assert.match(on, /\/\/ fn#\d+ "#bump"/);
-    assert.match(on, /Symbol\("#n"\)/);
-    assert.match(on, /Symbol\("Counter"\)/);
+    // privwm-1213: private names are WeakMaps (`__hbc_privName`), were Symbols.
+    assert.match(on, /__hbc_privName\("#n"\)/);
+    assert.match(on, /__hbc_privName\("Counter"\)/);
   });
 }
 

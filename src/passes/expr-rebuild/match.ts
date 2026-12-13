@@ -8,7 +8,7 @@
 // from `before` alone (it gets no access to this match's `data`) and so unit
 // tests can assert the exact refuse reason without going through the driver.
 import type { Expr, IdentUses, Stmt } from "../ast.ts";
-import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised, propParts, exprChildren } from "../ast.ts";
+import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isHelperCall, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised, propParts, exprChildren } from "../ast.ts";
 import { rewrite } from "./rewrite.ts";
 import { anyPassThroughBetween, nextRelevant, stmtInterest } from "./stmt-index.ts";
 
@@ -29,7 +29,7 @@ export interface ExprRebuildSite {
 
 export type ExprRebuildMatch = Match<readonly Stmt[], ExprRebuildSite>;
 
-export type RefuseReason = "not-dead" | "impure-move" | "input-clobbered" | "use-under-control-flow" | "two-reads" | "protocol-name" | "generator-frame" | "loop-variant-input" | "env-slot-order";
+export type RefuseReason = "not-dead" | "impure-move" | "input-clobbered" | "use-under-control-flow" | "two-reads" | "protocol-name" | "generator-frame" | "loop-variant-input" | "env-slot-order" | "private-install";
 
 export type ClassifyResult = { readonly ok: true; readonly rule: ExprRebuildRule; readonly j: number } | { readonly ok: false; readonly reason: RefuseReason };
 
@@ -756,6 +756,14 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
     }
     const loopGuard = loopTestGuard(list[j]!, value, reg);
     if (loopGuard !== null) return { ok: false, reason: loopGuard };
+    // privwm-1213: a private-field install (`__hbc_privAdd(this, name, v)`,
+    // `AddOwnPrivateBySym`) keeps its value in a register, as the old
+    // `Object.defineProperty(this, sym, {value: r, ...})` spelling did by
+    // reading `Object` first: private-fields lifts or rewrites the install
+    // as one unit (`#x = v` / `this.#x = r`) and inline-new matches the
+    // `new` in its own statement. Refusing is always sound.
+    const consumer = topLevelExprOf(list[j]!);
+    if (consumer !== null && isHelperCall(consumer, "__hbc_privAdd")) return { ok: false, reason: "private-install" };
     if (isPure(value)) {
       const inputs = namesReadBy(value);
       // docs/BUGS.md 2026-09-01 "captured-variable declaration order" row:

@@ -622,6 +622,47 @@ polyfill: `#e = new r3();` with `r3` a constructor register, so every
 construction threw. Fixture 480-private-field-ctor-local-init,
 `tests/gate/passes/private-fields.test.ts` ("lift rule").
 
+### 1.7.3 Private-name representation (privwm-1213, landed 2026-12-13)
+
+**Problem.** `src/emit/lower.ts` lowered a private name to a `Symbol` and its
+field/brand to a symbol-keyed own property. Where `private-fields` does not
+fold the class back to `#x` that differs from the VM: a Proxy's traps run and
+`#x in proxy` is true (VM: false, a TypeError on access, no trap), a frozen
+object returned from a base constructor cannot be stamped (VM: it can), and
+`Object.getOwnPropertySymbols`/`Reflect.ownKeys` list the field (VM: hidden).
+Fixtures 790-792, `tests/gate/emit/privwm-1213.test.ts`.
+
+**Choice.** One `WeakMap` per private name, through five helpers:
+`CreatePrivateName` -> `__hbc_privName("#x")` (a WeakMap carrying
+`description`, which `private-fields` reads as the name; a method brand keeps
+its class-name description), `AddOwnPrivateBySym` -> `__hbc_privAdd(obj,
+name, value)` (TypeError if already present), `Get`/`PutOwnPrivateBySym` ->
+`__hbc_privGet`/`__hbc_privSet` (TypeError on a primitive base or a missing
+entry), `PrivateIsIn` -> `__hbc_privIn(obj, name)` (TypeError on a primitive,
+else `WeakMap.has`). Argument positions match the old shapes (`[obj, key,
+value]`), so `private-fields` swaps its four shape recognisers
+(`privateSymbolName`, `brandSymbolName`, `hasOwnCall`, the install matcher)
+and nothing else. The folded `#x` output is unchanged.
+
+**Rejected.** Keeping symbols and patching each divergence (a Proxy check in
+every helper, `Object.isExtensible` workarounds): reflection can never be
+hidden for a real property, so only a side table is faithful.
+
+**Interactions (closed at landing).** The install is now a call with a plain
+identifier callee, where `Object.defineProperty`'s member callee used to stop
+`expr-rebuild` R1a from folding a single-use value into it
+(`__hbc_privAdd(this, r4, new r2())`); `inline-new`'s lock-step comparison then
+no longer matched the caller's copy (fixture 680, R-IN2). `expr-rebuild` now
+refuses that site (`private-install`: a value consumed by a `__hbc_privAdd`
+stays in its register, as before). And in fixture 480 the brand-test store
+`let rT = __hbc_privIn(this, r); if (rT) {throw}` is no longer renamed away
+from a register name, so `private-fields`' checker (`droppedBrandStoreLive`)
+counted the deleted guard's own read of `rT` as live. The checker now asks
+liveness from after that guard when the fold deleted the guard too and its arm
+does not mention `rT` -- the matcher's own `deadAfter(stmts, i + 2, ...)`;
+every other read still counts. Fold count on the construct fixtures is
+unchanged: 77 unfolded names, 402 `#name` tokens (v98/v99, passes on).
+
 ### 1.8 Corpus reach
 
 `tests/fixtures/bundles/rn-template-0.72/index.android.hbc` is v94 (layout C), so it has

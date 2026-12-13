@@ -1,10 +1,11 @@
 // private-fields matcher -- docs/specs/passes/24-class-recover.md's private-name
 // follow-up, catalogue row 20 (see LOWERING-CATALOGUE.md). `src/emit/lower.ts`'s
-// "private names" block lowers every private-name opcode into a *symbol*-keyed
-// shape (`CreatePrivateName` -> `Symbol("#x")`, `AddOwnPrivateBySym` ->
-// `Object.defineProperty(obj, sym, {value, writable:true, ...})`,
-// `Get/PutOwnPrivateBySym` -> `obj[sym]`, `PrivateIsIn` ->
-// `Reflect.getOwnPropertyDescriptor(obj, sym) !== undefined`) so the pipeline stays
+// "private names" block lowers every private-name opcode into a WeakMap-per-
+// name helper shape (privwm-1213; `CreatePrivateName` -> `__hbc_privName("#x")`,
+// `AddOwnPrivateBySym` -> `__hbc_privAdd(obj, name, value)`,
+// `Get/PutOwnPrivateBySym` -> `__hbc_privGet(obj, name)` /
+// `__hbc_privSet(obj, name, value)`, `PrivateIsIn` ->
+// `__hbc_privIn(obj, name)`) so the pipeline stays
 // behaviour-preserving even where no later rung recognises the shape. This
 // rung runs after `class-recover` has already raised the `CreateBaseClass`/
 // `CreateDerivedClass` group into a `class` node (F24-1) and folds every
@@ -47,10 +48,10 @@ function isIdent(e: Expr): e is Ident {
   return e.k === "ident";
 }
 
-/** `Symbol("#name")` -- the exact shape `CreatePrivateName` lowers to. Returns
- *  the raw name (`"#balance"`, `#` included) or `null`. */
+/** `__hbc_privName("#name")` -- the exact shape `CreatePrivateName` lowers
+ *  to. Returns the raw name (`"#balance"`, `#` included) or `null`. */
 function privateSymbolName(e: Expr): string | null {
-  if (e.k !== "call" || e.callee.k !== "ident" || e.callee.name !== "Symbol" || e.args.length !== 1) return null;
+  if (!isHelperCall(e, "__hbc_privName") || e.args.length !== 1) return null;
   const a = e.args[0]!;
   if (a.k !== "lit" || a.text.length < 4 || a.text[0] !== '"' || a.text[1] !== "#" || a.text[a.text.length - 1] !== '"') return null;
   return a.text.slice(1, -1);
@@ -158,50 +159,19 @@ function privateAccessCall(e: Expr): readonly Expr[] | null {
   return null;
 }
 
-/** `Object.<name>(...)`, the emitter's own spelling (non-computed member on
- *  a bare `Object` ident). */
-function objectCall(e: Expr, name: string): readonly Expr[] | null {
-  if (e.k !== "call" || e.callee.k !== "member" || e.callee.computed) return null;
-  if (e.callee.obj.k !== "ident" || e.callee.obj.name !== "Object") return null;
-  const p = e.callee.prop;
-  return p.k === "lit" && p.text === name ? e.args : null;
-}
-
-/** `Reflect.getOwnPropertyDescriptor(obj, key) !== undefined` --
- *  `privateIsIn()` in `src/emit/lower.ts`, `PrivateIsIn`'s lowering (a
- *  primitive `obj` throws, as `#x in obj` does; review-1109-2). */
+/** `__hbc_privIn(obj, name)` -- `PrivateIsIn`'s lowering (a primitive `obj`
+ *  throws, as `#x in obj` does; review-1109-2). Returns `[obj, name]`. */
 export function hasOwnCall(e: Expr): readonly Expr[] | null {
-  if (e.k !== "bin" || e.op !== "!==" || !((e.right.k === "lit" && e.right.text === "undefined") || (e.right.k === "ident" && e.right.name === "undefined"))) return null;
-  const c = e.left;
-  if (c.k !== "call" || c.callee.k !== "member" || c.callee.computed || c.callee.prop.k !== "lit" || c.callee.prop.text !== "getOwnPropertyDescriptor") return null;
-  return c.callee.obj.k === "ident" && c.callee.obj.name === "Reflect" && c.args.length === 2 ? c.args : null;
+  return isHelperCall(e, "__hbc_privIn") && e.args.length === 2 ? e.args : null;
 }
 
-/** `AddOwnPrivateBySym`'s exact descriptor (`defineProperty()` in
- *  `src/emit/lower.ts`): `{value, writable:true, enumerable:false,
- *  configurable:false}`, in that order, nothing else -- an ordinary
- *  (non-private) instance install never has this exact shape (a class
- *  member's descriptor is `enumerable:false, configurable:true`, spec 24
- *  section 3.1's `readDescriptor`). */
-function isTrue(e: Expr): boolean {
-  return e.k === "lit" && e.text === "true";
-}
-function isFalse(e: Expr): boolean {
-  return e.k === "lit" && e.text === "false";
+/** `__hbc_privAdd(obj, name, value)` -- `AddOwnPrivateBySym`'s lowering (the
+ *  field's declare-and-initialise). Returns `[obj, name, value]`. */
+function privateInstall(e: Expr): readonly Expr[] | null {
+  return isHelperCall(e, "__hbc_privAdd") && e.args.length === 3 ? e.args : null;
 }
 function privateInstallValue(args: readonly Expr[]): Expr | null {
-  if (args.length !== 3) return null;
-  const desc = args[2]!;
-  if (desc.k !== "object" || desc.props.length !== 4) return null;
-  const props = desc.props;
-  if (props.some((p) => "k" in p)) return null;
-  const named = props as readonly { readonly key: string; readonly computed: boolean; readonly value: Expr }[];
-  if (named.some((p) => p.computed)) return null;
-  const byKey = new Map(named.map((p) => [p.key, p.value] as const));
-  if (byKey.size !== 4) return null;
-  const value = byKey.get("value");
-  if (value === undefined || !isTrue(byKey.get("writable")!) || !isFalse(byKey.get("enumerable")!) || !isFalse(byKey.get("configurable")!)) return null;
-  return value;
+  return args.length === 3 ? args[2]! : null;
 }
 
 interface FoldOutcome {
@@ -370,7 +340,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
           return;
         }
         if (allowInstall) {
-          const defineArgs = objectCall(n, "defineProperty");
+          const defineArgs = privateInstall(n);
           if (defineArgs !== null && defineArgs.length === 3 && isIdent(defineArgs[1]!) && aliases.has((defineArgs[1] as Ident).name) && isThisArg(defineArgs[0]!, regs)) {
             const value = privateInstallValue(defineArgs);
             if (value !== null) {
@@ -452,7 +422,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
     const assignTarget = s.k === "expr" && s.expr.k === "assign" && store !== null ? s.expr.target : null;
     if (s.k === "expr") {
       if (allowInstall) {
-        const defineArgs = objectCall(s.expr, "defineProperty");
+        const defineArgs = privateInstall(s.expr);
         if (defineArgs !== null && defineArgs.length === 3 && isIdent(defineArgs[1]!) && aliases.has((defineArgs[1] as Ident).name) && isThisArg(defineArgs[0]!, regs) && privateInstallValue(defineArgs) !== null) {
           processExpr(s.expr, aliases, regs, assignTarget); // records initExpr/installs, consumes the key
           installStmt = s; // kept as a placeholder; `liftable` below decides lift vs `this.#x = v`
@@ -649,7 +619,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
       const t = stmts[j]!;
       if (t.k === "decl") continue;
       if (t.k === "expr") {
-        const defineArgs = objectCall(t.expr, "defineProperty");
+        const defineArgs = privateInstall(t.expr);
         if (defineArgs !== null && defineArgs.length === 3 && isIdent(defineArgs[1]!) && aliases.has(defineArgs[1].name) && isThisArg(defineArgs[0]!, regs) && privateInstallValue(defineArgs) !== null) return true;
       }
       const store = simpleStore(t);
@@ -840,7 +810,7 @@ function liftable(stmts: readonly Stmt[], install: Stmt, init: Expr, ctor: reado
       if (t.k === "expr" && isSuperCall(t.expr)) return true;
       if (store !== null && inertValue(store.value)) continue;
       if (t.k === "expr") {
-        const args = objectCall(t.expr, "defineProperty");
+        const args = privateInstall(t.expr);
         const value = args !== null && args.length === 3 && isIdent(args[1]!) ? privateInstallValue(args) : null;
         if (value !== null && inertValue(value)) continue;
       }

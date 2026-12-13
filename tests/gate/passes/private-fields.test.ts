@@ -52,13 +52,13 @@ for (const version of ["v98", "v99"] as const) {
     assert.match(on, /\.#balance\b/);
     assert.match(on, /\.#history\b/);
     // ...and the symbol-keyed lowering of those two names is gone.
-    assert.doesNotMatch(on, /Symbol\("#balance"\)/);
-    assert.doesNotMatch(on, /Symbol\("#history"\)/);
+    assert.doesNotMatch(on, /__hbc_privName\("#balance"\)/);
+    assert.doesNotMatch(on, /__hbc_privName\("#history"\)/);
     // The private *method* `#record` and its `PrivateIsIn` brand check are
     // not folded by this rung (it owns field declarations and field
-    // accesses only); the class brand symbol survives as a Symbol, which is
+    // accesses only); the class brand survives as a `__hbc_privName` WeakMap, which is
     // exactly the shape the checker's "no new free name" obligation allows.
-    assert.match(on, /Symbol\("BankAccount"\)/);
+    assert.match(on, /__hbc_privName\("BankAccount"\)/);
     // Regression (this landing): dropping an alias store in its `k:"init"`
     // spelling must not take the register's declaration with it while a
     // later statement still assigns it -- `withdraw`'s `r0` is reassigned to
@@ -74,7 +74,7 @@ for (const version of ["v98", "v99"] as const) {
 test("private-fields: --passes=none reproduces the M4 baseline (PL-05)", () => {
   for (const version of ["v98", "v99"] as const) {
     const code = js(version, "none");
-    assert.match(code, /Symbol\("#balance"\)/);
+    assert.match(code, /__hbc_privName\("#balance"\)/);
     assert.doesNotMatch(code, /\.#balance\b/);
   }
 });
@@ -83,10 +83,10 @@ test("private-fields: --passes=none reproduces the M4 baseline (PL-05)", () => {
 // exercise `foldAll` directly so the *positive* path (a genuinely safe
 // install, one that targets literal `this`) has coverage even though no
 // committed fixture's constructor shape can reach it today.
-const sym = (n: string) => ({ k: "call", callee: { k: "ident", name: "Symbol" }, args: [{ k: "lit", text: `"${n}"` }] });
+const sym = (n: string) => ({ k: "call", callee: { k: "ident", name: "__hbc_privName" }, args: [{ k: "lit", text: `"${n}"` }] });
 const install = (obj: Any, key: string, value: Any) => ({
   k: "expr",
-  expr: { k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "defineProperty" }, computed: false }, args: [obj, { k: "ident", name: key }, { k: "object", props: [{ key: "value", computed: false, value }, { key: "writable", computed: false, value: { k: "lit", text: "true" } }, { key: "enumerable", computed: false, value: { k: "lit", text: "false" } }, { key: "configurable", computed: false, value: { k: "lit", text: "false" } }] }] },
+  expr: { k: "call", callee: { k: "ident", name: "__hbc_privAdd" }, args: [obj, { k: "ident", name: key }, value] },
 });
 const THIS: Any = { k: "this" };
 
@@ -118,7 +118,7 @@ test("private-fields: folds a private field whose install targets literal `this`
   assert.deepEqual(folded, ["#x"]);
   const printed = JSON.stringify(after);
   assert.ok(printed.includes('"kind":"field"') && printed.includes('"text":"#x"'), "expected a #x field member");
-  assert.ok(!printed.includes("Symbol"), "the Symbol( declaration should be gone");
+  assert.ok(!printed.includes("__hbc_privName"), "the Symbol( declaration should be gone");
 });
 
 test("private-fields: refuses when the install targets something other than `this` (a stand-in object, class-recover's own constructor shape)", async () => {
@@ -220,7 +220,7 @@ test("private-fields: follows one register hop into the env slot the class reads
   assert.deepEqual(folded, ["#x"]);
   const printed = JSON.stringify(after);
   assert.ok(printed.includes('"kind":"field"') && printed.includes('"text":"#x"'), "expected a #x field member");
-  assert.ok(!printed.includes("Symbol"), "the Symbol( creation should be gone");
+  assert.ok(!printed.includes("__hbc_privName"), "the Symbol( creation should be gone");
   assert.ok(!printed.includes('"r5"'), "the register the symbol passed through should be gone");
 });
 
@@ -265,7 +265,7 @@ for (const version of ["v98", "v99"] as const) {
     // `diff:GetOwnPrivateBySym/GetByVal`", inline-new-3) the copy is rebuilt as
     // `new B(7)`, nothing outside the class names the symbol, and #x folds.
     // The refusal itself stays pinned by fixture 95.
-    assert.doesNotMatch(code, /Symbol\("#x"\)/);
+    assert.doesNotMatch(code, /__hbc_privName\("#x"\)/);
     assert.match(code, /#x = 1;/);
     assert.match(code, /= new \w+\(7\);/);
     assert.doesNotMatch(code, /could not decompile/);
@@ -290,7 +290,7 @@ test("private-fields R-PF1 def-use: a register reused for an unrelated value aft
   assert.deepEqual(folded, ["#x"]);
   const printed = JSON.stringify(after);
   assert.ok(printed.includes('"kind":"field"'), "expected a #x field member");
-  assert.equal(printed.includes('"Symbol"'), false, "the Symbol() creation must be gone");
+  assert.equal(printed.includes('"__hbc_privName"'), false, "the Symbol() creation must be gone");
   assert.ok(printed.includes('{"k":"decl","kind":"let","names":["r5"]}'), "the recycled register must keep a declaration");
 });
 
@@ -325,14 +325,14 @@ for (const version of ["v98", "v99"] as const) {
   for (const [fixture, name] of [["90-inlined-new", "#balance"], ["94-private-field-register-reuse", "#n"]] as const) {
     test(`private-fields R-PF1 def-use: ${fixture} ${version} folds ${name} after inline-new (recycled register is not an escape)`, () => {
       const on = fixtureJs(fixture, version, "on");
-      assert.doesNotMatch(on, /Symbol\("#/, `${name} must fold`);
+      assert.doesNotMatch(on, /__hbc_privName\("#/, `${name} must fold`);
       assert.match(on, new RegExp(`${name}( = \\w+)?;`));
       assert.match(on, new RegExp(`this\\.${name}`));
     });
   }
   test(`private-fields R-PF1 def-use: 95-private-field-inlined-escape ${version} still refuses #open (a foreign install the symbol's store reaches)`, () => {
     const on = fixtureJs("95-private-field-inlined-escape", version, "on");
-    assert.match(on, /Symbol\("#open"\)/);
+    assert.match(on, /__hbc_privName\("#open"\)/);
     assert.doesNotMatch(on, /#open = false/);
     assert.doesNotMatch(on, /could not decompile/);
   });
@@ -424,8 +424,8 @@ test("private-fields lift rule: an install becomes a field initialiser only when
     k: "expr",
     expr: {
       k: "call",
-      callee: { k: "member", obj: id("Object"), prop: lit("defineProperty"), computed: false },
-      args: [{ k: "this" }, id("_e0_0"), { k: "object", props: [["value", value], ["writable", lit("true")], ["enumerable", lit("false")], ["configurable", lit("false")]].map(([key, v]) => ({ key, computed: false, value: v })) }],
+      callee: id("__hbc_privAdd"),
+      args: [{ k: "this" }, id("_e0_0"), value],
     },
   });
   const effect: Any = { k: "expr", expr: { k: "call", callee: id("f"), args: [] } };
@@ -461,13 +461,13 @@ test("private-fields lift rule: an install becomes a field initialiser only when
   // ...also from inside a labelled block, behind another field's guard.
   const guard: Any = {
     k: "if",
-    test: { k: "bin", op: "!==", left: { k: "call", callee: { k: "member", obj: id("Reflect"), prop: lit("getOwnPropertyDescriptor"), computed: false }, args: [{ k: "this" }, id("_e0_9")] }, right: lit("undefined") },
+    test: { k: "call", callee: id("__hbc_privIn"), args: [{ k: "this" }, id("_e0_9")] },
     then: [{ k: "expr", expr: { k: "call", callee: id("__hbc_b_throwTypeError"), args: [lit('"Cannot initialize private field twice."')] } }],
     else: [],
   };
   out = run([guard, { k: "labeled", label: "L0", body: [setReg("r2", lit("0")), install(lit("1")), { k: "break", label: "L0" }] }]);
   assert.deepEqual(out.initExpr, lit("1"));
-  assert.doesNotMatch(JSON.stringify(out.body), /defineProperty/, "the nested install is removed with the lift");
+  assert.doesNotMatch(JSON.stringify(out.body), /__hbc_privAdd/, "the nested install is removed with the lift");
   // ...but not from under an `if`.
   out = run([{ k: "if", test: id("c"), then: [install(lit("1"))], else: [] }]);
   assert.deepEqual(out.initExpr, id("undefined"));
@@ -487,7 +487,7 @@ test("private-fields lift rule: an install becomes a field initialiser only when
 for (const version of ["v98", "v99"] as const) {
   test(`private-fields comma copy: 680-private-field-comma-copy ${version} folds #fallback read inside \`??\``, () => {
     const on = fixtureJs("680-private-field-comma-copy", version, "on");
-    assert.doesNotMatch(on, /Symbol\("#fallback"\)/, "#fallback must fold");
+    assert.doesNotMatch(on, /__hbc_privName\("#fallback"\)/, "#fallback must fold");
     assert.doesNotMatch(on, /\(r\w+ = _e\d+_\d+, /, "the comma copy must be gone");
     assert.match(on, /\?\? \w+\.#fallback/);
   });

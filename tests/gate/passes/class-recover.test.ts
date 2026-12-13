@@ -153,11 +153,13 @@ test("baseline negative R-C1: fixture 36's object-literal accessors are enumerab
   }
 });
 
-test("baseline negative R-C6: fixture 35 lowers private fields to Symbols installed on the instance", () => {
+test("baseline negative R-C6: fixture 35 lowers private fields to WeakMap private names installed on the instance", () => {
+  // privwm-1213: one WeakMap per private name (spec 24 section 1.7.3), was a
+  // Symbol-keyed non-configurable own property.
   for (const version of CLASS_VERSIONS) {
     const base = js("35-class-private-fields", version, "none");
-    assert.match(base, /Symbol\("#balance"\)/, `${version}`);
-    assert.match(base, /writable: true, enumerable: false, configurable: false/, `${version}: an instance install, not a class-body member`);
+    assert.match(base, /__hbc_privName\("#balance"\)/, `${version}`);
+    assert.match(base, /__hbc_privAdd\(r\d+, r\d+, r\d+\)/, `${version}: an instance install, not a class-body member`);
   }
 });
 
@@ -283,8 +285,10 @@ test("class-recover refuses the object-literal accessors and the private-field i
     // what folds this shape into real `#name` syntax under the default
     // pipeline (see tests/gate/passes/private-fields.test.ts).
     const on = decompile(readFileSync(join(CONSTRUCTS, "35-class-private-fields", `${version}.hbc`)), { resolveV98Ambiguity: true, passes: { skip: ["private-fields"] } }).code;
-    assert.match(on, /Symbol\("#balance"\)/, `${version}: R-C6`);
-    assert.match(on, /writable: true, enumerable: false, configurable: false/, `${version}: R-C6`);
+    // privwm-1213: the install is a `__hbc_privAdd` call (was a Symbol-keyed
+    // `Object.defineProperty`); it stays in the constructor body.
+    assert.match(on, /__hbc_privName\("#balance"\)/, `${version}: R-C6`);
+    assert.match(on, /__hbc_privAdd\(this, /, `${version}: R-C6`);
   }
 });
 

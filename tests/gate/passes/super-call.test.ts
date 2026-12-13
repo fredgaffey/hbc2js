@@ -597,8 +597,9 @@ for (const version of ["v98", "v99"] as const) {
     // The stand-in is gone: both the brand check and the `#x` install now
     // address the literal `this`, which is the receiver `private-fields`
     // (row 20) needs before it can fold anything here.
-    assert.match(ctor, /Reflect\.getOwnPropertyDescriptor\(this,/);
-    assert.match(ctor, /Object\.defineProperty\(this,/);
+    // privwm-1213: brand check and install are the WeakMap helpers.
+    assert.match(ctor, /__hbc_privIn\(this,/);
+    assert.match(ctor, /__hbc_privAdd\(this,/);
     assert.match(ctor, /\bthis\.y = /);
     // The brand-check store is demoted to its bare call (or, after reg-split
     // gives the dead register its own web, a store into that fresh local),

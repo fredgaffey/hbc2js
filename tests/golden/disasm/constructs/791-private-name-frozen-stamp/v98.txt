@@ -1,0 +1,319 @@
+; hbc2js disassembly of 791-private-name-frozen-stamp/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=13 strings=39 globalCodeIndex=0
+function #0 "global"  params=1 frame=16 env=0 flags=dbg,overflowed  @0x0000033c size=327
+  0000  CreateFunctionEnvironment r1, 4
+  0003  DeclareGlobalVar     s31 "attempt"
+  0008  DeclareGlobalVar     s20 "frozen"
+  000d  DeclareGlobalVar     s19 "sealed"
+  0012  DeclareGlobalVar     s32 "closed"
+  0017  GetGlobalObject      r2
+  0019  LoadConstUndefined   r0
+  001b  CreateClosure        r3, r0, f1 "attempt"
+  0020  PutByIdLoose         r2, r3, #c0, s31 "attempt"
+  0026  CreateBaseClass      r4, r3, r0, 2
+  002c  CreatePrivateName    r3, s28 "#x"
+  0032  StoreToEnvironment   r1, 1, r3
+  0036  CreatePrivateName    r3, s23 "Stamp"
+  003c  StoreToEnvironment   r1, 2, r3
+  0040  CreateDerivedClass   r3, r3, r1, r4, 3
+  0047  LoadConstString      r5, s30 "read"
+  004b  CreateClosure        r4, r1, f4 "read"
+  0050  DefineOwnByVal       r3, r4, r5, 0
+  0055  LoadConstString      r5, s21 "write"
+  0059  CreateClosure        r4, r1, f5 "write"
+  005e  DefineOwnByVal       r3, r4, r5, 0
+  0063  LoadConstString      r5, s22 "has"
+  0067  CreateClosure        r4, r1, f6 "has"
+  006c  DefineOwnByVal       r3, r4, r5, 0
+  0071  StoreToEnvironment   r1, 3, r3
+  0075  StoreToEnvironment   r1, 0, r3
+  0079  TryGetById           r5, r2, #c0, s27 "Object"
+  007f  GetByIdShort         r4, r5, #c1, s33 "freeze"
+  0084  NewObjectWithBuffer  r3, sh0(numProps=1), lit@0x0000
+  008a  Call2                r3, r4, r5, r3
+  008f  PutByIdLoose         r2, r3, #c1, s20 "frozen"
+  0095  TryGetById           r5, r2, #c0, s27 "Object"
+  009b  GetByIdShort         r4, r5, #c2, s18 "seal"
+  00a0  NewObjectWithBuffer  r3, sh0(numProps=1), lit@0x0005
+  00a6  Call2                r3, r4, r5, r3
+  00ab  PutByIdLoose         r2, r3, #c2, s19 "sealed"
+  00b1  TryGetById           r5, r2, #c0, s27 "Object"
+  00b7  GetByIdShort         r4, r5, #c3, s24 "preventExtensions"
+  00bc  NewObjectWithBuffer  r3, sh0(numProps=1), lit@0x000a
+  00c2  Call2                r3, r4, r5, r3
+  00c7  PutByIdLoose         r2, r3, #c3, s32 "closed"
+  00cd  GetByIdShort         r5, r2, #c4, s31 "attempt"
+  00d2  LoadConstString      r4, s11 "frozen:"
+  00d6  CreateClosure        r3, r1, f7 ""
+  00db  Call3                r3, r5, r0, r4, r3
+  00e1  GetByIdShort         r5, r2, #c4, s31 "attempt"
+  00e6  LoadConstString      r4, s9 "frozen write:"
+  00ea  CreateClosure        r3, r1, f8 ""
+  00ef  Call3                r3, r5, r0, r4, r3
+  00f5  GetByIdShort         r5, r2, #c4, s31 "attempt"
+  00fa  LoadConstString      r4, s10 "still frozen:"
+  00fe  CreateClosure        r3, r0, f9 ""
+  0103  Call3                r3, r5, r0, r4, r3
+  0109  GetByIdShort         r5, r2, #c4, s31 "attempt"
+  010e  LoadConstString      r4, s3 "sealed:"
+  0112  CreateClosure        r3, r1, f10 ""
+  0117  Call3                r3, r5, r0, r4, r3
+  011d  GetByIdShort         r5, r2, #c4, s31 "attempt"
+  0122  LoadConstString      r4, s7 "non-extensible:"
+  0126  CreateClosure        r3, r1, f11 ""
+  012b  Call3                r3, r5, r0, r4, r3
+  0131  GetByIdShort         r3, r2, #c4, s31 "attempt"
+  0136  LoadConstString      r2, s8 "fresh:"
+  013a  CreateClosure        r1, r1, f12 ""
+  013f  Call3                r1, r3, r0, r2, r1
+  0145  Ret                  r1
+
+function #1 "attempt"  params=3 frame=16 env=0 flags=exc,dbg,overflowed  @0x00000483 size=70
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadParam            r4, 1
+T1:
+  0003  LoadParam            r0, 2
+  0006  GetGlobalObject      r1
+  0008  TryGetById           r3, r1, #c0, s37 "print"
+  000e  LoadConstUndefined   r2
+  0010  Call1                r1, r0, r2
+  0014  LoadConstString      r0, s14 "ok"
+  0018  Call4                r0, r3, r2, r4, r0, r1
+  001f  Jmp                  L2
+T2:
+L1:
+  0021  Catch                r1
+  0023  GetGlobalObject      r0
+  0025  TryGetById           r3, r0, #c0, s37 "print"
+  002b  TryGetById           r0, r0, #c1, s29 "TypeError"
+  0031  InstanceOf           r2, r1, r0
+  0035  LoadConstString      r1, s16 "threw"
+  0039  LoadConstUndefined   r0
+  003b  Call4                r0, r3, r0, r4, r1, r2
+L2:
+  0042  LoadConstUndefined   r0
+  0044  Ret                  r0
+
+function #2 "Base"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x000004c9 size=19
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s38 "prototype"
+  0007  NewObjectWithParent  r1, r0
+  000a  LoadParam            r0, 1
+  000d  SelectObject         r0, r1, r0
+  0011  Ret                  r0
+
+function #3 "Stamp"  params=2 frame=15 env=0 flags=strict,dbg,overflowed,ctor  @0x000004dc size=76
+  0000  GetParentEnvironment r2, 0
+  0003  GetNewTarget         r5
+  0005  LoadFromEnvironment  r1, r2, 3
+  0009  LoadParentNoTraps    r4, r1
+  000c  CreateThisForSuper   r3, r4, r5, 0
+  0011  LoadParam            r6, 1
+  0014  Mov                  r7, r3
+  0017  CallWithNewTarget    r1, r4, r5, 2
+  001c  SelectObject         r1, r3, r1
+  0020  LoadConstEmpty       r3
+  0022  ThrowIfThisInitialized r3
+  0024  LoadFromEnvironment  r3, r2, 2
+  0028  PrivateIsIn          r0, r3, r1, r0
+  002d  JmpTrue              L1, r0
+  0030  LoadConstUndefined   r0
+  0032  AddOwnPrivateBySym   r1, r0, r3
+  0036  LoadFromEnvironment  r3, r2, 1
+  003a  LoadConstString      r2, s17 "x"
+  003e  AddOwnPrivateBySym   r1, r2, r3
+  0042  Ret                  r1
+L1:
+  0044  LoadConstString      r6, s4 "Cannot initialize private field …"
+  0048  CallBuiltin          r1, b44 "throwTypeError", 2
+
+function #4 "read"  params=2 frame=15 env=0 flags=strict,dbg,overflowed,nc  @0x00000528 size=62
+  0000  GetParentEnvironment r4, 0
+  0003  LoadParam            r3, 1
+  0006  LoadFromEnvironment  r1, r4, 1
+  000a  GetOwnPrivateBySym   r5, r3, 0, r1
+  000f  LoadConstString      r2, s1 ","
+  0013  Add                  r2, r5, r2
+  0017  LoadFromEnvironment  r4, r4, 2
+  001b  PrivateIsIn          r0, r4, r3, r1
+  0020  JmpTrue              L1, r0
+  0023  LoadConstString      r6, s5 "Private element not found"
+  0027  CallBuiltin          r4, b44 "throwTypeError", 2
+L1:
+  002b  GetOwnPrivateBySym   r3, r3, 0, r1
+  0030  LoadConstString      r1, s13 "m"
+  0034  Add                  r1, r1, r3
+  0038  AddS                 r1, r2, r1
+  003c  Ret                  r1
+
+function #5 "write"  params=3 frame=3 env=0 flags=strict,dbg,overflowed,nc  @0x00000566 size=25
+  0000  LoadParam            r1, 1
+  0003  GetParentEnvironment r0, 0
+  0006  LoadFromEnvironment  r0, r0, 1
+  000a  LoadParam            r2, 2
+  000d  PutOwnPrivateBySym   r1, r2, 0, r0
+  0012  GetOwnPrivateBySym   r0, r1, 0, r0
+  0017  Ret                  r0
+
+function #6 "has"  params=2 frame=3 env=0 flags=strict,dbg,overflowed,nc  @0x0000057f size=17
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 1
+  0007  LoadParam            r1, 1
+  000a  PrivateIsIn          r0, r2, r1, r0
+  000f  Ret                  r0
+
+function #7 ""  params=1 frame=16 env=0 flags=dbg,overflowed  @0x00000590 size=120
+  0000  GetParentEnvironment r2, 0
+  0003  LoadFromEnvironment  r3, r2, 0
+  0007  GetGlobalObject      r1
+  0009  GetByIdShort         r6, r1, #c0, s20 "frozen"
+  000e  CreateThisForNew     r4, r3, 1
+  0012  JmpTypeOfIs          L1, r3, 128
+  001a  LoadConstString      r7, s6 "Trying to call a non-function"
+  001e  CallBuiltin          r4, b44 "throwTypeError", 2
+L1:
+  0022  LoadFromEnvironment  r4, r2, 3
+  0026  LoadParentNoTraps    r4, r4
+  0029  CreateThisForSuper   r5, r4, r3, 1
+  002e  Mov                  r8, r5
+  0031  Mov                  r7, r6
+  0034  CallWithNewTarget    r4, r4, r3, 2
+  0039  SelectObject         r5, r5, r4
+  003d  LoadConstEmpty       r4
+  003f  ThrowIfThisInitialized r4
+  0041  LoadFromEnvironment  r4, r2, 2
+  0045  PrivateIsIn          r0, r4, r5, r0
+  004a  JmpTrue              L2, r0
+  004d  LoadConstUndefined   r0
+  004f  AddOwnPrivateBySym   r5, r0, r4
+  0053  LoadFromEnvironment  r4, r2, 1
+  0057  LoadConstString      r2, s17 "x"
+  005b  AddOwnPrivateBySym   r5, r2, r4
+  005f  GetByIdShort         r2, r3, #c2, s30 "read"
+  0064  GetByIdShort         r1, r1, #c0, s20 "frozen"
+  0069  Call2                r1, r2, r3, r1
+  006e  Ret                  r1
+L2:
+  0070  LoadConstString      r7, s4 "Cannot initialize private field …"
+  0074  CallBuiltin          r1, b44 "throwTypeError", 2
+
+function #8 ""  params=1 frame=14 env=0 flags=dbg,overflowed  @0x00000608 size=31
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r3, r0, 0
+  0007  GetByIdShort         r2, r3, #c0, s21 "write"
+  000c  GetGlobalObject      r0
+  000e  GetByIdShort         r1, r0, #c1, s20 "frozen"
+  0013  LoadConstString      r0, s15 "y"
+  0017  Call3                r0, r2, r3, r1, r0
+  001d  Ret                  r0
+
+function #9 ""  params=1 frame=13 env=0 flags=dbg,overflowed  @0x00000627 size=58
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r3, r0, #c0, s27 "Object"
+  0008  GetByIdShort         r2, r3, #c1, s35 "isFrozen"
+  000d  GetByIdShort         r1, r0, #c2, s20 "frozen"
+  0012  Call2                r2, r2, r3, r1
+  0017  LoadConstString      r1, s1 ","
+  001b  Add                  r1, r2, r1
+  001f  TryGetById           r3, r0, #c0, s27 "Object"
+  0025  GetByIdShort         r2, r3, #c3, s26 "keys"
+  002a  GetByIdShort         r0, r0, #c2, s20 "frozen"
+  002f  Call2                r0, r2, r3, r0
+  0034  Add                  r0, r1, r0
+  0038  Ret                  r0
+
+function #10 ""  params=1 frame=16 env=0 flags=dbg,overflowed  @0x00000661 size=153
+  0000  GetParentEnvironment r2, 0
+  0003  LoadFromEnvironment  r4, r2, 0
+  0007  GetGlobalObject      r1
+  0009  GetByIdShort         r6, r1, #c0, s19 "sealed"
+  000e  CreateThisForNew     r3, r4, 1
+  0012  JmpTypeOfIs          L1, r4, 128
+  001a  LoadConstString      r7, s6 "Trying to call a non-function"
+  001e  CallBuiltin          r3, b44 "throwTypeError", 2
+L1:
+  0022  LoadFromEnvironment  r3, r2, 3
+  0026  LoadParentNoTraps    r3, r3
+  0029  CreateThisForSuper   r5, r3, r4, 1
+  002e  Mov                  r8, r5
+  0031  Mov                  r7, r6
+  0034  CallWithNewTarget    r3, r3, r4, 2
+  0039  SelectObject         r5, r5, r3
+  003d  LoadConstEmpty       r3
+  003f  ThrowIfThisInitialized r3
+  0041  LoadFromEnvironment  r3, r2, 2
+  0045  PrivateIsIn          r0, r3, r5, r0
+  004a  JmpTrue              L2, r0
+  004d  LoadConstUndefined   r0
+  004f  AddOwnPrivateBySym   r5, r0, r3
+  0053  LoadFromEnvironment  r3, r2, 1
+  0057  LoadConstString      r2, s17 "x"
+  005b  AddOwnPrivateBySym   r5, r2, r3
+  005f  GetByIdShort         r3, r4, #c2, s30 "read"
+  0064  GetByIdShort         r2, r1, #c0, s19 "sealed"
+  0069  Call2                r3, r3, r4, r2
+  006e  LoadConstString      r2, s1 ","
+  0072  Add                  r2, r3, r2
+  0076  TryGetById           r4, r1, #c3, s27 "Object"
+  007c  GetByIdShort         r3, r4, #c4, s36 "isSealed"
+  0081  GetByIdShort         r1, r1, #c0, s19 "sealed"
+  0086  Call2                r1, r3, r4, r1
+  008b  Add                  r1, r2, r1
+  008f  Ret                  r1
+L2:
+  0091  LoadConstString      r7, s4 "Cannot initialize private field …"
+  0095  CallBuiltin          r1, b44 "throwTypeError", 2
+
+function #11 ""  params=1 frame=16 env=0 flags=dbg,overflowed  @0x000006fa size=153
+  0000  GetParentEnvironment r2, 0
+  0003  LoadFromEnvironment  r4, r2, 0
+  0007  GetGlobalObject      r1
+  0009  GetByIdShort         r6, r1, #c0, s32 "closed"
+  000e  CreateThisForNew     r3, r4, 1
+  0012  JmpTypeOfIs          L1, r4, 128
+  001a  LoadConstString      r7, s6 "Trying to call a non-function"
+  001e  CallBuiltin          r3, b44 "throwTypeError", 2
+L1:
+  0022  LoadFromEnvironment  r3, r2, 3
+  0026  LoadParentNoTraps    r3, r3
+  0029  CreateThisForSuper   r5, r3, r4, 1
+  002e  Mov                  r8, r5
+  0031  Mov                  r7, r6
+  0034  CallWithNewTarget    r3, r3, r4, 2
+  0039  SelectObject         r5, r5, r3
+  003d  LoadConstEmpty       r3
+  003f  ThrowIfThisInitialized r3
+  0041  LoadFromEnvironment  r3, r2, 2
+  0045  PrivateIsIn          r0, r3, r5, r0
+  004a  JmpTrue              L2, r0
+  004d  LoadConstUndefined   r0
+  004f  AddOwnPrivateBySym   r5, r0, r3
+  0053  LoadFromEnvironment  r3, r2, 1
+  0057  LoadConstString      r2, s17 "x"
+  005b  AddOwnPrivateBySym   r5, r2, r3
+  005f  GetByIdShort         r3, r4, #c2, s22 "has"
+  0064  GetByIdShort         r2, r1, #c0, s32 "closed"
+  0069  Call2                r3, r3, r4, r2
+  006e  LoadConstString      r2, s1 ","
+  0072  Add                  r2, r3, r2
+  0076  TryGetById           r4, r1, #c3, s27 "Object"
+  007c  GetByIdShort         r3, r4, #c4, s34 "isExtensible"
+  0081  GetByIdShort         r1, r1, #c0, s32 "closed"
+  0086  Call2                r1, r3, r4, r1
+  008b  Add                  r1, r2, r1
+  008f  Ret                  r1
+L2:
+  0091  LoadConstString      r7, s4 "Cannot initialize private field …"
+  0095  CallBuiltin          r1, b44 "throwTypeError", 2
+
+function #12 ""  params=1 frame=14 env=0 flags=dbg,overflowed  @0x00000793 size=39
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  GetByIdShort         r1, r2, #c0, s22 "has"
+  000c  GetGlobalObject      r0
+  000e  TryGetById           r4, r0, #c1, s27 "Object"
+  0014  GetByIdShort         r3, r4, #c2, s33 "freeze"
+  0019  NewObject            r0
+  001b  Call2                r0, r3, r4, r0
+  0020  Call2                r0, r1, r2, r0
+  0025  Ret                  r0
