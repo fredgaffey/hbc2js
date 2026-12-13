@@ -1,6 +1,6 @@
-A ReferenceError: Property 'undeclaredA' doesn't exist rhs undefined
+A ReferenceError rhs undefined
 declared 2
 later 3
-loop 0 ReferenceError: Property 'inLoop' doesn't exist
+loop 0 ReferenceError
 loop 1 1
 sloppy 4 true

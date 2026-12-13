@@ -1,6 +1,6 @@
 ; hbc2js disassembly of 1191-strict-undeclared-global-write/v98.hbc
-; version=98 layout=E opcodeTable=hbc98-late functions=3 strings=21 globalCodeIndex=0
-function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x0000018c size=94
+; version=98 layout=E opcodeTable=hbc98-late functions=3 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x00000184 size=94
   0000  DeclareGlobalVar     s9 "declared"
   0005  DeclareGlobalVar     s17 "show"
   000a  GetGlobalObject      r3
@@ -19,34 +19,39 @@ function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x0000018c 
   0042  TryGetById           r6, r3, #c2, s10 "globalThis"
   0048  LoadConstString      r3, s12 "sloppyB"
   004c  DelByVal             r2, r6, r3, 0
-  0051  LoadConstString      r3, s7 "sloppy"
+  0051  LoadConstString      r3, s6 "sloppy"
   0055  Call4                r3, r5, r1, r3, r4, r2
   005c  Ret                  r1
 
-function #1 "show"  params=2 frame=3 env=0 flags=dbg,overflowed  @0x000001ea size=32
-  0000  LoadParam            r0, 1
-  0003  GetByIdShort         r1, r0, #c0, s13 "constructor"
-  0008  GetByIdShort         r2, r1, #c1, s19 "name"
-  000d  LoadConstString      r1, s1 ": "
-  0011  Add                  r1, r2, r1
-  0015  GetByIdShort         r0, r0, #c2, s20 "message"
-  001a  Add                  r0, r1, r0
-  001e  Ret                  r0
+function #1 "show"  params=2 frame=3 env=0 flags=dbg,overflowed  @0x000001e2 size=38
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r2
+  0005  TryGetById           r2, r2, #c0, s13 "ReferenceError"
+  000b  InstanceOf           r0, r1, r2
+  000f  GetByIdShort         r2, r1, #c1, s19 "name"
+  0014  JmpTrue              L1, r0
+  0017  LoadConstString      r1, s7 "other "
+  001b  Add                  r1, r1, r2
+  001f  Jmp                  L2
+L1:
+  0021  Mov                  r1, r2
+L2:
+  0024  Ret                  r1
 
-function #2 ""  params=1 frame=23 env=0 flags=strict,exc,dbg,overflowed  @0x0000020a size=271
+function #2 ""  params=1 frame=23 env=0 flags=strict,exc,dbg,overflowed  @0x00000208 size=271
   .try T1..T2 -> L1 ; handler 0
   .try T3..T4 -> L4 ; handler 1
   0000  NewArray             r2, 0
 T1:
   0004  GetByIdShort         r1, r2, #c0, s16 "push"
-  0009  LoadConstString      r0, s6 "rhs"
+  0009  LoadConstString      r0, s5 "rhs"
   000d  Call2                r0, r1, r2, r0
   0012  GetGlobalObject      r0
   0014  LoadConstUInt8       r1, 5
   0017  TryPutByIdStrict     r0, r1, #c0, s8 "undeclaredA"
   001d  TryGetById           r4, r0, #c1, s11 "print"
-  0023  LoadConstString      r3, s5 "no error"
-  0027  LoadConstString      r1, s2 "A"
+  0023  LoadConstString      r3, s4 "no error"
+  0027  LoadConstString      r1, s1 "A"
   002b  LoadConstUndefined   r0
   002d  Call3                r0, r4, r0, r1, r3
   0033  Jmp                  L2
@@ -61,7 +66,7 @@ L1:
   004b  GetByIdShort         r1, r2, #c3, s14 "join"
   0050  Call1                r12, r1, r2
   0054  GetByIdShort         r0, r0, #c4, s8 "undeclaredA"
-  0059  LoadConstString      r14, s2 "A"
+  0059  LoadConstString      r14, s1 "A"
   005d  TypeOf               r11, r0
   0060  LoadConstUndefined   r15
   0062  Call                 r0, r5, 5
@@ -84,7 +89,7 @@ L2:
   00ab  LoadConstString      r1, s18 "later"
   00af  Call3                r1, r3, r0, r1, r2
   00b5  LoadConstUInt8       r3, 1
-  00b8  LoadConstString      r2, s4 "loop"
+  00b8  LoadConstString      r2, s3 "loop"
   00bc  LoadConstInt         r1, -1
 L3:
   00c2  Mov                  r7, r4

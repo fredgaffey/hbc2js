@@ -5,7 +5,8 @@
 // Declared globals, a global created at run time, and the sloppy write stay
 // plain stores.
 var declared = 1;
-function show(e) { return e.constructor.name + ": " + e.message; }
+// Only the error kind is printed: the message text differs between engines.
+function show(e) { return e instanceof ReferenceError ? e.name : "other " + e.name; }
 (function () {
   "use strict";
   var log = [];
