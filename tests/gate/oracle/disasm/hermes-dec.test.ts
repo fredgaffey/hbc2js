@@ -113,7 +113,7 @@ test("7.B: hbc-disassembler diff, per (fixture, version)", { concurrency: 8 }, a
           // tests/gate/disasm/fn-name-escape.test.ts and the canonical goldens.
           if (status !== 0 && /UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud[89a-f][0-9a-f]{2}'.*surrogates not allowed/.test(stderr)) {
             const names = parseHbc(b.bytes()).functions.map((fn) => fn.name);
-            assert.ok(names.some((n) => !n.isWellFormed()), `hbc-disassembler hit a surrogate UnicodeEncodeError on ${b.path}, but no function name there is a lone surrogate`);
+            assert.ok(names.some((n) => /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(n)), `hbc-disassembler hit a surrogate UnicodeEncodeError on ${b.path}, but no function name there is a lone surrogate`);
             st.diagnostic("7.B item 10: hbc-disassembler cannot print a lone-surrogate name (Python UnicodeEncodeError); not compared");
             return;
           }
