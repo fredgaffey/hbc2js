@@ -86,6 +86,30 @@ export function isSimpleCalleeChain(e: Expr): boolean {
   return isSimpleCalleeChain(e.obj) && (!e.computed || isSimpleCalleeChain(e.prop));
 }
 
+/** `e` prints as a bare `eval` identifier: `eval(s)` would be a *direct*
+ *  eval (caller's scope), which `Reflect.apply(eval, undefined, [s])` is not. */
+function isBareEval(e: Expr): boolean {
+  return e.k === "ident" && e.name === "eval";
+}
+
+/** `e` is, or is a call/member link continuing, an optional chain
+ *  (`f?.()`, `a?.b`, `a?.b()`): appending `(args)` would extend the chain, so
+ *  a nullish base would short-circuit to `undefined` where `Reflect.apply`
+ *  throws. */
+function continuesOptionalChain(e: Expr): boolean {
+  if (e.k === "optcall" || e.k === "optmember") return true;
+  if (e.k === "call") return continuesOptionalChain(e.callee);
+  if (e.k === "member") return continuesOptionalChain(e.obj);
+  return false;
+}
+
+/** R3a's callee (spec 04 section 4, "R3a any-callee"): anything but a
+ *  `member` (which would make the member's object `this`; that is R3b/R3f),
+ *  an optional chain, or a bare `eval`. */
+function isPlainCallCallee(F: Expr): boolean {
+  return F.k !== "member" && !continuesOptionalChain(F) && !isBareEval(F);
+}
+
 /** R3a's `T`: the literal `undefined`, or a register every one of whose
  *  writes in `fnBody` is the literal `undefined` (§4; R3h widened "exactly
  *  one write" to "at least one, all `undefined`"). Any write
@@ -381,8 +405,15 @@ function classifyReflectApply(node: Expr & { readonly k: "call" }, fnBody: reado
     return { ok: false, reason: "unproven-this" };
   }
 
-  if (!isSimpleCalleeChain(F)) return { ok: false, reason: "impure-callee" };
-  if (undefinedThis(T)) return { ok: true, rule: "R3a", replacement: { k: "call", callee: F, args } };
+  // R3a any-callee (spec 04 section 4, rtclass-1213 cause B): with `this`
+  // proven undefined, a non-member callee of any shape (`g(a)`, `new G()`,
+  // `(0, f)`, a function expression) fuses. `Reflect.apply(F, T, [a...])`
+  // evaluates `F`, then `T` (a literal or register: no effect), then the
+  // args, then calls -- exactly `F(a...)`'s order; the printer parenthesises
+  // the callee by precedence. Only R3j/R3l (ident callees) need the simple
+  // chain, so they keep the old guard.
+  if (isPlainCallCallee(F) && undefinedThis(T)) return { ok: true, rule: "R3a", replacement: { k: "call", callee: F, args } };
+  if (!isSimpleCalleeChain(F) || isBareEval(F)) return { ok: false, reason: "impure-callee" };
   if (isThisFreeSlotCall(F, T, facts)) return { ok: true, rule: "R3j", replacement: { k: "call", callee: F, args } };
   if (at !== undefined && isThisFreeSlotRegisterCall(F, T, at, facts)) return { ok: true, rule: "R3l", replacement: { k: "call", callee: F, args } };
   return { ok: false, reason: "unproven-this" };

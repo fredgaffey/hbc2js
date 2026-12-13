@@ -68,7 +68,11 @@ existing paths. An identifier `eval` has to stay excluded, because
 fusing `Reflect.apply(a1(r3), r2, [r3 + 1])` to `a1(r3)(r3 + 1)` makes
 `run` and `viaArg` IDENTICAL at v94. Error text: V8's "... is not a
 function" message gets the original call-site text, which is better than
-the current `Reflect.apply` message.
+the current `Reflect.apply` message. **Fixed (r3a-1213):** R3a any-callee
+(spec 04 section 4). Fixture 921 now round-trips for `viaArg` at every
+version and `run` at v94-v99; v84 `run` keeps a separate residual (the
+parameter copy `let r3 = a2;` recompiles with a `ThrowIfEmpty`), pinned as a
+`todo` in `tests/gate/emit/rtclass-1213-residual.test.ts`.
 
 **E, closure position (fixture 922; 56 fns).** Where: the nested-function
 placement in the emitter (declarations are printed at the head of their

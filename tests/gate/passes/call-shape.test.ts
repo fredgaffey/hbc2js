@@ -212,8 +212,10 @@ test("dynamic-args: an array element is itself a seq expression", () => {
   assert.deepEqual(classifyNode(node, []), { ok: false, reason: "dynamic-args" });
 });
 
-test("impure-callee: the callee itself is a call expression", () => {
-  const node = reflectApply(call(id("f"), []), UNDEF, []);
+test("impure-callee: a member callee whose object is a call expression", () => {
+  // rtclass-1213 cause B: a bare call-result callee `f()` is now R3a
+  // (call-shape-impure-callee.test.ts); a member over one still refuses.
+  const node = reflectApply(member(call(id("f"), []), "p"), UNDEF, []);
   assert.deepEqual(classifyNode(node, []), { ok: false, reason: "impure-callee" });
   const before: readonly Stmt[] = [exprStmt(node)];
   assert.equal(match(before, ctxFor(before)), null);
