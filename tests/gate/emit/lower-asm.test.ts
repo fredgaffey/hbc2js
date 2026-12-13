@@ -112,7 +112,8 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
     for (let fi = 0; fi < module.header.functionCount; fi++) {
       const pc = ctxs.get(fi);
       // not emitted, or emitted twice (an inlined/remapped copy): no single production answer
-      if (pc === undefined || pc.length !== 1) continue;
+      if (pc === undefined) continue;
+      if (pc.length !== 1) { multiFns++; continue; }
       const p = pc[0]!;
       const cfg = analysis.cfg(fi);
       const fn = analysis.decoded(fi);
@@ -129,11 +130,16 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
         }
         for (const [i, insn] of block.instructions.entries()) {
           const mine = r.perInsn[i];
-          if (insn.kind !== "normal" || mine === null || mine === undefined) continue;
+          if (insn.kind !== "normal") continue;
+          if (mine === null) { nulls++; continue; }
+          if (mine === undefined) continue;
           const theirs = prod.get(`${fi}@${insn.offset}`);
           // the instruction left no statement in the final tree (unreachable,
           // or folded by structuring into a condition): nothing to compare
-          if (theirs === undefined) continue;
+          if (theirs === undefined) {
+            if (mine.length > 0) { fakeOnly++; mismatches.push(`${d} fn${fi} @${insn.offset} ${insn.name}: lowerAsm emitted ${JSON.stringify(printProgram(mine).trim())} but production left no statement`); }
+            continue;
+          }
           compared++;
           reached.add(insn.name);
           const a = printProgram(mine).trim();
@@ -146,7 +152,7 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
       }
     }
   }
-  return { mismatches, compared, seen, reached };
+  return { mismatches, compared, seen, reached, multiFns, fakeOnly, nulls };
 }
 
 test("lowerAsm sentinel: the fake context lowers every block of every function of every v99 construct fixture exactly as production does", (t) => {
@@ -155,10 +161,11 @@ test("lowerAsm sentinel: the fake context lowers every block of every function o
     t.skip("construct fixtures not built (INCONCLUSIVE, not a failure)");
     return;
   }
-  const { mismatches, compared, seen, reached } = runSentinel(dirs);
+  const { mismatches, compared, seen, reached, multiFns, fakeOnly, nulls } = runSentinel(dirs);
   if (process.env.LOWERASM_SENTINEL_STATS === "1") {
-    console.error(`sentinel: ${mismatches.length} mismatches; compared ${compared} instructions; reached ${reached.size} of ${seen.size} non-terminator opcodes; never reached: ${[...seen].filter((n) => !reached.has(n)).sort().join(" ")}`);
+    console.error(`sentinel: ${mismatches.length} mismatches; compared ${compared} instructions; skipped ${multiFns} functions emitted more than once; ${fakeOnly} fake-only instructions; ${nulls} unfaked (null); reached ${reached.size} of ${seen.size} non-terminator opcodes; never reached: ${[...seen].filter((n) => !reached.has(n)).sort().join(" ")}`);
   }
+  assert.equal(nulls, 0, "no instruction may hit an unfaked member in the sentinel (those members come from production)");
   assert.deepEqual(mismatches.slice(0, 40), []);
   assert.ok(compared > 40000, `premise: the sentinel compared ${compared} instructions`);
   assert.ok(reached.size >= 110, `premise: the sentinel reached ${reached.size} opcodes`);

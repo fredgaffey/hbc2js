@@ -2,11 +2,12 @@
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { HbcModule, SerializedLiteral } from "../parse/types.ts";
 
-/** The module tables literal lowering reads (a narrow view of `HbcModule`). */
-export type LiteralTables = Pick<HbcModule, "strings" | "bigInts" | "header" | "literalValueBuffer" | "objKeyBuffer" | "objValueBuffer">;
 import type { Expr, ObjectProp } from "./ast.ts";
 import { lit, renderNumber } from "./ast.ts";
 import { isSafePropertyName, quote } from "./names.ts";
+
+/** The module tables literal lowering reads (a narrow view of `HbcModule`). */
+export type LiteralTables = Pick<HbcModule, "strings" | "bigInts" | "header" | "literalValueBuffer" | "objKeyBuffer" | "objValueBuffer">;
 
 export function stringLiteral(mod: LiteralTables, id: number): Expr {
   return lit(quote(mod.strings.get(id)));

@@ -202,7 +202,7 @@ strings, and env-graph answers with no neutral value (`resolveEnv`,
 `shapeKeyFor`, `suspendStateFor`) throw "not faked" until the test supplies
 them in `ctx`. A change to one opcode's lowering is pinned by a three-line
 `lowerAsm` test; a decompilation-semantics bug still needs its construct
-fixture. The harness restates no production rule: instruction kinds come from
+fixture. The harness restates almost no production rule (the one remainder is the default parameter name `a<i>`, which the sentinel overrides with production's answer): instruction kinds come from
 the decoder's `classify` (a terminator is rejected, structuring owns it),
 `argumentsReified` is `argumentsReifiedIn`, the frame default is
 `outgoingCallSlots`, and a bare version means the parser's

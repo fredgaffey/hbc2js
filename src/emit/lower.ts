@@ -1481,7 +1481,6 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
   return failAt(f, insn, `no lowering for opcode ${name}`);
 }
 
-/** `Object.prototype.hasOwnProperty.call(o, k)` — never `o.hasOwnProperty(k)`. */
 /** The `argumentsReified` rule (`LoweringContext.argumentsReified`): the
  *  function materialises its `arguments` object somewhere. One definition for
  *  production (function.ts) and the lowerAsm fake. */

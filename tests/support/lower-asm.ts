@@ -18,6 +18,7 @@ import type { BasicBlock } from "../../src/cfg/types.ts";
 import type { Stmt } from "../../src/emit/ast.ts";
 import { lit } from "../../src/emit/ast.ts";
 import { argumentsReifiedIn, lowerInstruction, planBlock, type LoweringContext, type LoweringTables } from "../../src/emit/lower.ts";
+import { fnName } from "../../src/emit/names.ts";
 import { printProgram } from "../../src/emit/print.ts";
 import { argSlotBase, outgoingCallSlots } from "../../src/emit/semantics.ts";
 import { preferredOpcodeTable } from "../../src/parse/layout.ts";
@@ -199,7 +200,7 @@ export function lowerInstructions(input: LowerInstructionsInput): LowerAsmResult
     envViewRead: () => undefined,
     closureEnvView: () => undefined,
     closureFactory: () => false,
-    closureName: (fnId) => `_fn${fnId}`,
+    closureName: (fnId) => fnName(fnId),
     loopLocalSlotsAt: () => undefined,
     inlineClosure: () => undefined,
     shapeKeyFor: () => notFaked("shapeKeyFor"),
