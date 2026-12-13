@@ -16,4 +16,4 @@ function h(o) {
   var { q: y = 4, r: { p: z = 5, q: w = 6 } = {} } = o;
   return [y, z, w].join();
 }
-console.log([g(1, { p: 2, q: null, r: { p: 1 } }), g(0, { p: 3, q: null }), h({ r: { p: 7 } }), h({ q: 1 })].join("|"));
+print([g(1, { p: 2, q: null, r: { p: 1 } }), g(0, { p: 3, q: null }), h({ r: { p: 7 } }), h({ q: 1 })].join("|"));

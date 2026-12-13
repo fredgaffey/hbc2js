@@ -17,7 +17,7 @@
       },
       "exceptionHandlers": [],
       "header": {
-        "bytecodeSizeInBytes": 204,
+        "bytecodeSizeInBytes": 199,
         "environmentSize": 0,
         "flags": {
           "hasDebugInfo": true,
@@ -29,14 +29,14 @@
           "raw": 22,
           "strictMode": true
         },
-        "frameSize": 19,
+        "frameSize": 18,
         "fromLargeHeader": false,
         "functionNameStringId": 0,
         "index": 0,
-        "infoOffset": 728,
-        "offset": 324,
+        "infoOffset": 712,
+        "offset": 312,
         "paramCount": 1,
-        "readCacheSize": 5,
+        "readCacheSize": 4,
         "writeCacheSize": 3
       },
       "name": "global"
@@ -60,10 +60,10 @@
         },
         "frameSize": 1,
         "fromLargeHeader": false,
-        "functionNameStringId": 6,
+        "functionNameStringId": 4,
         "index": 1,
-        "infoOffset": 736,
-        "offset": 528,
+        "infoOffset": 720,
+        "offset": 511,
         "paramCount": 3,
         "readCacheSize": 0,
         "writeCacheSize": 0
@@ -75,7 +75,7 @@
       "debugOffsets": {
         "lexicalData": 0,
         "scopeDescData": null,
-        "sourceLocations": 85,
+        "sourceLocations": 82,
         "textifiedCallees": null
       },
       "exceptionHandlers": [],
@@ -94,10 +94,10 @@
         },
         "frameSize": 17,
         "fromLargeHeader": false,
-        "functionNameStringId": 3,
+        "functionNameStringId": 2,
         "index": 2,
-        "infoOffset": 736,
-        "offset": 533,
+        "infoOffset": 720,
+        "offset": 516,
         "paramCount": 3,
         "readCacheSize": 5,
         "writeCacheSize": 0
@@ -109,7 +109,7 @@
       "debugOffsets": {
         "lexicalData": 0,
         "scopeDescData": null,
-        "sourceLocations": 126,
+        "sourceLocations": 123,
         "textifiedCallees": null
       },
       "exceptionHandlers": [],
@@ -128,10 +128,10 @@
         },
         "frameSize": 14,
         "fromLargeHeader": false,
-        "functionNameStringId": 5,
+        "functionNameStringId": 3,
         "index": 3,
-        "infoOffset": 744,
-        "offset": 640,
+        "infoOffset": 728,
+        "offset": 623,
         "paramCount": 2,
         "readCacheSize": 4,
         "writeCacheSize": 0
@@ -143,12 +143,12 @@
     "bigIntCount": 0,
     "bigIntStorageSize": 0,
     "cjsModuleCount": 0,
-    "debugInfoOffset": 752,
-    "fileLength": 1045,
+    "debugInfoOffset": 736,
+    "fileLength": 961,
     "functionCount": 4,
     "functionSourceCount": 0,
     "globalCodeIndex": 0,
-    "identifierCount": 9,
+    "identifierCount": 8,
     "literalValueBufferSize": 0,
     "magic": "2240826417119764422",
     "numStringSwitchImms": 0,
@@ -165,10 +165,10 @@
     "regExpCount": 0,
     "regExpStorageSize": 0,
     "segmentID": 0,
-    "sourceHash": "e7de0f9b248a5728b6b4d64499a4509d100d5f6c",
-    "stringCount": 11,
+    "sourceHash": "edf84e73e5b899c2401aa74bccf7208e712462fb",
+    "stringCount": 10,
     "stringKindCount": 2,
-    "stringStorageSize": 26,
+    "stringStorageSize": 21,
     "version": 84
   },
   "layout": {
@@ -204,76 +204,76 @@
     {
       "name": "identifierHashes",
       "offset": 200,
-      "size": 36
+      "size": 32
     },
     {
       "name": "smallStringTable",
-      "offset": 236,
-      "size": 44
+      "offset": 232,
+      "size": 40
     },
     {
       "name": "overflowStringTable",
-      "offset": 280,
+      "offset": 272,
       "size": 0
     },
     {
       "name": "stringStorage",
-      "offset": 280,
-      "size": 26
+      "offset": 272,
+      "size": 21
     },
     {
       "name": "literalValueBuffer",
-      "offset": 308,
+      "offset": 296,
       "size": 0
     },
     {
       "name": "objKeyBuffer",
-      "offset": 308,
+      "offset": 296,
       "size": 3
     },
     {
       "name": "objValueBuffer",
-      "offset": 312,
+      "offset": 300,
       "size": 12
     },
     {
       "name": "regExpTable",
-      "offset": 324,
+      "offset": 312,
       "size": 0
     },
     {
       "name": "regExpStorage",
-      "offset": 324,
+      "offset": 312,
       "size": 0
     },
     {
       "name": "cjsModuleTable",
-      "offset": 324,
+      "offset": 312,
       "size": 0
     },
     {
       "name": "functionSourceTable",
-      "offset": 324,
+      "offset": 312,
       "size": 0
     },
     {
       "name": "functionBodies",
-      "offset": 324,
-      "size": 428
+      "offset": 312,
+      "size": 424
     },
     {
       "name": "functionInfo",
-      "offset": 324,
-      "size": 428
+      "offset": 312,
+      "size": 424
     },
     {
       "name": "debugInfo",
-      "offset": 752,
-      "size": 273
+      "offset": 736,
+      "size": 205
     },
     {
       "name": "footer",
-      "offset": 1025,
+      "offset": 941,
       "size": 20
     }
   ],
@@ -297,60 +297,53 @@
       "id": 2,
       "isUTF16": false,
       "kind": "Identifier",
-      "length": 3,
-      "text": "log"
+      "length": 1,
+      "text": "g"
     },
     {
       "id": 3,
       "isUTF16": false,
       "kind": "Identifier",
       "length": 1,
-      "text": "g"
-    },
-    {
-      "id": 4,
-      "isUTF16": false,
-      "kind": "Identifier",
-      "length": 7,
-      "text": "console"
-    },
-    {
-      "id": 5,
-      "isUTF16": false,
-      "kind": "Identifier",
-      "length": 1,
       "text": "h"
     },
     {
-      "id": 6,
+      "id": 4,
       "isUTF16": false,
       "kind": "Identifier",
       "length": 2,
       "text": "id"
     },
     {
-      "id": 7,
+      "id": 5,
       "isUTF16": false,
       "kind": "Identifier",
       "length": 4,
       "text": "join"
     },
     {
-      "id": 8,
+      "id": 6,
       "isUTF16": false,
       "kind": "Identifier",
       "length": 1,
       "text": "p"
     },
     {
-      "id": 9,
+      "id": 7,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 5,
+      "text": "print"
+    },
+    {
+      "id": 8,
       "isUTF16": false,
       "kind": "Identifier",
       "length": 1,
       "text": "q"
     },
     {
-      "id": 10,
+      "id": 9,
       "isUTF16": false,
       "kind": "Identifier",
       "length": 1,
