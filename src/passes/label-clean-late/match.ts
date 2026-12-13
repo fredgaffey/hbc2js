@@ -15,49 +15,13 @@
 // A body that declares a block-scoped binding at its top level (`let`/
 // `const`, a class or function declaration) is refused: unwrapping would
 // widen that binding's scope into the enclosing list.
+import { labelUses } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export interface LateSite {
   readonly index: number;
   readonly rule: "L1" | "L2";
-}
-
-/** Direct child statement lists of one statement, never a nested function's. */
-export function childLists(s: Stmt): readonly (readonly Stmt[])[] {
-  switch (s.k) {
-    case "if":
-      return [s.then, s.else];
-    case "while":
-    case "do-while":
-    case "for":
-    case "for-in":
-    case "for-of":
-    case "labeled":
-    case "iife":
-      return [s.body];
-    case "try":
-      return [s.block, s.handler, s.finalizer ?? []];
-    case "switch":
-      return s.cases.map((c) => c.body);
-    default:
-      return [];
-  }
-}
-
-/** `break L` / `continue L` statements anywhere in `list` (labels never cross a function). */
-export function labelUses(list: readonly Stmt[], label: string): { breaks: number; continues: number } {
-  let breaks = 0;
-  let continues = 0;
-  const visit = (l: readonly Stmt[]): void => {
-    for (const s of l) {
-      if (s.k === "break" && s.label === label) breaks++;
-      else if (s.k === "continue" && s.label === label) continues++;
-      for (const c of childLists(s)) visit(c);
-    }
-  };
-  visit(list);
-  return { breaks, continues };
 }
 
 /** `list` with every tail-position `break label` removed, plus how many were. */
