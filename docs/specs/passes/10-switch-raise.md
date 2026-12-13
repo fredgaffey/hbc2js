@@ -347,6 +347,15 @@ any `===`/`!==` naming the temp, so the store was dropped and the inner test
 read an unset register (v84-v99). Now such a compare makes the store live; it
 moves into its own arm (or is carried) like any other live temp.
 
+**Later compares on the same discriminant (hunte-1214, fixture 1180).** Even
+`t === d` is consumed only when it is one of the compares being raised. Two
+switches on `d` in a row (or a switch followed by `if (d === 1)`) let hermesc
+keep the constant 1 in one register and test `r0 === d` again later without a
+new store; dropping the first chain's `r0 = 1` left that later test reading an
+unset register (v84-v99). The matcher now exempts only the link's own `if`,
+and the checker exempts only compares that are in `before` but not in
+`after`; any other compare is a live read.
+
 **Dead carried copies (switch2-1213, fixture 820).** Carry mode copies a
 literal store (a live case-constant temp, or a hoisted constant hermesc loads
 between links) into every later arm and the default, where most arms never

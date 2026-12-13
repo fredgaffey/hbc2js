@@ -102,6 +102,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // a forward may-reach flow over the whole function finds no other read of
   // `t` that the store can reach. The flow state is the set of literal
   // stores of `t` that may hold at a point.
+  // Only compares the raise consumes are exempt: statements of `before` that
+  // `after` no longer contains. A compare outside the site (a later switch on
+  // the same discriminant reusing the register) or one kept verbatim in an
+  // arm reads the stored value (hunte-1214, fixture 1180).
+  const deep = (l: readonly Stmt[], out: Set<Stmt>): Set<Stmt> => { for (const x of l) { out.add(x); if (x.k !== "func") for (const k of kids(x).lists) deep(k, out); } return out; };
+  const keptAfter = deep(after, new Set());
+  const consumed = new Set([...deep(before, new Set())].filter((x) => !keptAfter.has(x)));
   const liveOf = new Map<string, Set<Stmt> | null>();
   const live = (name: string): Set<Stmt> | null => {
     if (liveOf.has(name)) return liveOf.get(name)!;
@@ -142,7 +149,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
         // compare against anything else (an inner switch reusing the constant)
         // is a real read of the stored value (hunt4-1214, fixture 1030)
         const other = s.k === "if" && s.test.k === "bin" ? (isT(s.test.left) ? s.test.right : s.test.left) : null;
-        const cmp = s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && other !== null && other.k === "ident" && other.name === disc && other.global !== true;
+        const cmp = consumed.has(s) && s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && other !== null && other.k === "ident" && other.name === disc && other.global !== true;
         if (!cmp) for (const x of st) used.add(x);
       }
       const none = new Map<string, St>();
