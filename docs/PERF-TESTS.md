@@ -99,9 +99,38 @@ biases a duration-asymmetric ratio. The backstop for that is the same
 `tooBusyForTiming()` skip used everywhere else in this file — reused, not
 reinvented. Making the ratio itself fully immune to this would mean
 instrumenting the pass pipeline's own operation/allocation counts so the
-"12x" claim is counted rather than timed at all; that is real future work,
-out of scope for a test-robustness pass that does not touch `src/passes/**`
-to make its own tests pass.
+"12x" claim is counted rather than timed at all. That work is now done: see
+"Counted-work gate" below.
+
+## Counted-work gate (2026-12-14)
+
+`tests/gate/passes/pipeline-work.test.ts` decompiles rn-template (full
+pipeline, stage A + B) once and compares deterministic framework work counters
+(`src/util/work-counters.ts`: driver rounds and match calls per stage, per-pass
+rounds/matches, whole-function memo misses, parse-guard calls/bytes, printer
+statement misses) with `tests/golden/pass-work-baseline.json`. No clock, no
+tier skip, no `timeScale()`, no lock: the verdict is the same on a busy Mac,
+deb and CI. A counter may fall freely, may rise up to 10% (tolerance), and
+fails beyond that; a counter present in the run but not in the pin also fails
+("unpinned: run the regen"). A failure names each offending key as
+`old -> new (xratio)` and the top per-pass movers.
+
+Regen: `HBC2JS_UPDATE_WORK_BASELINE=1 node --test tests/gate/passes/pipeline-work.test.ts`
+(separate from `HBC2JS_UPDATE_GOLDENS`). Falls and new keys are written
+freely; any rise needs `HBC2JS_WORK_REPIN_REASON="<pass and cause>"` and is
+recorded in the file's `history`, except a total's rise (`aMatchCalls`,
+`bMatchCalls`, `aSiteRounds`, `bSiteRounds`) covered by newly added passes'
+own work x 1.10. Review policy is the golden policy: additions/falls ride
+along, a rise re-pin is reviewed (the reason must name the pass and cause).
+
+The counters are module state, test-read only, never consulted by a decision
+(precedent: `timing.ts`). Rung-internal scans are deliberately not counted
+(no rung imports the counter module, D12a). `bStmtVisits` is the
+`W_PASS_BUDGET` charge (list size per round), so it is quadratic in applied
+sites by definition; the T4 synthetic test (`pipeline-speed.test.ts`) asserts
+linear growth of `bMatchCalls` (and of `bStmtVisits` for fn-naming).
+`decompileTree` is stage A only, so the counters come from `decompile`; the
+part-2 output-hash pin moved into the same file.
 
 ## Per-test table
 
