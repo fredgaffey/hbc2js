@@ -137,7 +137,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
       const u = identUses([o], name);
       if ((s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") && u.reads + u.writes > 0) throw new Bad();
       if (u.reads > 0) {
-        const cmp = s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && identUses([{ k: "expr", expr: isT(s.test.left) ? s.test.right : s.test.left }], name).reads === 0;
+        // only a compare against the discriminant is consumed by the raise; a
+        // compare against anything else (an inner switch reusing the constant)
+        // is a real read of the stored value (hunt4-1214, fixture 1030)
+        const other = s.k === "if" && s.test.k === "bin" ? (isT(s.test.left) ? s.test.right : s.test.left) : null;
+        const cmp = s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && other !== null && other.k === "ident" && other.name === disc && other.global !== true;
         if (!cmp) for (const x of st) used.add(x);
       }
       const none = new Map<string, St>();

@@ -337,6 +337,16 @@ between (and no loop encloses the site). Lazy stores are off when the site is
 under a `try` (a throwing atom would let the handler see the moved store);
 the checker then sees the store as an atom and refuses the move.
 
+**Compares against another value (hunt4-1214, fixture 1030).** Only
+`t === d` (the site's own discriminant) is a compare the raise consumes. A
+case-constant register compared inside an arm against anything else -- an
+inner `switch (b)` reusing the constant 1, so hermesc tests `r1 === b` with
+the outer `r1` -- is an ordinary read of the stored value. Both the matcher's
+`compareOnlyTemp`/`armOnlyTemp` and the checker's liveness flow used to exempt
+any `===`/`!==` naming the temp, so the store was dropped and the inner test
+read an unset register (v84-v99). Now such a compare makes the store live; it
+moves into its own arm (or is carried) like any other live temp.
+
 **Dead carried copies (switch2-1213, fixture 820).** Carry mode copies a
 literal store (a live case-constant temp, or a hoisted constant hermesc loads
 between links) into every later arm and the default, where most arms never
