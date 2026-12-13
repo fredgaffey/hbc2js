@@ -139,22 +139,31 @@ test("global-function: fn#0 is never renamed even with perfectly good evidence",
 test("unsafe-identifier: functionName is not a valid identifier", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", [])];
   const module = fakeModule({ 1: "123bad" });
-  assert.equal(match(before, ctxFor(before, module)), null);
+  // Never alpha-renamed; the name-only class (spec 05 section 4a) takes it
+  // instead (huntm-1214, fixture 1260).
+  assert.deepEqual(match(before, ctxFor(before, module))?.data, { renames: [], nameOnly: [{ from: "_fn1", raw: "123bad" }] });
   assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "unsafe-identifier" });
 });
 
 test("reserved-word: functionName is a reserved word", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", [])];
   const module = fakeModule({ 1: "class" });
-  assert.equal(match(before, ctxFor(before, module)), null);
+  // Never alpha-renamed; the name-only class (spec 05 section 4a) takes it
+  // instead (huntm-1214, fixture 1260).
+  assert.deepEqual(match(before, ctxFor(before, module))?.data, { renames: [], nameOnly: [{ from: "_fn1", raw: "class" }] });
   assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "reserved-word" });
 });
 
 test("emitter-name-class: functionName collides with a synthetic name shape", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", [])];
   const module = fakeModule({ 1: "_e1_0" });
-  assert.equal(match(before, ctxFor(before, module)), null);
+  // Never alpha-renamed; the name-only class takes it as a quoted key
+  // (hunto-1214, fixture 1261) -- except `_fnN`, which stays refused.
+  assert.deepEqual(match(before, ctxFor(before, module))?.data, { renames: [], nameOnly: [{ from: "_fn1", raw: "_e1_0" }] });
   assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "emitter-name-class" });
+  const fnN = fakeModule({ 1: "_fn7" });
+  assert.equal(match(before, ctxFor(before, fnN)), null);
+  assert.deepEqual(classifySite(before, before, fnN, 0), { ok: false, reason: "emitter-name-class" });
 });
 
 test("captures-free-name: functionName equals a name already free (exposed by global-access) in the function", () => {

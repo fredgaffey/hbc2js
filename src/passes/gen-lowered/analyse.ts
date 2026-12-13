@@ -19,6 +19,7 @@
 // re-dispatch through the landing's `while (true)` (`index = <state of the
 // active handler>; continue`). States are explored from 0 along suspension
 // and re-dispatch edges.
+import { childLists } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 
 export type RefusalReason = "no-provenance" | "protocol-shape" | "role-slot-escape" | "loop-shape" | "path-limit" | "handler-ambiguous" | "not-straight-line" | "frame-escape";
@@ -324,27 +325,6 @@ function someStmt(list: readonly Stmt[], f: (s: Stmt) => boolean): boolean {
     for (const sub of childLists(s)) if (someStmt(sub, f)) return true;
   }
   return false;
-}
-
-function childLists(s: Stmt): readonly (readonly Stmt[])[] {
-  switch (s.k) {
-    case "if":
-      return [s.then, s.else];
-    case "while":
-    case "do-while":
-    case "for":
-    case "for-in":
-    case "for-of":
-    case "labeled":
-    case "iife":
-      return [s.body];
-    case "try":
-      return [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])];
-    case "switch":
-      return s.cases.map((c) => c.body);
-    default:
-      return [];
-  }
 }
 
 function someExpr(e: Expr, f: (e: Expr) => boolean): boolean {

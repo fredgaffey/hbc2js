@@ -102,7 +102,13 @@ test("every gate binary decompiles with strictEnv and reports no error diagnosti
       // derived constructor's super-return are `SelectObject`s outside any
       // `new` triple, lowered directly (T2 matches the VM). 791 (privwm-1213)
       // is the same base-constructor `return o` shape, onto frozen objects.
-      const inlined = b.fixture === "90-inlined-new" || b.fixture === "91-inlined-new-derived" || b.fixture === "343-private-return-override-stamp" || b.fixture === "791-private-name-frozen-stamp";
+      // 1200 (huntg-1214): v98/v99 inline a local constructor into the `new`
+      // site and keep a bare SelectObject (the null-proto return the fixture
+      // exists to test). 1201 (huntg-1214): v98/v99 inline `new P()`/`new Q()`
+      // and leave the dead CreateThisForNew, the 90/91 shape. Both warnings are
+      // reported identically by main c75784dd's src on these binaries, i.e.
+      // they come from the inputs, not from the bea884f1/bece9178 fixes.
+      const inlined = b.fixture === "90-inlined-new" || b.fixture === "91-inlined-new-derived" || b.fixture === "343-private-return-override-stamp" || b.fixture === "791-private-name-frozen-stamp" || b.fixture === "1200-new-select-object-null-proto" || b.fixture === "1201-private-name-register-recycled-across-classes";
       const reported = unexpected.filter((d) => !(inlined && d.code === "W_UNPAIRED_NEW"));
       if (reported.length > 0) failures.push(`${b.fixture} v${b.version}${b.variant}: ${reported.map((d) => d.code).join(", ")}`);
     } catch (e) {

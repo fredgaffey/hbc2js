@@ -1,0 +1,191 @@
+; hbc2js disassembly of 1292-array-spread-iterator-protocol/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=9 strings=28 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=exc,dbg,overflowed  @0x0000028c size=503
+  .try T1..T2 -> L1 ; handler 0
+  .try T3..T4 -> L3 ; handler 1
+  0000  DeclareGlobalVar     s19 "f"
+  0005  DeclareGlobalVar     s21 "it"
+  000a  DeclareGlobalVar     s12 "bad"
+  000f  DeclareGlobalVar     s24 "prim"
+  0014  GetGlobalObject      r0
+  0016  LoadConstUndefined   r3
+  0018  CreateClosure        r1, r3, f1 "f"
+  001d  PutByIdLoose         r0, r1, #c0, s19 "f"
+  0023  NewObjectWithBuffer  r1, sh0(numProps=1), lit@0x0000
+  0029  TryGetById           r2, r0, #c0, s10 "Symbol"
+  002f  GetByIdShort         r2, r2, #c1, s22 "iterator"
+  0034  ToPropertyKey        r4, r2
+  0037  CreateClosure        r2, r3, f2 ""
+  003c  Mov                  r9, r2
+  003f  Mov                  r8, r4
+  0042  LoadConstZero        r7
+  0044  CallBuiltin          r6, b55 "setFunctionName", 4
+  0048  DefineOwnByVal       r1, r2, r4, 1
+  004d  CreateClosure        r2, r3, f3 "next"
+  0052  DefineOwnById        r1, r2, #c1, 18
+  0058  PutByIdLoose         r0, r1, #c2, s21 "it"
+  005e  TryGetById           r2, r0, #c2, s25 "print"
+  0064  GetByIdShort         r4, r0, #c3, s19 "f"
+  0069  GetByIdShort         r1, r0, #c4, s21 "it"
+  006e  Call2                r4, r4, r3, r1
+  0073  GetByIdShort         r1, r4, #c5, s23 "join"
+  0078  Call1                r1, r1, r4
+  007c  Call2                r1, r2, r3, r1
+  0081  NewObject            r1
+  0083  TryGetById           r2, r0, #c0, s10 "Symbol"
+  0089  GetByIdShort         r2, r2, #c1, s22 "iterator"
+  008e  ToPropertyKey        r4, r2
+  0091  CreateClosure        r2, r3, f4 ""
+  0096  Mov                  r9, r2
+  0099  Mov                  r8, r4
+  009c  CallBuiltin          r6, b55 "setFunctionName", 4
+  00a0  DefineOwnByVal       r1, r2, r4, 1
+  00a5  PutByIdLoose         r0, r1, #c3, s12 "bad"
+T1:
+  00ab  TryGetById           r2, r0, #c2, s25 "print"
+  00b1  GetByIdShort         r4, r0, #c3, s19 "f"
+  00b6  GetByIdShort         r1, r0, #c6, s12 "bad"
+  00bb  Call2                r1, r4, r3, r1
+  00c0  GetByIdShort         r1, r1, #c7, s15 "length"
+  00c5  Call2                r1, r2, r3, r1
+  00ca  Jmp                  L2
+T2:
+L1:
+  00cc  Catch                r2
+  00ce  TryGetById           r4, r0, #c2, s25 "print"
+  00d4  TryGetById           r1, r0, #c8, s11 "TypeError"
+  00da  InstanceOf           r2, r2, r1
+  00de  LoadConstString      r1, s2 "E"
+  00e2  Call3                r1, r4, r3, r1, r2
+L2:
+  00e8  NewObject            r1
+  00ea  TryGetById           r2, r0, #c0, s10 "Symbol"
+  00f0  GetByIdShort         r2, r2, #c1, s22 "iterator"
+  00f5  ToPropertyKey        r4, r2
+  00f8  CreateClosure        r2, r3, f5 ""
+  00fd  Mov                  r9, r2
+  0100  Mov                  r8, r4
+  0103  LoadConstZero        r7
+  0105  CallBuiltin          r5, b55 "setFunctionName", 4
+  0109  DefineOwnByVal       r1, r2, r4, 1
+  010e  PutByIdLoose         r0, r1, #c4, s24 "prim"
+T3:
+  0114  TryGetById           r2, r0, #c2, s25 "print"
+  011a  GetByIdShort         r4, r0, #c3, s19 "f"
+  011f  GetByIdShort         r1, r0, #c9, s24 "prim"
+  0124  Call2                r1, r4, r3, r1
+  0129  GetByIdShort         r1, r1, #c7, s15 "length"
+  012e  Call2                r1, r2, r3, r1
+  0133  Jmp                  L4
+T4:
+L3:
+  0135  Catch                r2
+  0137  TryGetById           r4, r0, #c2, s25 "print"
+  013d  TryGetById           r1, r0, #c8, s11 "TypeError"
+  0143  InstanceOf           r2, r2, r1
+  0147  LoadConstString      r1, s3 "E2"
+  014b  Call3                r1, r4, r3, r1, r2
+L4:
+  0151  TryGetById           r6, r0, #c10, s8 "Object"
+  0157  GetByIdShort         r5, r6, #c11, s13 "defineProperty"
+  015c  TryGetById           r1, r0, #c12, s7 "Array"
+  0162  GetByIdShort         r4, r1, #c13, s26 "prototype"
+  0167  NewObjectWithBuffer  r2, sh1(numProps=2), lit@0x0005
+  016d  CreateClosure        r1, r3, f6 "set"
+  0172  PutOwnBySlotIdx      r2, r1, 0
+  0176  LoadConstString      r1, s1 "1"
+  017a  Call4                r1, r5, r6, r4, r1, r2
+  0181  TryGetById           r2, r0, #c2, s25 "print"
+  0187  GetByIdShort         r4, r0, #c3, s19 "f"
+  018c  TryGetById           r6, r0, #c14, s9 "Set"
+  0192  CreateThisForNew     r5, r6, 13
+  0196  NewArrayWithBuffer   r9, 2, 2, lit@0x0007
+  019e  Mov                  r10, r5
+  01a1  Construct            r1, r6, 2
+  01a5  SelectObject         r1, r5, r1
+  01a9  Call2                r4, r4, r3, r1
+  01ae  GetByIdShort         r1, r4, #c5, s23 "join"
+  01b3  Call1                r1, r1, r4
+  01b7  Call2                r1, r2, r3, r1
+  01bc  TryGetById           r2, r0, #c2, s25 "print"
+  01c2  GetByIdShort         r4, r0, #c3, s19 "f"
+  01c7  NewArrayWithBuffer   r1, 1, 1, lit@0x0010
+  01cf  Call2                r4, r4, r3, r1
+  01d4  GetByIdShort         r1, r4, #c5, s23 "join"
+  01d9  Call1                r1, r1, r4
+  01dd  Call2                r1, r2, r3, r1
+  01e2  TryGetById           r0, r0, #c12, s7 "Array"
+  01e8  GetByIdShort         r1, r0, #c13, s26 "prototype"
+  01ed  LoadConstUInt8       r0, 1
+  01f0  DelByVal             r0, r1, r0, 0
+  01f5  Ret                  r0
+
+function #1 "f"  params=2 frame=14 env=0 flags=dbg,overflowed  @0x00000483 size=23
+  0000  NewArrayWithBuffer   r1, 1, 1, lit@0x0000
+  0008  LoadConstUInt8       r3, 1
+  000b  LoadParam            r4, 1
+  000e  Mov                  r5, r1
+  0011  CallBuiltin          r0, b48 "arraySpread", 4
+  0015  Ret                  r1
+
+function #2 ""  params=1 frame=1 env=0 flags=nc  @0x0000049a size=4
+  0000  LoadThisNS           r0
+  0002  Ret                  r0
+
+function #3 "next"  params=1 frame=5 env=0 flags=dbg,overflowed,nc  @0x0000049e size=73
+  0000  LoadThisNS           r3
+  0002  GetByIdShort         r2, r3, #c0, s20 "i"
+  0007  LoadConstZero        r0
+  0009  JStrictNotEqual      L1, r2, r0
+  000d  LoadConstUndefined   r1
+  000f  CreateClosure        r2, r1, f7 ""
+  0014  PutByIdLoose         r3, r2, #c0, s18 "next"
+L1:
+  001a  GetByIdShort         r2, r3, #c0, s20 "i"
+  001f  Inc                  r2, r2
+  0022  PutByIdLoose         r3, r2, #c1, s20 "i"
+  0028  NewObjectWithBuffer  r2, sh2(numProps=2), lit@0x0015
+  002e  GetByIdShort         r4, r3, #c0, s20 "i"
+  0033  PutOwnBySlotIdx      r2, r4, 0
+  0037  GetByIdShort         r3, r3, #c0, s20 "i"
+  003c  LoadConstUInt8       r0, 3
+  003f  Greater              r1, r3, r0
+  0043  PutOwnBySlotIdx      r2, r1, 1
+  0047  Ret                  r2
+
+function #4 ""  params=1 frame=3 env=0 flags=nc  @0x000004e7 size=19
+  0000  NewObjectWithBuffer  r1, sh3(numProps=2), lit@0x0000
+  0006  LoadConstUndefined   r0
+  0008  CreateClosure        r2, r0, f8 "next"
+  000d  PutOwnBySlotIdx      r1, r2, 1
+  0011  Ret                  r1
+
+function #5 ""  params=1 frame=1 env=0 flags=nc  @0x000004fa size=5
+  0000  LoadConstUInt8       r0, 5
+  0003  Ret                  r0
+
+function #6 "set"  params=2 frame=14 env=0 flags=dbg,overflowed  @0x000004ff size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s25 "print"
+  0008  LoadConstString      r2, s5 "setter"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0
+
+function #7 ""  params=1 frame=1 env=0 flags=none  @0x00000518 size=8
+  0000  NewObjectWithBuffer  r0, sh4(numProps=1), lit@0x0006
+  0006  Ret                  r0
+
+function #8 "next"  params=1 frame=4 env=0 flags=dbg,overflowed,nc  @0x00000520 size=37
+  0000  LoadThisNS           r3
+  0002  GetByIdShort         r1, r3, #c0, s17 "n"
+  0007  ToNumeric            r2, r1
+  000a  Inc                  r1, r2
+  000d  PutByIdLoose         r3, r1, #c0, s17 "n"
+  0013  LoadConstUInt8       r1, 1
+  0016  LoadConstUInt8       r0, 2
+  0019  JLess                L1, r2, r0
+  001d  NewObjectWithBuffer  r1, sh4(numProps=1), lit@0x0006
+L1:
+  0023  Ret                  r1

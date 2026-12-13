@@ -1,0 +1,5 @@
+twice, taken: written|written|true
+twice, not taken: given|given|true
+alias: 1-2-3 / 1-changed-3 / object
+alias, one arg: 1 / 1 / object
+loop: 4,4,4|w0,w1,w2
