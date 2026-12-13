@@ -7,7 +7,13 @@
 // Rungs never import this file (D12a): ./ast.ts re-exports the public names.
 import type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 import { expr as printExprAt } from "../emit/print.ts";
-import { childLists, eachPart, mapChildLists, mapParts } from "../emit/stmt-shape.ts";
+import { ErrorCode, Hbc2jsError } from "../errors.ts";
+import { childLists, mapChildLists } from "../emit/stmt-shape.ts";
+
+/** A new statement kind must fail typecheck in the hand-written `walk` / `mapStmtChildren` switches. */
+function assertNever(x: never): never {
+  throw new Hbc2jsError(ErrorCode.E_INTERNAL, `unreachable statement kind: ${JSON.stringify(x)}`);
+}
 
 /**
  * docs/specs/passes/20-object-literal.md §7 (c): `ObjectProp.key` (from
@@ -471,8 +477,79 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         visit.leave?.(s);
         continue;
       }
-      eachPart(s, walkExpr, walkStmts);
-      if (s.k === "iife") visit.leave?.(s);
+      // Hand-written switch (main's body): V8 inlines it where the table's
+      // megamorphic `eachPart` dispatch cannot. Its visit order is locked to
+      // the table by tests/gate/passes/stmt-shape-conformance.test.ts.
+      switch (s.k) {
+        case "expr":
+          walkExpr(s.expr);
+          break;
+        case "init":
+          walkExpr(s.value);
+          break;
+        case "if":
+          walkExpr(s.test);
+          walkStmts(s.then);
+          walkStmts(s.else);
+          break;
+        case "while":
+          if (s.test !== undefined) walkExpr(s.test);
+          walkStmts(s.body);
+          break;
+        case "do-while":
+          walkExpr(s.test);
+          walkStmts(s.body);
+          break;
+        case "for":
+          if (s.init !== null) walkExpr(s.init);
+          walkExpr(s.test);
+          if (s.update !== null) walkExpr(s.update);
+          walkStmts(s.body);
+          break;
+        case "for-in":
+        case "for-of":
+          walkExpr(s.left);
+          walkExpr(s.right);
+          walkStmts(s.body);
+          break;
+        case "labeled":
+          walkStmts(s.body);
+          break;
+        case "return":
+          if (s.arg !== null) walkExpr(s.arg);
+          break;
+        case "throw":
+          walkExpr(s.arg);
+          break;
+        case "try":
+          walkStmts(s.block);
+          walkStmts(s.handler);
+          if (s.finalizer !== undefined) walkStmts(s.finalizer); // spec 30
+          break;
+        case "switch":
+          walkExpr(s.disc);
+          for (const c of s.cases) {
+            if (c.test !== null) walkExpr(c.test);
+            walkStmts(c.body);
+          }
+          break;
+        case "classdecl": // F24-1
+          walkExpr(s.value);
+          break;
+        case "iife":
+          walkStmts(s.body);
+          visit.leave?.(s);
+          break;
+        case "decl":
+        case "break":
+        case "continue":
+        case "directive":
+        case "comment":
+        case "raw":
+          break;
+        default:
+          assertNever(s);
+      }
     }
   };
   walkStmts(stmts);
@@ -655,7 +732,94 @@ function mapStmtChildren(s: Stmt, fs: (s: Stmt) => Stmt, fx: (e: Expr) => Expr):
     const body = mapStmts(s.body, fs, fx);
     return params === s.params && body === s.body ? s : { ...s, params, body };
   }
-  return mapParts(s, (e) => mapExpr(e, fx), (list) => mapStmts(list, fs, fx));
+  // Hand-written switch (main's body), locked to the table's `mapParts` by
+  // tests/gate/passes/stmt-shape-conformance.test.ts.
+  switch (s.k) {
+    case "expr": {
+      const expr = mapExpr(s.expr, fx);
+      return expr === s.expr ? s : { ...s, expr };
+    }
+    case "init": {
+      const value = mapExpr(s.value, fx);
+      return value === s.value ? s : { ...s, value };
+    }
+    case "if": {
+      const test = mapExpr(s.test, fx);
+      const then = mapStmts(s.then, fs, fx);
+      const els = mapStmts(s.else, fs, fx);
+      return test === s.test && then === s.then && els === s.else ? s : { ...s, test, then, else: els };
+    }
+    case "while": {
+      const test = s.test !== undefined ? mapExpr(s.test, fx) : undefined;
+      const body = mapStmts(s.body, fs, fx);
+      return test === s.test && body === s.body ? s : { ...s, ...(test !== undefined ? { test } : {}), body };
+    }
+    case "do-while": {
+      const test = mapExpr(s.test, fx);
+      const body = mapStmts(s.body, fs, fx);
+      return test === s.test && body === s.body ? s : { ...s, test, body };
+    }
+    case "for": {
+      const init = s.init === null ? null : mapExpr(s.init, fx);
+      const test = mapExpr(s.test, fx);
+      const update = s.update === null ? null : mapExpr(s.update, fx);
+      const body = mapStmts(s.body, fs, fx);
+      return init === s.init && test === s.test && update === s.update && body === s.body ? s : { ...s, init, test, update, body };
+    }
+    case "for-in":
+    case "for-of": {
+      const left = mapExpr(s.left, fx);
+      const right = mapExpr(s.right, fx);
+      const body = mapStmts(s.body, fs, fx);
+      return left === s.left && right === s.right && body === s.body ? s : { ...s, left, right, body };
+    }
+    case "labeled": {
+      const body = mapStmts(s.body, fs, fx);
+      return body === s.body ? s : { ...s, body };
+    }
+    case "return": {
+      const arg = s.arg === null ? null : mapExpr(s.arg, fx);
+      return arg === s.arg ? s : { ...s, arg };
+    }
+    case "throw": {
+      const arg = mapExpr(s.arg, fx);
+      return arg === s.arg ? s : { ...s, arg };
+    }
+    case "try": {
+      const block = mapStmts(s.block, fs, fx);
+      const handler = mapStmts(s.handler, fs, fx);
+      const finalizer = s.finalizer === undefined ? undefined : mapStmts(s.finalizer, fs, fx); // spec 30
+      return block === s.block && handler === s.handler && finalizer === s.finalizer ? s : { ...s, block, handler, ...(finalizer === undefined ? {} : { finalizer }) };
+    }
+    case "switch": {
+      const disc = mapExpr(s.disc, fx);
+      let changed = disc !== s.disc;
+      const cases = s.cases.map((c) => {
+        const test = c.test === null ? null : mapExpr(c.test, fx);
+        const body = mapStmts(c.body, fs, fx);
+        if (test !== c.test || body !== c.body) changed = true;
+        return test === c.test && body === c.body ? c : { ...c, test, body };
+      });
+      return changed ? { ...s, disc, cases } : s;
+    }
+    case "classdecl": { // F24-1
+      const value = mapExpr(s.value, fx);
+      return value === s.value ? s : { ...s, value };
+    }
+    case "iife": {
+      const body = mapStmts(s.body, fs, fx);
+      return body === s.body ? s : { ...s, body };
+    }
+    case "decl":
+    case "break":
+    case "continue":
+    case "directive":
+    case "comment":
+    case "raw":
+      return s;
+    default:
+      return assertNever(s);
+  }
 }
 
 // ---------------------------------------------------------------------------
