@@ -8,7 +8,7 @@ import type { BasicBlock } from "../cfg/types.ts";
 import { isEnvCreate } from "../cfg/env-graph.ts";
 import { writtenRegisters } from "../cfg/reg-effects.ts";
 import type { Expr, Stmt } from "./ast.ts";
-import { assign, bin, call, envId, id, lit, member, newObjectParent, num, un, UNDEF } from "./ast.ts";
+import { assign, bin, call, envId, id, isObjectTest, lit, member, newObjectParent, num, un, UNDEF } from "./ast.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { arrayFromBuffer, bigIntLiteral, objectFromBuffers, objectKeys, regExpExpr, stringLiteral } from "./literals.ts";
 import { EXC_VALUE, envSlot, envViewHandle, fnName, GEN_DONE, GEN_IS_RETURN, GEN_SENT, GEN_STATE, isSafePropertyName, quote, reg, SCRATCH } from "./names.ts";
@@ -1240,10 +1240,11 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     // Unpaired (a `Construct` whose triple straddles a boundary this pass could
     // not close). §7.5 makes this loud; it is lowered rather than skipped,
     // because `SelectObject` has an exact JS form —
-    // "Arg1 = Arg3 instanceof Object ? Arg3 : Arg2".
+    // "Arg1 = isObject(Arg3) ? Arg3 : Arg2" -- the Type-is-Object test, never
+    // `instanceof Object` (false for a null-prototype object; fixture 1200).
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `SelectObject at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     const result = RG(insn, 2);
-    return setReg(out, V(insn, 0), { k: "cond", test: bin("instanceof", result, id("Object")), then: result, else: RG(insn, 1) });
+    return setReg(out, V(insn, 0), { k: "cond", test: isObjectTest(result), then: result, else: RG(insn, 1) });
   }
   if (name === "CreateThisForSuper") {
     // "Some closures are responsible for making their own `this`, so in these
@@ -1258,8 +1259,13 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `${name} at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     // OrdinaryCreateFromConstructor: allocate from the constructor's prototype,
     // falling back to Object.prototype when it is not an object.
+    // The object test is Type-is-Object, never `instanceof Object` (fixture
+    // 1200). CreateThis's operand is a register (`isObjectTest`); for
+    // CreateThisForNew's `<closure>.prototype` the test is `Object(p) === p`,
+    // which reads the property no more often than the select itself does.
     const proto = name === "CreateThis" ? RG(insn, 1) : prop(RG(insn, 1), "prototype");
-    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test: bin("instanceof", proto, id("Object")), then: proto, else: prop(id("Object"), "prototype") }]));
+    const test = name === "CreateThis" ? isObjectTest(proto) : bin("===", call(id("Object"), [proto]), proto);
+    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test, then: proto, else: prop(id("Object"), "prototype") }]));
   }
 
   // --- iteration ------------------------------------------------------------

@@ -556,6 +556,18 @@ and `CreateThis`/`CreateThisForNew` and `SelectObject` have no JS expression for
 on their own — so §4's "one instruction, one statement" model does not apply and
 they must be recognised as a unit, exactly like the method-call fast path.
 
+**Unpaired halves (huntg-1214, fixture 1200).** hermesc v98/v99 inlines a small
+local constructor into its `new` site and keeps a bare `SelectObject` (and,
+for a class constructor, a bare `CreateThisForNew`) with no `Construct` to pair
+with; these are lowered standalone (`W_UNPAIRED_NEW`). The object test of both
+is ECMAScript's Type-is-Object, printed as `typeof x === "object" && x !== null
+|| typeof x === "function"` (`isObjectTest` in `src/emit/ast.ts`), never
+`x instanceof Object`, which is false for an `Object.create(null)` object or a
+`class extends null` instance and so made `new` drop the object the constructor
+returned. `CreateThisForNew`'s operand `<closure>.prototype` is a property
+read, so its test is spelled `Object(p) === p` (same meaning, `p` read twice as
+before rather than three times).
+
 Measured on `tests/fixtures/constructs/13-try-finally-no-catch` (`new Error('propagated')`):
 
 **v84 / v94 / v96** — `CreateThis dst, prototypeReg, closureReg`:

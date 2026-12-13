@@ -331,6 +331,16 @@ reads throw -- the same hazard `isThisArg` refuses inside the constructor, one
 frame out. Fixture `81-derived-ctor-private-fields` is exactly that shape and
 therefore keeps its symbol-keyed output.
 
+**Only the candidate's own creation is deleted (huntg-1214, fixture 1201).**
+hermesc recycles a register once the private name in it is dead, so one
+register may create two DIFFERENT classes' names in one frame (`r6 =
+__hbc_privName("#x"); _eS = r6; ... r6 = __hbc_privName("#c"); _eT = r6;`).
+The fold of the first deleted every privName store to the register, so the
+second class's name was never created and its constructor threw. The creation
+the fold deletes is now exactly the store its register hop `<slot> = <reg>`
+reads (no write of the register in between, the same one-hop rule as
+`findCandidates`), or, with no hop, a store of the candidate's own `#name`.
+
 **R-PF1 is def-use (2026-11-09).** What counts as a surviving reference is
 decided per name. The *env slot* keeps the strict rule: any mention left
 anywhere, nested closures included, refuses -- a slot is a frame-shared
