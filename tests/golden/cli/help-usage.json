@@ -32,7 +32,7 @@
       "signal": null,
       "status": 0,
       "stderr": "",
-      "stdout": "# hbc2js in five lines\n\nhbc2js decompiles Hermes bytecode (`.hbc`, the format React Native ships) back\ninto readable, provably-equivalent JavaScript, then layers an LLM-driven\nnaming/rewrite pass on top of that decompile.\n\nThe safety model: everything an LLM proposes -- names, function rewrites,\nfile-tree ops -- is written as `suggested` and is provisional until a human\n(the UI) or an opt-in evaluator promotes it; every accepted rewrite must pass\nthe equivalence oracle (PASS only, DIVERGENT and INCONCLUSIVE both reject);\nthe faithful original decompile always survives untouched; nothing is\ncanonical until promoted.\n\nThe three verbs an agent actually uses: **read** first (`get_context`,\n`get_source`, `who_calls`, `calls_from`) to gather real evidence; **propose**\n(`suggest_names`, `rewrite_function`, `file_op`) once you have it; then\n**stop** -- an agent never calls `promote_change` on its own suggestion\n(a `worker:` who is refused). When the evidence is thin, abstain: writing\nnothing is a correct answer, not a failure.\n\nCall the `help` tool with a `topic` to go deeper: `tools`, `workflow`,\n`examples`, `limits`, `glossary`.\n\n## Topics\n\n- `tldr`\n- `tools`\n- `workflow`\n- `examples`\n- `limits`\n- `glossary`\n- `boot`\n\n"
+      "stdout": "# hbc2js in five lines\n\nhbc2js decompiles Hermes bytecode (`.hbc`, the format React Native ships) back\ninto readable, provably-equivalent JavaScript, then layers an LLM-driven\nnaming/rewrite pass on top of that decompile.\n\nThe safety model: everything an LLM proposes -- names, function rewrites,\nfile-tree ops -- is written as `suggested` and is provisional until a human\n(the UI) or an opt-in evaluator promotes it; every accepted rewrite must pass\nthe equivalence oracle (PASS only, DIVERGENT and INCONCLUSIVE both reject);\nthe faithful original decompile always survives untouched; nothing is\ncanonical until promoted.\n\nThe three verbs an agent actually uses: **read** first (`get_context`,\n`get_source`, `who_calls`, `calls_from`) to gather real evidence; **propose**\n(`suggest_names`, `rewrite_function`, `file_op`) once you have it; then\n**stop** -- an agent never calls `promote_change` on its own suggestion\n(a `worker:` who is refused). When the evidence is thin, abstain: writing\nnothing is a correct answer, not a failure.\n\nCall the `help` tool with a `topic` to go deeper: `tools`, `workflow`,\n`examples`, `limits`, `glossary`, `boot`.\n\n## Topics\n\n- `tldr`\n- `tools`\n- `workflow`\n- `examples`\n- `limits`\n- `glossary`\n- `boot`\n\n"
     },
     {
       "argv": [
@@ -126,7 +126,7 @@
       "signal": null,
       "status": 0,
       "stderr": "",
-      "stdout": "# hbc2js in five lines\n\nhbc2js decompiles Hermes bytecode (`.hbc`, the format React Native ships) back\ninto readable, provably-equivalent JavaScript, then layers an LLM-driven\nnaming/rewrite pass on top of that decompile.\n\nThe safety model: everything an LLM proposes -- names, function rewrites,\nfile-tree ops -- is written as `suggested` and is provisional until a human\n(the UI) or an opt-in evaluator promotes it; every accepted rewrite must pass\nthe equivalence oracle (PASS only, DIVERGENT and INCONCLUSIVE both reject);\nthe faithful original decompile always survives untouched; nothing is\ncanonical until promoted.\n\nThe three verbs an agent actually uses: **read** first (`get_context`,\n`get_source`, `who_calls`, `calls_from`) to gather real evidence; **propose**\n(`suggest_names`, `rewrite_function`, `file_op`) once you have it; then\n**stop** -- an agent never calls `promote_change` on its own suggestion\n(a `worker:` who is refused). When the evidence is thin, abstain: writing\nnothing is a correct answer, not a failure.\n\nCall the `help` tool with a `topic` to go deeper: `tools`, `workflow`,\n`examples`, `limits`, `glossary`.\n\n## Topics\n\n- `tldr`\n- `tools`\n- `workflow`\n- `examples`\n- `limits`\n- `glossary`\n- `boot`\n\n"
+      "stdout": "# hbc2js in five lines\n\nhbc2js decompiles Hermes bytecode (`.hbc`, the format React Native ships) back\ninto readable, provably-equivalent JavaScript, then layers an LLM-driven\nnaming/rewrite pass on top of that decompile.\n\nThe safety model: everything an LLM proposes -- names, function rewrites,\nfile-tree ops -- is written as `suggested` and is provisional until a human\n(the UI) or an opt-in evaluator promotes it; every accepted rewrite must pass\nthe equivalence oracle (PASS only, DIVERGENT and INCONCLUSIVE both reject);\nthe faithful original decompile always survives untouched; nothing is\ncanonical until promoted.\n\nThe three verbs an agent actually uses: **read** first (`get_context`,\n`get_source`, `who_calls`, `calls_from`) to gather real evidence; **propose**\n(`suggest_names`, `rewrite_function`, `file_op`) once you have it; then\n**stop** -- an agent never calls `promote_change` on its own suggestion\n(a `worker:` who is refused). When the evidence is thin, abstain: writing\nnothing is a correct answer, not a failure.\n\nCall the `help` tool with a `topic` to go deeper: `tools`, `workflow`,\n`examples`, `limits`, `glossary`, `boot`.\n\n## Topics\n\n- `tldr`\n- `tools`\n- `workflow`\n- `examples`\n- `limits`\n- `glossary`\n- `boot`\n\n"
     },
     {
       "argv": [
@@ -194,7 +194,7 @@
       ],
       "signal": null,
       "status": 2,
-      "stderr": "hbc2js: E_USAGE: E_USAGE: no input file given (try --help)\n",
+      "stderr": "hbc2js: E_USAGE: no input file given (try --help)\n",
       "stdout": ""
     },
     {
@@ -204,7 +204,7 @@
       ],
       "signal": null,
       "status": 2,
-      "stderr": "hbc2js: E_USAGE: E_USAGE: no input file given (try --help)\n",
+      "stderr": "hbc2js: E_USAGE: no input file given (try --help)\n",
       "stdout": ""
     },
     {
@@ -214,7 +214,7 @@
       ],
       "signal": null,
       "status": 2,
-      "stderr": "hbc2js: E_USAGE: E_USAGE: --offset expects a non-negative integer, got undefined\n",
+      "stderr": "hbc2js: E_USAGE: --offset requires a value (a non-negative integer)\n",
       "stdout": ""
     },
     {
@@ -224,7 +224,7 @@
       ],
       "signal": null,
       "status": 2,
-      "stderr": "hbc2js: E_USAGE: E_USAGE: --limit expects a non-negative integer, got undefined\n",
+      "stderr": "hbc2js: E_USAGE: --limit requires a value (a non-negative integer)\n",
       "stdout": ""
     },
     {
