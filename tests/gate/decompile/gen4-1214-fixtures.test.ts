@@ -1,7 +1,10 @@
-// gen4-1214 (combined random-program generator, seeds 214/220): a for-in in a
-// generator nested in its setup guard's "still enumerable" arm printed the
-// setup block twice (whole, then trimmed), so the object literal's calls ran
-// twice and the second copy could write through a reused register.
+// gen4-1214 (combined random-program generator): v84-v96 generator bugs.
+//   1150-gen-for-in-nested-setup-printed-twice (seeds 214/220): a for-in nested
+//     in its setup guard's "still enumerable" arm printed the setup block twice
+//     (whole, then trimmed), so the object literal's calls ran twice.
+//   1151-gen-yield-in-finally-rethrow (seed 232): try-shape's catch-register
+//     liveness walk missed the resume edge after a yield in `finally`, printed
+//     `catch { }`, and the generator rethrew a stale register.
 // Each fixture's decompiled output, run under Node, must print expected.txt
 // (the Node run of source.js; the Hermes VMs v94-v99 agree), with the default
 // passes and with every pass off.
@@ -14,7 +17,7 @@ import { tmpdir } from "node:os";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
 
-const fixtures = ["1150-gen-for-in-nested-setup-printed-twice"];
+const fixtures = ["1150-gen-for-in-nested-setup-printed-twice", "1151-gen-yield-in-finally-rethrow"];
 for (const fixture of fixtures) {
   const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);
   for (const v of [84, 94, 96, 98, 99]) {
