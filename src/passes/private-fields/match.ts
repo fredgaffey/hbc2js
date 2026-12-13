@@ -522,9 +522,22 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
       // A for-in / for-of (now recovered with `continue`s, spec 21) is the same
       // loop shape: `right` runs once before it, `left` is written on every
       // iteration (so an alias it writes refuses by rule (i)).
-      if (s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") {
+      if (s.k === "for-in" || s.k === "for-of") {
+        const fs = s;
+        if (bodyHasTry || [...aliases].some((n) => identUses([fs], n).writes > 0)) { escaped = true; out.push(fs); continue; }
+        const right = processExpr(fs.right, aliases, regs, null);
+        const loopRegs = new Map([...regs].filter(([n]) => identUses([fs], n).writes === 0));
+        const installsBefore = installs;
+        loopDepth++;
+        const inner = fold(fs.body, aliases, loopRegs, fs);
+        loopDepth--;
+        if (installs !== installsBefore) escaped = true;
+        out.push({ ...fs, right, body: inner.stmts });
+        regs = loopRegs;
+        continue;
+      }
+      if (s.k === "while" || s.k === "do-while" || s.k === "for") {
         if (bodyHasTry || [...aliases].some((n) => identUses([s], n).writes > 0) || (s.k === "for" && s.init !== null)) { escaped = true; out.push(s); continue; }
-        const right = s.k === "for-in" || s.k === "for-of" ? processExpr(s.right, aliases, regs, null) : null;
         // Register values (`list = this`) the loop rewrites hold only on the
         // first iteration; an install inside a loop runs zero or many times,
         // never once like a field declaration, so it refuses the name.
@@ -534,7 +547,6 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
         const inner = fold(s.body, aliases, loopRegs, s);
         loopDepth--;
         if (installs !== installsBefore) escaped = true;
-        if (s.k === "for-in" || s.k === "for-of") { out.push({ ...s, right: right!, body: inner.stmts }); regs = loopRegs; continue; }
         const test = s.test === undefined ? undefined : processExpr(s.test, aliases, loopRegs, null);
         const update = s.k === "for" && s.update !== null ? processExpr(s.update, aliases, loopRegs, null) : null;
         if (s.k === "for") out.push({ ...s, test: test!, update, body: inner.stmts });
@@ -663,7 +675,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
         const l = f.loop as Extract<Stmt, { k: "while" | "do-while" | "for" | "for-in" | "for-of" }>;
         const heads: Stmt[] = [];
         if (l.k === "for-in" || l.k === "for-of") heads.push({ k: "expr", expr: l.left });
-        else if (l.test !== undefined) heads.push({ k: "expr", expr: l.test });
+        else if ((l.k === "for" || l.k === "while" || l.k === "do-while") && l.test !== undefined) heads.push({ k: "expr", expr: l.test });
         if (l.k === "for" && l.update !== null) heads.push({ k: "expr", expr: l.update });
         const circle = [...rest, ...heads, ...f.stmts.slice(0, f.at)];
         if (mentions(circle)) return false;
