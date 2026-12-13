@@ -207,8 +207,18 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
   // v<=96 counts the rest element in `paramCount`, v>=97 does not (measured on
   // 44-tagged-templates: `html(strings, ...values)` is `params=3` at v94 and
   // `params=2` at v99, and JS reports `length === 1` for both).
-  const hasRestParam = version <= 96 && fn.instructions.some((i) => (i.name === "CallBuiltin" || i.name === "CallBuiltinLong") && builtins.builtins[i.operands[1]!.value]?.name === "copyRestArgs");
-  const namedParams = Math.max(0, paramCount - (hasRestParam ? 2 : 1));
+  // But v<=96 counts header parameters only up to the first default (or
+  // destructuring default): in `function f(a, b = 1, ...c)` neither `b` nor the
+  // rest element is in `paramCount` (2), so subtracting a rest slot would drop
+  // `a`. `copyRestArgs`'s argument is the rest element's index, i.e. the number
+  // of parameters before it, loaded by the constant just before the call; the
+  // JS `length` is the smaller of that and the header count
+  // (1130-fn-length-default-before-rest).
+  const restCallAt = version <= 96 ? fn.instructions.findIndex((i) => (i.name === "CallBuiltin" || i.name === "CallBuiltinLong") && builtins.builtins[i.operands[1]!.value]?.name === "copyRestArgs") : -1;
+  const hasRestParam = restCallAt >= 0;
+  const restIndexInsn = hasRestParam ? fn.instructions[restCallAt - 1] : undefined;
+  const restIndex = restIndexInsn === undefined ? undefined : restIndexInsn.name === "LoadConstZero" ? 0 : restIndexInsn.name === "LoadConstUInt8" || restIndexInsn.name === "LoadConstInt" ? restIndexInsn.operands[1]!.value : undefined;
+  const namedParams = Math.max(0, restIndex !== undefined ? Math.min(paramCount - 1, restIndex) : paramCount - (hasRestParam ? 2 : 1));
   // Spec 27 section 13 (roundtrip-paramenv, `diff:StoreToEnvironment/LoadParam`):
   // a captured parameter IS its environment slot -- hermesc stores it there at
   // entry, right after its LoadParam. When that entry store is the slot's only
