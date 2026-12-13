@@ -21,6 +21,7 @@ import { childSlots } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import { freeNames, identUses, isRegisterName } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
+import { fnUses } from "./match.ts";
 
 class Refuse extends Error {}
 type Completion = { readonly k: "normal" } | { readonly k: "break" | "continue"; readonly label: string | null } | { readonly k: "exit" };
@@ -89,7 +90,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   if (d === null) return { ok: false, reason: "no new switch in after" };
   const disc: string = d;
   if (!(isRegisterName(disc) || fnBody.some((s) => (s.k === "decl" && s.names.includes(disc)) || (s.k === "init" && s.name === disc)))) return { ok: false, reason: "discriminant is not a local" };
-  if (identUses(fnBody, disc).nested !== 0) return { ok: false, reason: "discriminant is captured by a closure" };
+  if (fnUses(fnBody, disc).nested !== 0) return { ok: false, reason: "discriminant is captured by a closure" };
   const site = labelsIn(after, labelsIn(before, new Set()));
   // A temp store `t = K` is skipped only when no other read of `t` can see
   // it: every statement that itself reads `t` (child lists aside) must sit
@@ -210,7 +211,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
       return out;
     };
     let res: Set<Stmt> | null = used;
-    if (!isRegisterName(name) || identUses(fnBody, name).nested !== 0) res = null;
+    if (!isRegisterName(name) || fnUses(fnBody, name).nested !== 0) res = null;
     else try { flowList(fnBody, EMPTY); } catch (e) { if (e instanceof Bad) res = null; else throw e; }
     liveOf.set(name, res);
     return res;
@@ -234,7 +235,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const constOf = (name: string): string | null => {
     if (consts.has(name)) return consts.get(name)!;
     let v: string | null = null;
-    const u = identUses(fnBody, name);
+    const u = fnUses(fnBody, name);
     if (isRegisterName(name) && u.writes === 1 && u.nested === 0) {
       const find = (l: readonly Stmt[]): boolean => {
         for (let k = 0; k < l.length; k++) {
@@ -336,7 +337,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // site can see (`siteLocal`, which also rules out an enclosing loop): a
   // throwing atom then reaches a handler, finaliser and continuation that all
   // overwrite the register before reading it, so the moved store is invisible.
-  const lazyStore = (s: Stmt): s is Stmt & { k: "expr" } => s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && s.expr.target.name !== disc && isRegisterName(s.expr.target.name) && identUses(fnBody, s.expr.target.name).nested === 0 && (lazyOk || (encl !== null && siteLocal(s.expr.target.name)));
+  const lazyStore = (s: Stmt): s is Stmt & { k: "expr" } => s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && s.expr.target.name !== disc && isRegisterName(s.expr.target.name) && fnUses(fnBody, s.expr.target.name).nested === 0 && (lazyOk || (encl !== null && siteLocal(s.expr.target.name)));
   const flush = (r: Run, reads: readonly Stmt[] | null): void => {
     for (const n of [...r.pending.keys()].sort()) {
       if (reads === null && siteLocal(n)) { r.pending.delete(n); continue; }

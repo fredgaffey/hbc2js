@@ -80,7 +80,7 @@ export function localDisc(e: Expr, fnBody: readonly Stmt[]): string | null {
  *  immutable) — the matcher asks it for every `if` test operand of every
  *  list, and each uncached ask is a walk of the whole function. */
 const fnUsesMemo = new WeakMap<readonly Stmt[], Map<string, ReturnType<typeof identUses>>>();
-function fnUses(fnBody: readonly Stmt[], name: string): ReturnType<typeof identUses> {
+export function fnUses(fnBody: readonly Stmt[], name: string): ReturnType<typeof identUses> {
   let m = fnUsesMemo.get(fnBody);
   if (m === undefined) fnUsesMemo.set(fnBody, (m = new Map()));
   let u = m.get(name);

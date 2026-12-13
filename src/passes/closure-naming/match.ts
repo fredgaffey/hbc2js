@@ -146,11 +146,20 @@ const memo = new WeakMap<object, ReadonlySet<string>>();
  *  "N occurs nowhere" is `!has(N)` -- conservative (an object key or a node
  *  kind equal to N also refuses). A `raw` node hides its identifiers and
  *  adds the RAW marker, which refuses every name. */
-function namesIn(...nodes: readonly unknown[]): Set<string> {
+function namesIn(...nodes: readonly unknown[]): ReadonlySet<string> {
+  // One node: the memoised set itself. Two nodes (a function's params and
+  // body, the only multi-node use): the union, memoised per identity pair --
+  // copying it on every query was the closure-naming hotspot.
+  if (nodes.length === 1) return ownNames(nodes[0]);
+  const [a, b] = nodes;
+  const keyed = nodes.length === 2 && typeof a === "object" && a !== null && typeof b === "object" && b !== null;
+  if (keyed) { const hit = pairMemo.get(a)?.get(b); if (hit !== undefined) return hit; }
   const out = new Set<string>();
   for (const node of nodes) for (const n of ownNames(node)) out.add(n);
+  if (keyed) { let inner = pairMemo.get(a); if (inner === undefined) pairMemo.set(a, (inner = new WeakMap())); inner.set(b, out); }
   return out;
 }
+const pairMemo = new WeakMap<object, WeakMap<object, ReadonlySet<string>>>();
 /** `namesIn` of one node without the copy (the memoised set itself). */
 function ownNames(node: unknown): ReadonlySet<string> {
   const hit = typeof node === "object" && node !== null ? memo.get(node) : undefined;
