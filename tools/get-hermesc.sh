@@ -98,12 +98,12 @@ fetch_vm() {
     fi
   fi
   cat >&2 <<NOTE
-v${v}: NOTE: no prebuilt Hermes VM (the 'hermes' CLI) exists for HBC v${v} on $(uname -s) $(uname -m).
+v${v}: NOTE: hermesc (compiler) is installed for v${v}, but no prebuilt Hermes VM (the 'hermes' CLI) exists for HBC v${v} on $(uname -s) $(uname -m).
   Checked: npm hermes-compiler / react-native ship hermesc only; Maven hermes-ios ships an
   embeddable framework, no CLI; facebook/hermes GitHub releases stop at v0.13.0 (HBC 96).
-  'equiv --boot' still works: it runs both sides as source under any VM, so run
-  'hbc2js setup-vm 96' (macOS, Linux x64). For a same-version VM (bytecode mode, '--hbc'),
-  build one: tools/build-hermes-vm.sh ${v}   (see docs/TOOLCHAIN.md)
+  equiv --boot needs a VM: run 'hbc2js setup-vm 96' (macOS, Linux x64); source mode runs both
+  sides under that v96 VM, so it covers v${v} apps too. Only same-version bytecode mode
+  ('--hbc') needs a v${v} VM; build one: tools/build-hermes-vm.sh ${v}   (see docs/TOOLCHAIN.md)
 NOTE
   return 0
 }
