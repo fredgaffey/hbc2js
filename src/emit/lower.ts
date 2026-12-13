@@ -1331,10 +1331,18 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const text = f.mod.strings.get(V(insn, 0));
       // `var` semantics: create the binding if it is not already there, rather
       // than clobbering a value a previous declaration already stored.
+      // `__proto__` is the one name whose plain store does not create an own
+      // property: it runs the inherited Object.prototype setter (replacing the
+      // global object's prototype), so declare it with defineProperty
+      // (constructs/1230).
+      const declare: Stmt =
+        text === "__proto__"
+          ? defineProperty(id("globalThis"), lit(quote(text)), [{ key: "value", value: UNDEF }, { key: "writable", value: lit("true") }], true)
+          : assign(prop(id("globalThis"), text), UNDEF);
       out.push({
         k: "if",
         test: un("!", hasOwn(id("globalThis"), lit(quote(text)))),
-        then: [assign(prop(id("globalThis"), text), UNDEF)],
+        then: [declare],
         else: [],
       });
       return;
