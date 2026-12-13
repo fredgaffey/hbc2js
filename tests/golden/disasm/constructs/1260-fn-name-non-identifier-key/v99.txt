@@ -1,0 +1,158 @@
+; hbc2js disassembly of 1260-fn-name-non-identifier-key/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=11 strings=24 globalCodeIndex=0
+function #0 "global"  params=1 frame=30 env=0 flags=dbg,overflowed  @0x00000244 size=558
+  0000  DeclareGlobalVar     s7 "o"
+  0005  DeclareGlobalVar     s19 "f1"
+  000a  DeclareGlobalVar     s18 "let"
+  000f  DeclareGlobalVar     s15 "await"
+  0014  DeclareGlobalVar     s11 "d"
+  0019  GetGlobalObject      r3
+  001b  LoadConstUndefined   r1
+  001d  CreateClosure        r4, r1, f1 "let"
+  0022  PutByIdLoose         r3, r4, #c0, s18 "let"
+  0028  CreateClosure        r4, r1, f2 "await"
+  002d  PutByIdLoose         r3, r4, #c1, s15 "await"
+  0033  NewObjectWithBuffer  r4, sh0(numProps=7), lit@0x0000
+  0039  CreateClosure        r5, r1, f3 "a-b"
+  003e  PutOwnBySlotIdx      r4, r5, 0
+  0042  CreateClosure        r5, r1, f4 "class"
+  0047  PutOwnBySlotIdx      r4, r5, 1
+  004b  CreateClosure        r5, r1, f5 "01"
+  0050  PutOwnBySlotIdx      r4, r5, 2
+  0054  CreateClosure        r5, r1, f6 "5"
+  0059  DefineOwnByIndex     r4, r5, 5
+  005d  CreateClosure        r5, r1, f7 "x y"
+  0062  DefineOwnById        r4, r5, #c2, 10
+  0068  CreateClosure        r5, r1, f8 "�"
+  006d  DefineOwnById        r4, r5, #c3, 23
+  0073  CreateClosure        r5, r1, f9 "if"
+  0078  DefineOwnById        r4, r5, #c4, 6
+  007e  PutByIdLoose         r3, r4, #c5, s7 "o"
+  0084  TryGetById           r10, r3, #c0, s21 "print"
+  008a  GetByIdShort         r4, r3, #c1, s7 "o"
+  008f  GetByIdShort         r4, r4, #c2, s14 "a-b"
+  0094  GetByIdShort         r21, r4, #c3, s8 "name"
+  0099  GetByIdShort         r5, r3, #c1, s7 "o"
+  009e  GetByIdShort         r4, r5, #c2, s14 "a-b"
+  00a3  Call1                r20, r4, r5
+  00a7  GetByIdShort         r4, r3, #c1, s7 "o"
+  00ac  GetByIdShort         r4, r4, #c4, s16 "class"
+  00b1  GetByIdShort         r19, r4, #c3, s8 "name"
+  00b6  GetByIdShort         r5, r3, #c1, s7 "o"
+  00bb  GetByIdShort         r4, r5, #c4, s16 "class"
+  00c0  Call1                r18, r4, r5
+  00c4  GetByIdShort         r4, r3, #c1, s7 "o"
+  00c9  GetByIdShort         r4, r4, #c5, s12 "01"
+  00ce  GetByIdShort         r17, r4, #c3, s8 "name"
+  00d3  GetByIdShort         r11, r3, #c1, s7 "o"
+  00d8  GetByIdShort         r4, r11, #c5, s12 "01"
+  00dd  Call1                r16, r4, r11
+  00e1  LoadConstUndefined   r22
+  00e3  Call                 r4, r10, 7
+  00e7  TryGetById           r11, r3, #c0, s21 "print"
+  00ed  GetByIdShort         r4, r3, #c1, s7 "o"
+  00f2  GetByIndex           r4, r4, 5
+  00f6  GetByIdShort         r10, r4, #c3, s8 "name"
+  00fb  GetByIdShort         r5, r3, #c1, s7 "o"
+  0100  GetByIndex           r4, r5, 5
+  0104  Call1                r20, r4, r5
+  0108  GetByIdShort         r4, r3, #c1, s7 "o"
+  010d  GetByIdShort         r4, r4, #c6, s10 "x y"
+  0112  GetByIdShort         r19, r4, #c3, s8 "name"
+  0117  GetByIdShort         r5, r3, #c1, s7 "o"
+  011c  GetByIdShort         r4, r5, #c6, s10 "x y"
+  0121  LoadConstUInt8       r0, 7
+  0124  Call2                r18, r4, r5, r0
+  0129  GetByIdShort         r4, r3, #c1, s7 "o"
+  012e  GetByIdShort         r4, r4, #c7, s23 "\ud800"
+  0133  GetByIdShort         r13, r4, #c3, s8 "name"
+  0138  GetByIdShort         r5, r3, #c1, s7 "o"
+  013d  GetByIdShort         r4, r5, #c7, s23 "\ud800"
+  0142  Call1                r16, r4, r5
+  0146  GetByIdShort         r4, r3, #c1, s7 "o"
+  014b  GetByIdShort         r4, r4, #c8, s6 "if"
+  0150  GetByIdShort         r15, r4, #c3, s8 "name"
+  0155  GetByIdShort         r12, r3, #c1, s7 "o"
+  015a  GetByIdShort         r4, r12, #c8, s6 "if"
+  015f  Call1                r14, r4, r12
+  0163  LoadConstString      r12, s23 "\ud800"
+  0167  StrictEq             r17, r13, r12
+  016b  LoadConstUndefined   r22
+  016d  Mov                  r21, r10
+  0170  Call                 r4, r11, 9
+  0174  CreateClosure        r4, r1, f10 "yield"
+  0179  PutByIdLoose         r3, r4, #c6, s19 "f1"
+  017f  TryGetById           r6, r3, #c0, s21 "print"
+  0185  GetByIdShort         r4, r3, #c9, s19 "f1"
+  018a  GetByIdShort         r5, r4, #c3, s8 "name"
+  018f  GetByIdShort         r4, r3, #c9, s19 "f1"
+  0194  Call1                r4, r4, r1
+  0198  Call3                r4, r6, r1, r5, r4
+  019e  TryGetById           r6, r3, #c0, s21 "print"
+  01a4  GetByIdShort         r4, r3, #c10, s18 "let"
+  01a9  GetByIdShort         r5, r4, #c3, s8 "name"
+  01ae  GetByIdShort         r4, r3, #c10, s18 "let"
+  01b3  Call1                r4, r4, r1
+  01b7  Call3                r4, r6, r1, r5, r4
+  01bd  TryGetById           r6, r3, #c0, s21 "print"
+  01c3  GetByIdShort         r4, r3, #c11, s15 "await"
+  01c8  GetByIdShort         r5, r4, #c3, s8 "name"
+  01cd  GetByIdShort         r4, r3, #c11, s15 "await"
+  01d2  Call1                r4, r4, r1
+  01d6  Call3                r4, r6, r1, r5, r4
+  01dc  TryGetById           r7, r3, #c12, s13 "Object"
+  01e2  GetByIdShort         r6, r7, #c13, s20 "getOwnPropertyDescriptor"
+  01e7  GetByIdShort         r4, r3, #c1, s7 "o"
+  01ec  GetByIdShort         r5, r4, #c2, s14 "a-b"
+  01f1  LoadConstString      r4, s8 "name"
+  01f5  Call3                r4, r6, r7, r5, r4
+  01fb  PutByIdLoose         r3, r4, #c7, s11 "d"
+  0201  TryGetById           r6, r3, #c0, s21 "print"
+  0207  GetByIdShort         r4, r3, #c14, s11 "d"
+  020c  GetByIdShort         r5, r4, #c15, s22 "writable"
+  0211  GetByIdShort         r4, r3, #c14, s11 "d"
+  0216  GetByIdShort         r4, r4, #c16, s9 "enumerable"
+  021b  GetByIdShort         r3, r3, #c14, s11 "d"
+  0220  GetByIdShort         r3, r3, #c17, s17 "configurable"
+  0225  Call4                r3, r6, r1, r5, r4, r3
+  022c  Ret                  r3
+
+function #1 "let"  params=1 frame=1 env=0 flags=none  @0x00000472 size=6
+  0000  LoadConstString      r0, s2 "L"
+  0004  Ret                  r0
+
+function #2 "await"  params=1 frame=1 env=0 flags=none  @0x00000478 size=6
+  0000  LoadConstString      r0, s1 "A"
+  0004  Ret                  r0
+
+function #3 "a-b"  params=1 frame=1 env=0 flags=none  @0x0000047e size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #4 "class"  params=1 frame=1 env=0 flags=none  @0x00000483 size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #5 "01"  params=1 frame=1 env=0 flags=none  @0x00000488 size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0
+
+function #6 "5"  params=1 frame=1 env=0 flags=none  @0x0000048d size=5
+  0000  LoadConstUInt8       r0, 4
+  0003  Ret                  r0
+
+function #7 "x y"  params=2 frame=1 env=0 flags=none  @0x00000492 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #8 "�"  params=1 frame=1 env=0 flags=none  @0x00000497 size=5
+  0000  LoadConstUInt8       r0, 5
+  0003  Ret                  r0
+
+function #9 "if"  params=1 frame=1 env=0 flags=nc  @0x0000049c size=5
+  0000  LoadConstUInt8       r0, 6
+  0003  Ret                  r0
+
+function #10 "yield"  params=1 frame=1 env=0 flags=none  @0x000004a1 size=6
+  0000  LoadConstString      r0, s3 "function"
+  0004  Ret                  r0
