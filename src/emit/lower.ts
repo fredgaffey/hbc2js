@@ -728,7 +728,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     return setReg(out, dst, prop(obj, text));
   }
   if (PUTBYID.test(name)) {
-    out.push(assign(prop(RG(insn, 0), f.mod.strings.get(V(insn, 3))), RG(insn, 1)));
+    const text = f.mod.strings.get(V(insn, 3));
+    if (name.startsWith("Try")) {
+      // `TryPutById`: hermesc's strict-mode write of an undeclared global
+      // (`x = v` with no `x` binding) -- store, or throw a ReferenceError if
+      // the property does not exist. The same guard as `TryGetById`'s, at
+      // the store (the value is already evaluated); a plain `G.x = v` would
+      // create the global instead (huntf-1214, fixture 1191).
+      out.push({
+        k: "if",
+        test: un("!", bin("in", lit(quote(text)), RG(insn, 0))),
+        then: [{ k: "throw", arg: { k: "new", callee: id("ReferenceError"), args: [lit(quote(`Property '${text}' doesn't exist`))] } }],
+        else: [],
+      });
+    }
+    out.push(assign(prop(RG(insn, 0), text), RG(insn, 1)));
     return;
   }
   if (DELBYID.test(name)) {
