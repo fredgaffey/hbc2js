@@ -71,6 +71,10 @@ export interface DexMethod {
    *  guessed. `undefined` = no code item at all; `null` = a code item present
    *  but not this exact shape. */
   readonly constStringReturn?: string | null;
+  /** File offset of the method's `code_item`; absent when it has none
+   *  (abstract/native). The body itself is decoded only on request, by the
+   *  standalone `dex-code.ts` reader (spec 27 §L10). */
+  readonly codeOff?: number;
 }
 
 export interface DexClass {
@@ -513,7 +517,7 @@ export function parseDex(bytes: Uint8Array): DexImage {
             accessFlags: flags,
             annotations: methodAnnotations.get(methodIdx) ?? [],
             direct,
-            ...(codeOff === 0 ? {} : { constStringReturn: decodeTrivialStringReturn(bytes, codeOff, strings) }),
+            ...(codeOff === 0 ? {} : { constStringReturn: decodeTrivialStringReturn(bytes, codeOff, strings), codeOff }),
           });
         }
       }
