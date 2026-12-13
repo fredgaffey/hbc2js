@@ -53,19 +53,58 @@ evaluations). The matcher's job is to prove the bytecode *is* that family
 - **Matching literal-by-literal** (a table of known plaintexts). Impossible:
   keys and shuffles differ per generation run.
 
-## 4. Match (to do — compute lane)
+## 4. Match
 
-Per module: (a) the array function — a function whose body builds one array
-literal of string constants, reassigns its own binding to a closure returning
-it, and returns it; (b) the rotation IIFE — called with (a) and a numeric
-literal, body exactly the `while/try/if(=== target) break else push(shift())
-/ catch push(shift())` shape, check terms all `parseInt(<accessor>(<num>,
-<string>?))` over the unshadowed global `parseInt`; (c) the accessor — offset
-subtraction, the base64 alphabet constant, the RC4 key schedule (256/`%
-256`), the cache object and head comparison at index 0. Every reference to
-(a) and (c) must be a call with literal arguments or the prelude itself; any
-other use (stored, passed, reassigned) refuses the family. Each site's
-arguments must be literals after `expr-rebuild` folded the hex arithmetic.
+`matchStringArray(stmts)` (`src/passes/string-array-decode/match.ts`, tests
+`tests/gate/passes/string-array-decode-match.test.ts`) takes a whole module's
+stage-B statements and returns the family plus its sites, or a refusal.
+
+**Real shapes.** The layout differs by version, so the matcher reads values,
+not statement layout. (a) The array function is the same at v94 and v99:
+`function _fnN() { let _eN_0; function <name>() { return _eN_0; } _eN_0 =
+["…", …]; r.<name> = <name>; return (0, r.<name>)(); }` (self-redefinition
+via `globalThis`). (c) The accessor `_fnM(a1, a2)` starts `r = a1 - OFFSET`,
+reads the array through `globalThis.<arrayName>`, keeps `{}` caches and the
+head `list[0]` as properties on its own function object, and holds the
+decoder: one nested closure with the base64 alphabet, `decodeURIComponent`
+and the 256-entry RC4 schedule at v99, two sibling closures (base64, RC4) at
+v94. (b) The rotation prelude is its own `while (true) try { while (true)
+{ … if (chk === a2) return; arr.push(arr.shift()) /* via Reflect.apply */ } }
+catch { arr.push(arr.shift()) }` function called `_fnK(r._arrayName, TARGET)`
+at v99; at v94 hermesc inlines it into the global function, printed as a
+`__state0` switch state machine inside one `try`, with the rotations in two
+cases and the target in a register. In both, every `parseInt(acc(i, k))`
+operand is a register loaded from a literal earlier in the function, and the
+accessor reaches its users through `globalThis.<name>`, env slots (`_eN_M`)
+and register copies (`r5 = _e0_0; r5(420, "FNb3")`).
+
+**Method.** Roles first, structurally: exactly one array function (all
+entries string literals) and one accessor (offset, empty cache object, `[0]`
+head read, nested alphabet + `decodeURIComponent`; rc4 iff 256 appears under
+it). Then each function is evaluated symbolically in source order: registers
+by last write, `if` branches on copies (a branch ending in
+return/throw/break/continue drops its writes; fall-through branches merge,
+disagreement → unknown), env slots, `globalThis` properties and the
+parameters of once-called local functions shared across functions, three
+rounds so reads that precede their writes in tree order settle. An
+`undefined` store to a slot or global is the emitter's hoisting initialiser,
+not a second value. The check is the unique `if (<check> === <num>)` whose
+side is an arithmetic tree over `parseInt(<accessor>(num, str))` and
+numbers; its function must hold ≥ 2 rotations, all rotations in the module,
+and a `try` with a catch. Sites are accessor calls with constant arguments
+outside the role bodies, minus the check's own terms; non-constant calls are
+reported as `unresolved`.
+
+**Refusals** (`MatchRefusal`): `builtin-shadowed` (`parseInt`/`Reflect`
+bound anywhere), `no-array-fn` (incl. a non-literal entry), `no-accessor`,
+`accessor-shape` (never reads the array), `ambiguous` (two of anything),
+`escape` (accessor/array function stored, passed, returned, reassigned to a
+different value; the array touched outside the accessor and the prelude, or
+anything but push/shift there), `rotation-shape`. Known limit, for the
+integration step to close: register state inside loops is flat (no
+loop-carried fixpoint), and `switch` cases run in order; correct for the
+observed preludes, but the rewrite's `check` re-derives with the same
+algorithm, so PL-06's cross-version evidence (§6.2) carries the weight.
 
 ## 5. Rewrite and check
 

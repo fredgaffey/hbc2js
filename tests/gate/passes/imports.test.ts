@@ -10,7 +10,9 @@ import { join, resolve, sep } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { REGISTRY } from "../../../src/passes/registry.ts";
 // Passes intentionally unregistered (code kept) — see docs/BUGS.md.
-const DISABLED_PASSES = new Set<string>([]);
+// string-array-decode: decoder core + matcher only (spec 36 §4); registered
+// with rewrite/check once catalogue row R20 is confirmed (spec 36 §8, PL-06).
+const DISABLED_PASSES = new Set<string>(["string-array-decode"]);
 
 const passesDir = join(repoRoot(), "src", "passes");
 

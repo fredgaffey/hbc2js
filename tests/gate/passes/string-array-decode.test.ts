@@ -30,7 +30,7 @@ test("spec 36: every .obf source carries the whitelisted rc4 accessor family", (
   }
 });
 
-const SKIP_MATCHER = "matcher not written: needs whole .obf decompiles at 84-99 (compute lane), spec 36 §4";
+const SKIP_MATCHER = "matcher exists (match.ts; string-array-decode-match.test.ts covers 4 fixtures at v94/v99); the every-variant, every-version sweep needs whole .obf decompiles at 84-99 (compute lane), spec 36 §4";
 
 test("spec 36 §4: matcher recognises array fn + rotation IIFE + accessor in every .obf variant (v84..v99)", { skip: SKIP_MATCHER }, () => {
   // For each obfSources() dir and version: decompile vNN.obf.hbc, run the
