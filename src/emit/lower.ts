@@ -1380,25 +1380,34 @@ function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: numbe
 const isLoadConstUndefined = (ins: Instruction): boolean => ins.name === "LoadConstUndefined";
 
 /** Per-function register-writer index: for each register, the instructions
- *  that write it in function order, and each instruction's written registers
- *  (so repeated queries neither rescan the function nor reallocate). */
+ *  that write it and their positions, in function order, plus each
+ *  instruction's position (so a query neither rescans the function nor the
+ *  block, and allocates nothing). */
 export interface RegWriterIndex {
+  readonly instructions: readonly Instruction[];
   readonly writersOf: ReadonlyMap<number, readonly Instruction[]>;
-  readonly writesOf: ReadonlyMap<Instruction, readonly number[]>;
+  readonly writerPosOf: ReadonlyMap<number, readonly number[]>;
+  readonly posOf: ReadonlyMap<Instruction, number>;
 }
 export function buildRegWriterIndex(ins: readonly Instruction[]): RegWriterIndex {
   const writersOf = new Map<number, Instruction[]>();
-  const writesOf = new Map<Instruction, readonly number[]>();
-  for (const c of ins) {
-    const w = writtenRegisters(c);
-    writesOf.set(c, w);
-    for (const r of w) {
+  const writerPosOf = new Map<number, number[]>();
+  const posOf = new Map<Instruction, number>();
+  for (let p = 0; p < ins.length; p++) {
+    const c = ins[p]!;
+    posOf.set(c, p);
+    for (const r of writtenRegisters(c)) {
       const list = writersOf.get(r);
-      if (list === undefined) writersOf.set(r, [c]);
-      else list.push(c);
+      if (list === undefined) {
+        writersOf.set(r, [c]);
+        writerPosOf.set(r, [p]);
+      } else {
+        list.push(c);
+        writerPosOf.get(r)!.push(p);
+      }
     }
   }
-  return { writersOf, writesOf };
+  return { instructions: ins, writersOf, writerPosOf, posOf };
 }
 // Keyed by the emitter (one per emitted function) rather than by the
 // instruction array: an identity-keyed cache on `fn.instructions` would
@@ -1419,11 +1428,31 @@ function regWriterIndex(f: FunctionEmitter): RegWriterIndex {
 function regWrittenOnlyBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
   return regWrittenOnlyByIndexed(regWriterIndex(f), plan.instructions, index, r, pred);
 }
-/** `regWrittenOnlyBy` over an explicit index and block (exported for tests). */
+/** `regWrittenOnlyBy` over an explicit index and block (exported for tests).
+ *  A CFG block is a contiguous run of the function's instructions, so the
+ *  nearest in-block write is the last writer of `r` positioned in
+ *  `[blockStart, blockStart + index)`; a block that is not such a run (never
+ *  expected) falls back to the plain backward scan. */
 export function regWrittenOnlyByIndexed(ix: RegWriterIndex, block: readonly Instruction[], index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
-  for (let i = index - 1; i >= 0; i--) {
-    const prev = block[i]!;
-    if ((ix.writesOf.get(prev) ?? writtenRegisters(prev)).includes(r)) return pred(prev);
+  const start = index > 0 ? ix.posOf.get(block[0]!) : undefined;
+  if (index > 0 && (start === undefined || ix.instructions[start + index - 1] !== block[index - 1])) {
+    for (let i = index - 1; i >= 0; i--) {
+      const prev = block[i]!;
+      if (writtenRegisters(prev).includes(r)) return pred(prev);
+    }
+  } else if (start !== undefined) {
+    const pos = ix.writerPosOf.get(r);
+    if (pos !== undefined) {
+      // last writer position < start + index
+      let lo = 0;
+      let hi = pos.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (pos[mid]! < start + index) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo > 0 && pos[lo - 1]! >= start) return pred(ix.writersOf.get(r)![lo - 1]!);
+    }
   }
   const writers = ix.writersOf.get(r);
   if (writers === undefined) return false;

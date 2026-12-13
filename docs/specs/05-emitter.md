@@ -165,13 +165,15 @@ assertion is a VM optimisation, not observable behaviour.
 **Lowering cost is linear in the function (lowerperf-1214).** The static
 register-provenance questions `lowerInstruction` asks ("was every value of `r`
 here written by a `LoadConstUndefined` / `GetGlobalObject` / fresh literal /
-constant key?") look back through the block, then fall back to every writer of
-`r` in the function. That fallback reads one per-function register-writer index
-(`buildRegWriterIndex` in `src/emit/lower.ts`: writers per register, written
-registers per instruction), built once and cached per `FunctionEmitter` (not
+constant key?") take the nearest earlier write of `r` in the block, else every
+writer of `r` in the function. Both read one per-function register-writer index
+(`buildRegWriterIndex` in `src/emit/lower.ts`: writers and their positions per
+register; a block is a contiguous run, so the in-block write is a binary
+search), built once and cached per `FunctionEmitter` (not
 per instruction array, so a decoder that hands out fresh arrays cannot silently
 defeat it). It used to rescan and reallocate over the whole function per query,
-which made lowering O(queries x instructions). The `TypeOfIs` mask table is
+which made lowering O(queries x instructions): an object literal of 4000
+getters decompiled in ~600 ms before and ~215 ms after. The `TypeOfIs` mask table is
 looked up once per function (`FunctionEmitter.typeOfIsTable`), and the
 per-instruction helpers (`failAt`, `setReg`, the env-view readers) are
 module-level functions, not closures allocated per lowered instruction. Output

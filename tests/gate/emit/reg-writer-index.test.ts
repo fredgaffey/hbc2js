@@ -57,11 +57,15 @@ test("lowerperf-1214: the shared register-writer index answers exactly like the 
         // on the block array, the index and the register).
         for (let s = 0; s < ins.length; s += 6) {
           const block: readonly Instruction[] = ins.slice(s, s + 6);
+          // A block that is not a run of the function's own instruction
+          // objects takes the fallback scan; it must answer the same.
+          const copied: readonly Instruction[] = block.map((x) => ({ ...x }));
           for (let i = 0; i <= block.length; i++) {
             for (const r of regs) {
               for (const p of PREDS) {
                 const want = oldScan(ins, block, i, r, p);
                 assert.equal(regWrittenOnlyByIndexed(ix, block, i, r, p), want, `${d}/${v} fn#${fi} block@${s} i=${i} r${r}`);
+                assert.equal(regWrittenOnlyByIndexed(ix, copied, i, r, p), oldScan(ins, copied, i, r, p), `copied ${d}/${v} fn#${fi} block@${s} i=${i} r${r}`);
                 checked++;
                 if (want) trueAnswers++;
               }
