@@ -10,12 +10,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { timeScale, loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
-import { decompile, decompileTree } from "../../../src/decompile.ts";
+import { decompile } from "../../../src/decompile.ts";
 import type { Stmt } from "../../../src/emit/ast.ts";
+import { resetWorkCounters, snapshotWorkCounters } from "../../../src/util/work-counters.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
 import { applyAstPasses } from "../../../src/passes/ast.ts";
 import { fnNaming } from "../../../src/passes/fn-naming/index.ts";
@@ -242,57 +242,35 @@ test("P-1: on rn-template, decompiling with every pass on costs at most 12x pass
   assert.ok(on < absolute, `passes-on decompile took ${on.toFixed(0)} CPU ms (budget ${absolute} ms, ${loadTag()})`);
 });
 
-// `tests/fixtures/bundles/**` (not `tests/fixtures/constructs/**`, so this is
-// not the shared-fixture whole-output golden `the consolidation notes` §B
-// item 7 rules out — this is one bundle's own perf regression guard, the
-// same file already decompiles it above for the ratio test) — a hash pins
-// the passes-on rn-template output byte-for-byte so a future change to the
-// `check.ts`/`expressionOnlyCheck` bounded-region math (superlinear-pass
-// row part 2) cannot silently change semantics while still passing the
-// speed budgets above. Verified by hand for this change (`docs/BUGS.md`):
-// stashing the `registerUseDelta` rewrite and re-hashing this same bundle,
-// plus three `tests/fixtures/constructs/**` fixtures (01-if-else-chain,
-// 04-for-loop-basic, 23-generator-basic, all v94, passes on) gave the exact
-// same hash before and after.
-//
-// Pin moved 2026-09-08 at the `finally-dedup` landing (spec 30 design B,
-// agent/finally-dedup-2). Old hash 6c2f2dbe..., new hash 35bb93de.... Reviewed
-// before/after diff: a removed report
-// -- 12 lines at exactly the three folded sites (fn#446, fn#2074, fn#3177):
-// each `try` gains its `finalizer=`/`copies=` annotation, nothing else moves.
-//
-// Pin moved 2026-11-26 at the paramless-catch fix (fix-s6 4b64f11, try-shape
-// keeps the catch binding when the catch register is live after the
-// handler). Old hash 35bb93de..., new hash 0a3f9e23.... Reviewed
-// before/after tree-text diff on this bundle: exactly one line differs --
-// fn#245's provenance lists `try-shape@360` once instead of twice; no
-// emitted code changes.
-//
-// Pin moved 2026-11-30 at the try-tail landing (pcclean-1130). Old hash
-// 0a3f9e23..., new hash 742a15c1.... Expected tree change: try-tail moves the
-// over-reaching tail of each matched try (30 of rn-template's 52 guards go)
-// to directly after it, and those sites gain `try-tail` provenance; the
-// emitted-code effect is measured in spec 22 section 8 (stores 645 -> 301).
-//
-// Pin moved 2026-12-13 at land3-1213 (forin-1213 merge). Old hash
-// 742a15c1..., new hash 11a1975c.... Reviewed tree diff: 162 functions change,
-// and in every one the only provenance change is an added `for-in@N` (for-in
-// now accepts the extra `continue` back edges and Mov header prefix, spec 21),
-// with the loop body regrouped under the recovered for-in.
-//
-// Pin moved 2026-12-14 at land8-1214 (hunt1b-1214 merge, PL-12). Old hash
-// 11a1975c..., new hash 5a94caf0.... The whole move comes from hunt1b alone
-// (the tree at the hunt1b merge commit hashes to 5a94caf0 too). Reviewed tree
-// diff: 7 of 4199 functions change, exactly the 7 with "duplicated" > 0
-// (fn#626, #637, #2015, #2277, #2288, #3251, #3388): the stage-A driver now
-// refuses their if-chain / try-shape / try-tail sites whose blocks the
-// structurer prints more than once, so those sites drop out of provenance
-// (a few label-clean entries are added or removed with them) and the bodies
-// keep the unrecovered structure. The other merges in the batch change only
-// emitted code, which this tree text does not carry.
-test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts register-delta rewrite", () => {
-  const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
-  const text = decompileTree(bytes, { passes: {}, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
-  const hash = createHash("sha256").update(text).digest("hex");
-  assert.equal(hash, "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b");
+// The part-2 output-hash pin (and its pin-move history) moved to
+// pipeline-work.test.ts, where it shares one decompile with the counted gate.
+
+// T4: the counters see the O(K^2) class of bug. Doubling K must at most
+// ~double the framework work (linear 2x, quadratic 4x); load-immune.
+function workFor(run: () => void): { visits: number; matches: number } {
+  resetWorkCounters();
+  run();
+  const s = snapshotWorkCounters();
+  return { visits: s.bStmtVisits, matches: s.bMatchCalls };
+}
+
+test("T4: counted work doubles at most ~2.5x when K doubles (fn-naming, expr-rebuild)", () => {
+  const fnNamingRun = (k: number) => () => {
+    const { body, names } = bundleShapedBody(k);
+    applyAstPasses(body, [fnNaming as Pass<readonly Stmt[]>], baseCtx(fakeModule(names)));
+  };
+  const exprRun = (k: number) => () => {
+    applyAstPasses(foldCandidateRootBody(k), [exprRebuild as unknown as Pass<readonly Stmt[]>], baseCtx(fakeModule(["global"])));
+  };
+  for (const [label, a, b] of [
+    ["fn-naming", workFor(fnNamingRun(200)), workFor(fnNamingRun(400))],
+    ["expr-rebuild", workFor(exprRun(1000)), workFor(exprRun(2000))],
+  ] as const) {
+    // expr-rebuild applies one site per round and the budget charges the whole
+    // list size per round (bStmtVisits is the W_PASS_BUDGET unit), so its
+    // visits are quadratic in applied sites by definition; only the match
+    // count is asserted for it.
+    if (label === "fn-naming") assert.ok(b.visits / a.visits <= 2.5, `${label} bStmtVisits ${a.visits} -> ${b.visits}`);
+    assert.ok(b.matches / a.matches <= 2.5, `${label} bMatchCalls ${a.matches} -> ${b.matches}`);
+  }
 });

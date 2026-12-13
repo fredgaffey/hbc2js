@@ -1,0 +1,987 @@
+{
+  "fixture": "tests/fixtures/bundles/rn-template-0.72/index.android.hbc",
+  "options": "decompile (stage A + B) passes:{} strictEnv:false verify:false resolveV98Ambiguity:true",
+  "treeHash": "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b",
+  "tolerance": 1.1,
+  "counters": {
+    "aSiteRounds": 53359,
+    "aMatchCalls": 1485152,
+    "aIsoChecks": 11100,
+    "bSiteRounds": 205221,
+    "bStmtVisits": 20958995,
+    "bStmtVisitsMaxFn": 9136861,
+    "bMatchCalls": 4488912,
+    "bBudgetStops": 0,
+    "coldRegisterUses": 2046261,
+    "coldRegisterUsesLen": 3341074,
+    "coldExceptionLive": 28388,
+    "coldContinuation": 4717,
+    "parseCalls": 20068,
+    "parseBytes": 99359661,
+    "printStmtMisses": 586113
+  },
+  "byPass": {
+    "arguments-form": {
+      "rounds": 4231,
+      "matches": 32453
+    },
+    "array-literal": {
+      "rounds": 4942,
+      "matches": 113410
+    },
+    "async-recovery": {
+      "rounds": 4199,
+      "matches": 32871
+    },
+    "babel-async": {
+      "rounds": 4205,
+      "matches": 32883
+    },
+    "call-shape": {
+      "rounds": 14457,
+      "matches": 158806
+    },
+    "call-shape-late": {
+      "rounds": 4863,
+      "matches": 452504
+    },
+    "closure-inline": {
+      "rounds": 4892,
+      "matches": 36161
+    },
+    "closure-naming": {
+      "rounds": 4297,
+      "matches": 32615
+    },
+    "default-params": {
+      "rounds": 4199,
+      "matches": 33018
+    },
+    "destructure": {
+      "rounds": 4199,
+      "matches": 33018
+    },
+    "expr-rebuild": {
+      "rounds": 47623,
+      "matches": 2663009
+    },
+    "finally-dedup": {
+      "rounds": 4202,
+      "matches": 77422
+    },
+    "fn-naming": {
+      "rounds": 4718,
+      "matches": 34637
+    },
+    "for-header": {
+      "rounds": 4201,
+      "matches": 77874
+    },
+    "for-in": {
+      "rounds": 4380,
+      "matches": 85753
+    },
+    "for-of": {
+      "rounds": 4225,
+      "matches": 78657
+    },
+    "global-access": {
+      "rounds": 6380,
+      "matches": 61650
+    },
+    "globalthis-dead-store": {
+      "rounds": 5257,
+      "matches": 46440
+    },
+    "hermes-internal-dead-store": {
+      "rounds": 4222,
+      "matches": 33403
+    },
+    "if-chain": {
+      "rounds": 14169,
+      "matches": 701754
+    },
+    "label-clean": {
+      "rounds": 4908,
+      "matches": 128455
+    },
+    "label-clean-late": {
+      "rounds": 4295,
+      "matches": 36600
+    },
+    "literal-forms": {
+      "rounds": 4250,
+      "matches": 32871
+    },
+    "loop-cond": {
+      "rounds": 4453,
+      "matches": 91523
+    },
+    "method-read": {
+      "rounds": 4539,
+      "matches": 35107
+    },
+    "object-literal": {
+      "rounds": 6156,
+      "matches": 48711
+    },
+    "object-literal-arg": {
+      "rounds": 5064,
+      "matches": 35613
+    },
+    "optional-chain": {
+      "rounds": 4199,
+      "matches": 33018
+    },
+    "reg-split": {
+      "rounds": 6777,
+      "matches": 61222
+    },
+    "spread-rest": {
+      "rounds": 4199,
+      "matches": 33018
+    },
+    "spread-rest-class": {
+      "rounds": 4199,
+      "matches": 32314
+    },
+    "switch-chain": {
+      "rounds": 4441,
+      "matches": 45265
+    },
+    "switch-raise": {
+      "rounds": 4199,
+      "matches": 77860
+    },
+    "template-literal": {
+      "rounds": 4266,
+      "matches": 33680
+    },
+    "try-clean": {
+      "rounds": 4314,
+      "matches": 34273
+    },
+    "try-shape": {
+      "rounds": 4383,
+      "matches": 84194
+    },
+    "try-tail": {
+      "rounds": 4239,
+      "matches": 81660
+    },
+    "value-join": {
+      "rounds": 4248,
+      "matches": 34406
+    },
+    "var-naming": {
+      "rounds": 7460,
+      "matches": 71111
+    },
+    "web-dead-store": {
+      "rounds": 5725,
+      "matches": 59066
+    },
+    "yield-loop": {
+      "rounds": 4204,
+      "matches": 32879
+    },
+    "yield-recovery": {
+      "rounds": 4201,
+      "matches": 32880
+    }
+  },
+  "history": [
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "aSiteRounds",
+      "old": null,
+      "new": 53359,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "aMatchCalls",
+      "old": null,
+      "new": 1485152,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "aIsoChecks",
+      "old": null,
+      "new": 11100,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "bSiteRounds",
+      "old": null,
+      "new": 205221,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "bStmtVisits",
+      "old": null,
+      "new": 20958995,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "bStmtVisitsMaxFn",
+      "old": null,
+      "new": 9136861,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "bMatchCalls",
+      "old": null,
+      "new": 4488912,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "bBudgetStops",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "coldRegisterUses",
+      "old": null,
+      "new": 2046261,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "coldRegisterUsesLen",
+      "old": null,
+      "new": 3341074,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "coldExceptionLive",
+      "old": null,
+      "new": 28388,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "coldContinuation",
+      "old": null,
+      "new": 4717,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "parseCalls",
+      "old": null,
+      "new": 20068,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "parseBytes",
+      "old": null,
+      "new": 99359661,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "printStmtMisses",
+      "old": null,
+      "new": 586113,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.arguments-form.rounds",
+      "old": null,
+      "new": 4231,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.arguments-form.matches",
+      "old": null,
+      "new": 32453,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.array-literal.rounds",
+      "old": null,
+      "new": 4942,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.array-literal.matches",
+      "old": null,
+      "new": 113410,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.async-recovery.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.async-recovery.matches",
+      "old": null,
+      "new": 32871,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.babel-async.rounds",
+      "old": null,
+      "new": 4205,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.babel-async.matches",
+      "old": null,
+      "new": 32883,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.call-shape.rounds",
+      "old": null,
+      "new": 14457,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.call-shape.matches",
+      "old": null,
+      "new": 158806,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.call-shape-late.rounds",
+      "old": null,
+      "new": 4863,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.call-shape-late.matches",
+      "old": null,
+      "new": 452504,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.closure-inline.rounds",
+      "old": null,
+      "new": 4892,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.closure-inline.matches",
+      "old": null,
+      "new": 36161,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.closure-naming.rounds",
+      "old": null,
+      "new": 4297,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.closure-naming.matches",
+      "old": null,
+      "new": 32615,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.default-params.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.default-params.matches",
+      "old": null,
+      "new": 33018,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.destructure.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.destructure.matches",
+      "old": null,
+      "new": 33018,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.expr-rebuild.rounds",
+      "old": null,
+      "new": 47623,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.expr-rebuild.matches",
+      "old": null,
+      "new": 2663009,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.finally-dedup.rounds",
+      "old": null,
+      "new": 4202,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.finally-dedup.matches",
+      "old": null,
+      "new": 77422,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.fn-naming.rounds",
+      "old": null,
+      "new": 4718,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.fn-naming.matches",
+      "old": null,
+      "new": 34637,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.for-header.rounds",
+      "old": null,
+      "new": 4201,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.for-header.matches",
+      "old": null,
+      "new": 77874,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.for-in.rounds",
+      "old": null,
+      "new": 4380,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.for-in.matches",
+      "old": null,
+      "new": 85753,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.for-of.rounds",
+      "old": null,
+      "new": 4225,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.for-of.matches",
+      "old": null,
+      "new": 78657,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.global-access.rounds",
+      "old": null,
+      "new": 6380,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.global-access.matches",
+      "old": null,
+      "new": 61650,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.globalthis-dead-store.rounds",
+      "old": null,
+      "new": 5257,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.globalthis-dead-store.matches",
+      "old": null,
+      "new": 46440,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.hermes-internal-dead-store.rounds",
+      "old": null,
+      "new": 4222,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.hermes-internal-dead-store.matches",
+      "old": null,
+      "new": 33403,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.if-chain.rounds",
+      "old": null,
+      "new": 14169,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.if-chain.matches",
+      "old": null,
+      "new": 701754,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.label-clean.rounds",
+      "old": null,
+      "new": 4908,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.label-clean.matches",
+      "old": null,
+      "new": 128455,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.label-clean-late.rounds",
+      "old": null,
+      "new": 4295,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.label-clean-late.matches",
+      "old": null,
+      "new": 36600,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.literal-forms.rounds",
+      "old": null,
+      "new": 4250,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.literal-forms.matches",
+      "old": null,
+      "new": 32871,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.loop-cond.rounds",
+      "old": null,
+      "new": 4453,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.loop-cond.matches",
+      "old": null,
+      "new": 91523,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.method-read.rounds",
+      "old": null,
+      "new": 4539,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.method-read.matches",
+      "old": null,
+      "new": 35107,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.object-literal.rounds",
+      "old": null,
+      "new": 6156,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.object-literal.matches",
+      "old": null,
+      "new": 48711,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.object-literal-arg.rounds",
+      "old": null,
+      "new": 5064,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.object-literal-arg.matches",
+      "old": null,
+      "new": 35613,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.optional-chain.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.optional-chain.matches",
+      "old": null,
+      "new": 33018,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.reg-split.rounds",
+      "old": null,
+      "new": 6777,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.reg-split.matches",
+      "old": null,
+      "new": 61222,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.spread-rest.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.spread-rest.matches",
+      "old": null,
+      "new": 33018,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.spread-rest-class.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.spread-rest-class.matches",
+      "old": null,
+      "new": 32314,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.switch-chain.rounds",
+      "old": null,
+      "new": 4441,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.switch-chain.matches",
+      "old": null,
+      "new": 45265,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.switch-raise.rounds",
+      "old": null,
+      "new": 4199,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.switch-raise.matches",
+      "old": null,
+      "new": 77860,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.template-literal.rounds",
+      "old": null,
+      "new": 4266,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.template-literal.matches",
+      "old": null,
+      "new": 33680,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.try-clean.rounds",
+      "old": null,
+      "new": 4314,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.try-clean.matches",
+      "old": null,
+      "new": 34273,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.try-shape.rounds",
+      "old": null,
+      "new": 4383,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.try-shape.matches",
+      "old": null,
+      "new": 84194,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.try-tail.rounds",
+      "old": null,
+      "new": 4239,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.try-tail.matches",
+      "old": null,
+      "new": 81660,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.value-join.rounds",
+      "old": null,
+      "new": 4248,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.value-join.matches",
+      "old": null,
+      "new": 34406,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.var-naming.rounds",
+      "old": null,
+      "new": 7460,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.var-naming.matches",
+      "old": null,
+      "new": 71111,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.web-dead-store.rounds",
+      "old": null,
+      "new": 5725,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.web-dead-store.matches",
+      "old": null,
+      "new": 59066,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.yield-loop.rounds",
+      "old": null,
+      "new": 4204,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.yield-loop.matches",
+      "old": null,
+      "new": 32879,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.yield-recovery.rounds",
+      "old": null,
+      "new": 4201,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "bfd66073",
+      "key": "byPass.yield-recovery.matches",
+      "old": null,
+      "new": 32880,
+      "kind": "add"
+    }
+  ]
+}
