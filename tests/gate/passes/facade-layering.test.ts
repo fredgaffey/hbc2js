@@ -11,9 +11,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 
-// generator-shape.ts and restructure.ts: transitive cycles (ast.ts reaches
-// them through a sibling), found when the walk became transitive.
-const ALLOW = new Set<string>(["generator-shape.ts", "restructure.ts", "scoped-check.ts"]);
+// `import type` / `export type` edges are skipped (TypeScript erases them, so
+// they are no runtime cycle): that removed the generator-shape.ts and
+// restructure.ts false positives (ast.ts -> types.ts -> tree.ts, type-only).
+const ALLOW = new Set<string>(["scoped-check.ts"]);
 
 const dir = (): string => join(repoRoot(), "src/passes");
 /** Relative imports/re-exports of `file` (a path under src/passes) that
@@ -22,8 +23,9 @@ const dir = (): string => join(repoRoot(), "src/passes");
 const localImports = (file: string): string[] => {
   const abs = join(dir(), file);
   const out: string[] = [];
-  for (const m of readFileSync(abs, "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+\.ts)"/g)) {
-    const rel = relative(dir(), resolve(dirname(abs), m[1]!));
+  for (const m of readFileSync(abs, "utf8").matchAll(/(?:\b(import|export)\s+(type\s+)?[^;"]*?from|\bimport)\s*\(?\s*"(\.{1,2}\/[^"]+\.ts)"/g)) {
+    if (m[2] !== undefined) continue;
+    const rel = relative(dir(), resolve(dirname(abs), m[3]!));
     if (!rel.startsWith("..")) out.push(rel);
   }
   return out;

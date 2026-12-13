@@ -13,7 +13,16 @@
 // Only the composition and the exception-edge walk are frozen; the leaf
 // primitives (liveOnEntry, continuationAfter, registerUses, leavesEarly,
 // handlerEndsAbruptly, sameFrameBody) come from the facade, unchanged by
-// item 2. A deliberate rule change in src/ must update this copy in the same
+// item 2.
+//
+// BLIND SPOT: because the oracle shares those leaves, the differential checks
+// only how they are composed. It CANNOT catch a rule change in a shared leaf
+// helper (liveOnEntry's kill rule and leavesEarly's early-exit cut;
+// continuationAfter's loop/label/switch/finalizer/sameFrame edges;
+// registerUses/stmtRegisterUses reads, closure capture; handlerEndsAbruptly;
+// sameFrameBody generator resume; walk/defUseWalk traversal and the stmt-shape
+// table), since both sides move together. It also runs at v99 only, so
+// generator resume lists (v84-v96) never reach it. A deliberate rule change in src/ must update this copy in the same
 // commit, with the reason; any other difference is a regression.
 import type { Stmt } from "../../src/emit/ast.ts";
 import { continuationAfter, handlerEndsAbruptly, leavesEarly, liveOnEntry, registerUses, sameFrameBody } from "../../src/passes/ast.ts";

@@ -207,6 +207,7 @@ const ALLOW = new Set<string>([
   "src/passes/try-clean/analysis.ts",
   "src/passes/var-naming/frame.ts", // sequential `visitStmts(s.then); visitStmts(s.else)`, missed before the F5 signatures
   "src/structure/ir.ts",
+  "src/passes/ast.ts", // walkFrame and other expression-aware walkers, not yet on the table (re-added in the livefix merge)
   "src/passes/ast-walk.ts", // exceptionLiveRegisters/leavesEarly (moved verbatim from ast.ts), not yet on the table
 ]);
 

@@ -205,9 +205,16 @@ in the same commit. Strict mode also counts two more strays: an `edit`
 `deleted` key that is not a statement of `fnBody`'s frame (the legacy helpers
 skip it, reading "no violation"), and, inside `applyAstPasses` (which names its
 per-iteration snapshot via `setLivenessFrame`), a `fnBody` that is neither that
-snapshot nor a nested function's body (a stale snapshot, a same-frame
-sub-list). The stray sentinel runs v99 plus the generator/async fixtures at
-v84/v94/v96 (~3 s; only the two private-fields sites query today, so the
+snapshot nor a function body of its own (only a same-frame sub-list of the
+snapshot is stray; a separate function's liveness depends on its own body, so
+rebuilt hypothetical bodies are accepted). The `deleted`-key check also runs
+in strict mode only. The facade-layering walk skips `import type`/`export
+type` edges (erased at runtime). Known limits (review F5/F6): a strict throw
+inside `rewrite`/`check` is wrapped into `E_PASS_CRASH`, so the sentinel's
+"threw" branch only sees `match` throws; the `!regThrowLive(` ratchet misses
+`=== false`, temp-variable and ternary spellings, and the direct-import scan
+does not strip comments. The stray sentinel runs v99/v98 plus the
+generator/async fixtures at v84/v94/v96 (~3 s; only the two private-fields sites query today, so the
 opcode-era runs guard future migrations).
 
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)

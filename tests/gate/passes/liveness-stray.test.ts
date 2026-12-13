@@ -25,12 +25,12 @@ function sample(v: number): string[] {
     const src = join(CONSTRUCTS, name, "source.js");
     if (!existsSync(join(CONSTRUCTS, name, `v${v}.hbc`)) || !existsSync(src)) return;
     const text = readFileSync(src, "utf8");
-    if (/#[A-Za-z_$]/.test(text) || (v === 99 ? n % 6 === 0 : /function\s*\*|async /.test(text))) out.push(name);
+    if (/#[A-Za-z_$]/.test(text) || (v === 99 ? n % 6 === 0 : v === 98 ? n % 6 === 0 : /function\s*\*|async /.test(text))) out.push(name);
   });
   return out;
 }
 
-for (const [v, min] of [[99, 60], [96, 30], [94, 30], [84, 30]] as const) {
+for (const [v, min] of [[99, 60], [98, 30], [96, 30], [94, 30], [84, 30]] as const) {
   test(`liveness sentinel (c): zero stray (unknown-list, stale-key, non-root fnBody) queries over a construct-corpus sample, strict mode, v${v}`, () => {
     const t0 = performance.now();
     const names = sample(v);

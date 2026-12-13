@@ -33,7 +33,6 @@ import {
   newlyLiveOnEntry,
   registerUses,
   stmtLists,
-  walk,
   type IdentUses,
 } from "./ast-walk.ts";
 
@@ -126,20 +125,15 @@ function checkRoot(fnBody: readonly Stmt[]): void {
   if (!strict || frame === null) return;
   framed++;
   if (fnBody === frame) return;
-  let roots = rootsMemo.get(frame);
-  if (roots === undefined) {
-    const out = new Set<readonly Stmt[]>([frame]);
-    walk(frame, {
-      expr: (e) => {
-        if (e.k === "func" && e.sameFrame !== true) out.add(e.body);
-      },
-      stmt: (t) => {
-        if (t.k === "func") out.add(t.body);
-      },
-    });
-    rootsMemo.set(frame, (roots = out));
+  // A separate function's liveness depends only on its own body, so any body
+  // that is not a same-frame sub-list of the root is a frame of its own (this
+  // includes rebuilt hypothetical bodies); only a same-frame sub-list is stray.
+  let lists = rootsMemo.get(frame);
+  if (lists === undefined) {
+    lists = new Set(stmtLists(frame, { sameFrame: true }));
+    rootsMemo.set(frame, lists);
   }
-  if (!roots.has(fnBody)) strayQuery();
+  if (lists.has(fnBody)) strayQuery();
 }
 
 function checkKnown(fnBody: readonly Stmt[], list: readonly Stmt[]): void {
@@ -162,7 +156,7 @@ const frameStmtsMemo = new WeakMap<readonly Stmt[], ReadonlySet<Stmt>>();
  *  "no violation": the checker-side twin of an unknown list, counted the same
  *  way (one stray per call); strict mode throws. */
 function checkDeletedKeys(fnBody: readonly Stmt[], deleted: ReadonlyMap<Stmt, string>): void {
-  if (deleted.size === 0) return;
+  if (!strict || deleted.size === 0) return;
   let stmts = frameStmtsMemo.get(fnBody);
   if (stmts === undefined) {
     const out = new Set<Stmt>();

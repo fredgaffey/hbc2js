@@ -111,7 +111,7 @@ test("liveness edit: a deleted-map key not in fnBody's frame counts as a stray q
     assert.deepEqual(edit(body, body, body, new Map([[list[i]!, "r1"]])).map((v) => v.kind), ["store-live", "throw-live-deletion"]);
     assert.equal(livenessStrayQueries(), 0, "a key of the frame is not stray");
     assert.deepEqual(edit(body, body, body, stale), [], "legacy answer for a stale key: no violation (unchanged)");
-    assert.equal(livenessStrayQueries(), 1, "the stale key is counted");
+    assert.equal(livenessStrayQueries(), 0, "outside strict mode the key check does no work (livefix F4)");
     setLivenessStrict(true);
     assert.throws(() => edit(body, body, body, stale), LivenessUnknownList);
   } finally {
@@ -137,7 +137,8 @@ test("liveness frame root: a stale snapshot or a sub-list as fnBody is stray in 
     assert.equal(regDeadAfter(body, list, i, "r1"), false);
     assert.equal(regDeadAfter(nested.body, nested.body, 0, "r3"), false, "a nested function's body is a frame root");
     assert.throws(() => regDeadAfter(list, list, i, "r1"), LivenessUnknownList, "a same-frame sub-list as fnBody");
-    assert.throws(() => regDeadAfter(stale, site(stale).list, i, "r1"), LivenessUnknownList, "a stale snapshot as fnBody");
+    // A separate array is a function body of its own (livefix F2): a stale snapshot is no longer told apart.
+    assert.equal(regDeadAfter(stale, site(stale).list, i, "r1"), false, "a separate body is its own frame");
     assert.equal(livenessFramedQueries(), 4);
     setLivenessFrame(null);
     assert.equal(regDeadAfter(list, list, i, "r1"), true, "outside the driver there is no root check (legacy answer)");
