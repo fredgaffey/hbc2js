@@ -465,6 +465,7 @@ export function buildIndexJs(
   entryPath: string | null,
   runBeforeMain: readonly { readonly id: number; readonly path: string }[] = [],
   entryClosurePath: string | null = null,
+  registerAllPath: string | null = null,
 ): string {
   const lines: string[] = [
     `// hbc2js export -- React Native entry point.`,
@@ -484,6 +485,8 @@ export function buildIndexJs(
   // top-level `__r` order: run-before-main modules first, entry last
   // (spec 33 L1: requiring the entry file alone ran no factory at all).
   for (const m of runBeforeMain) lines.push(`require("./${m.path}");`);
+  // #37733: a webpack export registers every factory, reached or not.
+  if (registerAllPath !== null) lines.push(`require("./${registerAllPath}");`);
   if (entryModuleId !== null && entryPath !== null) lines.push(`require("./${entryPath}");`);
   for (const m of runBeforeMain) lines.push(`__hbc.r(${m.id});`);
   // #37607: rspack's inlined entry body runs last and requires the entry

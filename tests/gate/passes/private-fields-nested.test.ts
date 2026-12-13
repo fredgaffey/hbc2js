@@ -42,7 +42,7 @@ for (const version of ["v98", "v99"] as const) {
 
   test(`private-fields nested functions: 108-private-field-nested-function ${version} -- #v is folded inside the member's nested functions`, () => {
     const on = js("108-private-field-nested-function", version, "on");
-    assert.doesNotMatch(on, /Symbol\("#v"\)/);
+    assert.doesNotMatch(on, /(?:Symbol|__hbc_privName)\("#v"\)/);
     assert.match(on, /\n\s+#v( = undefined)?;\n/);
     assert.match(on, /function get\(\) \{[^}]*\.#v;/);
     assert.match(on, /#v in \w+/);
@@ -51,7 +51,7 @@ for (const version of ["v98", "v99"] as const) {
 
   test(`private-fields nested functions: 109-private-field-hoisted-function ${version} -- the hoisted reader keeps the name symbol-keyed`, () => {
     const on = js("109-private-field-hoisted-function", version, "on");
-    assert.match(on, /Symbol\("#n"\)/);
+    assert.match(on, /__hbc_privName\("#n"\)/);
     assert.doesNotMatch(on, /\.#n\b/);
   });
 }

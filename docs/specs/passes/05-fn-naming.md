@@ -103,6 +103,29 @@ The checker pairs function-expression names of `before`/`after` in walk
 order (the rename changes no structure) and treats each `(from, to)` pair
 once.
 
+**Conditions 4-5 are scope-exact (fix-closure-identity-2, refused names).**
+Read literally over the whole body, they refused a name declared in *any*
+nested scope: a generator's or async function's outer function (its inner
+body function carries the same name), a function whose name a sibling uses
+for a local or a parameter. Each such function kept `.name` `_fnN` at run
+time. `renameHygiene` (`match.ts`) instead indexes the body's function scopes
+(the root, every `func`, every `iife`) in one walk and refuses only a real
+capture: `to` declared anywhere in the binding scope (the root for a
+declaration, the expression for a section-12 expression); an occurrence of
+`to` under the binding scope that no whole-scope binding strictly inside it
+resolves (parameters, an expression's own name, top-level
+`decl`/`init`/`func`/`classdecl`; parameters only when one has a default);
+or an occurrence of `from` with a scope declaring `to` anywhere (blocks,
+`catch`, `for-in` included) between it and its binder. The checker re-runs
+the same function, counts `to`'s after-references as the renamed ones plus
+those it already had, and states obligation 3 forwards (`after` prints as
+`before` renamed `from -> to`), since `to -> from` is no longer injective.
+Measured over the construct fixtures at v99: 104 distinct `already-declared`
+refusals before, 0 after. Still refused, correctly: a name the body reads
+as a free global (`{ probe: function () { return probe; } }`), and the
+unsafe names of accessors (`get x`, printed as accessors already) and of
+generator inner functions (`?anon_0_*`).
+
 **R4b — name from the assignment site.** When `raw` is empty (anonymous) and the
 root list contains exactly one statement of the form `X.key = _fnN` (a `member`
 write with `computed:false`) or `{k:"init", name:key, value: ident _fnN}`, and

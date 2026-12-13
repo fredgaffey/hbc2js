@@ -52,6 +52,64 @@ test("540: all 8 source switches raise, no labelled break left (inverted last li
   }
 });
 
+test("710: a case constant's register read again (own arm or a later arm) still raises; switch-1213, BUGS 2026-11-30", () => {
+  const ANY_CHAIN = /^\s*if \((?:\w+|"[^"]*"|-?\d[\w.]*) [!=]== \w+\) \{/gm;
+  for (const v of VERSIONS) {
+    const all = run("710-switch-chain-live-temp", v, true);
+    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    assert.equal(count(on, /^\s*switch \(/gm), 3, `710 v${v}: switches`);
+    assert.equal(count(on, ANY_CHAIN), 0, `710 v${v}: compare link left`);
+    // `kind` keeps its ternary's `L1: { ... break L1; }`
+    assert.equal(count(on.slice(0, on.indexOf("function kind(")), /break L\d+/g), 0, `710 v${v}: labelled break left`);
+  }
+});
+
+/** Literal register stores in a switch arm that nothing reads before the
+ *  same-indent line overwrites the register or returns (text-level scan of
+ *  printed output; reads at a deeper indent count as reads). */
+function deadArmStores(fnText: string): string[] {
+  const lines = fnText.split("\n");
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)(r\d+(?:_\d+)?) = -?\d+;$/.exec(lines[i]!);
+    if (m === null || !/^\s*(case .*|default):$/.test(lines.slice(0, i).reverse().find((l) => l.length - l.trimStart().length < m[1]!.length) ?? "")) continue;
+    const t = m[2]!;
+    const mention = new RegExp(`\\b${t}\\b`);
+    for (let j = i + 1; j < lines.length; j++) {
+      const l = lines[j]!;
+      const ind = l.length - l.trimStart().length;
+      if (ind < m[1]!.length) break;
+      if (ind === m[1]!.length && l.trimStart().startsWith(`${t} = `) && !mention.test(l.trimStart().slice(t.length + 3))) { out.push(lines[i]!.trim()); break; }
+      if (mention.test(l)) break;
+      if (ind === m[1]!.length && /^\s*(return|throw)\b/.test(l)) { out.push(lines[i]!.trim()); break; }
+    }
+  }
+  return out;
+}
+
+test("820: carried case-constant stores dead in their arm are dropped, live ones kept; a property re-read per link stays an if chain; switch2-1213, BUGS 2026-11-30", () => {
+  for (const v of VERSIONS) {
+    const all = run("820-switch-chain-dead-carry", v, true);
+    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    const fns = on.slice(on.indexOf("function mask("), on.indexOf("function platform("));
+    assert.equal(count(fns, /^\s*switch \(/gm), 2, `820 v${v}: switches`);
+    assert.deepEqual(deadArmStores(fns), [], `820 v${v}: dead carried store left`);
+    const pf = on.slice(on.indexOf("function platform("), on.indexOf("function _fn4"));
+    assert.equal(count(pf, /^\s*switch \(/gm), 0, `820 v${v}: property re-read raised`);
+  }
+  const work = run("710-switch-chain-live-temp", 84, true);
+  assert.deepEqual(deadArmStores(work.slice(work.indexOf("function work("), work.indexOf("function kind("))), [], "710 v84 work");
+});
+
+test("821: a live case-constant temp under a try raises when no handler or later read sees it; switch2-1213, BUGS 2026-11-30", () => {
+  for (const v of VERSIONS) {
+    const all = run("821-switch-chain-try-temp", v, true);
+    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    const role = on.slice(on.indexOf("function role("), on.indexOf("function seen("));
+    assert.equal(count(role, /^\s*switch \(/gm), 1, `821 v${v}: role switch`);
+  }
+});
+
 test("09: fall-through and a mid-list default survive as real case adjacency", () => {
   for (const v of VERSIONS) {
     const on = run("09-switch-fallthrough", v, true);
@@ -60,8 +118,8 @@ test("09: fall-through and a mid-list default survive as real case adjacency", (
   }
 });
 
-test("09/10/540 stay PASS under the trace oracle with passes on", async () => {
-  const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: ["09-switch-fallthrough", "10-switch-no-fallthrough", "540-switch-compare-chain"], versions: VERSIONS });
+test("09/10/540/710/820/821 stay PASS under the trace oracle with passes on", async () => {
+  const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: ["09-switch-fallthrough", "10-switch-no-fallthrough", "540-switch-compare-chain", "710-switch-chain-live-temp", "820-switch-chain-dead-carry", "821-switch-chain-try-temp"], versions: VERSIONS });
   const bad = report.results.filter((r) => r.verdict !== VERDICT.PASS).map((r) => `${r.fixture.name}: ${r.verdict}`);
   assert.deepEqual(bad, []);
   assert.ok(report.summary.pass >= 15, `only ${report.summary.pass} checks ran`);
@@ -126,11 +184,35 @@ test("a statement between links is copied into every later arm; a live temp stor
   assert.equal(switchChain.check(before, after, ctxFor(before)).ok, true);
   const dropped: Stmt[] = [sw([{ test: "1", body: [ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [ex("c"), brk("L0")] }])];
   assert.equal(switchChain.check(before, dropped, ctxFor(before)).ok, false, "`mid` must run on the 2 and default paths");
-  // r2's literal reaches a later non-compare read: the store must stay
+  // r2's literal reaches a later non-compare read: the store must stay, so it
+  // is carried into case 2 and the default (switch-1213)
   const live: Stmt[] = [ifEq("1", [ex("a"), brk("L0")]), asg("r2", lit("2")), cmpT("r2", "===", [ex("b"), brk("L0")]), { k: "return", arg: id("r2") }];
-  assert.equal(switchChain.match(live, ctxFor(live)), null);
+  const lm = switchChain.match(live, ctxFor(live));
+  assert.ok(lm !== null);
+  const kept = switchChain.rewrite(lm, ctxFor(live));
+  assert.equal(JSON.stringify(kept).split('"r2"').length - 1, 3, "store in case 2 and default, plus the read");
+  assert.equal(switchChain.check(live, kept, ctxFor(live)).ok, true);
   const liveAfter: Stmt[] = [sw([{ test: "1", body: [ex("a"), brk("L0")] }, { test: "2", body: [ex("b"), brk("L0")] }, { test: null, body: [{ k: "return", arg: id("r2") }] }])];
   assert.equal(switchChain.check(live, liveAfter, ctxFor(live)).ok, false);
+});
+
+test("a live temp store moves into its own arm, but not under a try whose handler can read it (switch-1213)", () => {
+  const site: Stmt[] = [ifEq("1", [ex("a"), brk("L0")]), asg("r2", lit("2")), cmpT("r2", "===", [{ k: "return", arg: id("r2") }]), ex("c"), brk("L0")];
+  const m = switchChain.match(site, ctxFor(site));
+  assert.ok(m !== null);
+  const after = switchChain.rewrite(m, ctxFor(site));
+  assert.equal(JSON.stringify(after).split('"r2"').length - 1, 2, "store only in case 2, plus its read");
+  assert.equal(switchChain.check(site, after, ctxFor(site)).ok, true);
+  // `c` may throw with r2 already 2 on the no-case path; the handler sees it
+  const fn: Stmt[] = [{ k: "try", block: site, param: "e", handler: [{ k: "return", arg: id("r2") }] }];
+  assert.equal(switchChain.check(site, after, ctxFor(fn)).ok, false);
+  // a handler (and everything after the try) that never reads r2 cannot see
+  // the moved store: the raise is sound under the try (switch2-1213)
+  const quiet: Stmt[] = [{ k: "try", block: site, param: "e", handler: [ex("h"), { k: "return", arg: id("e") }] }, ex("after")];
+  assert.equal(switchChain.check(site, after, ctxFor(quiet)).ok, true);
+  // ...but not when the try sits in a loop (the site may run again)
+  const looped: Stmt[] = [{ k: "while", label: null, test: id("q"), body: quiet }];
+  assert.equal(switchChain.check(site, after, ctxFor(looped)).ok, false);
 });
 
 test("checker forks an opaque `if` that jumps inside the site instead of refusing it", () => {

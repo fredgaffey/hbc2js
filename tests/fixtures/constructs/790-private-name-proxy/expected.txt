@@ -1,0 +1,7 @@
+in: ok false 
+in method: ok false 
+get: threw true 
+set: threw true 
+call: threw true 
+getter: threw true 
+target intact: ok 1,10,m 

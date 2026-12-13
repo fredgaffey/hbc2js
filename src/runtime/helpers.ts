@@ -492,31 +492,59 @@ function __hbc_b_throwTypeError(message) {
 }
 `,
   ),
-  // review-1110 iife/private: `GetOwnPrivateBySym` / `PutOwnPrivateBySym`.
-  // Hermes JSObject::getPrivateField / setPrivateField look the private name
-  // up on the object's OWN properties only and throw a TypeError when it is
-  // absent; the interpreter throws for a non-object base first. A bare
-  // `obj[sym]` read undefined (or a prototype's field) and a bare
-  // `obj[sym] = v` created the field on a foreign object.
+  // Private names (privwm-1213, docs/BUGS.md 2026-11-10 review-1110
+  // iife/private; spec 24 section 1.7). One WeakMap per private name: a
+  // private field or method brand is not a property, so Proxies never trap,
+  // frozen objects can still be stamped (a base constructor's `return o`)
+  // and reflection never lists it. Hermes JSObject::getPrivateField /
+  // setPrivateField throw a TypeError when the object lacks the name and the
+  // interpreter throws for a non-object base first (review-1110, fixture 342).
+  h(
+    "__hbc_privName",
+    `
+function __hbc_privName(description) {
+  var name = new WeakMap();
+  name.description = description;
+  return name;
+}
+`,
+  ),
+  h(
+    "__hbc_privAdd",
+    `
+function __hbc_privAdd(obj, name, value) {
+  if (name.has(obj)) throw new TypeError("Cannot initialize private field twice.");
+  name.set(obj, value);
+}
+`,
+  ),
   h(
     "__hbc_privGet",
     `
-function __hbc_privGet(obj, sym) {
+function __hbc_privGet(obj, name) {
   if (obj === null || (typeof obj !== "object" && typeof obj !== "function")) throw new TypeError("cannot read private property of a non-object");
-  var d = Reflect.getOwnPropertyDescriptor(obj, sym);
-  if (d === undefined) throw new TypeError("Private property does not exist: " + String(sym.description));
-  return d.value;
+  if (!name.has(obj)) throw new TypeError("Private property does not exist: " + String(name.description));
+  return name.get(obj);
 }
 `,
   ),
   h(
     "__hbc_privSet",
     `
-function __hbc_privSet(obj, sym, value) {
+function __hbc_privSet(obj, name, value) {
   if (obj === null || (typeof obj !== "object" && typeof obj !== "function")) throw new TypeError("cannot write private property of a non-object");
-  if (Reflect.getOwnPropertyDescriptor(obj, sym) === undefined) throw new TypeError("Private property does not exist: " + String(sym.description));
-  obj[sym] = value;
+  if (!name.has(obj)) throw new TypeError("Private property does not exist: " + String(name.description));
+  name.set(obj, value);
   return value;
+}
+`,
+  ),
+  h(
+    "__hbc_privIn",
+    `
+function __hbc_privIn(obj, name) {
+  if (obj === null || (typeof obj !== "object" && typeof obj !== "function")) throw new TypeError("right operand of 'in' is not an object");
+  return name.has(obj);
 }
 `,
   ),

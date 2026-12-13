@@ -41,7 +41,7 @@ for (const version of ["v98", "v99"] as const) {
   }
   test(`private-fields loops: ${FIXTURE} ${version} -- #tag is folded inside both loops`, () => {
     const on = js(version, "on");
-    assert.doesNotMatch(on, /Symbol\("#tag"\)/);
+    assert.doesNotMatch(on, /(?:Symbol|__hbc_privName)\("#tag"\)/);
     assert.match(on, /\n\s+#tag = -1;\n/);
     assert.ok((on.match(/\.#tag\b/g) ?? []).length >= 3, "the constructor write and both loop reads use #tag");
   });

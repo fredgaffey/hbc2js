@@ -1,0 +1,145 @@
+; hbc2js disassembly of 811-fn-expr-rest-params/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=8 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=2 flags=dbg  @0x000001e0 size=292
+  0000  DeclareGlobalVar     s24 "outer"
+  0005  CreateEnvironment    r7
+  0007  GetGlobalObject      r6
+  0009  LoadConstUndefined   r5
+  000b  LoadConstString      r4, s11 "p"
+  000f  LoadConstString      r3, s14 "q"
+  0013  LoadConstUInt8       r2, 2
+  0016  CreateClosure        r0, r7, f1 "outer"
+  001b  PutById              r6, r0, #c1, s24 "outer"
+  0021  TryGetById           r1, r6, #c1, s18 "print"
+  0027  CreateClosure        r10, r7, f3 "arrowRest"
+  002c  LoadConstString      r9, s15 "x"
+  0030  LoadConstString      r8, s16 "y"
+  0034  LoadConstString      r0, s17 "z"
+  0038  Call4                r0, r10, r5, r9, r8, r0
+  003f  Call2                r0, r1, r5, r0
+  0044  NewObject            r11
+  0046  CreateClosure        r0, r7, f4 "gather"
+  004b  PutNewOwnByIdShort   r11, r0, s22 "gather"
+  004f  TryGetById           r1, r6, #c1, s18 "print"
+  0055  GetByIdShort         r10, r11, #c2, s22 "gather"
+  005a  LoadConstString      r9, s5 "a"
+  005e  LoadConstString      r8, s7 "b"
+  0062  LoadConstString      r0, s9 "c"
+  0066  Call4                r0, r10, r11, r9, r8, r0
+  006d  Call2                r0, r1, r5, r0
+  0072  TryGetById           r1, r6, #c1, s18 "print"
+  0078  CreateClosure        r11, r7, f5 "fexpr"
+  007d  LoadConstUInt8       r16, 1
+  0080  LoadConstUInt8       r14, 3
+  0083  LoadConstUInt8       r13, 4
+  0086  LoadConstUInt8       r12, 5
+  0089  LoadConstUndefined   r17
+  008b  Mov                  r15, r2
+  008e  Call                 r0, r11, 6
+  0092  Call2                r0, r1, r5, r0
+  0097  TryGetById           r1, r6, #c1, s18 "print"
+  009d  GetByIdShort         r8, r6, #c3, s24 "outer"
+  00a2  LoadConstUInt8       r0, 10
+  00a5  Call2                r0, r8, r5, r0
+  00aa  Call2                r0, r1, r5, r0
+  00af  LoadConstZero        r0
+  00b1  StoreNPToEnvironment r7, 0, r0
+  00b5  TryGetById           r8, r6, #c1, s18 "print"
+  00bb  NewArray             r10, 2
+  00bf  NewArrayWithBuffer   r1, 2, 2, lit@0x0001
+  00c7  PutOwnByIndex        r10, r1, 0
+  00cb  NewArrayWithBuffer   r1, 1, 1, lit@0x000a
+  00d3  PutOwnByIndex        r10, r1, 1
+  00d7  GetByIdShort         r9, r10, #c4, s23 "map"
+  00dc  CreateClosure        r1, r7, f6 ""
+  00e1  Call2                r10, r9, r10, r1
+  00e6  GetByIdShort         r9, r10, #c5, s20 "join"
+  00eb  LoadConstString      r1, s1 ","
+  00ef  Call2                r1, r9, r10, r1
+  00f4  Call2                r1, r8, r5, r1
+  00f9  StoreNPToEnvironment r7, 1, r0
+L1:
+  00fd  TryGetById           r1, r6, #c1, s18 "print"
+  0103  CreateClosure        r0, r7, f7 "bound"
+  0108  Call3                r0, r0, r5, r4, r3
+  010e  Call2                r0, r1, r5, r0
+  0113  LoadFromEnvironment  r1, r7, 1
+  0117  Inc                  r1, r1
+  011a  StoreToEnvironment   r7, 1, r1
+  011e  JLess                L1, r1, r2
+  0122  Ret                  r0
+
+function #1 "outer"  params=2 frame=13 env=1 flags=dbg  @0x00000304 size=30
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r1, 1
+  0005  StoreToEnvironment   r0, 0, r1
+  0009  CreateClosure        r3, r0, f2 "inner"
+  000e  LoadConstUndefined   r2
+  0010  LoadConstUInt8       r1, 1
+  0013  LoadConstUInt8       r0, 2
+  0016  Call3                r0, r3, r2, r1, r0
+  001c  Ret                  r0
+
+function #2 "inner"  params=2 frame=10 env=0 flags=dbg,nc  @0x00000322 size=24
+  0000  LoadConstZero        r2
+  0002  CallBuiltin          r0, b45 "copyRestArgs", 2
+  0006  GetEnvironment       r1, 0
+  0009  LoadFromEnvironment  r1, r1, 0
+  000d  GetByIdShort         r0, r0, #c1, s19 "length"
+  0012  Add                  r0, r1, r0
+  0016  Ret                  r0
+
+function #3 "arrowRest"  params=3 frame=12 env=0 flags=dbg,nc  @0x0000033a size=46
+  0000  LoadConstUInt8       r4, 1
+  0003  CallBuiltin          r3, b45 "copyRestArgs", 2
+  0007  LoadParam            r1, 1
+  000a  LoadConstString      r0, s3 "["
+  000e  Add                  r1, r1, r0
+  0012  GetByIdShort         r2, r3, #c1, s20 "join"
+  0017  LoadConstString      r0, s2 ";"
+  001b  Call2                r0, r2, r3, r0
+  0020  Add                  r1, r1, r0
+  0024  LoadConstString      r0, s4 "]"
+  0028  Add                  r0, r1, r0
+  002c  Ret                  r0
+
+function #4 "gather"  params=2 frame=11 env=0 flags=dbg  @0x00000368 size=31
+  0000  LoadConstZero        r3
+  0002  CallBuiltin          r1, b45 "copyRestArgs", 2
+  0006  GetByIdShort         r0, r1, #c1, s21 "reverse"
+  000b  Call1                r2, r0, r1
+  000f  GetByIdShort         r1, r2, #c2, s20 "join"
+  0014  LoadConstString      r0, s0 ""
+  0018  Call2                r0, r1, r2, r0
+  001d  Ret                  r0
+
+function #5 "fexpr"  params=4 frame=11 env=0 flags=dbg  @0x00000387 size=28
+  0000  LoadConstUInt8       r3, 2
+  0003  CallBuiltin          r0, b45 "copyRestArgs", 2
+  0007  LoadParam            r2, 1
+  000a  LoadParam            r1, 2
+  000d  Add                  r1, r2, r1
+  0011  GetByIdShort         r0, r0, #c1, s19 "length"
+  0016  Add                  r0, r1, r0
+  001a  Ret                  r0
+
+function #6 ""  params=2 frame=12 env=0 flags=dbg,nc  @0x000003a3 size=34
+  0000  LoadConstZero        r4
+  0002  CallBuiltin          r0, b45 "copyRestArgs", 2
+  0006  GetByIdShort         r1, r0, #c1, s19 "length"
+  000b  GetEnvironment       r3, 0
+  000e  LoadFromEnvironment  r0, r3, 0
+  0012  ToNumeric            r0, r0
+  0015  Inc                  r2, r0
+  0018  StoreToEnvironment   r3, 0, r2
+  001c  Add                  r0, r1, r0
+  0020  Ret                  r0
+
+function #7 "bound"  params=2 frame=10 env=0 flags=dbg,nc  @0x000003c5 size=24
+  0000  LoadConstZero        r2
+  0002  CallBuiltin          r0, b45 "copyRestArgs", 2
+  0006  GetEnvironment       r1, 0
+  0009  LoadFromEnvironment  r1, r1, 1
+  000d  GetByIdShort         r0, r0, #c1, s19 "length"
+  0012  Add                  r0, r1, r0
+  0016  Ret                  r0

@@ -429,3 +429,36 @@ adversarial-1110 (`adversarial/63-new-observable-args`); regression
 `constructs/350-spread-new-construct`, tests "adversarial-1110: spread-rest
 leaves a spread `new` …" in `tests/gate/passes/spread-rest.test.ts`. A
 `new (…)(...xs)` rewrite rule is a possible follow-up.
+
+## 10. S3 on every function a statement owns, and on class methods
+
+S3 used to anchor only on a statement that *is* a function (`function f`,
+`let f = function`, `f = function`), so two common forms kept
+`__hbc_b_copyRestArgs(arguments, K)`: a function expression in argument
+position (a capturing closure Hermes did not hoist, e.g.
+`Reflect.apply(function bound() {...}, ...)` inside a loop) and every class
+member (`constructor(...args) { super(...args) }`, methods, static methods).
+Candidates are now every function a statement owns
+(`src/passes/spread-rest/funcs.ts`): the statement itself, or each `func`
+expression reachable through its own expressions, including a `class` node's
+`method` values, never a function body or a child statement list (those are
+sites of their own). A candidate is named by its ordinal in that fixed walk,
+which the rewrite cannot change, so `check` re-derives it in `after`.
+Preconditions 8 to 10 are unchanged; getters and setters are skipped (a
+getter has no params and a setter exactly one, so neither can take a rest).
+New: a `"use strict"` directive in the candidate's prologue is illegal beside
+a rest parameter (ES2024 15.2.1), so it is dropped, but only where that is a
+no-op: inside a frame whose own body is strict, or on a class `method` (class
+code is always strict). Anywhere else the site is refused. Class methods are
+strict-mode functions emitted with the directive while the main rung runs
+(before `class-recover`, in a frame that may be sloppy), so a second
+registration, `spread-rest-class`, re-runs the rung right after
+`class-recover` and before `super-call`, which then sees the rest binding. It
+is a `rerunOf: "spread-rest"` entry (D12a note 2026-11-30: the same
+match/rewrite/check, no directory of its own): the main matcher already takes
+class `method` members, which only exist once `class-recover` has run, and its
+other rules simply find nothing new or refuse as before. Rejected: dropping the directive in the main rung on the guess that
+a function is a class method, because if `class-recover` then refused, a
+strict function would print as sloppy code. Regressions: constructs
+`810-class-rest-params` (v98/v99) and `811-fn-expr-rest-params` (every
+version), tests "ctorrest-1213" in `tests/gate/passes/spread-rest.test.ts`.

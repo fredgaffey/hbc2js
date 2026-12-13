@@ -10,7 +10,7 @@
 // third form to diff against), so this checker does not need
 // `effectSequence`.
 import type { Stmt } from "../ast.ts";
-import { deletedStoreLive, freeNames, parses, walk } from "../ast.ts";
+import { freeNames, parses, stmtLists, storeLiveAfter, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { ctorBody, foldAll, hasOwnCall, simpleStore } from "./match.ts";
 
@@ -108,7 +108,7 @@ function droppedBrandStoreLive(before: readonly Stmt[], after: readonly Stmt[]):
     return m;
   };
   const kept = new Set<string>();
-  walk(after, { stmt: (t) => { if (simpleStore(t) !== null) kept.add(JSON.stringify(t)); } });
+  walk(after, { stmt: (t) => { if (simpleStore(t) !== null || t.k === "if") kept.add(JSON.stringify(t)); } });
   const was = stores(before);
   const now = stores(after);
   let found: string | null = null;
@@ -125,8 +125,36 @@ function droppedBrandStoreLive(before: readonly Stmt[], after: readonly Stmt[]):
           if ((now.get(st.name) ?? 0) < (was.get(st.name) ?? 0)) deleted.set(t, st.name);
         },
       });
-      found = deletedStoreLive(body, deleted);
+      found = deletedStoreLiveAfterGuard(body, deleted, kept);
     },
   });
   return found;
+}
+
+/** `deletedStoreLive` for a brand-test store, whose consumer is the
+ *  double-init guard right after it (`rT = __hbc_privIn(this, n); if (rT)
+ *  {throw}`). When the fold deleted that guard too (no statement of `after`
+ *  is structurally it, and its arm never mentions `rT`), the guard's own read
+ *  of `rT` is gone with it, so liveness is asked from after the guard -- the
+ *  matcher's `deadAfter(stmts, i + 2, ...)`. Any other read, later in the
+ *  list, in the continuation or in a handler, still counts (privwm-1213: the
+ *  WeakMap lowering's `__hbc_privIn` store is no longer renamed away from a
+ *  register name, so this obligation now sees fixture 480's guard). */
+function deletedStoreLiveAfterGuard(body: readonly Stmt[], deleted: ReadonlyMap<Stmt, string>, kept: ReadonlySet<string>): string | null {
+  if (deleted.size === 0) return null;
+  for (const list of stmtLists(body, { sameFrame: true })) {
+    for (let i = 0; i < list.length; i++) {
+      const reg = deleted.get(list[i]!);
+      if (reg === undefined) continue;
+      const next = list[i + 1];
+      let from = i;
+      if (next !== undefined && next.k === "if" && next.test.k === "ident" && next.test.name === reg && next.else.length === 0 && !kept.has(JSON.stringify(next))) {
+        let mentioned = false;
+        walk(next.then, { expr: (x) => { if (x.k === "ident" && x.name === reg) mentioned = true; } });
+        if (!mentioned) from = i + 1;
+      }
+      if (storeLiveAfter(body, list, from, reg)) return reg;
+    }
+  }
+  return null;
 }

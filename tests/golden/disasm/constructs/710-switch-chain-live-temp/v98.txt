@@ -1,0 +1,236 @@
+; hbc2js disassembly of 710-switch-chain-live-temp/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=29 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=exc,dbg,overflowed  @0x00000218 size=429
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L8 ; handler 1
+  .try T5..T6 -> L11 ; handler 2
+  0000  DeclareGlobalVar     s24 "role"
+  0005  DeclareGlobalVar     s28 "work"
+  000a  DeclareGlobalVar     s25 "kind"
+  000f  GetGlobalObject      r5
+  0011  LoadConstUndefined   r4
+  0013  CreateClosure        r0, r4, f1 "role"
+  0018  PutByIdLoose         r5, r0, #c0, s24 "role"
+  001e  CreateClosure        r0, r4, f2 "work"
+  0023  PutByIdLoose         r5, r0, #c1, s28 "work"
+  0029  CreateClosure        r0, r4, f3 "kind"
+  002e  PutByIdLoose         r5, r0, #c2, s25 "kind"
+  0034  LoadConstUndefined   r0
+  0036  NewArrayWithBuffer   r3, 8, 8, lit@0x0000
+  003e  IteratorBegin        r2, r3
+  0041  LoadConstString      r1, s24 "role"
+L1:
+  0045  Mov                  r6, r3
+  0048  IteratorNext         r8, r2, r6
+  004c  Mov                  r6, r2
+  004f  JStrictEqual         L3, r6, r4
+T1:
+  0053  TryGetById           r7, r5, #c0, s26 "print"
+  0059  GetByIdShort         r6, r5, #c1, s24 "role"
+  005e  Call2                r6, r6, r4, r8
+  0063  Call4                r0, r7, r4, r1, r8, r6
+  006a  Jmp                  L1
+T2:
+L2:
+  006c  Catch                r1
+  006e  IteratorClose        r2, 1
+  0071  Throw                r1
+L3:
+  0073  LoadConstUndefined   r7
+  0075  LoadConstUndefined   r6
+  0077  NewArray             r1, 7
+  007b  NewArrayWithBuffer   r2, 2, 2, lit@0x0011
+  0083  DefineOwnInDenseArray r1, r2, 0
+  0087  NewArrayWithBuffer   r2, 2, 2, lit@0x001a
+  008f  DefineOwnInDenseArray r1, r2, 1
+  0093  NewArrayWithBuffer   r2, 2, 2, lit@0x0023
+  009b  DefineOwnInDenseArray r1, r2, 2
+  009f  NewArrayWithBuffer   r2, 2, 2, lit@0x002c
+  00a7  DefineOwnInDenseArray r1, r2, 3
+  00ab  NewArrayWithBuffer   r2, 2, 2, lit@0x0035
+  00b3  DefineOwnInDenseArray r1, r2, 4
+  00b7  NewArrayWithBuffer   r2, 2, 2, lit@0x003e
+  00bf  DefineOwnInDenseArray r1, r2, 5
+  00c3  NewArrayWithBuffer   r2, 2, 2, lit@0x0047
+  00cb  DefineOwnInDenseArray r1, r2, 6
+  00cf  Mov                  r3, r1
+  00d2  IteratorBegin        r2, r3
+  00d5  LoadConstString      r1, s28 "work"
+L4:
+  00d9  Mov                  r8, r3
+  00dc  IteratorNext         r9, r2, r8
+  00e0  Mov                  r8, r2
+  00e3  JStrictEqual         L9, r8, r4
+T3:
+  00e7  Mov                  r11, r9
+  00ea  IteratorBegin        r8, r11
+  00ed  Mov                  r9, r11
+  00f0  IteratorNext         r12, r8, r9
+  00f4  Mov                  r9, r8
+  00f7  StrictEq             r9, r9, r4
+  00fb  LoadConstUndefined   r10
+  00fd  JmpTrue              L5, r9
+  0100  Mov                  r10, r12
+L5:
+  0103  Mov                  r7, r10
+  0106  LoadConstUndefined   r10
+  0108  JmpTrue              L6, r9
+  010b  IteratorNext         r12, r8, r11
+  010f  Mov                  r11, r8
+  0112  StrictEq             r11, r11, r4
+  0116  LoadConstUndefined   r10
+  0118  Mov                  r9, r11
+  011b  JmpTrue              L6, r11
+  011e  Mov                  r10, r12
+  0121  Mov                  r9, r11
+L6:
+  0124  Mov                  r6, r10
+  0127  JmpTrue              L7, r9
+  012a  IteratorClose        r8, 0
+L7:
+  012d  TryGetById           r11, r5, #c0, s26 "print"
+  0133  Mov                  r10, r7
+  0136  Mov                  r9, r6
+  0139  GetByIdShort         r8, r5, #c2, s28 "work"
+  013e  Call3                r13, r8, r4, r10, r9
+  0144  LoadConstUndefined   r17
+  0146  Mov                  r16, r1
+  0149  Mov                  r15, r10
+  014c  Mov                  r14, r9
+  014f  Call                 r0, r11, 5
+  0153  Jmp                  L4
+T4:
+L8:
+  0155  Catch                r1
+  0157  IteratorClose        r2, 1
+  015a  Throw                r1
+L9:
+  015c  NewArrayWithBuffer   r1, 6, 5, lit@0x0050
+  0164  DefineOwnByIndex     r1, r4, 5
+  0168  Mov                  r3, r1
+  016b  IteratorBegin        r2, r3
+  016e  LoadConstString      r1, s25 "kind"
+L10:
+  0172  Mov                  r6, r3
+  0175  IteratorNext         r9, r2, r6
+  0179  Mov                  r6, r2
+  017c  JStrictEqual         L12, r6, r4
+T5:
+  0180  TryGetById           r8, r5, #c0, s26 "print"
+  0186  TryGetById           r6, r5, #c3, s27 "String"
+  018c  Call2                r7, r6, r4, r9
+  0191  GetByIdShort         r6, r5, #c4, s25 "kind"
+  0196  Call2                r6, r6, r4, r9
+  019b  Call4                r0, r8, r4, r1, r7, r6
+  01a2  Jmp                  L10
+T6:
+L11:
+  01a4  Catch                r1
+  01a6  IteratorClose        r2, 1
+  01a9  Throw                r1
+L12:
+  01ab  Ret                  r0
+
+function #1 "role"  params=2 frame=7 env=0 flags=dbg,overflowed  @0x000003c5 size=91
+  0000  LoadParam            r6, 1
+  0003  LoadConstString      r0, s4 "button"
+  0007  JStrictEqual         L7, r0, r6
+  000b  LoadConstString      r1, s6 "checkbox"
+  000f  JStrictEqual         L6, r1, r6
+  0013  LoadConstString      r2, s10 "combobox"
+  0017  JStrictEqual         L5, r2, r6
+  001b  LoadConstString      r3, s11 "heading"
+  001f  JStrictEqual         L4, r3, r6
+  0023  LoadConstString      r3, s16 "grid"
+  0027  JStrictEqual         L3, r3, r6
+  002b  LoadConstString      r4, s15 "img"
+  002f  JStrictEqual         L2, r4, r6
+  0033  LoadConstString      r4, s13 "link"
+  0037  JStrictEqual         L1, r4, r6
+  003b  LoadConstString      r5, s3 "none:"
+  003f  Add                  r5, r5, r6
+  0043  Ret                  r5
+L1:
+  0045  Ret                  r4
+L2:
+  0047  LoadConstString      r4, s22 "image"
+  004b  Ret                  r4
+L3:
+  004d  Ret                  r3
+L4:
+  004f  LoadConstString      r3, s17 "header"
+  0053  Ret                  r3
+L5:
+  0055  Ret                  r2
+L6:
+  0057  Ret                  r1
+L7:
+  0059  Ret                  r0
+
+function #2 "work"  params=3 frame=5 env=0 flags=dbg,overflowed  @0x00000420 size=113
+  0000  LoadParam            r4, 1
+  0003  LoadConstUInt8       r1, 3
+  0006  JStrictEqual         L6, r1, r4
+  000a  LoadConstUInt8       r1, 5
+  000d  JStrictEqual         L5, r1, r4
+  0011  LoadParam            r2, 2
+  0014  LoadConstUInt8       r1, 1
+  0017  JStrictEqual         L3, r1, r4
+  001b  LoadConstUInt8       r0, 13
+  001e  JStrictEqual         L2, r0, r4
+  0022  LoadConstUInt8       r0, 19
+  0025  JStrictEqual         L1, r0, r4
+  0029  LoadConstString      r3, s19 "other"
+  002d  Add                  r3, r3, r4
+  0031  Ret                  r3
+L1:
+  0033  LoadConstUInt8       r0, 4
+  0036  BitAnd               r0, r2, r0
+  003a  LoadConstString      r3, s0 "list"
+  003e  Add                  r3, r3, r0
+  0042  Ret                  r3
+L2:
+  0044  BitAnd               r0, r2, r1
+  0048  LoadConstString      r3, s23 "susp"
+  004c  Add                  r3, r3, r0
+  0050  Ret                  r3
+L3:
+  0052  BitAnd               r1, r2, r1
+  0056  JmpTrue              L4, r1
+  0059  LoadConstString      r2, s8 "cls0"
+  005d  Ret                  r2
+L4:
+  005f  LoadConstString      r2, s7 "cls"
+  0063  Ret                  r2
+L5:
+  0065  LoadConstString      r2, s20 "host"
+  0069  Ret                  r2
+L6:
+  006b  LoadConstString      r2, s18 "root"
+  006f  Ret                  r2
+
+function #3 "kind"  params=2 frame=8 env=0 flags=dbg,overflowed  @0x00000491 size=65
+  0000  LoadParam            r4, 1
+  0003  TypeOf               r7, r4
+  0006  LoadConstString      r5, s5 "number"
+  000a  JStrictEqual         L2, r5, r7
+  000e  LoadConstString      r5, s21 "string"
+  0012  JStrictEqual         L1, r5, r7
+  0016  LoadConstUInt8       r1, 9
+  0019  LoadConstString      r6, s2 "boolean"
+  001d  JStrictNotEqual      L4, r6, r7
+  0021  Ret                  r6
+L1:
+  0023  Ret                  r5
+L2:
+  0025  LoadConstZero        r0
+  0027  Greater              r3, r4, r0
+  002b  LoadConstUInt8       r0, 2
+  002e  JmpFalse             L3, r3
+  0031  LoadConstUInt8       r0, 1
+L3:
+  0034  Mov                  r1, r0
+L4:
+  0037  LoadConstString      r4, s14 "k"
+  003b  Add                  r4, r4, r1
+  003f  Ret                  r4

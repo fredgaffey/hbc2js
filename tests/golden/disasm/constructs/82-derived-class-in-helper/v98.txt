@@ -1,0 +1,132 @@
+; hbc2js disassembly of 82-derived-class-in-helper/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=8 strings=17 globalCodeIndex=0
+function #0 "global"  params=1 frame=23 env=0 flags=dbg,overflowed  @0x000001c0 size=201
+  0000  CreateFunctionEnvironment r3, 1
+  0003  DeclareGlobalVar     s8 "makePlain"
+  0008  DeclareGlobalVar     s9 "makePrivate"
+  000d  GetGlobalObject      r4
+  000f  LoadConstUndefined   r1
+  0011  CreateClosure        r5, r1, f1 "makePlain"
+  0016  PutByIdLoose         r4, r5, #c0, s8 "makePlain"
+  001c  CreateClosure        r5, r3, f2 "makePrivate"
+  0021  PutByIdLoose         r4, r5, #c1, s9 "makePrivate"
+  0027  CreateBaseClass      r8, r5, r1, 3
+  002d  Mov                  r7, r5
+  0030  LoadConstString      r6, s13 "hello"
+  0034  CreateClosure        r5, r1, f4 "hello"
+  0039  DefineOwnByVal       r7, r5, r6, 0
+  003e  StoreToEnvironment   r3, 0, r8
+  0042  GetByIdShort         r3, r4, #c0, s8 "makePlain"
+  0047  Call2                r3, r3, r1, r8
+  004c  CreateThisForNew     r5, r3, 1
+  0050  LoadConstUInt8       r14, 4
+  0053  Mov                  r15, r5
+  0056  Construct            r3, r3, 2
+  005a  SelectObject         r3, r5, r3
+  005e  TryGetById           r9, r4, #c2, s14 "print"
+  0064  GetByIdShort         r13, r3, #c3, s10 "base"
+  0069  GetByIdShort         r12, r3, #c4, s16 "y"
+  006e  GetByIdShort         r5, r3, #c5, s13 "hello"
+  0073  Call1                r11, r5, r3
+  0077  InstanceOf           r10, r3, r8
+  007b  LoadConstString      r14, s6 "plain:"
+  007f  LoadConstUndefined   r15
+  0081  Call                 r3, r9, 6
+  0085  GetByIdShort         r3, r4, #c6, s9 "makePrivate"
+  008a  Call1                r3, r3, r1
+  008e  CreateThisForNew     r5, r3, 1
+  0092  LoadConstUInt8       r14, 5
+  0095  Mov                  r15, r5
+  0098  Construct            r3, r3, 2
+  009c  SelectObject         r3, r5, r3
+  00a0  TryGetById           r7, r4, #c2, s14 "print"
+  00a6  GetByIdShort         r13, r3, #c3, s10 "base"
+  00ab  GetByIdShort         r12, r3, #c7, s12 "x"
+  00b0  GetByIdShort         r4, r3, #c5, s13 "hello"
+  00b5  Call1                r11, r4, r3
+  00b9  InstanceOf           r10, r3, r8
+  00bd  LoadConstString      r14, s7 "private:"
+  00c1  LoadConstUndefined   r15
+  00c3  Call                 r3, r7, 6
+  00c7  Ret                  r3
+
+function #1 "makePlain"  params=2 frame=3 env=0 flags=dbg,overflowed  @0x00000289 size=19
+  0000  CreateFunctionEnvironment r1, 1
+  0003  LoadParam            r0, 1
+  0006  CreateDerivedClass   r0, r2, r1, r0, 5
+  000d  StoreToEnvironment   r1, 0, r0
+  0011  Ret                  r0
+
+function #2 "makePrivate"  params=1 frame=6 env=0 flags=dbg,overflowed  @0x0000029c size=56
+  0000  CreateTopLevelEnvironment r2, 2
+  0006  GetParentEnvironment r1, 0
+  0009  LoadFromEnvironment  r1, r1, 0
+  000d  CreatePrivateName    r3, s11 "#x"
+  0013  StoreToEnvironment   r2, 0, r3
+  0017  CreateDerivedClass   r1, r3, r2, r1, 6
+  001e  Mov                  r5, r3
+  0021  LoadConstString      r4, s12 "x"
+  0025  LoadConstUndefined   r0
+  0027  CreateClosure        r3, r2, f7 "x"
+  002c  DefineOwnGetterSetterByVal r5, r4, r3, r0, 0
+  0032  StoreToEnvironment   r2, 1, r1
+  0036  Ret                  r1
+
+function #3 "Base"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x000002d4 size=21
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s15 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  LoadParam            r1, 1
+  000d  PutByIdStrict        r0, r1, #c0, s10 "base"
+  0013  Ret                  r0
+
+function #4 "hello"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x000002e9 size=18
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r1, r0, #c0, s10 "base"
+  0008  LoadConstString      r0, s4 "base:"
+  000c  Add                  r0, r0, r1
+  0010  Ret                  r0
+
+function #5 "Plain"  params=2 frame=14 env=0 flags=strict,dbg,overflowed,ctor  @0x000002fb size=54
+  0000  LoadParam            r2, 1
+  0003  GetNewTarget         r4
+  0005  GetParentEnvironment r1, 0
+  0008  LoadFromEnvironment  r1, r1, 0
+  000c  LoadParentNoTraps    r1, r1
+  000f  CreateThisForSuper   r3, r1, r4, 0
+  0014  Mov                  r6, r3
+  0017  Mov                  r5, r2
+  001a  CallWithNewTarget    r1, r1, r4, 2
+  001f  SelectObject         r1, r3, r1
+  0023  LoadConstEmpty       r3
+  0025  ThrowIfThisInitialized r3
+  0027  LoadConstUInt8       r0, 1
+  002a  Add                  r2, r2, r0
+  002e  PutByIdStrict        r1, r2, #c0, s16 "y"
+  0034  Ret                  r1
+
+function #6 "Priv"  params=1 frame=17 env=0 flags=strict,dbg,overflowed,ctor  @0x00000331 size=56
+  0000  GetParentEnvironment r3, 0
+  0003  LoadFromEnvironment  r2, r3, 1
+  0007  LoadParentNoTraps    r5, r2
+  000a  GetNewTarget         r4
+  000c  CreateThisForSuper   r7, r5, r4, 0
+  0011  Mov                  r8, r5
+  0014  Mov                  r6, r4
+  0017  CallBuiltin          r2, b50 "applyArguments", 4
+  001b  LoadFromEnvironment  r3, r3, 0
+  001f  PrivateIsIn          r1, r3, r2, r0
+  0024  JmpTrue              L1, r1
+  0027  LoadConstUInt8       r0, 3
+  002a  AddOwnPrivateBySym   r2, r0, r3
+  002e  Ret                  r2
+L1:
+  0030  LoadConstString      r8, s1 "Cannot initialize private field …"
+  0034  CallBuiltin          r2, b44 "throwTypeError", 2
+
+function #7 "x"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x00000369 size=17
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  LoadParam            r0, 0
+  000a  GetOwnPrivateBySym   r0, r0, 0, r1
+  000f  Ret                  r0

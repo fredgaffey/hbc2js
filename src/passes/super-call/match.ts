@@ -41,7 +41,9 @@
 // of `getPrototypeOf` really is this class's own binding (R-SC1), there is
 // exactly one super site and it dominates the rest of the body (R-SC2/R-SC3),
 // the stand-in is never rewritten afterwards and never mentioned in a nested
-// frame (R-SC4/R-SC5), and the arguments are a plain list (R-SC7).
+// frame (R-SC4/R-SC5), and the arguments are an array literal, at the site or
+// materialised just before an applyWithNewTarget spread site (R-SC7, spec 28
+// section 11).
 import type { Expr, Param, Stmt } from "../ast.ts";
 import { deadCallStores, identUses, mapStmts, stmtLists, walk, propParts, exprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
@@ -105,6 +107,107 @@ function reflectConstruct(e: Expr): { readonly callee: Expr; readonly args: Expr
   if (c.k !== "member" || c.computed || c.obj.k !== "ident" || c.obj.name !== "Reflect") return null;
   if (c.prop.k !== "lit" || c.prop.text !== "construct") return null;
   return { callee: e.args[0]!, args: e.args[1]!, newTarget: e.args[2]! };
+}
+
+/** `__hbc_b_applyWithNewTarget(callee, argsArray, thisArg, newTarget)` --
+ *  hermesc's lowering of a SPREAD super call (`super(...x)`), which goes
+ *  through `HermesBuiltin.applyWithNewTarget` instead of `CallWithNewTarget`
+ *  (`src/emit/lower.ts`). On the construct path it is exactly
+ *  `Reflect.construct(callee, argsArray, newTarget)`. Spec 28 section 11. */
+export const APPLY_WITH_NEW_TARGET = "__hbc_b_applyWithNewTarget";
+const ARRAY_SPREAD = "__hbc_b_arraySpread";
+function applyWithNewTarget(e: Expr): { readonly callee: Expr; readonly args: Expr; readonly thisArg: Expr; readonly newTarget: Expr } | null {
+  if (e.k !== "call" || e.args.length !== 4 || !isIdentNamed(e.callee, APPLY_WITH_NEW_TARGET)) return null;
+  return { callee: e.args[0]!, args: e.args[1]!, thisArg: e.args[2]!, newTarget: e.args[3]! };
+}
+
+/** A super site of either lowering: `Reflect.construct` (a plain argument
+ *  list) or `applyWithNewTarget` (a spread one). */
+function superSite(e: Expr): { readonly callee: Expr; readonly args: Expr; readonly newTarget: Expr; readonly thisArg?: Expr } | null {
+  return reflectConstruct(e) ?? applyWithNewTarget(e);
+}
+
+/** A value the rebuilt super call's argument evaluation may be moved past:
+ *  it reads no property and calls nothing but the class's own
+ *  `Object.getPrototypeOf` (a class is never a Proxy -- section 3). */
+function isMovablePast(e: Expr): boolean {
+  return e.k === "ident" || e.k === "lit" || e.k === "argumentsObject" || isObjectCall(e, "getPrototypeOf", 1) && e.args[0]!.k === "ident";
+}
+
+/**
+ * The spread super call's argument array, rebuilt as one argument list.
+ * hermesc materialises it before the call in one of two shapes:
+ *   A = [e1, ..., ...x];                       (one literal)
+ *   A = [e1..en]; [t =] arraySpread(A, x, n);  (literal, then ONE spread run)
+ * optionally followed by register moves `B = A` into the call frame. Every
+ * array register is read only by the next step, the statements in between
+ * are only moves the moved evaluation cannot observe, and none of them
+ * writes a name the moved expressions read. Returns the argument list and
+ * the statement indices it consumed, or a refusal reason. Spec 28 section 11.
+ */
+function spreadArgs(body: readonly Stmt[], at: number, argsRef: Expr): { readonly args: readonly Expr[]; readonly consumed: readonly number[] } | string {
+  if (argsRef.k === "array") return { args: argsRef.elements, consumed: [] };
+  if (argsRef.k !== "ident") return "the super arguments are neither an array literal nor a register holding one";
+  const consumed: number[] = [];
+  const chain: string[] = [];
+  let name = argsRef.name;
+  let bound = at;
+  let lit: Extract<Expr, { k: "array" }> | null = null;
+  let litAt = -1;
+  for (let hop = 0; hop < 4 && lit === null; hop++) {
+    let found = -1;
+    for (let i = bound - 1; i >= 0; i--) {
+      const st = simpleStore(body[i]!);
+      if (st !== null && st.name === name) { found = i; break; }
+    }
+    if (found < 0) return `the super argument register ${name} has no preceding store`;
+    chain.push(name);
+    consumed.push(found);
+    const v = simpleStore(body[found]!)!.value;
+    if (v.k === "array") { lit = v; litAt = found; break; }
+    if (v.k !== "ident") return `the super argument register ${name} does not hold an array literal`;
+    name = v.name;
+    bound = found;
+  }
+  if (lit === null) return "the super argument array is more than four moves away";
+  const arrName = chain[chain.length - 1]!;
+  // At most one `arraySpread(A, x, n)` run, appending to a spread-free literal of length n.
+  let extra: Expr | null = null;
+  for (let i = litAt + 1; i < at; i++) {
+    const s = body[i]!;
+    const st = simpleStore(s);
+    const call = s.k === "expr" && s.expr.k === "call" ? s.expr : st !== null && st.value.k === "call" ? st.value : null;
+    if (call === null || !isIdentNamed(call.callee, ARRAY_SPREAD) || call.args.length !== 3 || !isIdentNamed(call.args[0]!, arrName)) continue;
+    if (extra !== null) return "the super argument array is built by more than one arraySpread run";
+    if (lit.elements.some((x) => x.k === "spread")) return "the super argument array mixes a literal spread with an arraySpread run";
+    const n = deref(body, i, call.args[2]!);
+    if (n === null || n.k !== "lit" || n.text !== String(lit.elements.length)) return "the arraySpread run does not append at the literal's own length";
+    if (st !== null && (identUses(body, st.name).reads > 0 || identUses(body, st.name).writes !== 1 || mentionedInNestedFunction(body, st.name))) return `the arraySpread run's result ${st.name} is read`;
+    extra = call.args[1]!;
+    consumed.push(i);
+  }
+  const args: Expr[] = [...lit.elements, ...(extra !== null ? [{ k: "spread", arg: extra } as Expr] : [])];
+  // Each array register is written once and read exactly by the next step.
+  for (let c = 0; c < chain.length; c++) {
+    const u = identUses(body, chain[c]!);
+    const expectedReads = 1 + (c === chain.length - 1 && extra !== null ? 1 : 0);
+    if (u.writes !== 1 || u.reads !== expectedReads || mentionedInNestedFunction(body, chain[c]!)) return `the super argument register ${chain[c]} is used elsewhere`;
+  }
+  // Each build step's evaluation moves down to the call: nothing after it
+  // may observe it or change a name it reads (a statement before the
+  // arraySpread run is only passed by the literal's own elements).
+  const moved: Stmt[] = lit.elements.map((a) => ({ k: "expr", expr: a }));
+  for (let i = litAt + 1; i < at; i++) {
+    if (consumed.includes(i)) {
+      if (extra !== null && !chain.includes(simpleStore(body[i]!)?.name ?? "")) moved.push({ k: "expr", expr: extra });
+      continue;
+    }
+    if (moved.length === 0) continue;
+    const st = simpleStore(body[i]!);
+    if (st === null || !isMovablePast(st.value)) return "a statement between the super argument array and the call could observe the moved evaluation";
+    if (identUses(moved, st.name).reads > 0) return `a statement between the super argument array and the call writes ${st.name}, which the arguments read`;
+  }
+  return { args, consumed };
 }
 
 /** The last top-level store to `name` strictly before `upto`, or null. */
@@ -642,8 +745,15 @@ export function foldSuperBody(module: readonly Stmt[], cls: ClassExpr, body: rea
   // One super site, and it must be a top-level store in the constructor's own
   // frame. Anything else -- a second Reflect.construct (conditional super), one
   // buried in a loop/try/closure -- is refused rather than guessed at.
+  // An `applyWithNewTarget` call counts only when its new.target operand is
+  // the frame's own (a `new.target` literal or a register stored from one):
+  // a `new F(...x)` inside the constructor is the same helper with F as the
+  // new.target, and is not a super site.
+  const ntRegs = new Set<string>();
+  for (const st of body) { const v = simpleStore(st); if (v !== null && v.value.k === "lit" && v.value.text === "new.target") ntRegs.add(v.name); }
+  const isOwnNt = (e: Expr): boolean => (e.k === "lit" && e.text === "new.target") || (e.k === "ident" && ntRegs.has(e.name));
   let sites = 0;
-  walk(body, { expr: (e) => { if (reflectConstruct(e) !== null) sites++; } });
+  walk(body, { expr: (e) => { if (reflectConstruct(e) !== null) sites++; else { const a = applyWithNewTarget(e); if (a !== null && isOwnNt(a.newTarget)) sites++; } } });
   let forwards = false;
   walk(body, { expr: (e) => { if (e.k === "call" && isIdentNamed(e.callee, APPLY_ARGUMENTS)) forwards = true; } });
   if (forwards) return foldForwardBody(module, cls, body, params);
@@ -653,10 +763,14 @@ export function foldSuperBody(module: readonly Stmt[], cls: ClassExpr, body: rea
   let at = -1;
   for (let i = 0; i < body.length; i++) {
     const st = simpleStore(body[i]!);
-    if (st !== null && reflectConstruct(st.value) !== null) { at = i; break; }
+    if (st !== null && (reflectConstruct(st.value) !== null || (applyWithNewTarget(st.value) !== null && isOwnNt(applyWithNewTarget(st.value)!.newTarget)))) { at = i; break; }
   }
   if (at < 0) return { code: "R-SC3", reason: "the super site is not a top-level store in the constructor's own frame (closure, loop or try)" };
-  const site = reflectConstruct(simpleStore(body[at]!)!.value)!;
+  const site = superSite(simpleStore(body[at]!)!.value)!;
+  if (site.thisArg !== undefined) {
+    const ta = deref(body, at, site.thisArg);
+    if (ta === null || ta.k !== "lit" || ta.text !== "undefined") return { code: "R-SC1", reason: "the spread super call passes a receiver, so it is not the construct path" };
+  }
 
   // new.target: the third argument must provably be the constructor's own.
   const nt = deref(body, at, site.newTarget);
@@ -680,10 +794,13 @@ export function foldSuperBody(module: readonly Stmt[], cls: ClassExpr, body: rea
   if (binding === null || binding.k !== "ident") return { code: "R-SC1", reason: "the getPrototypeOf argument is not a single binding this rung can resolve" };
   if (!classBindingSlots(module, cls).has(binding.name)) return { code: "R-SC1", reason: `the superclass expression reads ${binding.name}, which is not provably this class's own binding` };
 
-  // A plain argument list. The spread/apply variant keeps its lowering.
-  if (site.args.k !== "array") return { code: "R-SC7", reason: "the super arguments are not a plain array literal (spread/apply variant)" };
-  const args = site.args.elements;
-  for (const a of args) if (a.k === "spread") return { code: "R-SC7", reason: "the super arguments contain a spread element" };
+  // The argument list: an array literal at the site, or (the spread
+  // lowering) one materialised before it -- section 11. Any other shape keeps
+  // its lowering (R-SC7).
+  const built = spreadArgs(body, at, site.args);
+  if (typeof built === "string") return { code: "R-SC7", reason: built };
+  const args = built.args;
+  const buildStmts = new Set(built.consumed);
 
   // The stand-in: the register the construct writes, plus the `SelectObject`
   // move that immediately follows it when the two use different registers.
@@ -746,7 +863,7 @@ export function foldSuperBody(module: readonly Stmt[], cls: ClassExpr, body: rea
   // `getPrototypeOf` store qualifies only when it is the very store this site
   // read (a class is never a Proxy, so that one call has no trap to fire).
   const calleeName = site.callee.k === "ident" ? site.callee.name : null;
-  let head = body.slice(0, at);
+  let head = body.slice(0, at).filter((_s, i) => !buildStmts.has(i));
   for (let i = head.length - 1; i >= 0; i--) {
     const st = simpleStore(head[i]!);
     if (st === null) continue;

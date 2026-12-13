@@ -414,7 +414,27 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
   if (entryClosurePath !== null) {
     files.set(entryClosurePath, `// hbc2js export -- the webpack runtime's inlined entry module body (source fn#${splitResult.entryClosure!.fn}).\nvar __hbc = require("./registry.js");\n${splitResult.entryClosure!.text}\n__hbc_wpEntry(__hbc.wpRequire);\n`);
   }
-  files.set("index.js", buildIndexJs(splitResult.entryModuleId, entryPath, runBeforeMain, entryClosurePath));
+  // #37733: a webpack factory may call a `__webpack_require__` it stashed in
+  // a closure (an environment slot, not its parameter), so the split sees no
+  // dependency and no file requires the target: Metro left it out and the
+  // registry threw `module N is not registered`. Metro's `__d` names every
+  // dependency; webpack's runtime does not, so a webpack export requires
+  // every module file up front (that only registers it; factories still run
+  // through `__hbc.r` in the original's order).
+  const registerAllPath = splitResult.bundleKind === "webpack" ? "src/_hbc/modules.js" : null;
+  if (registerAllPath !== null) {
+    const paths = splitResult.modules
+      .filter((m) => !plan.replacedModules.has(m.id))
+      .flatMap((m) => {
+        const path = exportInfoById.get(m.id)?.path;
+        return path !== undefined ? [path] : [];
+      });
+    files.set(
+      registerAllPath,
+      `// hbc2js export -- registers every webpack factory (#37733): webpack names no\n// module's dependencies, so some are reached only at run time.\n${paths.map((p) => `require("../${p.slice("src/".length)}");`).join("\n")}\n`,
+    );
+  }
+  files.set("index.js", buildIndexJs(splitResult.entryModuleId, entryPath, runBeforeMain, entryClosurePath, registerAllPath));
   files.set(".gitignore", buildGitignore());
 
   const bundleSha256 = createHash("sha256").update(bytes).digest("hex");

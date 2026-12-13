@@ -23,7 +23,7 @@
 // batched match is O(B): the body-wide sets are computed once per
 // classification, the per-name read counts in one walk (`identUsesMany`).
 import type { Stmt } from "../ast.ts";
-import { freeNames, identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
+import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -129,6 +129,140 @@ export function declaredNames(stmts: readonly Stmt[]): Set<string> {
 }
 
 // ---------------------------------------------------------------------------
+// §4 conditions 4-5, scope-exact (fix-closure-identity-2, refused names).
+// ---------------------------------------------------------------------------
+
+/** One function scope of the body: the root list, a `func` (expression or
+ *  statement) or an `iife`. */
+interface Scope {
+  readonly parent: number;
+  /** Names bound for the WHOLE scope: parameters, a function expression's own
+   *  name, and the `decl`/`init`/`func`/`classdecl` statements directly in
+   *  its body's top-level list (params only, when a parameter has a default:
+   *  a default cannot see the body's own declarations). The only names that
+   *  may *resolve* an occurrence (condition 4). */
+  readonly top: Set<string>;
+  /** Every name declared anywhere in the scope outside its nested scopes
+   *  (block `let`s, `catch` params, `for-in`/`for-of` left identifiers and
+   *  class names included): the over-approximation condition 5 refuses on. */
+  readonly all: Set<string>;
+}
+
+/** The body's function scopes and, per identifier, the scopes it occurs
+ *  directly in. Built in one walk, memoised per body (immutable lists). */
+export interface ScopeIndex {
+  readonly scopes: readonly Scope[];
+  readonly uses: ReadonlyMap<string, readonly number[]>;
+  /** Scope ids of the function expressions carrying each name. */
+  readonly exprScopes: ReadonlyMap<string, readonly number[]>;
+}
+
+const scopeIndexMemo = new WeakMap<readonly Stmt[], ScopeIndex>();
+
+function topNames(list: readonly Stmt[], into: Set<string>): void {
+  for (const s of list) {
+    if (s.k === "decl") for (const n of s.names) into.add(n);
+    else if (s.k === "init" || s.k === "func" || s.k === "classdecl") into.add(s.name);
+  }
+}
+
+export function scopeIndex(fnBody: readonly Stmt[]): ScopeIndex {
+  const cached = scopeIndexMemo.get(fnBody);
+  if (cached !== undefined) return cached;
+  const rootTop = new Set<string>();
+  topNames(fnBody, rootTop);
+  const scopes: Scope[] = [{ parent: -1, top: rootTop, all: new Set(rootTop) }];
+  const uses = new Map<string, number[]>();
+  const exprScopes = new Map<string, number[]>();
+  const stack: number[] = [0];
+  const cur = (): number => stack[stack.length - 1]!;
+  const open = (params: readonly { readonly name: string; readonly init?: unknown }[], ownName: string | null, body: readonly Stmt[]): number => {
+    const top = new Set<string>();
+    for (const p of params) top.add(p.name);
+    if (ownName !== null) top.add(ownName);
+    if (!params.some((p) => p.init !== undefined)) topNames(body, top);
+    const all = new Set(top);
+    topNames(body, all);
+    scopes.push({ parent: cur(), top, all });
+    stack.push(scopes.length - 1);
+    return scopes.length - 1;
+  };
+  walk(fnBody, {
+    expr: (e) => {
+      if (e.k === "ident") {
+        const id = cur();
+        const at = uses.get(e.name);
+        if (at === undefined) uses.set(e.name, [id]);
+        else if (at[at.length - 1] !== id) at.push(id);
+      } else if (e.k === "class") {
+        if (e.name !== null) scopes[cur()]!.all.add(e.name);
+      } else if (e.k === "func") {
+        const id = open(e.params, e.name, e.body);
+        if (e.name !== null) {
+          const at = exprScopes.get(e.name);
+          if (at === undefined) exprScopes.set(e.name, [id]);
+          else at.push(id);
+        }
+      }
+    },
+    stmt: (s) => {
+      const all = scopes[cur()]!.all;
+      if (s.k === "decl") for (const n of s.names) all.add(n);
+      else if (s.k === "init" || s.k === "classdecl") all.add(s.name);
+      else if (s.k === "try") { if (s.param !== null) all.add(s.param); }
+      else if ((s.k === "for-in" || s.k === "for-of") && s.left.k === "ident") all.add(s.left.name);
+      else if (s.k === "func") {
+        all.add(s.name);
+        open(s.params, null, s.body);
+      } else if (s.k === "iife") open([], null, s.body);
+    },
+    leave: () => {
+      stack.pop();
+    },
+  });
+  const index: ScopeIndex = { scopes, uses, exprScopes };
+  scopeIndexMemo.set(fnBody, index);
+  return index;
+}
+
+/** Conditions 4-5 for renaming every occurrence of `from` to `to`, where
+ *  `from` is bound by a root-level `func` statement (`declaration`) or by the
+ *  function expressions carrying it. Scope-exact, where the old rule refused
+ *  `to` if it was declared ANYWHERE in the body:
+ *  - `to` is not declared in a binding scope itself (`already-declared`);
+ *  - every occurrence of `to` under a binding scope resolves to a
+ *    whole-scope binding strictly inside it, so the new binding captures no
+ *    existing reference (`captures-free-name`);
+ *  - no scope between an occurrence of `from` and its binding scope declares
+ *    `to` at all, so no renamed reference is captured by an inner binding
+ *    (`already-declared`). An occurrence of `from` outside every binding
+ *    scope would be renamed without being bound: refused too. */
+export function renameHygiene(index: ScopeIndex, from: string, to: string, declaration: boolean): "captures-free-name" | "already-declared" | null {
+  const binders = new Set(declaration ? [0] : index.exprScopes.get(from) ?? []);
+  if (binders.size === 0) return "already-declared";
+  for (const b of binders) if (index.scopes[b]!.all.has(to)) return "already-declared";
+  for (const s of index.uses.get(to) ?? []) {
+    let resolved = false;
+    for (let t = s; t !== -1; t = index.scopes[t]!.parent) {
+      if (binders.has(t)) {
+        if (!resolved) return "captures-free-name";
+        break;
+      }
+      if (index.scopes[t]!.top.has(to)) resolved = true;
+    }
+  }
+  for (const s of index.uses.get(from) ?? []) {
+    let bound = false;
+    for (let t = s; t !== -1; t = index.scopes[t]!.parent) {
+      if (binders.has(t)) { bound = true; break; }
+      if (index.scopes[t]!.all.has(to)) return "already-declared";
+    }
+    if (!bound) return "captures-free-name";
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // §4 R4b — name from the one qualifying assignment site, when `functionName`
 // is empty.
 // ---------------------------------------------------------------------------
@@ -156,8 +290,6 @@ function assignmentKey(s: Stmt): { readonly from: string; readonly key: string }
  *  the matcher side: before, every one of these was recomputed per
  *  candidate, per driver iteration. */
 class BodyFacts {
-  #free: Set<string> | undefined;
-  #declared: Set<string> | undefined;
   #reads: Map<string, number> | undefined;
   #keys: Map<string, string[]> | undefined;
   readonly #list: readonly Stmt[];
@@ -168,11 +300,8 @@ class BodyFacts {
     this.#fnBody = fnBody;
     this.#anonymous = anonymous;
   }
-  free(): Set<string> {
-    return (this.#free ??= freeNames(this.#fnBody));
-  }
-  declared(): Set<string> {
-    return (this.#declared ??= declaredNames(this.#fnBody));
+  scopes(): ScopeIndex {
+    return scopeIndex(this.#fnBody);
   }
   /** `identUses(fnBody, from).reads` for every anonymous candidate, one walk. */
   reads(from: string): number {
@@ -218,7 +347,7 @@ function evidenceName(facts: BodyFacts, module: ModuleView, n: number): { readon
 
 /** §4 conditions 2 (minus condition 6, which is cross-candidate) for one
  *  `_fnN` candidate. */
-function classifyOne(facts: BodyFacts, module: ModuleView, n: number): { readonly raw: string | null; readonly reason: RefuseReason | null } {
+function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaration: boolean): { readonly raw: string | null; readonly reason: RefuseReason | null } {
   if (module.isGlobalFunction(n)) return { raw: null, reason: "global-function" };
   const evidence = evidenceName(facts, module, n);
   if ("reason" in evidence) return { raw: null, reason: evidence.reason };
@@ -226,8 +355,8 @@ function classifyOne(facts: BodyFacts, module: ModuleView, n: number): { readonl
   if (!IDENT_RE.test(raw)) return { raw: null, reason: "unsafe-identifier" };
   if (!isSafeIdentifier(raw)) return { raw: null, reason: "reserved-word" };
   if (EMITTER_NAME_CLASS_RE.test(raw)) return { raw: null, reason: "emitter-name-class" };
-  if (facts.free().has(raw)) return { raw: null, reason: "captures-free-name" };
-  if (facts.declared().has(raw)) return { raw: null, reason: "already-declared" };
+  const hygiene = renameHygiene(facts.scopes(), `_fn${n}`, raw, declaration);
+  if (hygiene !== null) return { raw: null, reason: hygiene };
   return { raw, reason: null };
 }
 
@@ -241,11 +370,11 @@ interface CandidateResult {
  *  condition 6 (duplicate `raw` across candidates) applied last, since it can
  *  only be decided once every other candidate's verdict is known. */
 function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: ModuleView): readonly CandidateResult[] {
-  const candidates: { stmtIndex: number; n: number }[] = [];
+  const candidates: { stmtIndex: number; n: number; declaration: boolean }[] = [];
   list.forEach((s, stmtIndex) => {
     if (s.k !== "func") return;
     const m = FN_RE.exec(s.name);
-    if (m !== null) candidates.push({ stmtIndex, n: Number(m[1]) });
+    if (m !== null) candidates.push({ stmtIndex, n: Number(m[1]), declaration: true });
   });
   // fix-closure-identity-2 (spec 27 section 12): a closure that can be created
   // twice per activation is emitted as a named function EXPRESSION
@@ -266,14 +395,14 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
         const n = Number(m[1]);
         if (seen.has(n)) return;
         seen.add(n);
-        candidates.push({ stmtIndex, n });
+        candidates.push({ stmtIndex, n, declaration: false });
       },
     });
   });
   const anonymous = candidates.filter((c) => !module.isGlobalFunction(c.n) && module.functionName(c.n) === "").map((c) => `_fn${c.n}`);
   const facts = new BodyFacts(list, fnBody, anonymous);
   const raw = candidates.map((c) => {
-    const r = classifyOne(facts, module, c.n);
+    const r = classifyOne(facts, module, c.n, c.declaration);
     return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason };
   });
   const counts = new Map<string, number>();

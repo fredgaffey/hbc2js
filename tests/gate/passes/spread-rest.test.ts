@@ -503,3 +503,62 @@ test("spread-rest: an absorbed setup still read after the run is not deleted", (
   const ok = check(body, rewritten, { ...ctx, fnBody: body }).ok;
   assert.ok(!ok || printProgram(rewritten).includes("r11 = 0"), printProgram(rewritten));
 });
+
+// ---------------------------------------------------------------------------
+// ctorrest-1213: S3 only looked at statement-level functions, so a class
+// constructor/method's rest parameter (`constructor(...args) { super(...args) }`)
+// and a function expression in argument position (`Reflect.apply(function
+// bound() {...})`) kept `__hbc_b_copyRestArgs(arguments, K)`. Class members
+// are recovered by `spread-rest-class` (§10) once the `class` node exists;
+// nested function expressions by the widened S3 candidate walk (funcs.ts).
+// ---------------------------------------------------------------------------
+for (const version of ["v98", "v99"]) {
+  test(`spread-rest: ctorrest-1213 class constructors and methods get rest params (810-class-rest-params, ${version})`, () => {
+    const code = decompileFixture("810-class-rest-params", version);
+    assert.equal(helperCallCount(code), 0);
+    assert.equal((code.match(/constructor\(\.\.\.r\d+\) \{/g) ?? []).length, 2); // Base and Derived (the prelude comment spells `...a`)
+    assert.match(code, /tagged\(a1, \.\.\.\w+\)/);
+    assert.match(code, /static collect\(\.\.\.\w+\)/);
+    // The redundant "use strict" is dropped only where a rest param now sits.
+    assert.doesNotMatch(code, /\(\.\.\.\w+\) \{\n(\s*\/\/[^\n]*\n)*\s*"use strict"/);
+  });
+}
+
+for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+  test(`spread-rest: ctorrest-1213 nested function expressions get rest params (811-fn-expr-rest-params, ${version})`, () => {
+    const code = decompileFixture("811-fn-expr-rest-params", version);
+    assert.equal(helperCallCount(code), 0);
+    assert.match(code, /function bound\(\.\.\.\w+\)/);
+  });
+}
+
+test("spread-rest: ctorrest-1213 refuses a rest site whose function keeps \"use strict\" in a sloppy frame", () => {
+  const F: Expr = { k: "func", name: null, params: [], body: [{ k: "directive", text: "use strict" }, ret(call("__hbc_b_copyRestArgs", [{ k: "argumentsObject" }, lit("0")]))] };
+  const list: readonly Stmt[] = [{ k: "expr", expr: call("g", [F]) }];
+  assert.equal(match(list, { functionIndex: 0, fnBody: list } as unknown as PassContext), null);
+  const strict: readonly Stmt[] = [{ k: "directive", text: "use strict" }, ...list];
+  const m = match(strict, { functionIndex: 0, fnBody: strict } as unknown as PassContext);
+  assert.notEqual(m, null);
+  const out = printProgram(spreadRest.rewrite(m!, { functionIndex: 0, fnBody: strict } as unknown as PassContext));
+  assert.match(out, /function \(\.\.\.r0\) \{\s*return r0;/);
+});
+
+// ctorrest-1213, behavioural: each decompiled fixture prints its own
+// expected.txt at every version it compiles for (T2 at all versions).
+for (const [fixture, versions] of [["810-class-rest-params", [98, 99]], ["811-fn-expr-rest-params", [84, 94, 96, 98, 99]]] as const) {
+  for (const version of versions) {
+    test(`spread-rest: ctorrest-1213 ${fixture} v${version} decompiles to a program printing expected.txt`, async () => {
+      const dir = join(repoRoot(), "tests/fixtures/constructs", fixture);
+      const js = decompile(new Uint8Array(readFileSync(join(dir, `v${version}.hbc`))), { resolveV98Ambiguity: true, moduleName: fixture }).code;
+      const tmp = mkdtempSync(join(tmpdir(), "hbc2js-ctorrest-"));
+      try {
+        const candidatePath = join(tmp, "candidate.js");
+        writeFileSync(candidatePath, js);
+        const run = await runProgram(candidatePath, { timeout: 10000 });
+        assert.deepEqual(printLines(run.records), readFileSync(join(dir, "expected.txt"), "utf8").trimEnd().split("\n"));
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+  }
+}

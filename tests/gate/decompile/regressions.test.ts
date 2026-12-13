@@ -70,11 +70,12 @@ test("an environment stored into another environment's slot is declared where th
   // to `sequence` (both function-table entries #1 and #3 carry the same
   // Hermes-inferred name "sequence"; #3, processed first as the innermost
   // site, wins it — #1's own candidacy then refuses `already-declared`,
-  // `declaredNames` walking into #1's already-renamed nested body) — the
-  // wrapper `_fn1` itself stays unrenamed, so the regex below still anchors
-  // on it, just looking for `function sequence` instead of `function _fn3`.
+  // `declaredNames` walking into #1's already-renamed nested body). Since
+  // fix-closure-identity-2 (refused names) that refusal is scope-exact, so the
+  // wrapper is renamed `sequence` too (its own `.name` at run time): the
+  // regex anchors on the outer `function sequence` and finds the inner one.
   // Since BUGS export-boot L1 the v>=97 wrapper is a `function*` shell.
-  const wrapper = /function\*? _fn1\([^)]*\) \{([\s\S]*?)function sequence/.exec(text);
+  const wrapper = /function\*? sequence\([^)]*\) \{([\s\S]*?)function sequence/.exec(text);
   assert.ok(wrapper !== null, "the emitted nesting changed shape");
   assert.match(wrapper[1]!, /let _e1_0[^;]*_e3_0;/);
 });
@@ -148,8 +149,10 @@ test("AddOwnPrivateBySym is (object, value, symbol)", () => {
   // constructor addresses the real `this` instead of an allocated stand-in
   // register, so the object slot reads `this` for the class-brand install
   // that survives here. Both spellings are accepted; the order is not.
+  // privwm-1213: the install is `__hbc_privAdd(object, name, value)` (was
+  // `Object.defineProperty(object, sym, {value: ...})`); the order is the same.
   const text = code("35-class-private-fields", 99);
-  assert.match(text, /Object\.defineProperty\((?:this|r\d+), r\d+, \{value: r\d+/);
+  assert.match(text, /__hbc_privAdd\((?:this|r\d+), r\d+, r\d+\)/);
   assert.ok(!text.includes("Private element not found") || text.includes("__hbc_b_throwTypeError"));
 });
 
@@ -335,4 +338,37 @@ for (const version of [84, 94, 96, 99] as const) {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+}
+
+// docs/BUGS.md row 2026-09-08 (class-recover or src/emit, unbisected): a
+// derived class defined inside a helper function -- so the defining frame
+// returns the class instead of constructing it -- was seen decompiling as
+// `class B extends r1` with `let r1;` never assigned, with or without the
+// private-fields rung. Fixture `82-derived-class-in-helper` pins both shapes
+// (a plain derived class whose superclass is a helper parameter, and one with
+// a private field whose superclass is a module-level class). The row no longer
+// reproduced on 0.1.3 when the fixture was written (classhelper-1213); this
+// keeps it that way: every `extends X` names a binding that is assigned, and
+// the program prints expected.txt.
+for (const version of [98, 99] as const) {
+  for (const skip of [[], ["private-fields"]] as const) {
+    test(`82-derived-class-in-helper v${version}${skip.length ? " (skip private-fields)" : ""}: the superclass binding of a class defined in a helper survives`, async () => {
+      const name = "82-derived-class-in-helper";
+      const src = decompile(new Uint8Array(readFileSync(path(name, version))), { resolveV98Ambiguity: true, moduleName: name, passes: { skip: [...skip] } }).code;
+      const supers = [...src.matchAll(/\bclass \w+ extends ([\w$]+)/g)].map((m) => m[1]!);
+      for (const s of supers) {
+        assert.match(src, new RegExp(`\\b${s.replace(/\$/g, "\\$")} = (?!=)`), `superclass binding '${s}' is never assigned:\n${src}`);
+      }
+      const expected = readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", name, "expected.txt"), "utf8").trimEnd().split("\n");
+      const dir = mkdtempSync(join(tmpdir(), "hbc2js-class-helper-"));
+      try {
+        const candidatePath = join(dir, "candidate.js");
+        writeFileSync(candidatePath, src);
+        const candidate = await runProgram(candidatePath, { timeout: 10000 });
+        assert.deepEqual(printLines(candidate.records), expected, `decompiled v${version} output diverges from the oracle:\n${src}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 }

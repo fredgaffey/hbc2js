@@ -219,11 +219,17 @@ export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, store?: Stmt
   return v;
 }
 
-function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stmt): boolean {
+/** `store` (a literal store of `t`) reaches no read of `t` outside `arm`
+ *  but the compares: the store can travel with `arm` alone. */
+export function armOnlyTemp(fnBody: readonly Stmt[], t: string, store: Stmt, arm: readonly Stmt[]): boolean {
+  return compareOnlyTempUncached(fnBody, t, store, new Set(arm));
+}
+
+function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stmt, skip?: ReadonlySet<Stmt>): boolean {
   if (!isRegisterName(t) || fnUses(fnBody, t).nested !== 0) return false;
   const isT = (e: Expr): boolean => e.k === "ident" && e.name === t;
   const visit = (l: readonly Stmt[], path: Path): boolean => l.every((s, k) => {
-    if (s.k === "func" || s.k === "classdecl") return true;
+    if (s.k === "func" || s.k === "classdecl" || skip?.has(s) === true) return true;
     const own = ownPart(s, t);
     if (own === null) return false;
     if (identUses([own], t).reads > 0 && !(s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && !(isT(s.test.left) && isT(s.test.right)))) {
@@ -300,6 +306,9 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
     // chain starts at a later index
     const leadCarry = links.length === 0 && carry.length > 0;
     let key: Expr | null = null;
+    // a live temp (read again besides its compare): its store is kept, at the
+    // head of its own arm ("arm") or carried into every later arm ("carry")
+    let liveStore: "arm" | "carry" | null = null;
     if (s !== undefined && s.k === "if") {
       const t = discTest(s.test.k === "bin" && s.test.op === "!==" ? { ...s.test, op: "===" } : s.test, fnBody);
       if (t !== null && (d === null || t.d === d) && t.d !== (t.other.k === "ident" ? t.other.name : "")) {
@@ -307,6 +316,11 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
         else if (t.other.k === "ident" && !temps.has(t.other.name)) key = constRegister(fnBody, t.other.name, list);
         else if (t.other.k === "ident" && temps.has(t.other.name) && temps.size === 1) {
           if (compareOnlyTemp(fnBody, t.other.name, tempStore)) key = temps.get(t.other.name)!;
+          else if (tempStore !== undefined) {
+            key = temps.get(t.other.name)!;
+            const arm = s.test.k === "bin" && s.test.op === "!==" ? cur.slice(k + 1) : s.then;
+            liveStore = armOnlyTemp(fnBody, t.other.name, tempStore, arm) ? "arm" : "carry";
+          }
         }
         if (key !== null && temps.size > 0 && !(temps.size === 1 && t.other.k === "ident" && temps.has(t.other.name))) key = null;
         if (key !== null && s.else.length === 0 && !endsAbrupt(s.then)) key = null;
@@ -315,26 +329,28 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
         if (leadCarry) key = null;
         if (key !== null && carry.some((c) => identUses([c], t.d).writes > 0 || [...temps.keys()].some((n) => identUses([c], n).reads + identUses([c], n).writes > 0))) key = null;
         if (key !== null && carry.length > 0 && (copies += carry.length * 2) > MAX_COPIES) key = null;
+        if (key !== null && liveStore === "carry" && (copies += 2) > MAX_COPIES) key = null;
         if (key !== null) d = t.d;
       }
     }
-    if (key === null || s === undefined || s.k !== "if") {
+      if (key === null || s === undefined || s.k !== "if") {
       // the chain ends: `cur[j..]` is the default
       dflt = [...pending, ...cur.slice(j)];
       if (!spine) consumedTo = cur.length;
       break;
     }
-    pending = [...pending, ...carry];
+    pending = [...pending, ...(liveStore === "carry" ? seg : carry)];
+    const own: Stmt[] = liveStore === "arm" && tempStore !== undefined ? [tempStore] : [];
     if (s.test.k === "bin" && s.test.op === "!==") {
       // `if (K !== d) { X } R` (X abrupt): the last link, K -> R, default X
       const rest = cur.slice(k + 1);
-      links.push({ key, body: [...pending, ...rest] });
+      links.push({ key, body: [...pending, ...own, ...rest] });
       dflt = [...pending, ...s.then];
       if (!spine) consumedTo = cur.length;
       inverted = true;
       break;
     }
-    links.push({ key, body: [...pending, ...s.then] });
+    links.push({ key, body: [...pending, ...own, ...s.then] });
     if (s.else.length === 0) { j = k + 1; continue; }
     if (!spine) consumedTo = k + 1;
     spine = true;
@@ -344,13 +360,23 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
   // A flat run of abrupt links straight before a switch on the same `d`
   // becomes that switch's leading cases (they were tested first, and none
   // falls through into the old first arm).
+  // An else-spine whose last `else` is `S; switch (d) {...}` (S expression
+  // statements, e.g. a try's `__pc = n` marker, the inner switch raised
+  // first because lists are visited innermost first) joins the same way;
+  // S is carried like `pending`, and a no-match value still runs it.
   let joined: SwitchStmt | null = null;
-  if (!spine && d !== null && links.length >= 1) {
-    const nx = cur[j];
-    if (!inverted && nx !== undefined && nx.k === "switch" && nx.disc.k === "ident" && nx.disc.name === d && (pending.length === 0 || nx.cases.every((c) => endsAbrupt(c.body)))) {
-      joined = { ...nx, cases: nx.cases.map((c) => ({ test: c.test, body: [...pending, ...c.body] })) };
+  if (d !== null && links.length >= 1 && !inverted) {
+    let js = j;
+    while (js < cur.length && cur[js]!.k === "expr") js++;
+    const nx = cur[js];
+    const S = cur.slice(j, js);
+    const pre = [...pending, ...S];
+    if (nx !== undefined && nx.k === "switch" && nx.disc.k === "ident" && nx.disc.name === d && (!spine || js === cur.length - 1) && S.every((x) => identUses([x], d).writes === 0) && (pre.length === 0 || nx.cases.every((c) => endsAbrupt(c.body))) && (S.length === 0 || (copies += S.length * (nx.cases.length + 1)) <= MAX_COPIES)) {
+      const cs = nx.cases.map((c) => ({ test: c.test, body: [...pre, ...c.body] }));
+      if (pre.length > 0 && !nx.cases.some((c) => c.test === null)) cs.push({ test: null, body: pre });
+      joined = { ...nx, cases: cs };
       dflt = [];
-      consumedTo = j + 1;
+      if (!spine) consumedTo = js + 1;
     }
   }
   if (d === null || (links.length < minLinks && joined === null)) return null;
@@ -374,6 +400,58 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
   else if (dflt.length > 0) cases.push({ test: null, body: dflt });
   const sw: Stmt = { k: "switch", disc: { k: "ident", name: d }, cases };
   return { disc: d, repl: [...list.slice(0, i), sw, ...list.slice(consumedTo)] };
+}
+
+/** `list` lies inside a `try` block, handler or finalizer of `fnBody` (a
+ *  throwing statement could let a handler see a register a dropped store
+ *  would have set). `null` list not found: treated as under a try. */
+function underTry(fnBody: readonly Stmt[], list: readonly Stmt[]): boolean {
+  const walk = (l: readonly Stmt[], inTry: boolean): boolean | null => {
+    if (l === list) return inTry;
+    for (const s of l) {
+      if (s.k === "func" || s.k === "classdecl") continue;
+      for (const k of childLists(s).lists) { const r = walk(k, inTry || s.k === "try"); if (r !== null) return r; }
+    }
+    return null;
+  };
+  return walk(fnBody, false) ?? true;
+}
+
+function hasJump(stmts: readonly Stmt[]): boolean {
+  return stmts.some((s) => s.k === "break" || s.k === "continue" || (s.k !== "func" && s.k !== "classdecl" && childLists(s).lists.some(hasJump)));
+}
+
+/** `body[p]` is a literal store `t = K` to an uncaptured register (not `d`)
+ *  that is dead in its arm: walking the arm's statements after it, `t` is
+ *  overwritten at top level (by a store not reading it) or the function is
+ *  left by a top-level `return`/`throw` before any statement reads `t` or
+ *  could jump elsewhere (a break, a continue, falling off the arm's end into
+ *  the next arm or past the switch all keep the store). The checker's lazy
+ *  stores prove the same drop (section 4a); off under a `try`. */
+function deadCopy(body: readonly Stmt[], p: number, d: string, fnBody: readonly Stmt[]): boolean {
+  const s = body[p]!;
+  if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident" || s.expr.value.k !== "lit") return false;
+  const t = s.expr.target.name;
+  if (t === d || !isRegisterName(t) || fnUses(fnBody, t).nested > 0) return false;
+  for (let q = p + 1; q < body.length; q++) {
+    const x = body[q]!;
+    if (x.k === "expr" && x.expr.k === "assign" && x.expr.target.k === "ident" && x.expr.target.name === t) return identUses([{ k: "expr", expr: x.expr.value }], t).reads === 0;
+    if (identUses([x], t).reads > 0 || hasJump([x])) return false;
+    if (x.k === "return" || x.k === "throw") return true;
+  }
+  return false;
+}
+
+/** The site's output with dead literal stores dropped from the arms of its
+ *  `switch (d)` statements (top level, or inside a kept label). */
+function pruneDead(repl: readonly Stmt[], d: string, fnBody: readonly Stmt[], list: readonly Stmt[]): readonly Stmt[] {
+  if (underTry(fnBody, list)) return repl;
+  const one = (s: Stmt): Stmt => {
+    if (s.k === "labeled") return { ...s, body: s.body.map(one) };
+    if (s.k !== "switch" || s.disc.k !== "ident" || s.disc.name !== d) return s;
+    return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: c.body.filter((_, p) => !deadCopy(c.body, p, d, fnBody)) })) };
+  };
+  return repl.map(one);
 }
 
 /** C3: a default that is nothing but a switch on the same discriminant. */
@@ -560,7 +638,7 @@ function segmentMerge(list: readonly Stmt[], i: number, L: string, P: readonly S
 export function match(list: readonly Stmt[], ctx: PassContext): ChainMatch | null {
   const fnBody = ctx.fnBody ?? list;
   const at = { functionIndex: ctx.functionIndex, offset: 0 };
-  const hit = (rule: ChainSite["rule"], disc: string, after: readonly Stmt[]): ChainMatch => ({ root: list, nodes: [list], data: { rule, disc, after }, at });
+  const hit = (rule: ChainSite["rule"], disc: string, after: readonly Stmt[]): ChainMatch => ({ root: list, nodes: [list], data: { rule, disc, after: pruneDead(after, disc, fnBody, list) }, at });
   for (let i = 0; i < list.length; i++) {
     const s = list[i]!;
     if (s.k === "if" || (s.k === "expr" && s.expr.k === "assign")) {

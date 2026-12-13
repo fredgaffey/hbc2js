@@ -20,6 +20,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { runProgram } from "../../../src/harness/runner.ts";
+import { printLines } from "../../../src/harness/trace.ts";
 import type { Expr, Stmt } from "../../../src/passes/ast.ts";
 import { classBindingSlots, foldSuperBody } from "../../../src/passes/super-call/match.ts";
 import type { ClassExpr } from "../../../src/passes/super-call/match.ts";
@@ -441,24 +445,23 @@ test("super-call: a field install whose value reads the receiver itself is refus
 // --- fixture 78: the implicit constructor next to the explicit spread one ---
 
 for (const version of ["v98", "v99"] as const) {
-  test(`super-call: 78-class-implicit-derived-ctor ${version} -- the implicit constructor is rebuilt, the explicit spread one is not this rung's shape`, () => {
+  test(`super-call: 78-class-implicit-derived-ctor ${version} -- the implicit constructor is rebuilt, and so is the explicit spread one (R-SC7 recovery, spec 28 section 11)`, () => {
     const on = js("78-class-implicit-derived-ctor", version);
     const implicit = ctorOf(on, "Implicit");
     assert.doesNotMatch(implicit, /__hbc_b_applyArguments/);
     assert.match(implicit, /^constructor\(\.\.\.\w+\)/);
     assert.match(implicit, /\bsuper\(\.\.\.\w+\);/);
     // `constructor(...a) { super(...a); }` written out in the source lowers to
-    // the spread super call (copyRestArgs + applyWithNewTarget) instead, which
-    // is a different shape and stays refused (docs/BUGS.md, R-SC7).
+    // the spread super call (copyRestArgs + `[...a]` + applyWithNewTarget)
+    // instead -- a different lowering, folded since 2026-12-13 (it was
+    // refused as R-SC7, docs/BUGS.md row 2026-09-05).
     const explicit = ctorOf(on, "Explicit");
-    assert.match(explicit, /__hbc_b_applyWithNewTarget|__hbc_b_copyRestArgs/);
-    // (its only `super(` is inside the dead guard's message string)
-    assert.doesNotMatch(explicit, /\bsuper\(\.\.\./);
-    assert.doesNotMatch(explicit, /^\s*super\(/m);
+    assert.doesNotMatch(explicit, /__hbc_b_applyWithNewTarget/);
+    assert.match(explicit, /^\s*super\(\.\.\.\w+\);/m);
     // `Base` is not even recovered as a class here (it keeps its function
-    // form), so the rebuilt forward is the module's ONE statement-level
-    // super call.
-    assert.equal(on.split(/^\s*super\(/gm).length - 1, 1);
+    // form), so the two rebuilt constructors carry the module's only
+    // statement-level super calls.
+    assert.equal(on.split(/^\s*super\(/gm).length - 1, 2);
   });
 
   test(`super-call: 78-class-implicit-derived-ctor ${version} -- --passes=none still shows the untouched forward (PL-05)`, () => {
@@ -504,16 +507,17 @@ for (const version of ["v98", "v99"] as const) {
     assert.match(b, /=\s*this\s*;/); // the capture statement, `_eD_S = this;`
   });
 
-  test(`super-call: 80-super-forward-field-installs ${version} -- C's explicit rest-param constructor is a different lowering, not this rung's shape`, () => {
+  test(`super-call: 80-super-forward-field-installs ${version} -- C's explicit rest-param constructor is the spread super call, folded too (R-SC7 recovery)`, () => {
     // `constructor(...args) { super(...args); this.y = args.length; }`
     // reads its own rest parameter for something besides the forward, so
-    // hermesc never uses the `applyArguments` intrinsic for it at all (it
-    // needs the materialised array) -- the spread/apply lowering instead
-    // (fixture 78's `Explicit`), a different shape this rung does not fold.
+    // hermesc never uses the `applyArguments` intrinsic for it (it needs the
+    // materialised array): it gets the spread lowering instead (fixture 78's
+    // `Explicit`), which spec 28 section 11 folds.
     const on = js("80-super-forward-field-installs", version);
     const c = ctorOf(on, "C");
-    assert.match(c, /__hbc_b_applyWithNewTarget|__hbc_b_copyRestArgs/);
-    assert.doesNotMatch(c, /\bsuper\(\.\.\./);
+    assert.doesNotMatch(c, /__hbc_b_applyWithNewTarget/);
+    assert.match(c, /^\s*super\(\.\.\.\w+\);/m);
+    assert.match(c, /\bthis\.y = /);
   });
 
   test(`super-call: 80-super-forward-field-installs ${version} -- --passes=none still shows the untouched forward (PL-05)`, () => {
@@ -593,8 +597,9 @@ for (const version of ["v98", "v99"] as const) {
     // The stand-in is gone: both the brand check and the `#x` install now
     // address the literal `this`, which is the receiver `private-fields`
     // (row 20) needs before it can fold anything here.
-    assert.match(ctor, /Reflect\.getOwnPropertyDescriptor\(this,/);
-    assert.match(ctor, /Object\.defineProperty\(this,/);
+    // privwm-1213: brand check and install are the WeakMap helpers.
+    assert.match(ctor, /__hbc_privIn\(this,/);
+    assert.match(ctor, /__hbc_privAdd\(this,/);
     assert.match(ctor, /\bthis\.y = /);
     // The brand-check store is demoted to its bare call (or, after reg-split
     // gives the dead register its own web, a store into that fresh local),
@@ -654,4 +659,88 @@ test("super-call (fix-jsx-read-order regression, derived-ctor 88): the twice-gua
   const out = foldSuperBody(module, cls, body);
   assert.ok(!("code" in out), `expected a fold, got ${JSON.stringify(out)}`);
   assert.doesNotMatch(JSON.stringify(out), /called twice/);
+});
+
+// --- fixture 740: spread super calls (R-SC7 recovery, spec 28 section 11) ---
+
+for (const version of ["v98", "v99"] as const) {
+  test(`super-call: 740-super-spread-args ${version} -- super(...args), super(...arguments), super(...o.list) and super(x, ...rest) are rebuilt`, () => {
+    const on = js("740-super-spread-args", version);
+    // (`arguments` reaches the call through a register, which stays: it is
+    // read again after the super call.)
+    for (const [name, spread] of [["Rest", /^\s*super\(\.\.\.\w+\);/m], ["Args", /^\s*super\(\.\.\.\w+\);/m], ["Member", /^\s*super\(\.\.\.\w+\);/m], ["Mixed", /^\s*super\(a1, \.\.\.\w+\);/m]] as const) {
+      const c = ctorOf(on, name);
+      assert.match(c, spread, `${name}: ${c}`);
+      assert.doesNotMatch(c, /__hbc_b_applyWithNewTarget|getPrototypeOf|super\(\) called twice/, `${name}: ${c}`);
+      assert.equal(c.split(/\bsuper\(/).length - 1, 1, `${name}: ${c}`);
+    }
+  });
+
+  test(`super-call: 740-super-spread-args ${version} -- T2: the decompiled program prints the oracle's output`, async () => {
+    const expected = readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", "740-super-spread-args", "expected.txt"), "utf8").trimEnd().split("\n");
+    const dir = mkdtempSync(join(tmpdir(), "hbc2js-super-spread-"));
+    try {
+      const candidatePath = join(dir, "candidate.js");
+      writeFileSync(candidatePath, js("740-super-spread-args", version));
+      const candidate = await runProgram(candidatePath, { timeout: 10000 });
+      assert.deepEqual(printLines(candidate.records), expected);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+// --- section 11: the spread lowering's guards (synthetic bodies) -----------
+
+const awt = (callee: Expr, args: Expr, thisArg: Expr, nt: Expr): Expr => ({ k: "call", callee: ident("__hbc_b_applyWithNewTarget"), args: [callee, args, thisArg, nt] });
+const spreadOf = (name: string): Expr => ({ k: "spread", arg: ident(name) } as unknown as Expr);
+/** `r3 = new.target; r2 = getProto(_e0_1); r7 = [...a1]; r8 = r7; r0 = awt(r2, r8, undefined, r3); r0.x = 1; return r0;` */
+const spreadBody = (between: readonly Stmt[] = [], thisArg: Expr = lit("undefined")): readonly Stmt[] => [
+  store("r3", lit("new.target")),
+  store("r2", getProto(ident("_e0_1"))),
+  store("r7", { k: "array", elements: [spreadOf("a1")] }),
+  ...between,
+  store("r8", ident("r7")),
+  store("r0", awt(ident("r2"), ident("r8"), thisArg, ident("r3"))),
+  { k: "expr", expr: { k: "assign", target: { k: "member", obj: ident("r0"), prop: lit("x"), computed: false }, value: lit("1") } },
+  { k: "return", arg: ident("r0") },
+];
+
+test("super-call: the spread lowering folds to super(...a1) (section 11)", () => {
+  const { module, cls } = moduleWith(spreadBody());
+  const out = foldSuperBody(module, cls, spreadBody());
+  assert.ok(!("code" in out), `expected a fold, got ${JSON.stringify(out)}`);
+  const sup = out.body.find((s) => s.k === "expr" && s.expr.k === "call" && s.expr.callee.k === "lit" && s.expr.callee.text === "super");
+  assert.deepEqual(sup && sup.k === "expr" && sup.expr.k === "call" ? sup.expr.args : null, [spreadOf("a1")]);
+  assert.ok(!JSON.stringify(out.body).includes("r7"), "the materialised array is gone");
+});
+
+test("super-call: a statement between the spread array and the call that could observe it is refused (R-SC7, section 11)", () => {
+  const between: Stmt[] = [{ k: "expr", expr: { k: "call", callee: ident("f"), args: [] } }];
+  const { module, cls } = moduleWith(spreadBody(between));
+  const out = foldSuperBody(module, cls, spreadBody(between));
+  assert.equal("code" in out && out.code, "R-SC7");
+});
+
+test("super-call: a spread array register read elsewhere is refused (R-SC7, section 11)", () => {
+  const between: Stmt[] = [store("r9", ident("r7"))];
+  const body = [...spreadBody(between), { k: "expr", expr: ident("r9") } as Stmt];
+  const { module, cls } = moduleWith(body);
+  const out = foldSuperBody(module, cls, body);
+  assert.equal("code" in out && out.code, "R-SC7");
+});
+
+test("super-call: applyWithNewTarget with a receiver is not the construct path (R-SC1, section 11)", () => {
+  const body = spreadBody([], ident("a1"));
+  const { module, cls } = moduleWith(body);
+  const out = foldSuperBody(module, cls, body);
+  assert.equal("code" in out && out.code, "R-SC1");
+});
+
+test("super-call: `new F(...x)` (applyWithNewTarget with F as new.target) is not a super site (section 11)", () => {
+  // A plain super(a1) followed by `r9 = new F(...a1)`: one super site, folds.
+  const body: readonly Stmt[] = [...OK_BODY.slice(0, 5), store("r9", awt(ident("F"), { k: "array", elements: [spreadOf("a1")] }, lit("undefined"), ident("F"))), ...OK_BODY.slice(5)];
+  const { module, cls } = moduleWith(body);
+  const out = foldSuperBody(module, cls, body);
+  assert.ok(!("code" in out), `expected a fold, got ${JSON.stringify(out)}`);
 });

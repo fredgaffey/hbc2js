@@ -414,20 +414,41 @@ test("review-M4-H3: __hbc_b_throwTypeError / __hbc_b_throwReferenceError throw t
 });
 
 test("review-M4-H3: __hbc_privGet / __hbc_privSet are own-only and throw on a missing field or primitive (review-1110 iife/private)", () => {
-  const h = load("__hbc_privGet", "__hbc_privSet");
-  const sym = Symbol("#x");
+  const h = load("__hbc_privName", "__hbc_privAdd", "__hbc_privGet", "__hbc_privSet");
+  const name = h["__hbc_privName"]("#x");
   const o: Record<symbol, unknown> = {};
-  Object.defineProperty(o, sym, { value: 1, writable: true, enumerable: false, configurable: false });
-  assert.equal(h["__hbc_privGet"](o, sym), 1);
-  assert.equal(h["__hbc_privSet"](o, sym, 2), 2);
-  assert.equal(h["__hbc_privGet"](o, sym), 2);
+  h["__hbc_privAdd"](o, name, 1);
+  assert.equal(h["__hbc_privGet"](o, name), 1);
+  assert.equal(h["__hbc_privSet"](o, name, 2), 2);
+  assert.equal(h["__hbc_privGet"](o, name), 2);
   const child = Object.create(o);
-  assert.throws(() => h["__hbc_privGet"](child, sym), TypeError);
-  assert.throws(() => h["__hbc_privSet"](child, sym, 3), TypeError);
-  assert.equal(Object.getOwnPropertySymbols(child).length, 0);
-  assert.throws(() => h["__hbc_privGet"](3, sym), TypeError);
-  assert.throws(() => h["__hbc_privSet"]("s", sym, 1), TypeError);
-  assert.throws(() => h["__hbc_privGet"](null, sym), TypeError);
+  assert.throws(() => h["__hbc_privGet"](child, name), TypeError);
+  assert.throws(() => h["__hbc_privSet"](child, name, 3), TypeError);
+  assert.equal(Reflect.ownKeys(child).length, 0);
+  assert.throws(() => h["__hbc_privGet"](3, name), TypeError);
+  assert.throws(() => h["__hbc_privSet"]("s", name, 1), TypeError);
+  assert.throws(() => h["__hbc_privGet"](null, name), TypeError);
+});
+
+test("review-M4-H3: __hbc_privName / __hbc_privAdd / __hbc_privIn keep one WeakMap per private name (privwm-1213)", () => {
+  const h = load("__hbc_privName", "__hbc_privAdd", "__hbc_privIn", "__hbc_privGet");
+  const name = h["__hbc_privName"]("#x");
+  assert.ok(name instanceof WeakMap);
+  assert.equal((name as unknown as { description: string }).description, "#x");
+  // Not a property: a frozen object is stamped, reflection sees nothing.
+  const frozen = Object.freeze({});
+  h["__hbc_privAdd"](frozen, name, "v");
+  assert.equal(h["__hbc_privGet"](frozen, name), "v");
+  assert.equal(Reflect.ownKeys(frozen).length, 0);
+  assert.throws(() => h["__hbc_privAdd"](frozen, name, "w"), TypeError);
+  // A brand test runs no Proxy trap and is false for the proxy.
+  const traps: string[] = [];
+  const px = new Proxy(frozen, { has: () => { traps.push("has"); return true; }, getOwnPropertyDescriptor: (t, k) => { traps.push("gopd"); return Reflect.getOwnPropertyDescriptor(t, k); } });
+  assert.equal(h["__hbc_privIn"](px, name), false);
+  assert.equal(h["__hbc_privIn"](frozen, name), true);
+  assert.deepEqual(traps, []);
+  assert.throws(() => h["__hbc_privIn"](1, name), TypeError);
+  assert.throws(() => h["__hbc_privIn"](undefined, name), TypeError);
 });
 
 test("review-M4-H3: __hbc_b_silentSetPrototypeOf sets, and swallows a failure", () => {

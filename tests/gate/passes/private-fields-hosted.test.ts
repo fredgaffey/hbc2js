@@ -44,7 +44,7 @@ for (const version of ["v98", "v99"] as const) {
 
   test(`private-fields hosted: 180-private-field-hosted-hoisted-escape ${version} -- a top-level reader outside the hosting block keeps #v symbol-keyed`, () => {
     const on = js("180-private-field-hosted-hoisted-escape", version, "on");
-    assert.match(on, /Symbol\("#v"\)/);
+    assert.match(on, /__hbc_privName\("#v"\)/);
     assert.doesNotMatch(on, /\.#v\b/);
   });
 
@@ -52,8 +52,8 @@ for (const version of ["v98", "v99"] as const) {
     const on = js("181-private-method-hosted", version, "on");
     assert.match(on, /\n\s+#bump\(a1\) \{/);
     assert.match(on, /\.#bump\(/);
-    assert.doesNotMatch(on, /Symbol\("#n"\)/);
-    assert.doesNotMatch(on, /Symbol\("Counter"\)/);
+    assert.doesNotMatch(on, /(?:Symbol|__hbc_privName)\("#n"\)/);
+    assert.doesNotMatch(on, /(?:Symbol|__hbc_privName)\("Counter"\)/);
   });
 }
 
@@ -61,5 +61,5 @@ test("private-fields hosted: 182-private-method-register-hop v99 -- #step folds 
   const on = js("182-private-method-register-hop", "v99", "on");
   assert.match(on, /\n\s+#step\(a1\) \{/);
   assert.match(on, /\.#step\(/);
-  assert.doesNotMatch(on, /Symbol\("#v"\)/);
+  assert.doesNotMatch(on, /(?:Symbol|__hbc_privName)\("#v"\)/);
 });

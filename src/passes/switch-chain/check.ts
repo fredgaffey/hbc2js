@@ -62,7 +62,7 @@ function badAtom(s: Stmt, site: ReadonlySet<string>, captured: boolean): boolean
   return lists.some((l) => l.some((x) => badAtom(x, site, captured || loopLike)));
 }
 
-interface Run { readonly v: string; readonly trace: string[]; tested: boolean; dirty: boolean; readonly choices: [number, number][]; pos: number }
+interface Run { readonly v: string; readonly trace: string[]; tested: boolean; dirty: boolean; readonly choices: [number, number][]; pos: number; readonly pending: Map<string, string> }
 
 /** Any `break`/`continue` in `stmts` (nested functions aside)? */
 function anyJump(stmts: readonly Stmt[]): boolean {
@@ -274,8 +274,78 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   gather(before);
   gather(after);
 
+  // A literal store `t = K` that some other read can see (a live case-constant
+  // temp, which the raise moves into its own arm or copies into the later
+  // ones) is lazy: it enters the trace only when an atom reads `t`, is
+  // forgotten when an atom overwrites `t` or the path leaves the function, and
+  // is flushed at any other completion -- unless every read of `t` lies in
+  // the site and no loop encloses the site, so nothing after it can see `t`.
+  // Sound because `t` is an uncaptured register (only a statement naming it
+  // can see it) and the site is under no `try` (an atom that throws leaves
+  // the function, where `t` is gone).
+  type Encl = { readonly inTry: boolean; readonly inLoop: boolean };
+  const enclosing = (l: readonly Stmt[], e: Encl): Encl | null => {
+    if (l === before) return e;
+    for (const s of l) {
+      if (s.k === "func" || s.k === "classdecl") continue;
+      const { lists, loopLike } = kids(s);
+      for (const k of lists) { const t = enclosing(k, { inTry: e.inTry || s.k === "try", inLoop: e.inLoop || (loopLike && s.k !== "switch") }); if (t !== null) return t; }
+    }
+    return null;
+  };
+  const encl = enclosing(fnBody, { inTry: false, inLoop: false });
+  const lazyOk = encl !== null && !encl.inTry;
+  // Every read of `n` outside the site comes after a plain store of `n` in
+  // its own list, with the site not in between (and no loop around the
+  // site): nothing the site leaves in `n` is ever seen.
+  const ownOf = (s: Stmt): Stmt | null => {
+    switch (s.k) {
+      case "if": return { ...s, then: [], else: [] };
+      case "switch": return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: [] })) };
+      case "labeled": case "try": return null;
+      case "while": case "do-while": case "for": case "for-in": case "for-of": return s;
+      default: return s;
+    }
+  };
+  const deadAfter = new Map<string, boolean>();
+  const siteLocal = (n: string): boolean => {
+    if (encl === null || encl.inLoop) return false;
+    let v = deadAfter.get(n);
+    if (v !== undefined) return v;
+    const ok = (l: readonly Stmt[]): boolean => {
+      if (l === before) return true;
+      let cover = false;
+      for (const s of l) {
+        if (s.k === "func" || s.k === "classdecl") continue;
+        if (contains([s], before)) { cover = false; if (!kids(s).lists.every(ok)) return false; continue; }
+        const own = ownOf(s);
+        const loop = s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of";
+        if (own !== null && identUses([own], n).reads > 0 && !(cover && !loop)) return false;
+        if (own !== null && !loop && !cover && identUses([own], n).reads === 0 && s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === n) cover = true;
+        if (!cover && !kids(s).lists.every(ok)) return false;
+      }
+      return true;
+    };
+    v = ok(fnBody);
+    deadAfter.set(n, v);
+    return v;
+  };
+  // Under a `try` a store is lazy only for a register no read outside the
+  // site can see (`siteLocal`, which also rules out an enclosing loop): a
+  // throwing atom then reaches a handler, finaliser and continuation that all
+  // overwrite the register before reading it, so the moved store is invisible.
+  const lazyStore = (s: Stmt): s is Stmt & { k: "expr" } => s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && s.expr.target.name !== disc && isRegisterName(s.expr.target.name) && identUses(fnBody, s.expr.target.name).nested === 0 && (lazyOk || (encl !== null && siteLocal(s.expr.target.name)));
+  const flush = (r: Run, reads: readonly Stmt[] | null): void => {
+    for (const n of [...r.pending.keys()].sort()) {
+      if (reads === null && siteLocal(n)) { r.pending.delete(n); continue; }
+      const u = reads === null ? null : identUses(reads, n);
+      if (u === null || u.reads > 0) r.trace.push(r.pending.get(n)!);
+      if (u === null || u.reads + u.writes > 0) r.pending.delete(n);
+    }
+  };
   const atom = (s: Stmt, r: Run, env: Map<string, string>): Completion => {
     if (badAtom(s, site, false)) throw new Refuse("atom jumps inside the site");
+    flush(r, [s]);
     if (r.tested && identUses([s], disc).writes > 0) r.dirty = true;
     for (const n of [...env.keys()]) if (identUses([s], n).writes > 0) env.delete(n);
     r.trace.push(strip(s));
@@ -283,7 +353,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   };
   // An `if` on something other than `d` whose arms jump inside the site or
   // test `d`: both arms are explored, the outcome taken from the run's
-  // choice list (the same list drives \`before\` and \`after\`, and the test
+  // choice list (the same list drives `before` and `after`, and the test
   // itself is a trace entry, so both sides see the same state at it).
   const mustFork = (s: Stmt & { k: "if" }): boolean => anyJump([...s.then, ...s.else]) || identUses([s.then, s.else].flat(), disc).reads > 0;
   const choose = (r: Run, n: number): number => {
@@ -305,11 +375,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     switch (s.k) {
       case "expr":
         if (s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && deadStore(s)) { env.set(s.expr.target.name, s.expr.value.text); return NORMAL; }
+        if (lazyStore(s) && s.expr.k === "assign" && s.expr.target.k === "ident") { env.set(s.expr.target.name, s.expr.value.k === "lit" ? s.expr.value.text : ""); r.pending.set(s.expr.target.name, strip(s)); return NORMAL; }
         return atom(s, r, env);
       case "if": {
         const k = testOf(s.test, env);
         if (k === null && mustFork(s)) {
           if (identUses([{ k: "expr", expr: s.test }], disc).reads > 0 && r.dirty) throw new Refuse("discriminant re-read after a write");
+          flush(r, [{ k: "expr", expr: s.test }]);
           r.trace.push(`?${strip(s.test)}`);
           return exec(choose(r, 2) === 1 ? s.then : s.else, r, env, inSwitch);
         }
@@ -334,6 +406,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
           // another switch that jumps inside the site: every entry point
           // (each case, and "none" when there is no default) is explored
           if (identUses([{ k: "expr", expr: s.disc }], disc).reads > 0 && r.dirty) throw new Refuse("discriminant re-read after a write");
+          flush(r, [{ k: "expr", expr: s.disc }]);
           r.trace.push(`?sw${strip(s.disc)}${strip(s.cases.map((c) => c.test))}`);
           const hasDefault = s.cases.some((c) => c.test === null);
           const at = choose(r, s.cases.length + (hasDefault ? 0 : 1));
@@ -372,10 +445,12 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
       let choices: [number, number][] = [];
       for (;;) {
         if (--budget < 0) throw new Refuse("too many paths");
-        const rb: Run = { v, trace: [], tested: false, dirty: false, choices: [...choices], pos: 0 };
+        const rb: Run = { v, trace: [], tested: false, dirty: false, choices: [...choices], pos: 0, pending: new Map() };
         const cb = exec(before, rb, new Map(), false);
-        const ra: Run = { v, trace: [], tested: false, dirty: false, choices: [...rb.choices], pos: 0 };
+        if (cb.k !== "exit") flush(rb, null);
+        const ra: Run = { v, trace: [], tested: false, dirty: false, choices: [...rb.choices], pos: 0, pending: new Map() };
         const ca = exec(after, ra, new Map(), false);
+        if (ca.k !== "exit") flush(ra, null);
         if (ra.pos !== rb.pos || strip(cb) !== strip(ca) || rb.trace.length !== ra.trace.length || rb.trace.some((t, i) => t !== ra.trace[i])) {
           return { ok: false, reason: `path for ${v === OTHER ? "no case" : v} differs` };
         }

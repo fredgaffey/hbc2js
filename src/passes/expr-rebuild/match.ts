@@ -8,7 +8,7 @@
 // from `before` alone (it gets no access to this match's `data`) and so unit
 // tests can assert the exact refuse reason without going through the driver.
 import type { Expr, IdentUses, Stmt } from "../ast.ts";
-import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised, propParts, exprChildren } from "../ast.ts";
+import { exceptionLiveRegisters, expressionOnlyCheck, firstReadOrder, identUses, isHelperCall, isPure, isPureStmt, isRegisterName, registerUses, registerUsesIfMemoised, propParts, exprChildren } from "../ast.ts";
 import { rewrite } from "./rewrite.ts";
 import { anyPassThroughBetween, nextRelevant, stmtInterest } from "./stmt-index.ts";
 
@@ -29,7 +29,7 @@ export interface ExprRebuildSite {
 
 export type ExprRebuildMatch = Match<readonly Stmt[], ExprRebuildSite>;
 
-export type RefuseReason = "not-dead" | "impure-move" | "input-clobbered" | "use-under-control-flow" | "two-reads" | "protocol-name" | "generator-frame" | "loop-variant-input" | "env-slot-order";
+export type RefuseReason = "not-dead" | "impure-move" | "input-clobbered" | "use-under-control-flow" | "two-reads" | "protocol-name" | "generator-frame" | "loop-variant-input" | "env-slot-order" | "private-install";
 
 export type ClassifyResult = { readonly ok: true; readonly rule: ExprRebuildRule; readonly j: number } | { readonly ok: false; readonly reason: RefuseReason };
 
@@ -270,10 +270,18 @@ export function namesReadBy(e: Expr): readonly string[] {
  *  nested `func` (`identUses`'s `nested` bucket), since a closure created
  *  in the body could still mutate a captured register between iterations
  *  and this rung has no way to rule that out from here. */
-function loopTestGuard(loop: Stmt, value: Expr): RefuseReason | null {
+function loopTestGuard(loop: Stmt, value: Expr, reg: string): RefuseReason | null {
   if (loop.k !== "while" && loop.k !== "do-while" && loop.k !== "for") return null;
-  if (!isPure(value)) return "loop-variant-input";
   const update = loop.k === "for" ? loop.update : null;
+  // The folded register itself: a `do-while` test runs only after its body,
+  // and a `while`/`for` test re-runs after it, so a body (or `update`) that
+  // writes `reg` means the test reads that write, not the store being folded
+  // (app-fuzz seed 1102, fixture 550: `r16 = _e1_5; do { …; r16 = _e2_5 }
+  // while (r16 < 3)` printed as `while (_e1_5 < 3)` at v98/v99).
+  const own = identUses(loop.body, reg);
+  if (own.writes + own.nested > 0) return "loop-variant-input";
+  if (update !== null && exprCounts(update, reg).writes > 0) return "loop-variant-input";
+  if (!isPure(value)) return "loop-variant-input";
   // A `for`'s `init` runs *before* the first `test`, so a header that writes
   // one of `E`'s inputs makes the very first evaluation of the folded `E`
   // read the wrong value — not just later iterations. (fuzz family F2,
@@ -746,8 +754,16 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
       const u = registerUses(fnBody).get(reg) ?? NO_USES;
       if (!(u.reads === 1 && u.writes === 1 && u.nested === 0)) return { ok: false, reason: "use-under-control-flow" };
     }
-    const loopGuard = loopTestGuard(list[j]!, value);
+    const loopGuard = loopTestGuard(list[j]!, value, reg);
     if (loopGuard !== null) return { ok: false, reason: loopGuard };
+    // privwm-1213: a private-field install (`__hbc_privAdd(this, name, v)`,
+    // `AddOwnPrivateBySym`) keeps its value in a register, as the old
+    // `Object.defineProperty(this, sym, {value: r, ...})` spelling did by
+    // reading `Object` first: private-fields lifts or rewrites the install
+    // as one unit (`#x = v` / `this.#x = r`) and inline-new matches the
+    // `new` in its own statement. Refusing is always sound.
+    const consumer = topLevelExprOf(list[j]!);
+    if (consumer !== null && isHelperCall(consumer, "__hbc_privAdd")) return { ok: false, reason: "private-install" };
     if (isPure(value)) {
       const inputs = namesReadBy(value);
       // docs/BUGS.md 2026-09-01 "captured-variable declaration order" row:

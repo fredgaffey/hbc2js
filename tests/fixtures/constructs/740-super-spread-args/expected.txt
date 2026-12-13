@@ -1,0 +1,7 @@
+rest:6:3
+rest:NaN:2
+args:15:3
+member:60:m get list,iterate
+mixed:24
+not iterable: true
+instanceof: true true

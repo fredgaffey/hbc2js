@@ -622,6 +622,47 @@ polyfill: `#e = new r3();` with `r3` a constructor register, so every
 construction threw. Fixture 480-private-field-ctor-local-init,
 `tests/gate/passes/private-fields.test.ts` ("lift rule").
 
+### 1.7.3 Private-name representation (privwm-1213, landed 2026-12-13)
+
+**Problem.** `src/emit/lower.ts` lowered a private name to a `Symbol` and its
+field/brand to a symbol-keyed own property. Where `private-fields` does not
+fold the class back to `#x` that differs from the VM: a Proxy's traps run and
+`#x in proxy` is true (VM: false, a TypeError on access, no trap), a frozen
+object returned from a base constructor cannot be stamped (VM: it can), and
+`Object.getOwnPropertySymbols`/`Reflect.ownKeys` list the field (VM: hidden).
+Fixtures 790-792, `tests/gate/emit/privwm-1213.test.ts`.
+
+**Choice.** One `WeakMap` per private name, through five helpers:
+`CreatePrivateName` -> `__hbc_privName("#x")` (a WeakMap carrying
+`description`, which `private-fields` reads as the name; a method brand keeps
+its class-name description), `AddOwnPrivateBySym` -> `__hbc_privAdd(obj,
+name, value)` (TypeError if already present), `Get`/`PutOwnPrivateBySym` ->
+`__hbc_privGet`/`__hbc_privSet` (TypeError on a primitive base or a missing
+entry), `PrivateIsIn` -> `__hbc_privIn(obj, name)` (TypeError on a primitive,
+else `WeakMap.has`). Argument positions match the old shapes (`[obj, key,
+value]`), so `private-fields` swaps its four shape recognisers
+(`privateSymbolName`, `brandSymbolName`, `hasOwnCall`, the install matcher)
+and nothing else. The folded `#x` output is unchanged.
+
+**Rejected.** Keeping symbols and patching each divergence (a Proxy check in
+every helper, `Object.isExtensible` workarounds): reflection can never be
+hidden for a real property, so only a side table is faithful.
+
+**Interactions (closed at landing).** The install is now a call with a plain
+identifier callee, where `Object.defineProperty`'s member callee used to stop
+`expr-rebuild` R1a from folding a single-use value into it
+(`__hbc_privAdd(this, r4, new r2())`); `inline-new`'s lock-step comparison then
+no longer matched the caller's copy (fixture 680, R-IN2). `expr-rebuild` now
+refuses that site (`private-install`: a value consumed by a `__hbc_privAdd`
+stays in its register, as before). And in fixture 480 the brand-test store
+`let rT = __hbc_privIn(this, r); if (rT) {throw}` is no longer renamed away
+from a register name, so `private-fields`' checker (`droppedBrandStoreLive`)
+counted the deleted guard's own read of `rT` as live. The checker now asks
+liveness from after that guard when the fold deleted the guard too and its arm
+does not mention `rT` -- the matcher's own `deadAfter(stmts, i + 2, ...)`;
+every other read still counts. Fold count on the construct fixtures is
+unchanged: 77 unfolded names, 402 `#name` tokens (v98/v99, passes on).
+
 ### 1.8 Corpus reach
 
 `tests/fixtures/bundles/rn-template-0.72/index.android.hbc` is v94 (layout C), so it has
@@ -1180,3 +1221,78 @@ whose only prototype member is installed through `C.prototype` directly
 (fixture 91's `Base`, 92's `Point` with one method) is refused `no-members`
 by class-recover; (e) fixture 89's env-IIFE class is not reached (the class
 sits in the spec-27 IIFE's body, a different function body).
+
+## 10. Derived class defined in a helper function (2026-12-13)
+
+docs/BUGS.md row 2026-09-08 reported that a derived class defined inside a
+helper function, which returns the class instead of constructing it,
+decompiled as `class B extends r1` with `let r1;` never assigned. Fixture
+`82-derived-class-in-helper` pins the shape twice. `makePrivate` defines a
+derived class with a private field whose superclass is a module-level class.
+`makePlain` defines a derived class whose superclass is the helper's
+parameter. On 0.1.3 both decompile at v98/v99 with the superclass assigned
+before the class: `let r1 = _e0_0; let r1_2 = class Priv extends r1 {...}`.
+This holds with and without `skip: ["private-fields"]`, and the program prints
+expected.txt. So the row was closed as not reproducing, with the fixture as
+the proof (`tests/gate/decompile/regressions.test.ts`). Two gaps remain, and
+both are about readability, not correctness. `Plain` stays a
+function-plus-`setPrototypeOf` group because class-recover does not raise it.
+`Priv`'s `#x` stays a `Symbol("#x")` because private-fields does not fold it.
+
+## 11. Helper-scoped and constructor-only classes (2026-12-13)
+
+A derived class built inside a helper (`function make(S) { class B extends S
+{ constructor(a) { super(a); ... } } return B; }`) already recovered when it
+had a method; the superclass source (parameter, helper local, module
+binding) never mattered, because the group is read from the helper's own body
+and `extends` takes whatever expression fed the `setPrototypeOf` pair. What
+kept such classes as `function B` + the prototype-link pair was `no-members`:
+a constructor-only class has no install after the head, and the rung refused
+any group with zero members. That refusal is lifted for **derived** sites. The
+class site's provenance (F24-2) and the constructor's `ctor` role (R-C2) are
+what separate a class from an ES5 look-alike; the member count adds no
+soundness, and the checker's effect obligation (section 3.4) still pins every
+statement the group does not own. A constructor-only **base** class still
+refuses `no-members`, for readability rather than soundness: `private-fields`
+folds a frame only when it holds exactly one recovered class (its
+`findClass`), and fixture 81's bare `class A` beside the private-field class
+cost the `#x` fold when it was lifted for both (the private-fields gate test
+caught it). Lift it once `findClass` picks the class that owns the symbol. In
+the same change an `Object.defineProperty` whose target is `<ctor>.prototype`
+written in place (no alias register) counts as a prototype install, which
+closes item (d) of section 9.5 (fixtures 91/92). Over the v98/v99 construct
+builds: `= class` heads 108 -> 118, of them `extends` 42 -> 52; `no-members`
+refusals 32 -> 22, `group-interrupted` stays 36; all 74 builds that print a
+class still match expected.txt under the v99 VM. rn-template is v94 (section 1.8): 0 before and after. Fixture
+800-class-in-helper-recover, `tests/gate/passes/class-recover-helper.test.ts`
+(shape at v98/v99, T2 under the Hermes VM with passes none and on).
+
+## 11. The `<ctor>.prototype` store is not a head (2026-12-13)
+
+The brief was to classify the 36 `group-interrupted` refusals over the v98/v99
+construct builds by what interrupts the group (a computed key, a static
+initializer, a private-name creation, a hoisted statement) and lift the largest
+sound class. They were all one thing, and none was a real interruption. Every
+one of them came from the derived-site link check (`site.derived` without both
+`Object.setPrototypeOf` links), on a class that the same run had already
+recovered (fixtures 33, 78, 80, 81, 88, 91, 93, 111, 332, 343: no
+`setPrototypeOf` survives in any of them). The class-creation instruction
+writes two registers, so two stores carry its origin: the constructor binding
+(`r6 = _fn3`, the head) and the `r5 = r6.prototype` store after it, which the
+rewrite keeps because later statements may read it. The matcher took any
+simple store stamped with a class site as a candidate head. On the next
+fixed-point round the real head was `class` and was skipped, so the prototype
+store was read as a head and refused: `group-interrupted` for a derived site,
+because its link pair had already been consumed. Now only the first store
+stamped with a site counts as its head; later ones are skipped silently (R-C0).
+That is sound, because a skipped candidate builds nothing. When the real head
+is refused, it has already reported at the same offset. Over the v98/v99
+construct builds (old fixtures; fixture 830 adds 8 heads, 4 of them
+`extends`), `= class` heads stay at 118 and `extends` at 52. `group-interrupted`
+drops from 36 to 0, and `no-members` stays at 22. Those 22 are real
+refusals on classes that stay unrecovered, outside this item: for example,
+fixture 67's static-only `Base`/`Super` stay `function` + `defineProperty`.
+R-C3 has no measured site left in the construct corpus. Fixture
+830-class-prototype-store-not-a-head, `tests/gate/passes/class-recover-prototype-head.test.ts`
+(no class-recover refusal on 830, none `group-interrupted` on 33/78, T2 under
+the Hermes VM with passes none and on).

@@ -19,6 +19,8 @@
 import type { Expr, Param, Stmt } from "../ast.ts";
 import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, liveOnEntry, registerUses, propParts } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
+import { ownedFuncs } from "./funcs.ts";
+import type { FuncWhere } from "./funcs.ts";
 
 export type Element = { readonly kind: "lit"; readonly expr: Expr } | { readonly kind: "spread"; readonly source: Expr };
 export type PropEl = { readonly kind: "spread"; readonly source: Expr } | { readonly kind: "prop"; readonly key: string; readonly computed: boolean; readonly value: Expr };
@@ -27,7 +29,7 @@ export type SpreadRestSite =
   | { readonly rule: "array"; readonly startIndex: number; readonly endIndex: number; readonly targetName: string; readonly elements: readonly Element[]; readonly seedCount: number; readonly hadTrim: boolean; readonly seedIsNewArray: boolean }
   | { readonly rule: "call"; readonly startIndex: number; readonly endIndex: number; readonly resultName: string; readonly callee: Expr; readonly args: readonly Element[] }
   | { readonly rule: "object"; readonly startIndex: number; readonly endIndex: number; readonly targetName: string; readonly seedProps: readonly { readonly key: string; readonly computed: boolean; readonly value: Expr }[]; readonly props: readonly PropEl[] }
-  | { readonly rule: "rest"; readonly funcIndex: number; readonly freshName: string; readonly callNode: Expr };
+  | { readonly rule: "rest"; readonly funcIndex: number; readonly funcOrdinal: number; readonly dropDirective: boolean; readonly freshName: string; readonly callNode: Expr };
 
 export type SpreadRestMatch = Match<readonly Stmt[], SpreadRestSite>;
 
@@ -625,21 +627,42 @@ function siteDeletesLiveRegister(list: readonly Stmt[], site: SpreadRestSite, ct
   return false;
 }
 
-function matchRest(list: readonly Stmt[], listIndex: number): SpreadRestSite | null {
-  const F = extractFunc(list[listIndex]!);
-  if (F === null) return null;
-  const calls = findCopyRestArgsCalls(F.body);
-  if (calls.length !== 1) return null; // multiple-rest-reads, or none at all
-  const call = calls[0]!;
-  const [argsObj, k] = call.args as readonly [Expr, Expr];
-  if (argsObj.k !== "argumentsObject") return null;
-  if (k.k !== "lit") return null;
-  const declaredCount = F.params.filter((p) => p.rest !== true).length;
-  if (k.text !== String(declaredCount)) return null; // rest-index-mismatch
-  if (F.params.some((p) => p.rest === true)) return null; // already has a rest param
-  const fresh = freshRegisterName(F);
-  if (!isSafeIdentifier(fresh)) return null;
-  return { rule: "rest", funcIndex: listIndex, freshName: fresh, callNode: call };
+const isStrictBody = (body: readonly Stmt[]): boolean => body.some((s) => s.k === "directive" && s.text === "use strict");
+
+/** S3 on the `ordinal`-th function `list[listIndex]` owns (funcs.ts). A
+ *  `"use strict"` directive in the function's own prologue is illegal beside
+ *  a rest parameter (ES2024 15.2.1, non-simple parameter list), so it is
+ *  dropped — but only where dropping it is a no-op: a class `method` (class
+ *  code is always strict, ES2024 11.2.2) or a function lexically inside a
+ *  frame that is itself strict (`ctx.fnBody` carries the directive). Any
+ *  other directive, or `"use strict"` in a sloppy frame, refuses (§10). */
+function matchRestAt(list: readonly Stmt[], listIndex: number, ctx: PassContext, allowed: (w: FuncWhere) => boolean): SpreadRestSite | null {
+  const owned = ownedFuncs(list[listIndex]!);
+  for (let ordinal = 0; ordinal < owned.length; ordinal++) {
+    const { f: F, where } = owned[ordinal]!;
+    if (where === "accessor" || !allowed(where)) continue;
+    const calls = findCopyRestArgsCalls(F.body);
+    if (calls.length !== 1) continue; // multiple-rest-reads, or none at all
+    const call = calls[0]!;
+    const [argsObj, k] = call.args as readonly [Expr, Expr];
+    if (argsObj.k !== "argumentsObject") continue;
+    if (k === undefined || k.k !== "lit") continue;
+    const declaredCount = F.params.filter((p) => p.rest !== true).length;
+    if (k.text !== String(declaredCount)) continue; // rest-index-mismatch
+    if (F.params.some((p) => p.rest === true)) continue; // already has a rest param
+    const directives = F.body.filter((s) => s.k === "directive");
+    if (directives.some((d) => d.k === "directive" && d.text !== "use strict")) continue;
+    const dropDirective = directives.length > 0;
+    if (dropDirective && where !== "method" && !isStrictBody(ctx.fnBody ?? list)) continue;
+    const fresh = freshRegisterName(F);
+    if (!isSafeIdentifier(fresh)) continue;
+    return { rule: "rest", funcIndex: listIndex, funcOrdinal: ordinal, dropDirective, freshName: fresh, callNode: call };
+  }
+  return null;
+}
+
+function matchRest(list: readonly Stmt[], listIndex: number, ctx: PassContext): SpreadRestSite | null {
+  return matchRestAt(list, listIndex, ctx, () => true);
 }
 
 // ---------------------------------------------------------------------------
@@ -656,7 +679,7 @@ export function match(list: readonly Stmt[], ctx: PassContext): SpreadRestMatch 
     // matched nothing (or matched an unsafe site) — never eagerly, so the
     // per-index cost is unchanged from the pre-guard `||` chain (P-1).
     for (const rule of [matchArray, matchCall, matchObject, matchRest]) {
-      const site = rule(list, i);
+      const site = rule(list, i, ctx);
       if (site === null || siteDeletesLiveRegister(list, site, ctx)) continue;
       return { root: list, nodes: [list], data: site, at: { functionIndex: ctx.functionIndex, offset: i } };
     }

@@ -1,0 +1,169 @@
+; hbc2js disassembly of 760-new-prototype-read/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=8 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=27 env=0 flags=dbg,overflowed  @0x00000210 size=366
+  0000  CreateFunctionEnvironment r7, 1
+  0003  LoadConstUndefined   r3
+  0005  CreateClosure        r8, r3, f1 "Point"
+  000a  NewArray             r11, 0
+  000e  StoreToEnvironment   r7, 0, r11
+  0012  GetGlobalObject      r6
+  0014  TryGetById           r9, r6, #c0, s13 "globalThis"
+  001a  NewArray             r5, 3
+  001e  CreateClosure        r10, r3, f2 "make"
+  0023  DefineOwnInDenseArray r5, r10, 0
+  0027  CreateClosure        r10, r3, f3 "viaGlobal"
+  002c  DefineOwnInDenseArray r5, r10, 1
+  0030  CreateClosure        r10, r3, f4 "withCall"
+  0035  DefineOwnInDenseArray r5, r10, 2
+  0039  PutByIdStrict        r9, r5, #c0, s20 "ctors760"
+  003f  TryGetById           r9, r6, #c1, s17 "Proxy"
+  0045  NewObjectWithBuffer  r5, sh0(numProps=1), lit@0x0000
+  004b  CreateClosure        r7, r7, f5 "get"
+  0050  PutOwnBySlotIdx      r5, r7, 0
+  0054  CreateThisForNew     r7, r9, 2
+  0058  Mov                  r19, r7
+  005b  Mov                  r18, r8
+  005e  Mov                  r17, r5
+  0061  Construct            r5, r9, 3
+  0065  SelectObject         r5, r7, r5
+  0069  GetByIdShort         r7, r8, #c2, s23 "prototype"
+  006e  NewObjectWithParent  r7, r7
+  0071  CacheNewObject       r7, r8, 1, 0
+  0079  LoadConstUInt8       r2, 1
+  007c  PutByIdStrict        r7, r2, #c1, s18 "x"
+  0082  LoadConstUInt8       r1, 2
+  0085  PutByIdStrict        r7, r1, #c2, s19 "y"
+  008b  TryGetById           r12, r6, #c3, s22 "print"
+  0091  GetByIdShort         r17, r7, #c4, s18 "x"
+  0096  GetByIdShort         r16, r7, #c5, s19 "y"
+  009b  InstanceOf           r15, r7, r8
+  009f  LoadConstString      r18, s7 "make"
+  00a3  LoadConstUndefined   r19
+  00a5  Call                 r7, r12, 5
+  00a9  CreateThisForNew     r9, r5, 2
+  00ad  LoadConstUInt8       r18, 5
+  00b0  Mov                  r19, r9
+  00b3  Mov                  r17, r1
+  00b6  Construct            r7, r5, 3
+  00ba  SelectObject         r7, r9, r7
+  00be  TryGetById           r13, r6, #c3, s22 "print"
+  00c4  GetByIdShort         r17, r7, #c4, s18 "x"
+  00c9  GetByIdShort         r16, r7, #c5, s19 "y"
+  00ce  InstanceOf           r15, r7, r8
+  00d2  GetByIdShort         r8, r11, #c6, s21 "join"
+  00d7  LoadConstString      r7, s1 ","
+  00db  Call2                r14, r8, r11, r7
+  00e0  LoadConstString      r18, s3 "traced"
+  00e4  LoadConstUndefined   r19
+  00e6  Call                 r8, r13, 6
+  00ea  LoadConstZero        r0
+  00ec  PutByIdStrict        r11, r0, #c3, s14 "length"
+  00f2  GetByIdShort         r9, r11, #c7, s24 "push"
+  00f7  LoadConstString      r8, s4 "arg"
+  00fb  Call2                r8, r9, r11, r8
+  0100  CreateThisForNew     r8, r5, 2
+  0104  LoadConstUInt8       r18, 7
+  0107  Mov                  r19, r8
+  010a  Mov                  r17, r2
+  010d  Construct            r5, r5, 3
+  0111  SelectObject         r5, r8, r5
+  0115  TryGetById           r10, r6, #c3, s22 "print"
+  011b  GetByIdShort         r17, r5, #c4, s18 "x"
+  0120  GetByIdShort         r16, r5, #c5, s19 "y"
+  0125  GetByIdShort         r5, r11, #c6, s21 "join"
+  012a  Call2                r15, r5, r11, r7
+  012f  LoadConstString      r18, s10 "withCall"
+  0133  LoadConstUndefined   r19
+  0135  Call                 r5, r10, 5
+  0139  CreateFunctionEnvironment r5, 1
+  013c  LoadConstUInt8       r0, 3
+  013f  StoreNPToEnvironment r5, 0, r0
+  0143  TryGetById           r7, r6, #c8, s16 "Promise"
+  0149  CreateThisForNew     r6, r7, 2
+  014d  CreateClosure        r18, r5, f7 ""
+  0152  Mov                  r19, r6
+  0155  Construct            r5, r7, 2
+  0159  SelectObject         r7, r6, r5
+  015d  GetByIdShort         r6, r7, #c9, s15 "then"
+  0162  CreateClosure        r5, r3, f6 ""
+  0167  Call2                r5, r6, r7, r5
+  016c  Ret                  r3
+
+function #1 "Point"  params=3 frame=3 env=0 flags=strict,dbg,overflowed  @0x0000037e size=35
+  0000  LoadParam            r2, 0
+  0003  GetNewTarget         r1
+  0005  CacheNewObject       r2, r1, 1, 0
+  000d  LoadParam            r1, 1
+  0010  PutByIdStrict        r2, r1, #c0, s18 "x"
+  0016  LoadParam            r1, 2
+  0019  PutByIdStrict        r2, r1, #c1, s19 "y"
+  001f  LoadConstUndefined   r0
+  0021  Ret                  r0
+
+function #2 "make"  params=3 frame=14 env=0 flags=strict,dbg,overflowed  @0x000003a1 size=26
+  0000  LoadParam            r3, 1
+  0003  CreateThisForNew     r2, r3, 0
+  0007  LoadConstUInt8       r4, 2
+  000a  LoadParam            r5, 2
+  000d  Mov                  r6, r2
+  0010  Construct            r1, r3, 3
+  0014  SelectObject         r1, r2, r1
+  0018  Ret                  r1
+
+function #3 "viaGlobal"  params=2 frame=12 env=0 flags=strict,dbg,overflowed  @0x000003bb size=40
+  0000  CreateFunctionEnvironment r0, 1
+  0003  LoadParam            r1, 1
+  0006  StoreToEnvironment   r0, 0, r1
+  000a  GetGlobalObject      r1
+  000c  TryGetById           r2, r1, #c0, s16 "Promise"
+  0012  CreateThisForNew     r1, r2, 1
+  0016  CreateClosure        r3, r0, f7 ""
+  001b  Mov                  r4, r1
+  001e  Construct            r0, r2, 2
+  0022  SelectObject         r0, r1, r0
+  0026  Ret                  r0
+
+function #4 "withCall"  params=3 frame=15 env=0 flags=strict,dbg,overflowed  @0x000003e3 size=32
+  0000  LoadParam            r4, 1
+  0003  LoadConstUndefined   r1
+  0005  LoadParam            r2, 2
+  0008  Call1                r6, r2, r1
+  000c  CreateThisForNew     r3, r4, 0
+  0010  LoadConstUInt8       r5, 1
+  0013  Mov                  r7, r3
+  0016  Construct            r2, r4, 3
+  001a  SelectObject         r2, r3, r2
+  001e  Ret                  r2
+
+function #5 "get"  params=3 frame=15 env=0 flags=strict,dbg,overflowed  @0x00000403 size=52
+  0000  LoadParam            r2, 2
+  0003  GetParentEnvironment r1, 0
+  0006  LoadFromEnvironment  r4, r1, 0
+  000a  GetByIdShort         r3, r4, #c0, s24 "push"
+  000f  GetGlobalObject      r1
+  0011  TryGetById           r1, r1, #c1, s12 "String"
+  0017  LoadConstUndefined   r0
+  0019  Call2                r5, r1, r0, r2
+  001e  LoadConstString      r1, s5 "get:"
+  0022  Add                  r1, r1, r5
+  0026  Call2                r1, r3, r4, r1
+  002b  LoadParam            r1, 1
+  002e  GetByVal             r1, r1, r2
+  0032  Ret                  r1
+
+function #6 ""  params=2 frame=14 env=0 flags=strict,dbg,overflowed  @0x00000437 size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s22 "print"
+  0008  LoadConstString      r2, s8 "promise"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0
+
+function #7 ""  params=2 frame=12 env=0 flags=strict,dbg,overflowed  @0x00000450 size=19
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 0
+  0007  LoadConstUndefined   r0
+  0009  LoadParam            r1, 1
+  000c  Call2                r1, r1, r0, r2
+  0011  Ret                  r0

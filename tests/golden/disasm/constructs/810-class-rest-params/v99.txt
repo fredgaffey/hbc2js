@@ -1,0 +1,120 @@
+; hbc2js disassembly of 810-class-rest-params/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=26 env=0 flags=dbg,overflowed  @0x00000188 size=213
+  0000  CreateFunctionEnvironment r6, 1
+  0003  LoadConstUndefined   r4
+  0005  CreateBaseClass      r7, r8, r4, 1
+  000b  Mov                  r10, r8
+  000e  LoadConstString      r9, s12 "describe"
+  0012  CreateClosure        r8, r4, f2 "describe"
+  0017  DefineOwnByVal       r10, r8, r9, 0
+  001c  CreateDerivedClass   r7, r8, r6, r7, 3
+  0023  Mov                  r10, r8
+  0026  LoadConstString      r9, s15 "tagged"
+  002a  CreateClosure        r8, r4, f4 "tagged"
+  002f  DefineOwnByVal       r10, r8, r9, 0
+  0034  LoadConstString      r9, s14 "collect"
+  0038  CreateClosure        r8, r4, f5 "collect"
+  003d  DefineOwnByVal       r7, r8, r9, 0
+  0042  StoreToEnvironment   r6, 0, r7
+  0046  LoadConstUInt8       r15, 3
+  0049  LoadConstUInt8       r16, 2
+  004c  LoadConstUInt8       r17, 1
+  004f  LoadConstUndefined   r18
+  0051  Construct            r13, r7, 4
+  0055  GetGlobalObject      r6
+  0057  TryGetById           r9, r6, #c0, s18 "print"
+  005d  GetByIdShort         r8, r13, #c1, s12 "describe"
+  0062  Call1                r8, r8, r13
+  0066  Call2                r8, r9, r4, r8
+  006b  TryGetById           r9, r6, #c0, s18 "print"
+  0071  GetByIdShort         r12, r13, #c2, s15 "tagged"
+  0076  LoadConstString      r11, s7 "b"
+  007a  LoadConstString      r10, s9 "a"
+  007e  LoadConstString      r8, s10 "t"
+  0082  Call4                r8, r12, r13, r8, r10, r11
+  0089  Call2                r8, r9, r4, r8
+  008e  TryGetById           r9, r6, #c0, s18 "print"
+  0094  GetByIdShort         r8, r7, #c3, s14 "collect"
+  0099  LoadConstUInt8       r14, 10
+  009c  LoadConstUInt8       r15, 9
+  009f  LoadConstUInt8       r16, 8
+  00a2  LoadConstUInt8       r17, 7
+  00a5  Mov                  r18, r7
+  00a8  Call                 r8, r8, 5
+  00ac  Call2                r8, r9, r4, r8
+  00b1  TryGetById           r6, r6, #c0, s18 "print"
+  00b7  LoadConstUndefined   r18
+  00b9  Construct            r8, r7, 1
+  00bd  GetByIdShort         r7, r8, #c1, s12 "describe"
+  00c2  Call1                r8, r7, r8
+  00c6  LoadConstString      r7, s0 ""
+  00ca  StrictEq             r5, r8, r7
+  00ce  Call2                r6, r6, r4, r5
+  00d3  Ret                  r6
+
+function #1 "Base"  params=1 frame=12 env=0 flags=strict,dbg,overflowed,ctor  @0x0000025d size=24
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s19 "prototype"
+  0007  NewObjectWithParent  r1, r1
+  000a  LoadConstZero        r3
+  000c  CallBuiltin          r2, b47 "copyRestArgs", 2
+  0010  PutByIdStrict        r1, r2, #c0, s17 "parts"
+  0016  Ret                  r1
+
+function #2 "describe"  params=1 frame=12 env=0 flags=strict,dbg,overflowed,nc  @0x00000275 size=24
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r2, r0, #c0, s17 "parts"
+  0008  GetByIdShort         r1, r2, #c1, s16 "join"
+  000d  LoadConstString      r0, s11 "|"
+  0011  Call2                r0, r1, r2, r0
+  0016  Ret                  r0
+
+function #3 "Derived"  params=1 frame=17 env=0 flags=strict,dbg,overflowed,ctor  @0x0000028d size=55
+  0000  LoadConstZero        r8
+  0002  CallBuiltin          r7, b47 "copyRestArgs", 2
+  0006  GetNewTarget         r4
+  0008  GetParentEnvironment r2, 0
+  000b  LoadFromEnvironment  r2, r2, 0
+  000f  LoadParentNoTraps    r3, r2
+  0012  NewArray             r2, 0
+  0016  Mov                  r8, r2
+  0019  LoadConstZero        r6
+  001b  CallBuiltin          r0, b48 "arraySpread", 4
+  001f  CreateThisForSuper   r6, r3, r4, 0
+  0024  Mov                  r8, r3
+  0027  Mov                  r7, r2
+  002a  Mov                  r5, r4
+  002d  CallBuiltin          r1, b51 "applyWithNewTarget", 5
+  0031  LoadConstEmpty       r2
+  0033  ThrowIfThisInitialized r2
+  0035  Ret                  r1
+
+function #4 "tagged"  params=2 frame=16 env=0 flags=strict,dbg,overflowed,nc  @0x000002c4 size=58
+  0000  LoadParam            r4, 0
+  0003  LoadConstUInt8       r7, 1
+  0006  CallBuiltin          r6, b47 "copyRestArgs", 2
+  000a  LoadConstString      r3, s4 ":"
+  000e  LoadParam            r1, 1
+  0011  Add                  r2, r1, r3
+  0015  GetByIdShort         r5, r6, #c0, s16 "join"
+  001a  LoadConstString      r1, s2 ","
+  001e  Call2                r1, r5, r6, r1
+  0023  Add                  r1, r2, r1
+  0027  GetByIdShort         r2, r4, #c1, s12 "describe"
+  002c  Call1                r2, r2, r4
+  0030  AddS                 r1, r1, r3
+  0034  Add                  r1, r1, r2
+  0038  Ret                  r1
+
+function #5 "collect"  params=1 frame=14 env=0 flags=strict,dbg,overflowed,nc  @0x000002fe size=39
+  0000  LoadConstZero        r5
+  0002  CallBuiltin          r4, b47 "copyRestArgs", 2
+  0006  GetByIdShort         r2, r4, #c0, s13 "length"
+  000b  LoadConstString      r1, s3 "/"
+  000f  Add                  r2, r2, r1
+  0013  GetByIdShort         r3, r4, #c1, s16 "join"
+  0018  LoadConstString      r1, s1 "+"
+  001c  Call2                r1, r3, r4, r1
+  0021  Add                  r1, r2, r1
+  0025  Ret                  r1

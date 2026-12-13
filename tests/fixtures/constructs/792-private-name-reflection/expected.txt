@@ -1,0 +1,7 @@
+symbols: 0
+ownKeys: 1 pub
+descriptors: pub 0
+assign: 1
+proxy keys: 1 0 1,1
+peek: 1,two,1
+frozen r: true 1,two,1 0

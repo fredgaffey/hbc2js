@@ -1,0 +1,206 @@
+; hbc2js disassembly of 792-private-name-reflection/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=39 globalCodeIndex=0
+function #0 "global"  params=1 frame=23 env=0 flags=dbg,overflowed  @0x000002e4 size=715
+  0000  CreateFunctionEnvironment r3, 3
+  0003  DeclareGlobalVar     s14 "r"
+  0008  DeclareGlobalVar     s28 "copy"
+  000d  DeclareGlobalVar     s31 "seen"
+  0012  DeclareGlobalVar     s38 "px"
+  0017  CreatePrivateName    r2, s12 "#a"
+  001d  StoreToEnvironment   r3, 0, r2
+  0021  CreatePrivateName    r4, s24 "#b"
+  0027  StoreToEnvironment   r3, 1, r4
+  002b  CreatePrivateName    r5, s26 "R"
+  0031  StoreToEnvironment   r3, 2, r5
+  0035  CreateBaseClass      r7, r6, r3, 1
+  003b  LoadConstString      r6, s20 "peek"
+  003f  CreateClosure        r3, r3, f2 "peek"
+  0044  DefineOwnByVal       r7, r3, r6, 0
+  0049  GetByIdShort         r3, r7, #c0, s19 "prototype"
+  004e  NewObjectWithParent  r3, r3
+  0051  PrivateIsIn          r1, r5, r3, r0
+  0056  JmpTrueLong          L1, r1
+  005c  LoadConstUndefined   r1
+  005e  AddOwnPrivateBySym   r3, r1, r5
+  0062  LoadConstUInt8       r0, 1
+  0065  AddOwnPrivateBySym   r3, r0, r2
+  0069  LoadConstString      r2, s7 "two"
+  006d  AddOwnPrivateBySym   r3, r2, r4
+  0071  LoadConstUInt8       r0, 3
+  0074  DefineOwnById        r3, r0, #c0, 36
+  007a  GetGlobalObject      r2
+  007c  PutByIdLoose         r2, r3, #c1, s14 "r"
+  0082  TryGetById           r5, r2, #c1, s35 "print"
+  0088  TryGetById           r6, r2, #c2, s17 "Object"
+  008e  GetByIdShort         r4, r6, #c3, s32 "getOwnPropertySymbols"
+  0093  GetByIdShort         r3, r2, #c4, s14 "r"
+  0098  Call2                r3, r4, r6, r3
+  009d  GetByIdShort         r4, r3, #c5, s16 "length"
+  00a2  LoadConstString      r3, s11 "symbols:"
+  00a6  Call3                r3, r5, r1, r3, r4
+  00ac  TryGetById           r6, r2, #c1, s35 "print"
+  00b2  TryGetById           r5, r2, #c6, s27 "Reflect"
+  00b8  GetByIdShort         r4, r5, #c7, s18 "ownKeys"
+  00bd  GetByIdShort         r3, r2, #c4, s14 "r"
+  00c2  Call2                r3, r4, r5, r3
+  00c7  GetByIdShort         r5, r3, #c5, s16 "length"
+  00cc  TryGetById           r8, r2, #c6, s27 "Reflect"
+  00d2  GetByIdShort         r4, r8, #c7, s18 "ownKeys"
+  00d7  GetByIdShort         r3, r2, #c4, s14 "r"
+  00dc  Call2                r8, r4, r8, r3
+  00e1  GetByIdShort         r4, r8, #c8, s21 "map"
+  00e6  TryGetById           r3, r2, #c9, s15 "String"
+  00ec  Call2                r4, r4, r8, r3
+  00f1  GetByIdShort         r3, r4, #c10, s34 "join"
+  00f6  Call1                r4, r3, r4
+  00fa  LoadConstString      r3, s8 "ownKeys:"
+  00fe  Call4                r3, r6, r1, r3, r5, r4
+  0105  TryGetById           r6, r2, #c1, s35 "print"
+  010b  TryGetById           r5, r2, #c2, s17 "Object"
+  0111  GetByIdShort         r4, r5, #c11, s22 "keys"
+  0116  TryGetById           r9, r2, #c2, s17 "Object"
+  011c  GetByIdShort         r8, r9, #c12, s23 "getOwnPropertyDescriptors"
+  0121  GetByIdShort         r3, r2, #c4, s14 "r"
+  0126  Call2                r3, r8, r9, r3
+  012b  Call2                r4, r4, r5, r3
+  0130  GetByIdShort         r3, r4, #c10, s34 "join"
+  0135  Call1                r5, r3, r4
+  0139  TryGetById           r8, r2, #c2, s17 "Object"
+  013f  GetByIdShort         r4, r8, #c3, s32 "getOwnPropertySymbols"
+  0144  TryGetById           r10, r2, #c2, s17 "Object"
+  014a  GetByIdShort         r9, r10, #c12, s23 "getOwnPropertyDescriptors"
+  014f  GetByIdShort         r3, r2, #c4, s14 "r"
+  0154  Call2                r3, r9, r10, r3
+  0159  Call2                r3, r4, r8, r3
+  015e  GetByIdShort         r4, r3, #c5, s16 "length"
+  0163  LoadConstString      r3, s3 "descriptors:"
+  0167  Call4                r3, r6, r1, r3, r5, r4
+  016e  TryGetById           r6, r2, #c2, s17 "Object"
+  0174  GetByIdShort         r5, r6, #c13, s13 "assign"
+  0179  GetByIdShort         r4, r2, #c4, s14 "r"
+  017e  NewObject            r3
+  0180  Call3                r3, r5, r6, r3, r4
+  0186  PutByIdLoose         r2, r3, #c2, s28 "copy"
+  018c  TryGetById           r5, r2, #c1, s35 "print"
+  0192  TryGetById           r6, r2, #c6, s27 "Reflect"
+  0198  GetByIdShort         r4, r6, #c7, s18 "ownKeys"
+  019d  GetByIdShort         r3, r2, #c14, s28 "copy"
+  01a2  Call2                r3, r4, r6, r3
+  01a7  GetByIdShort         r4, r3, #c5, s16 "length"
+  01ac  LoadConstString      r3, s4 "assign:"
+  01b0  Call3                r3, r5, r1, r3, r4
+  01b6  NewArray             r3, 0
+  01ba  PutByIdLoose         r2, r3, #c3, s31 "seen"
+  01c0  TryGetById           r6, r2, #c15, s25 "Proxy"
+  01c6  GetByIdShort         r14, r2, #c4, s14 "r"
+  01cb  NewObjectWithBuffer  r3, sh0(numProps=1), lit@0x0000
+  01d1  CreateClosure        r4, r1, f3 "ownKeys"
+  01d6  PutOwnBySlotIdx      r3, r4, 0
+  01da  CreateThisForNew     r4, r6, 0
+  01de  Mov                  r15, r4
+  01e1  Mov                  r13, r3
+  01e4  Construct            r3, r6, 3
+  01e8  SelectObject         r3, r4, r3
+  01ec  PutByIdLoose         r2, r3, #c4, s38 "px"
+  01f2  TryGetById           r8, r2, #c1, s35 "print"
+  01f8  TryGetById           r5, r2, #c2, s17 "Object"
+  01fe  GetByIdShort         r4, r5, #c16, s30 "getOwnPropertyNames"
+  0203  GetByIdShort         r3, r2, #c17, s38 "px"
+  0208  Call2                r3, r4, r5, r3
+  020d  GetByIdShort         r13, r3, #c5, s16 "length"
+  0212  TryGetById           r5, r2, #c2, s17 "Object"
+  0218  GetByIdShort         r4, r5, #c3, s32 "getOwnPropertySymbols"
+  021d  GetByIdShort         r3, r2, #c17, s38 "px"
+  0222  Call2                r3, r4, r5, r3
+  0227  GetByIdShort         r12, r3, #c5, s16 "length"
+  022c  GetByIdShort         r4, r2, #c18, s31 "seen"
+  0231  GetByIdShort         r3, r4, #c10, s34 "join"
+  0236  Call1                r11, r3, r4
+  023a  LoadConstString      r14, s10 "proxy keys:"
+  023e  LoadConstUndefined   r15
+  0240  Call                 r3, r8, 5
+  0244  TryGetById           r5, r2, #c1, s35 "print"
+  024a  GetByIdShort         r4, r7, #c19, s20 "peek"
+  024f  GetByIdShort         r3, r2, #c4, s14 "r"
+  0254  Call2                r4, r4, r7, r3
+  0259  LoadConstString      r3, s9 "peek:"
+  025d  Call3                r3, r5, r1, r3, r4
+  0263  TryGetById           r6, r2, #c1, s35 "print"
+  0269  TryGetById           r5, r2, #c2, s17 "Object"
+  026f  GetByIdShort         r4, r5, #c20, s33 "isFrozen"
+  0274  TryGetById           r9, r2, #c2, s17 "Object"
+  027a  GetByIdShort         r8, r9, #c21, s29 "freeze"
+  027f  GetByIdShort         r3, r2, #c4, s14 "r"
+  0284  Call2                r3, r8, r9, r3
+  0289  Call2                r13, r4, r5, r3
+  028e  GetByIdShort         r4, r7, #c19, s20 "peek"
+  0293  GetByIdShort         r3, r2, #c4, s14 "r"
+  0298  Call2                r12, r4, r7, r3
+  029d  TryGetById           r7, r2, #c2, s17 "Object"
+  02a3  GetByIdShort         r3, r7, #c3, s32 "getOwnPropertySymbols"
+  02a8  GetByIdShort         r2, r2, #c4, s14 "r"
+  02ad  Call2                r2, r3, r7, r2
+  02b2  GetByIdShort         r11, r2, #c5, s16 "length"
+  02b7  LoadConstString      r14, s5 "frozen r:"
+  02bb  LoadConstUndefined   r15
+  02bd  Call                 r2, r6, 5
+  02c1  Ret                  r2
+L1:
+  02c3  LoadConstString      r14, s1 "Cannot initialize private field …"
+  02c7  CallBuiltin          r2, b44 "throwTypeError", 2
+
+function #1 "R"  params=1 frame=14 env=0 flags=strict,dbg,overflowed,ctor  @0x000005af size=73
+  0000  GetParentEnvironment r3, 0
+  0003  GetNewTarget         r2
+  0005  GetByIdShort         r2, r2, #c0, s19 "prototype"
+  000a  NewObjectWithParent  r2, r2
+  000d  LoadFromEnvironment  r4, r3, 2
+  0011  PrivateIsIn          r1, r4, r2, r0
+  0016  JmpTrue              L1, r1
+  0019  LoadConstUndefined   r1
+  001b  AddOwnPrivateBySym   r2, r1, r4
+  001f  LoadFromEnvironment  r4, r3, 0
+  0023  LoadConstUInt8       r0, 1
+  0026  AddOwnPrivateBySym   r2, r0, r4
+  002a  LoadFromEnvironment  r4, r3, 1
+  002e  LoadConstString      r3, s7 "two"
+  0032  AddOwnPrivateBySym   r2, r3, r4
+  0036  LoadConstUInt8       r0, 3
+  0039  DefineOwnById        r2, r0, #c0, 36
+  003f  Ret                  r2
+L1:
+  0041  LoadConstString      r5, s1 "Cannot initialize private field …"
+  0045  CallBuiltin          r2, b44 "throwTypeError", 2
+
+function #2 "peek"  params=2 frame=16 env=0 flags=strict,dbg,overflowed,nc  @0x000005f8 size=71
+  0000  GetParentEnvironment r5, 0
+  0003  LoadParam            r3, 1
+  0006  LoadFromEnvironment  r1, r5, 0
+  000a  GetOwnPrivateBySym   r2, r3, 0, r1
+  000f  LoadConstString      r4, s0 ","
+  0013  Add                  r6, r2, r4
+  0017  LoadFromEnvironment  r2, r5, 1
+  001b  GetOwnPrivateBySym   r2, r3, 1, r2
+  0020  Add                  r2, r6, r2
+  0024  LoadFromEnvironment  r5, r5, 2
+  0028  PrivateIsIn          r0, r5, r3, r2
+  002d  JmpTrue              L1, r0
+  0030  LoadConstString      r7, s2 "Private element not found"
+  0034  CallBuiltin          r5, b44 "throwTypeError", 2
+L1:
+  0038  AddS                 r2, r2, r4
+  003c  GetOwnPrivateBySym   r1, r3, 0, r1
+  0041  Add                  r1, r2, r1
+  0045  Ret                  r1
+
+function #3 "ownKeys"  params=2 frame=13 env=0 flags=dbg,overflowed  @0x0000063f size=43
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s27 "Reflect"
+  0008  GetByIdShort         r2, r3, #c1, s18 "ownKeys"
+  000d  LoadParam            r0, 1
+  0010  Call2                r0, r2, r3, r0
+  0015  GetByIdShort         r3, r1, #c2, s31 "seen"
+  001a  GetByIdShort         r2, r3, #c3, s37 "push"
+  001f  GetByIdShort         r1, r0, #c4, s16 "length"
+  0024  Call2                r1, r2, r3, r1
+  0029  Ret                  r0

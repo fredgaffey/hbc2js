@@ -169,7 +169,7 @@ const FRESH_OBJECT_INIT = /^(PutOwnBySlotIdx\w*|PutNewOwnById\w*|PutNewOwnNEById
  * `SelectObject` have no JS expression form on their own, so §4's
  * one-instruction-one-statement model does not apply to them.
  */
-export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase?: number): BlockPlan {
+export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase?: number, strings?: { get(index: number): string }): BlockPlan {
   const consumed = new Set<number>();
   const thisSlotMovs = new Map<number, number>();
   const newSites = new Map<number, NewSite>();
@@ -241,6 +241,34 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
     const localConstruct = localIndexOf.get(construct.offset);
     const localSelect = localIndexOf.get(sel.offset);
     if (localCreate !== undefined) consumed.add(localCreate);
+    // rtres-1213 (fixture 760): `CreateThis` takes `callee.prototype` from a
+    // `GetById rP, callee, "prototype"` hermesc emits immediately before it;
+    // the `new` re-reads it itself, so printing the read too made the
+    // recompile (and a Proxy's `get` trap) see it twice. Fold it into the
+    // `new` when it is that adjacent read in this block, nothing but
+    // frame-local work separates `CreateThis` from the `Construct` (so the
+    // read keeps its place relative to every observable step), and `rP` is
+    // dead after `CreateThis` (overwritten before any read).
+    if (localCreate !== undefined && localConstruct !== undefined && strings !== undefined && all[createIdx]!.name === "CreateThis" && createIdx > 0) {
+      const get = all[createIdx - 1]!;
+      const protoReg = V(all[createIdx]!, 1);
+      const localGet = localIndexOf.get(get.offset);
+      if (localGet !== undefined && GETBYID.test(get.name) && !get.name.startsWith("Try") && V(get, 0) === protoReg && V(get, 1) === calleeReg && strings.get(V(get, 3)) === "prototype" && protoReg !== calleeReg) {
+        let quiet = true;
+        let dead = V(all[createIdx]!, 0) === protoReg;
+        for (let j = createIdx + 1; j <= constructIdx && quiet; j++) {
+          const c = all[j]!;
+          if (j < constructIdx && !(FRAME_LOCAL.test(c.name) || BINDING_READ.test(c.name))) quiet = false;
+          if (j < constructIdx && writtenRegisters(c).includes(calleeReg)) quiet = false;
+          if (!dead) {
+            const w = writtenRegisters(c);
+            if (c.operands.some((o, k) => o.role === "reg" && o.value === protoReg && !(k === 0 && w.includes(protoReg)))) quiet = false;
+            else if (w.includes(protoReg)) dead = true;
+          }
+        }
+        if (quiet && dead) consumed.add(localGet);
+      }
+    }
     // The `new` is emitted at the *Construct*, not at the SelectObject: the two
     // are not always adjacent, and an instruction between them can overwrite the
     // callee register (07-for-of-iterable v99 emits `NewArray r2, 0` between
@@ -731,18 +759,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "PutOwnByVal":
     case "DefineOwnByVal": {
       const enumerable = V(insn, 3) !== 0;
-      // `o[k] = v` is a [[Set]]; PutOwnByVal is a define. They differ for a
-      // computed `["__proto__"]: v` key, where the assignment would run the
-      // Object.prototype.__proto__ setter instead of creating an own property
-      // (adversarial-1110, constructs/351). Statically-known key only; a
-      // dynamic key that evaluates to "__proto__" is still lowered as a Set
-      // (docs/BUGS.md).
-      if (enumerable && isLiteralStringReg(f, plan, index, V(insn, 2), "__proto__")) {
-        out.push(defineProperty(RG(insn, 0), RG(insn, 2), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
+      // `o[k] = v` is a [[Set]]; PutOwnByVal is a define. The two agree only
+      // when the key is statically known not to be "__proto__" (the
+      // Object.prototype.__proto__ setter) AND the object is a fresh
+      // `NewObject`/`NewObjectWithBuffer` (no parent whose setters a [[Set]]
+      // would run), or the object is a fresh array literal (spread tail). Anything else -- a dynamic key, a static "__proto__"
+      // key, or a `NewObjectWithParent` object -- is an all-true
+      // Object.defineProperty, which the object-literal pass folds back into
+      // a computed `{[k]: v}` key whenever the store belongs to a literal
+      // being built (adversarial-1110, constructs/351 and 770).
+      if (enumerable && (isFreshArrayReg(f, plan, index, V(insn, 0)) || (isStaticPlainKeyReg(f, plan, index, V(insn, 2)) && isFreshObjectReg(f, plan, index, V(insn, 0))))) {
+        out.push(assign(member(RG(insn, 0), RG(insn, 2), true), RG(insn, 1)));
         return;
       }
       if (enumerable) {
-        out.push(assign(member(RG(insn, 0), RG(insn, 2), true), RG(insn, 1)));
+        out.push(defineProperty(RG(insn, 0), RG(insn, 2), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
         return;
       }
       // The VM defines with getDefaultNewPropertyFlags() minus enumerable:
@@ -791,35 +822,41 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
 
   // --- private names (class private fields) --------------------------------
   switch (name) {
+    // privwm-1213 (docs/BUGS.md 2026-11-10 review-1110 iife/private): a
+    // private name is one WeakMap (`__hbc_privName`), not a symbol-keyed
+    // property, so a Proxy's traps never run, a non-extensible object still
+    // gets stamped and reflection never lists it -- the VM's behaviour
+    // (spec 24 section 1.7). `private-fields` folds these helper calls back
+    // to `#x` syntax wherever it can.
     case "CreatePrivateName":
-      return set(V(insn, 0), call(id("Symbol"), [stringLiteral(f.mod, V(insn, 1))]));
+      f.useHelper("__hbc_privName");
+      return set(V(insn, 0), call(id("__hbc_privName"), [stringLiteral(f.mod, V(insn, 1))]));
     case "AddOwnPrivateBySym":
       // The vendored doc comment reads "Arg1[Arg2] = Arg3", but the bytecode
       // says otherwise: 35-class-private-fields v99 function #1 emits
       // `LoadConstUndefined r0; AddOwnPrivateBySym r1, r0, r3` with r3 holding
       // the private name loaded from the environment and r0 the initial value.
       // The order is (object, value, symbol), matching its Put/Get siblings.
-      out.push(defineProperty(RG(insn, 0), RG(insn, 2), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], false, false));
+      f.useHelper("__hbc_privAdd");
+      out.push({ k: "expr", expr: call(id("__hbc_privAdd"), [RG(insn, 0), RG(insn, 2), RG(insn, 1)]) });
       return;
     case "PutOwnPrivateBySym":
-      // "Arg1[Arg4] = Arg2" (Arg3 is a cache index).
-      // Own-only and throwing when absent (review-1110, fixture 342): a
-      // helper, not `obj[sym] = v`, which would create the field.
+      // "Arg1[Arg4] = Arg2" (Arg3 is a cache index). Throws when the object
+      // lacks the field or is a primitive (review-1110, fixture 342).
       f.useHelper("__hbc_privSet");
       out.push({ k: "expr", expr: call(id("__hbc_privSet"), [RG(insn, 0), RG(insn, 3), RG(insn, 1)]) });
       return;
     case "GetOwnPrivateBySym":
-      // "Arg1 = Arg2[Arg4]" (Arg3 is a cache index). Own-only, throws when
-      // absent or on a primitive base (review-1110, fixture 342).
+      // "Arg1 = Arg2[Arg4]" (Arg3 is a cache index). Throws when absent or
+      // on a primitive base (review-1110, fixture 342).
       f.useHelper("__hbc_privGet");
       return set(V(insn, 0), call(id("__hbc_privGet"), [RG(insn, 1), RG(insn, 3)]));
     case "PrivateIsIn":
-      // Own-property check only: no prototype chain. A non-object right
-      // operand throws a TypeError ("right operand of 'in' is not an object",
-      // Hermes `Interpreter::casePrivateIsIn`), so the lowering must not box
-      // it: `Reflect.getOwnPropertyDescriptor` throws on a primitive where
-      // `hasOwnProperty.call` would answer false (review-1109-2, fixture 201).
-      return set(V(insn, 0), privateIsIn(RG(insn, 2), RG(insn, 1)));
+      // A non-object right operand throws a TypeError ("right operand of
+      // 'in' is not an object", Hermes `Interpreter::casePrivateIsIn`;
+      // review-1109-2, fixture 201); otherwise a plain brand test.
+      f.useHelper("__hbc_privIn");
+      return set(V(insn, 0), call(id("__hbc_privIn"), [RG(insn, 2), RG(insn, 1)]));
   }
 
   // --- objects and arrays ---------------------------------------------------
@@ -1353,34 +1390,44 @@ function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: numbe
 }
 
 /**
- * True when register `r`, read by the instruction at `index`, statically holds
- * the string literal `want`: the nearest preceding in-block write is a
- * `LoadConstString*` of it, or (no in-block write) every write in the function
- * is. Anything else answers false.
+ * True when every value register `r` can hold at the instruction at `index`
+ * was written by an instruction satisfying `pred`: the nearest preceding
+ * in-block write, or (no in-block write) every write in the function.
  */
-function isLiteralStringReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, want: string): boolean {
-  const isWant = (ins: Instruction): boolean => (ins.name === "LoadConstString" || ins.name === "LoadConstStringLongIndex") && f.mod.strings.get(V(ins, 1)) === want;
+function regWrittenOnlyBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
   for (let i = index - 1; i >= 0; i--) {
     const prev = plan.instructions[i]!;
-    if (writtenRegisters(prev).includes(r)) return isWant(prev);
+    if (writtenRegisters(prev).includes(r)) return pred(prev);
   }
   let writes = 0;
   for (const ins of f.fn.instructions) {
     if (!writtenRegisters(ins).includes(r)) continue;
-    if (!isWant(ins)) return false;
+    if (!pred(ins)) return false;
     writes++;
   }
   return writes > 0;
 }
 
-function hasOwn(obj: Expr, key: Expr): Expr {
-  return call(member(prop(prop(id("Object"), "prototype"), "hasOwnProperty"), lit("call"), false), [obj, key]);
+const NUMERIC_CONST = new Set(["LoadConstZero", "LoadConstUInt8", "LoadConstInt", "LoadConstDouble"]);
+/** A key register statically holding a number or a string other than "__proto__". */
+function isStaticPlainKeyReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, r, (ins) => NUMERIC_CONST.has(ins.name) || ((ins.name === "LoadConstString" || ins.name === "LoadConstStringLongIndex") && f.mod.strings.get(V(ins, 1)) !== "__proto__"));
+}
+const FRESH_LITERAL_OBJECT = new Set(["NewObject", "NewObjectWithBuffer", "NewObjectWithBufferLong"]);
+// Hermes emits PutOwnByVal onto an array only for an array literal's spread
+// tail, always with an integer index key; Array.prototype has no setters.
+const FRESH_LITERAL_ARRAY = new Set(["NewArray", "NewFastArray", "NewArrayWithBuffer", "NewArrayWithBufferLong"]);
+/** An object register statically holding a fresh array literal. */
+function isFreshArrayReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_ARRAY.has(ins.name));
+}
+/** An object register statically holding a fresh Object.prototype-parented literal object. */
+function isFreshObjectReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_OBJECT.has(ins.name));
 }
 
-/** `Reflect.getOwnPropertyDescriptor(o, sym) !== undefined` -- `PrivateIsIn`:
- *  own-only like `hasOwn`, but a primitive `o` throws a TypeError as in the VM. */
-function privateIsIn(obj: Expr, key: Expr): Expr {
-  return bin("!==", call(prop(id("Reflect"), "getOwnPropertyDescriptor"), [obj, key]), UNDEF);
+function hasOwn(obj: Expr, key: Expr): Expr {
+  return call(member(prop(prop(id("Object"), "prototype"), "hasOwnProperty"), lit("call"), false), [obj, key]);
 }
 
 function coerceThis(v: Expr): Expr {

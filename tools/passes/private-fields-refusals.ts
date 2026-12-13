@@ -1,6 +1,6 @@
 // tools/passes/private-fields-refusals.ts -- classify why `private-fields`
 // (src/passes/private-fields/{match,index}.ts) does not fold a class's
-// `Symbol("#name")` candidates, for the docs/BUGS.md 2026-09-01 row
+// `__hbc_privName("#name")` candidates, for the docs/BUGS.md 2026-09-01 row
 // `diff:GetOwnPrivateBySym/GetByVal` (M5 ladder, class rungs).
 //
 // Why a tool and not a diagnostic: `private-fields` refuses silently and
@@ -54,28 +54,22 @@ function isIdent(e: Expr): e is Extract<Expr, { k: "ident" }> {
   return e.k === "ident";
 }
 
-/** `Object.defineProperty(<target>, <key>, {value, writable:true,
- *  enumerable:false, configurable:false})` anywhere in `body` whose key is
- *  (directly, no register-alias chase -- this is a classifier, not a rewrite)
- *  `envName`, and whose target is not the literal `this`. This is the shape
- *  `ctor-this`'s R12 comment (`src/passes/private-fields/match.ts`) already
- *  names as unsafe to fold: a stand-in object (`Object.create(new.target
- *  .prototype)`-style polymorphic construction) receiving the class's own
- *  private-field brand outside the real constructor. */
+/** `__hbc_privAdd(<target>, <key>, <value>)` (the `AddOwnPrivateBySym`
+ *  lowering) anywhere in `body` whose key is (directly, no register-alias
+ *  chase -- this is a classifier, not a rewrite) `envName`, and whose target
+ *  is not the literal `this`. This is the shape `ctor-this`'s R12 comment
+ *  (`src/passes/private-fields/match.ts`) already names as unsafe to fold: a
+ *  stand-in object (`Object.create(new.target.prototype)`-style polymorphic
+ *  construction) receiving the class's own private-field brand outside the
+ *  real constructor. */
 function installsOnForeignReceiver(body: readonly Stmt[], envName: string): boolean {
   let found = false;
   walk(body, {
     expr: (e) => {
-      if (e.k !== "call" || e.callee.k !== "member" || e.callee.computed) return;
-      if (e.callee.obj.k !== "ident" || e.callee.obj.name !== "Object") return;
-      if (e.callee.prop.k !== "lit" || e.callee.prop.text !== "defineProperty") return;
-      if (e.args.length !== 3) return;
+      if (e.k !== "call" || e.callee.k !== "ident" || e.callee.name !== "__hbc_privAdd" || e.args.length !== 3) return;
       const key = e.args[1]!;
       if (!isIdent(key) || key.name !== envName) return;
-      const desc = e.args[2]!;
-      if (desc.k !== "object" || desc.props.length !== 4) return;
-      const target = e.args[0]!;
-      if (target.k === "this") return; // recognised, safe shape -- not this refusal
+      if (e.args[0]!.k === "this") return; // recognised, safe shape -- not this refusal
       found = true;
     },
   });

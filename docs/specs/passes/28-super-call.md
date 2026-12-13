@@ -87,7 +87,8 @@ constructor's own, which is what the matcher proves:
   emitter's own `new.target` literal (`GetNewTarget`), not to any other value.
 * the superclass — the callee must be `Object.getPrototypeOf(B)` where `B` is
   an **env slot that provably holds this very class**. Section 4.
-* the arguments — a plain array literal with no spread element.
+* the arguments — an array literal, built at the call or (the spread
+  lowering, section 11) materialised just before it.
 
 and that the call **dominates** every later use of the receiver: one site, at
 the top level of the constructor's own frame, with no write to the stand-in
@@ -195,7 +196,7 @@ Versions: `hbcVersion >= 98 && layoutClass === "E"`, the same gate
 | R-SC4 | the stand-in register is written again after the super call | the rung cannot then say the register *is* `this` |
 | R-SC5 | the stand-in register name also occurs inside a nested closure, where the same register number is a different frame's local | same reason as `ctor-this`'s R-CT5 |
 | R-SC6 | *(retired 2026-09-05 -- the implicit/forwarding derived constructor is now folded; section 9)* | was: `return __hbc_b_applyArguments(...)`. The code is not reused for anything else, so an old report's R-SC6 still reads as this shape |
-| R-SC7 | the super arguments are not a plain array literal, or contain a spread element | `docs/BUGS.md`. Fixture 78's `Explicit` is this shape at v98/v99 (hermesc reaches it through `copyRestArgs` + `arraySpread` + `applyWithNewTarget`, so today it lands in R-SC0 -- no `Reflect.construct` site at all -- rather than in R-SC7 itself) |
+| R-SC7 | the super arguments are not an array literal at the site, nor one of section 11's two materialised shapes (one literal, or a spread-free literal plus one `arraySpread` run appending at its length), or its registers are read elsewhere, or a statement between the array and the call could observe or change what the moved evaluation reads | `docs/BUGS.md` (resolved 2026-12-13). Before section 11 every spread super call (fixture 78's `Explicit`) landed in R-SC0, since its site is `applyWithNewTarget`, not `Reflect.construct` |
 | R-SC8 | in the section 9 forward, an operand is not provably the constructor's own: the target is not `Object.getPrototypeOf(B)` with `B` this class's own binding, the `new.target` argument is not the frame's own `new.target` literal, the forwarded list is not the frame's own `arguments`, or a receiver is passed (the helper's *apply* path, not the construct path) | R-SC1's twin, for the forward |
 | R-SC9 | the forward is not the constructor's whole body: another statement, another `arguments` read (in the constructor or a nested arrow), a declared parameter, a returned expression that is not the forward, or a directive other than `"use strict"` | shape, not correctness. Section 9.6: `return <ident>` also refuses here when the immediately-preceding statement does not store the forward into that identifier, when the identifier is read or written anywhere else in the body, or when the immediately-preceding statement's stored value is not the forward call itself |
 
@@ -585,3 +586,55 @@ not count as a write and must be demoted, and the live write that must still
 refuse (`tests/gate/passes/super-call.test.ts`).
 
 **Measured** (react-navigation-example-0.85.3, v98), `node tools/passes/ctor-this-refusals.ts <bundle> --bucket GetOwnPrivateBySym` before -> after: FOLD 118 -> 129, R-SC1 22 -> 3, R-SC4 3 -> 1, R-SC9 61 and R-SC3 36 unchanged. `node tools/e2e/roundtrip-corpus.ts --only react-navigation-example-0.85.3 --passes on` before -> after: IDENTICAL 6223 of 14437 both times (DIFFERENT 8214 both times), and the `diff:GetOwnPrivateBySym/GetByVal` bucket 177 -> 163 -- the first time that bucket has moved at all under this ladder. The 14 that left it did not become IDENTICAL; they moved to other DIFFERENT buckets, because the `#x` install is still symbol-keyed (the `private-fields` residue above). R-CT1 stays at 140 in the private-name bucket, exactly as this section predicts: it is a vacuous code, and folding a derived constructor cannot move it.
+
+## 11. Spread arguments: the `applyWithNewTarget` site (R-SC7 recovered)
+
+**Problem.** hermesc does not lower `super(...x)` through `CallWithNewTarget`;
+it materialises the argument array and calls
+`HermesBuiltin.applyWithNewTarget`, which the emitter prints as
+`r = __hbc_b_applyWithNewTarget(Object.getPrototypeOf(<class>), A, undefined, new.target)`
+with `A` built before it either as one literal `A = [...x]` (`super(...args)`,
+`super(...o.list)`) or as `A = [e1..en]; [t =] __hbc_b_arraySpread(A, x, n)`
+(`super(e1, ...x)`, and `super(...arguments)` when `arguments` is also read
+elsewhere, where the literal is `[]`). Every Babel/TS derived constructor
+that forwards its rest parameter is this shape; until now it had no
+`Reflect.construct` site and was silently R-SC0.
+
+**Choice.** The site finder accepts the helper as a second site kind when
+its fourth operand is the frame's own `new.target` (a literal, or a register
+stored from one -- so `new F(...x)` in a constructor, the same helper with
+`F` as new.target, is never a site) and its receiver dereferences to
+`undefined` (else R-SC1: that is the apply path). The array register is
+followed back through at most four moves to its literal; the rebuilt list is
+the literal's elements plus, for an `arraySpread` run, one `...x` (allowed
+only when the literal has no spread and the run's index dereferences to the
+literal's length, which is exactly what `[e1..en, ...x]` appends). It is sound
+because on the construct path the helper is `Reflect.construct(F, A,
+new.target)`, and `Construct` over a fresh hole-free array reads back exactly
+the values ArgumentListEvaluation would have produced: both iterate `x` with
+GetIterator/IteratorStep, the same TypeError for a non-iterable. The
+evaluation moves from the array's statements down to the call, so the rung
+requires each array register to be written once and read only by the next
+step, and every statement after a build step and before the call to be a
+store of an identifier, literal, `arguments` or `Object.getPrototypeOf(<ident>)`
+whose target the moved expressions do not read; the consumed build and move
+statements are deleted. The rest is sections 3-6 unchanged (guard deletion,
+stand-in becomes `this`).
+
+**Rejected.** Teaching `spread-rest` to fold `A` into the call first and then
+matching a `Reflect.construct`-like site: there is no such site to fold into
+(the helper is not a call `spread-rest` rebuilds), and the move-past proof
+needs the super site's own position anyway. Not done here either: turning the
+`copyRestArgs(arguments, 0)` register into a `...args` parameter (`spread-rest`'s
+rest rule only visits function statements, not class members), so `Rest`
+reads `let arr = __hbc_b_copyRestArgs(arguments, 0); super(...arr);`.
+
+Fixture `740-super-spread-args` (Rest, Args, Member with a logging getter and
+custom iterator, Mixed, plus a non-iterable TypeError) with a T2 run of the
+decompiled program at v98 and v99; fixture 78 `Explicit` and fixture 80 `C`
+now fold too. Unit tests: the synthetic fold, an observing statement between
+array and call, an array register read elsewhere, a receiver, and `new F(...x)`
+not counted as a site. Caveat shared with the plain path: the head keeps an
+argument's own effectful store (`list = a1.list`) ahead of the rebuilt
+`super(...)`, so GetSuperConstructor now runs after it instead of before; this
+is only observable to a getter that re-parents the class mid-call.

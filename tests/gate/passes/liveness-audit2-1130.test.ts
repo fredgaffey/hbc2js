@@ -21,24 +21,24 @@ const ifs = (test: Expr, then: readonly Stmt[]): Stmt => ({ k: "if", test, then,
 const ctxOf = (fnBody: readonly Stmt[]): PassContext => ({ functionIndex: 0, fnBody, applied: [], diagnostic: () => {}, analysis: {}, cfg: {}, hbcVersion: 94, layoutClass: "C" }) as unknown as PassContext;
 
 // ---- (1) private-fields: the v98 double-init guard's brand-test register.
+// Shapes follow the privwm-1213 WeakMap lowering (spec 24 section 1.7.3).
 const member = (obj: Expr, prop: string): Expr => ({ k: "member", obj, prop: lit(prop), computed: false });
-const brandTest: Expr = { k: "bin", op: "!==", left: { k: "call", callee: member(id("Reflect"), "getOwnPropertyDescriptor"), args: [{ k: "this" }, id("_e0_0")] }, right: lit("undefined") };
+// privwm-1213 shapes: `PrivateIsIn` -> `__hbc_privIn(this, n)` (the brand
+// test), `AddOwnPrivateBySym` -> `__hbc_privAdd(this, n, v)` (the install),
+// `CreatePrivateName` -> `__hbc_privName("#x")`.
+const brandTest: Expr = { k: "call", callee: id("__hbc_privIn"), args: [{ k: "this" }, id("_e0_0")] };
 const guard = (reg: string): readonly Stmt[] => [
   asg(reg, brandTest),
   ifs(id(reg), [ex(call("__hbc_b_throwTypeError", [lit('"Cannot initialize private field twice."')])), { k: "throw", arg: id("r6") }]),
 ];
-const install: Stmt = ex({
-  k: "call",
-  callee: member(id("Object"), "defineProperty"),
-  args: [{ k: "this" }, id("_e0_0"), { k: "object", props: ([["value", lit("1")], ["writable", lit("true")], ["enumerable", lit("false")], ["configurable", lit("false")]] as const).map(([key, value]) => ({ key, computed: false, value })) } as Expr],
-});
+const install: Stmt = ex({ k: "call", callee: id("__hbc_privAdd"), args: [{ k: "this" }, id("_e0_0"), lit("1")] });
 // The guard + install nested in an if arm / labelled block; `r2` (the brand
 // test's register) is read after that nested list ends.
 const nestedGuard = (readAfter: boolean): readonly (readonly [string, readonly Stmt[]])[] => [
   ["if arm", [ifs(id("c"), [...guard("r2"), install]), ...(readAfter ? [ret(id("r2"))] : [])]],
   ["labelled block", [{ k: "labeled", label: "L0", body: [...guard("r2"), install, { k: "break", label: "L0" }] } as Stmt, ...(readAfter ? [ret(id("r2"))] : [])]],
 ];
-const keepsBrandTest = (out: { body: readonly Stmt[] } | null): boolean => out === null || JSON.stringify(out.body).includes("getOwnPropertyDescriptor");
+const keepsBrandTest = (out: { body: readonly Stmt[] } | null): boolean => out === null || JSON.stringify(out.body).includes("__hbc_privIn");
 
 test("liveaudit2-1130: private-fields deadAfter looks past the end of a nested list", () => {
   for (const [name, body] of nestedGuard(false)) assert.equal(keepsBrandTest(foldInBody(body, "_e0_0", "#x", true)), false, `control (${name}): no later read, the guard goes`);
@@ -52,7 +52,7 @@ test("liveaudit2-1130: private-fields deadAfter sees a handler read of the brand
 
 test("liveaudit2-1130: private-fields check rejects deleting a brand-test store read after its nested list", () => {
   const classOf = (ctor: readonly Stmt[]): readonly Stmt[] => [
-    asg("_e0_0", call("Symbol", [lit('"#x"')])),
+    asg("_e0_0", call("__hbc_privName", [lit('"#x"')])),
     asg("r0", { k: "class", name: "C", superClass: null, members: [{ kind: "method", static: false, computed: false, key: id("constructor"), value: { k: "func", name: null, params: [], body: ctor } as unknown as Expr }] }),
   ];
   const before = classOf([ifs(id("c"), [...guard("r2"), install]), ret(id("r2"))]);

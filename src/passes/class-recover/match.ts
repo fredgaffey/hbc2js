@@ -142,11 +142,22 @@ export function match(list: readonly Stmt[], ctx: PassContext): Match<readonly S
   if (ctx.cfg === undefined) return null;
   for (const path of labelledPaths(list, [])) {
     const view = viewOf(list, path);
+    // Spec 24 section 11: the class-creation instruction writes two registers,
+    // so two stores carry its origin -- the constructor binding (`rN = _fnK`,
+    // the head) and the `rM = rN.prototype` store after it. Only the FIRST
+    // store stamped with a site is its head. Read as a head, the prototype
+    // store is a phantom: once the real head is `class`, the next fixed-point
+    // round met it and refused `group-interrupted` (derived: no link pair
+    // left) or `no-members` (base) for a class already recovered.
+    const sitesSeen = new Set<number>();
     for (let i = view.nDecls; i < view.list.length; i++) {
       const head = simpleStore(view.list[i]!);
-      if (head === null || head.value.k === "class") continue; // PL-08 fixed point: already recovered
+      if (head === null) continue;
       const origin = originOf(view.list[i]!);
       if (origin === undefined || origin.fn !== ctx.functionIndex) continue;
+      if (sitesSeen.has(origin.start)) continue; // not the site's head: R-C0, silent
+      sitesSeen.add(origin.start);
+      if (head.value.k === "class") continue; // PL-08 fixed point: already recovered
       const site = classSiteAt(ctx.cfg, origin.start);
       if (site === null) continue;
       const m = buildGroup(view.list, i, head.name, site, ctx, list, path);
@@ -336,7 +347,9 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
     if (args === null || args.length !== 3) break;
     const targetName = identName(args[0]!);
     const isStatic = targetName !== null && ctorAliases.has(targetName);
-    const onProto = targetName !== null && protoAliases.has(targetName);
+    // `<ctor>.prototype` written in place (no alias register): the prototype
+    // the class-creation instruction produced, same as an alias (section 10).
+    const onProto = (targetName !== null && protoAliases.has(targetName)) || isAliasedPrototype(args[0]!, ctorAliases);
     if (!isStatic && !onProto) break; // R-C1 no-provenance: not our object at all
     const descriptor = readDescriptor(args[2]!);
     if (descriptor === null) return refuse(ctx, off, "private-members"); // R-C6: an instance/`writable` install
@@ -360,7 +373,15 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
   }
 
   if (site.derived && !(sawCtorLink && sawProtoLink)) return refuse(ctx, off, "group-interrupted");
-  if (members.length === 0) return refuse(ctx, off, "no-members");
+  // Spec 24 section 10: a class with a constructor and nothing else (a
+  // derived class built in a helper, `class B extends S { constructor() {
+  // super(); ... } }`) is still a class: the site's provenance, not a member
+  // count, is what separates it from an ES5 look-alike. `no-members` is lifted
+  // for derived classes only: a constructor-only BASE class still refuses, because
+  // `private-fields` folds a frame only when it holds exactly one recovered
+  // class (its `findClass`), and fixture 81's bare `class A` beside the
+  // private-field class would then cost the `#x` fold (section 10).
+  if (members.length === 0 && !site.derived) return refuse(ctx, off, "no-members");
 
   // The constructor's own body must be reachable in this statement list, or
   // the class would silently lose it (F24-5).

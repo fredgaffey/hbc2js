@@ -1,0 +1,376 @@
+; hbc2js disassembly of 790-private-name-proxy/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=22 strings=40 globalCodeIndex=0
+function #0 "global"  params=1 frame=20 env=0 flags=dbg,overflowed  @0x00000388 size=389
+  0000  CreateFunctionEnvironment r3, 3
+  0003  DeclareGlobalVar     s21 "log"
+  0008  DeclareGlobalVar     s27 "traps"
+  000d  LoadConstUndefined   r1
+  000f  StoreNPToEnvironment r3, 0, r1
+  0013  DeclareGlobalVar     s26 "attempt"
+  0018  DeclareGlobalVar     s17 "p"
+  001d  DeclareGlobalVar     s39 "px"
+  0022  GetGlobalObject      r4
+  0024  CreateClosure        r5, r1, f1 "traps"
+  0029  PutByIdLoose         r4, r5, #c0, s27 "traps"
+  002f  CreateClosure        r5, r1, f2 "attempt"
+  0034  PutByIdLoose         r4, r5, #c1, s26 "attempt"
+  003a  NewArray             r5, 0
+  003e  PutByIdLoose         r4, r5, #c2, s21 "log"
+  0044  CreatePrivateName    r6, s30 "#x"
+  004a  StoreToEnvironment   r3, 1, r6
+  004e  CreatePrivateName    r7, s18 "P"
+  0054  StoreToEnvironment   r3, 2, r7
+  0058  CreateBaseClass      r5, r5, r3, 3
+  005e  LoadConstString      r9, s35 "has"
+  0062  CreateClosure        r8, r3, f4 "has"
+  0067  DefineOwnByVal       r5, r8, r9, 0
+  006c  LoadConstString      r9, s36 "hasM"
+  0070  CreateClosure        r8, r3, f5 "hasM"
+  0075  DefineOwnByVal       r5, r8, r9, 0
+  007a  LoadConstString      r9, s22 "get"
+  007e  CreateClosure        r8, r3, f6 "get"
+  0083  DefineOwnByVal       r5, r8, r9, 0
+  0088  LoadConstString      r9, s28 "set"
+  008c  CreateClosure        r8, r3, f7 "set"
+  0091  DefineOwnByVal       r5, r8, r9, 0
+  0096  LoadConstString      r9, s20 "call"
+  009a  CreateClosure        r8, r3, f8 "call"
+  009f  DefineOwnByVal       r5, r8, r9, 0
+  00a4  LoadConstString      r9, s23 "getter"
+  00a8  CreateClosure        r8, r3, f9 "getter"
+  00ad  DefineOwnByVal       r5, r8, r9, 0
+  00b2  StoreToEnvironment   r3, 0, r5
+  00b6  GetByIdShort         r5, r5, #c0, s38 "prototype"
+  00bb  NewObjectWithParent  r5, r5
+  00be  PrivateIsIn          r2, r7, r5, r0
+  00c3  JmpTrueLong          L1, r2
+  00c9  AddOwnPrivateBySym   r5, r1, r7
+  00cd  LoadConstUInt8       r0, 1
+  00d0  AddOwnPrivateBySym   r5, r0, r6
+  00d4  PutByIdLoose         r4, r5, #c3, s17 "p"
+  00da  GetByIdShort         r6, r4, #c1, s27 "traps"
+  00df  GetByIdShort         r5, r4, #c2, s17 "p"
+  00e4  Call2                r5, r6, r1, r5
+  00e9  PutByIdLoose         r4, r5, #c4, s39 "px"
+  00ef  GetByIdShort         r7, r4, #c3, s26 "attempt"
+  00f4  LoadConstString      r6, s12 "in:"
+  00f8  CreateClosure        r5, r3, f10 ""
+  00fd  Call3                r5, r7, r1, r6, r5
+  0103  GetByIdShort         r7, r4, #c3, s26 "attempt"
+  0108  LoadConstString      r6, s11 "in method:"
+  010c  CreateClosure        r5, r3, f11 ""
+  0111  Call3                r5, r7, r1, r6, r5
+  0117  GetByIdShort         r7, r4, #c3, s26 "attempt"
+  011c  LoadConstString      r6, s6 "get:"
+  0120  CreateClosure        r5, r3, f12 ""
+  0125  Call3                r5, r7, r1, r6, r5
+  012b  GetByIdShort         r7, r4, #c3, s26 "attempt"
+  0130  LoadConstString      r6, s15 "set:"
+  0134  CreateClosure        r5, r3, f13 ""
+  0139  Call3                r5, r7, r1, r6, r5
+  013f  GetByIdShort         r7, r4, #c3, s26 "attempt"
+  0144  LoadConstString      r6, s5 "call:"
+  0148  CreateClosure        r5, r3, f14 ""
+  014d  Call3                r5, r7, r1, r6, r5
+  0153  GetByIdShort         r7, r4, #c3, s26 "attempt"
+  0158  LoadConstString      r6, s7 "getter:"
+  015c  CreateClosure        r5, r3, f15 ""
+  0161  Call3                r5, r7, r1, r6, r5
+  0167  GetByIdShort         r5, r4, #c3, s26 "attempt"
+  016c  LoadConstString      r4, s16 "target intact:"
+  0170  CreateClosure        r3, r3, f16 ""
+  0175  Call3                r3, r5, r1, r4, r3
+  017b  Ret                  r3
+L1:
+  017d  LoadConstString      r11, s2 "Cannot initialize private field …"
+  0181  CallBuiltin          r3, b44 "throwTypeError", 2
+
+function #1 "traps"  params=2 frame=15 env=0 flags=dbg,overflowed  @0x0000050d size=84
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r4, r1, #c0, s31 "Proxy"
+  0008  NewObjectWithBuffer  r3, sh0(numProps=5), lit@0x0000
+  000e  LoadConstUndefined   r0
+  0010  CreateClosure        r1, r0, f17 "get"
+  0015  PutOwnBySlotIdx      r3, r1, 0
+  0019  CreateClosure        r1, r0, f18 "set"
+  001e  PutOwnBySlotIdx      r3, r1, 1
+  0022  CreateClosure        r1, r0, f19 "has"
+  0027  PutOwnBySlotIdx      r3, r1, 2
+  002b  CreateClosure        r1, r0, f20 "getOwnPropertyDescriptor"
+  0030  PutOwnBySlotIdx      r3, r1, 3
+  0034  CreateClosure        r1, r0, f21 "defineProperty"
+  0039  PutOwnBySlotIdx      r3, r1, 4
+  003d  CreateThisForNew     r2, r4, 1
+  0041  LoadParam            r6, 1
+  0044  Mov                  r7, r2
+  0047  Mov                  r5, r3
+  004a  Construct            r1, r4, 3
+  004e  SelectObject         r1, r2, r1
+  0052  Ret                  r1
+
+function #2 "attempt"  params=3 frame=19 env=0 flags=exc,dbg,overflowed  @0x00000561 size=111
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadParam            r5, 1
+  0003  GetGlobalObject      r0
+  0005  GetByIdShort         r2, r0, #c0, s21 "log"
+  000a  LoadConstZero        r1
+  000c  PutByIdLoose         r2, r1, #c0, s24 "length"
+T1:
+  0012  LoadParam            r1, 2
+  0015  TryGetById           r6, r0, #c1, s37 "print"
+  001b  LoadConstUndefined   r4
+  001d  Call1                r8, r1, r4
+  0021  GetByIdShort         r2, r0, #c0, s21 "log"
+  0026  GetByIdShort         r1, r2, #c2, s25 "join"
+  002b  Call1                r7, r1, r2
+  002f  LoadConstString      r9, s14 "ok"
+  0033  LoadConstUndefined   r11
+  0035  Mov                  r10, r5
+  0038  Call                 r1, r6, 5
+  003c  Jmp                  L2
+T2:
+L1:
+  003e  Catch                r2
+  0040  TryGetById           r4, r0, #c1, s37 "print"
+  0046  TryGetById           r1, r0, #c3, s32 "TypeError"
+  004c  InstanceOf           r8, r2, r1
+  0050  GetByIdShort         r1, r0, #c0, s21 "log"
+  0055  GetByIdShort         r0, r1, #c2, s25 "join"
+  005a  Call1                r7, r0, r1
+  005e  LoadConstString      r9, s9 "threw"
+  0062  LoadConstUndefined   r11
+  0064  Mov                  r10, r5
+  0067  Call                 r0, r4, 5
+L2:
+  006b  LoadConstUndefined   r0
+  006d  Ret                  r0
+
+function #3 "P"  params=1 frame=14 env=0 flags=strict,dbg,overflowed,ctor  @0x000005d0 size=52
+  0000  GetParentEnvironment r3, 0
+  0003  GetNewTarget         r2
+  0005  GetByIdShort         r2, r2, #c0, s38 "prototype"
+  000a  NewObjectWithParent  r2, r2
+  000d  LoadFromEnvironment  r4, r3, 2
+  0011  PrivateIsIn          r1, r4, r2, r0
+  0016  JmpTrue              L1, r1
+  0019  LoadConstUndefined   r1
+  001b  AddOwnPrivateBySym   r2, r1, r4
+  001f  LoadFromEnvironment  r3, r3, 1
+  0023  LoadConstUInt8       r0, 1
+  0026  AddOwnPrivateBySym   r2, r0, r3
+  002a  Ret                  r2
+L1:
+  002c  LoadConstString      r5, s2 "Cannot initialize private field …"
+  0030  CallBuiltin          r2, b44 "throwTypeError", 2
+
+function #4 "has"  params=2 frame=3 env=0 flags=strict,dbg,overflowed,nc  @0x00000604 size=17
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 1
+  0007  LoadParam            r1, 1
+  000a  PrivateIsIn          r0, r2, r1, r0
+  000f  Ret                  r0
+
+function #5 "hasM"  params=2 frame=3 env=0 flags=strict,dbg,overflowed,nc  @0x00000615 size=17
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 2
+  0007  LoadParam            r1, 1
+  000a  PrivateIsIn          r0, r2, r1, r0
+  000f  Ret                  r0
+
+function #6 "get"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x00000626 size=17
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r1, r0, 1
+  0007  LoadParam            r0, 1
+  000a  GetOwnPrivateBySym   r0, r0, 0, r1
+  000f  Ret                  r0
+
+function #7 "set"  params=3 frame=3 env=0 flags=strict,dbg,overflowed,nc  @0x00000637 size=25
+  0000  LoadParam            r1, 1
+  0003  GetParentEnvironment r0, 0
+  0006  LoadFromEnvironment  r0, r0, 1
+  000a  LoadParam            r2, 2
+  000d  PutOwnPrivateBySym   r1, r2, 0, r0
+  0012  GetOwnPrivateBySym   r0, r1, 0, r0
+  0017  Ret                  r0
+
+function #8 "call"  params=2 frame=11 env=0 flags=strict,nc  @0x00000650 size=32
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r1, r0, 2
+  0007  LoadParam            r0, 1
+  000a  PrivateIsIn          r0, r1, r0, r0
+  000f  JmpTrue              L1, r0
+  0012  LoadConstString      r2, s3 "Private element not found"
+  0016  CallBuiltin          r0, b44 "throwTypeError", 2
+L1:
+  001a  LoadConstString      r0, s13 "m"
+  001e  Ret                  r0
+
+function #9 "getter"  params=2 frame=13 env=0 flags=strict,dbg,overflowed,nc  @0x00000670 size=44
+  0000  GetParentEnvironment r1, 0
+  0003  LoadParam            r2, 1
+  0006  LoadFromEnvironment  r3, r1, 2
+  000a  PrivateIsIn          r3, r3, r2, r0
+  000f  JmpTrue              L1, r3
+  0012  LoadConstString      r4, s3 "Private element not found"
+  0016  CallBuiltin          r3, b44 "throwTypeError", 2
+L1:
+  001a  LoadFromEnvironment  r1, r1, 1
+  001e  GetOwnPrivateBySym   r1, r2, 1, r1
+  0023  LoadConstUInt8       r0, 10
+  0026  Mul                  r0, r1, r0
+  002a  Ret                  r0
+
+function #10 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x0000069c size=26
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  GetByIdShort         r1, r2, #c0, s35 "has"
+  000c  GetGlobalObject      r0
+  000e  GetByIdShort         r0, r0, #c1, s39 "px"
+  0013  Call2                r0, r1, r2, r0
+  0018  Ret                  r0
+
+function #11 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x000006b6 size=26
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  GetByIdShort         r1, r2, #c0, s36 "hasM"
+  000c  GetGlobalObject      r0
+  000e  GetByIdShort         r0, r0, #c1, s39 "px"
+  0013  Call2                r0, r1, r2, r0
+  0018  Ret                  r0
+
+function #12 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x000006d0 size=26
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  GetByIdShort         r1, r2, #c0, s22 "get"
+  000c  GetGlobalObject      r0
+  000e  GetByIdShort         r0, r0, #c1, s39 "px"
+  0013  Call2                r0, r1, r2, r0
+  0018  Ret                  r0
+
+function #13 ""  params=1 frame=14 env=0 flags=dbg,overflowed  @0x000006ea size=30
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r3, r1, 0
+  0007  GetByIdShort         r2, r3, #c0, s28 "set"
+  000c  GetGlobalObject      r1
+  000e  GetByIdShort         r1, r1, #c1, s39 "px"
+  0013  LoadConstUInt8       r0, 5
+  0016  Call3                r1, r2, r3, r1, r0
+  001c  Ret                  r1
+
+function #14 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x00000708 size=36
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  GetByIdShort         r0, r2, #c0, s20 "call"
+  000c  GetGlobalObject      r1
+  000e  GetByIdShort         r1, r1, #c1, s39 "px"
+  0013  JmpBuiltinIs         L1, 57, r0
+  0017  Call2                r0, r0, r2, r1
+  001c  Jmp                  L2
+L1:
+  001e  Call1                r0, r2, r1
+L2:
+  0022  Ret                  r0
+
+function #15 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x0000072c size=26
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  GetByIdShort         r1, r2, #c0, s23 "getter"
+  000c  GetGlobalObject      r0
+  000e  GetByIdShort         r0, r0, #c1, s39 "px"
+  0013  Call2                r0, r1, r2, r0
+  0018  Ret                  r0
+
+function #16 ""  params=1 frame=15 env=0 flags=dbg,overflowed  @0x00000746 size=86
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r4, r0, 0
+  0007  GetByIdShort         r1, r4, #c0, s22 "get"
+  000c  GetGlobalObject      r3
+  000e  GetByIdShort         r0, r3, #c1, s17 "p"
+  0013  Call2                r0, r1, r4, r0
+  0018  LoadConstString      r2, s1 ","
+  001c  Add                  r1, r0, r2
+  0020  GetByIdShort         r5, r4, #c2, s23 "getter"
+  0025  GetByIdShort         r0, r3, #c1, s17 "p"
+  002a  Call2                r0, r5, r4, r0
+  002f  Add                  r0, r1, r0
+  0033  GetByIdShort         r1, r4, #c3, s20 "call"
+  0038  GetByIdShort         r3, r3, #c1, s17 "p"
+  003d  JmpBuiltinIs         L1, 57, r1
+  0041  Call2                r1, r1, r4, r3
+  0046  Jmp                  L2
+L1:
+  0048  Call1                r1, r4, r3
+L2:
+  004c  AddS                 r0, r0, r2
+  0050  Add                  r0, r0, r1
+  0054  Ret                  r0
+
+function #17 "get"  params=4 frame=16 env=0 flags=dbg,overflowed  @0x0000079c size=50
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r3, r0, #c0, s21 "log"
+  0007  GetByIdShort         r2, r3, #c1, s34 "push"
+  000c  LoadConstString      r1, s22 "get"
+  0010  Call2                r1, r2, r3, r1
+  0015  TryGetById           r4, r0, #c2, s29 "Reflect"
+  001b  GetByIdShort         r3, r4, #c3, s22 "get"
+  0020  LoadParam            r2, 3
+  0023  LoadParam            r1, 2
+  0026  LoadParam            r0, 1
+  0029  Call4                r0, r3, r4, r0, r1, r2
+  0030  Ret                  r0
+
+function #18 "set"  params=5 frame=18 env=0 flags=dbg,overflowed  @0x000007ce size=53
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r3, r0, #c0, s21 "log"
+  0007  GetByIdShort         r2, r3, #c1, s34 "push"
+  000c  LoadConstString      r1, s28 "set"
+  0010  Call2                r1, r2, r3, r1
+  0015  TryGetById           r5, r0, #c2, s29 "Reflect"
+  001b  GetByIdShort         r4, r5, #c3, s28 "set"
+  0020  LoadParam            r6, 4
+  0023  LoadParam            r7, 3
+  0026  LoadParam            r8, 2
+  0029  LoadParam            r9, 1
+  002c  Mov                  r10, r5
+  002f  Call                 r0, r4, 5
+  0033  Ret                  r0
+
+function #19 "has"  params=3 frame=14 env=0 flags=dbg,overflowed  @0x00000803 size=46
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r3, r0, #c0, s21 "log"
+  0007  GetByIdShort         r2, r3, #c1, s34 "push"
+  000c  LoadConstString      r1, s35 "has"
+  0010  Call2                r1, r2, r3, r1
+  0015  TryGetById           r3, r0, #c2, s29 "Reflect"
+  001b  GetByIdShort         r2, r3, #c3, s35 "has"
+  0020  LoadParam            r1, 2
+  0023  LoadParam            r0, 1
+  0026  Call3                r0, r2, r3, r0, r1
+  002c  Ret                  r0
+
+function #20 "getOwnPropertyDescriptor"  params=3 frame=14 env=0 flags=dbg,overflowed  @0x00000831 size=46
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r3, r0, #c0, s21 "log"
+  0007  GetByIdShort         r2, r3, #c1, s34 "push"
+  000c  LoadConstString      r1, s10 "gopd"
+  0010  Call2                r1, r2, r3, r1
+  0015  TryGetById           r3, r0, #c2, s29 "Reflect"
+  001b  GetByIdShort         r2, r3, #c3, s33 "getOwnPropertyDescriptor"
+  0020  LoadParam            r1, 2
+  0023  LoadParam            r0, 1
+  0026  Call3                r0, r2, r3, r0, r1
+  002c  Ret                  r0
+
+function #21 "defineProperty"  params=4 frame=16 env=0 flags=dbg,overflowed  @0x0000085f size=50
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r3, r0, #c0, s21 "log"
+  0007  GetByIdShort         r2, r3, #c1, s34 "push"
+  000c  LoadConstString      r1, s4 "define"
+  0010  Call2                r1, r2, r3, r1
+  0015  TryGetById           r4, r0, #c2, s29 "Reflect"
+  001b  GetByIdShort         r3, r4, #c3, s19 "defineProperty"
+  0020  LoadParam            r2, 3
+  0023  LoadParam            r1, 2
+  0026  LoadParam            r0, 1
+  0029  Call4                r0, r3, r4, r0, r1, r2
+  0030  Ret                  r0

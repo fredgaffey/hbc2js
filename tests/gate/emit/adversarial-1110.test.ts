@@ -23,6 +23,10 @@ const run = (code: string): string => {
 const cases: readonly { readonly what: string; readonly fixture: string; readonly versions: readonly string[] }[] = [
   // PutOwnByVal with a literal "__proto__" key must define, not [[Set]] (adversarial 79).
   { what: "computed __proto__ key defines an own property", fixture: "351-computed-proto-key", versions: ["v84", "v94", "v96", "v98", "v99"] },
+  // PutOwnByVal with a dynamic key that is "__proto__" at runtime, or onto a
+  // `__proto__:`-parented literal whose parent has a setter, must define too
+  // (docs/BUGS.md adversarial 79 residual).
+  { what: "dynamic computed key defines, never [[Set]]", fixture: "770-dynamic-proto-key", versions: ["v84", "v94", "v96", "v98", "v99"] },
 ];
 
 for (const c of cases) {

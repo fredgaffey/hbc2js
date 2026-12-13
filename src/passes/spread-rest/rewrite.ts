@@ -2,7 +2,7 @@
 import type { Expr, Param, Stmt } from "../ast.ts";
 import { mapExpr } from "../ast.ts";
 import type { Element, SpreadRestMatch, SpreadRestSite } from "./match.ts";
-import { extractFunc } from "./match.ts";
+import { ownedFuncs, replaceOwnedFunc } from "./funcs.ts";
 
 function buildArrayElements(elements: readonly Element[]): readonly Expr[] {
   return elements.map((e) => (e.kind === "spread" ? { k: "spread" as const, arg: e.source } : e.expr));
@@ -35,17 +35,13 @@ export function rewriteSite(list: readonly Stmt[], site: SpreadRestSite): readon
   // throughout its body (the call may be nested arbitrarily deep — the
   // matcher only guaranteed there is exactly one).
   const s = list[site.funcIndex]!;
-  const F = extractFunc(s);
-  if (F === null) throw new Error("spread-rest: rest site is not a func");
+  const F = ownedFuncs(s)[site.funcOrdinal]?.f;
+  if (F === undefined) throw new Error("spread-rest: rest site is not a func");
   const newParams: readonly Param[] = [...F.params, { name: site.freshName, rest: true }];
   const substitute = (e: Expr): Expr => (e === site.callNode ? { k: "ident", name: site.freshName } : e);
-  const rewrittenBody = F.body.map((st) => mapStmtExprs(st, substitute));
-  if (s.k === "func") return [...list.slice(0, site.funcIndex), { ...s, params: newParams, body: rewrittenBody }, ...list.slice(site.funcIndex + 1)];
-  if (s.k === "init" && s.value.k === "func") return [...list.slice(0, site.funcIndex), { ...s, value: { ...s.value, params: newParams, body: rewrittenBody } }, ...list.slice(site.funcIndex + 1)];
-  if (s.k === "expr" && s.expr.k === "assign" && s.expr.value.k === "func") {
-    return [...list.slice(0, site.funcIndex), { ...s, expr: { ...s.expr, value: { ...s.expr.value, params: newParams, body: rewrittenBody } } }, ...list.slice(site.funcIndex + 1)];
-  }
-  throw new Error("spread-rest: unreachable func shape");
+  const kept = site.dropDirective ? F.body.filter((st) => !(st.k === "directive" && st.text === "use strict")) : F.body;
+  const rewrittenBody = kept.map((st) => mapStmtExprs(st, substitute));
+  return [...list.slice(0, site.funcIndex), replaceOwnedFunc(s, site.funcOrdinal, { name: F.name, params: newParams, body: rewrittenBody }), ...list.slice(site.funcIndex + 1)];
 }
 
 /** Substitute `fx` through every `Expr` reachable from `st`, *not* descending

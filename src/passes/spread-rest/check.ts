@@ -7,7 +7,8 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { droppedExceptionLiveWrite, effectSequence, identUses, isSafeIdentifier, newlyLiveOnEntry } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { extractFunc, match } from "./match.ts";
+import { match } from "./match.ts";
+import { ownedFuncs } from "./funcs.ts";
 import type { PropEl, SpreadRestSite } from "./match.ts";
 
 function sameJson(a: unknown, b: unknown): boolean {
@@ -68,8 +69,12 @@ function realExpand(before: readonly Stmt[], site: SpreadRestSite): readonly Stm
 }
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+  return checkWith(match, before, after, ctx);
+}
+
+function checkWith(matcher: typeof match, before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const fnBody = ctx.fnBody ?? before;
-  const rescan = match(before, { ...ctx, fnBody });
+  const rescan = matcher(before, { ...ctx, fnBody });
   if (rescan === null) return { ok: false, reason: "no spread-rest site recomputed from before" };
   // liveaudit-1130: independent of the matcher's deadness proof -- no
   // dropped register write may be readable by a try handler/finalizer.
@@ -88,9 +93,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     // `arguments` use in the body is byte-identical (structural equality —
     // this rung's rewrite never touches any statement outside the func node
     // it targets, so `sameJson` is exact, not approximate).
-    const beforeFunc = extractFunc(before[site.funcIndex]!);
-    const afterFunc = after.length === before.length ? extractFunc(after[site.funcIndex]!) : null;
-    if (beforeFunc === null || afterFunc === null) return { ok: false, reason: "rest rewrite did not preserve the func node" };
+    const beforeFunc = ownedFuncs(before[site.funcIndex]!)[site.funcOrdinal]?.f;
+    const afterFunc = after.length === before.length ? ownedFuncs(after[site.funcIndex]!)[site.funcOrdinal]?.f : undefined;
+    if (beforeFunc === undefined || afterFunc === undefined) return { ok: false, reason: "rest rewrite did not preserve the func node" };
+    for (let i = 0; i < before.length; i++) if (i !== site.funcIndex && before[i] !== after[i]) return { ok: false, reason: "rest rewrite touched a statement outside its func's owner" };
+    const strip = (b: readonly Stmt[]): readonly Stmt[] => b.filter((st) => !(st.k === "directive" && st.text === "use strict"));
+    if (afterFunc.body.length !== (site.dropDirective ? strip(beforeFunc.body) : beforeFunc.body).length) return { ok: false, reason: "rest rewrite added or removed a body statement" };
+    if (strip(afterFunc.body).length !== afterFunc.body.length && afterFunc.params.some((p) => p.rest === true)) return { ok: false, reason: "rest rewrite left a directive beside a rest param" };
     if (afterFunc.params.length !== beforeFunc.params.length + 1) return { ok: false, reason: "rest rewrite did not append exactly one param" };
     const last = afterFunc.params[afterFunc.params.length - 1]!;
     if (last.rest !== true || !isSafeIdentifier(last.name)) return { ok: false, reason: "rest rewrite's appended param is not a safe rest param" };

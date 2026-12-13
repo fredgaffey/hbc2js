@@ -15,7 +15,7 @@ import { ctorThis } from "./ctor-this/index.ts";
 import { superCall } from "./super-call/index.ts";
 import { defaultParams } from "./default-params/index.ts";
 import { destructure } from "./destructure/index.ts";
-import { spreadRest } from "./spread-rest/index.ts";
+import { spreadRest, spreadRestClass } from "./spread-rest/index.ts";
 import { optionalChain } from "./optional-chain/index.ts";
 import { objectLiteral } from "./object-literal/index.ts";
 import { objectLiteralArg } from "./object-literal-arg/index.ts";
@@ -187,6 +187,9 @@ export const REGISTRY: readonly Pass[] = [
   // registered after `object-literal` (its descriptor argument must already be
   // an `object` node) and before every renaming rung.
   classRecover as Pass,
+  // docs/specs/passes/17-spread-rest.md section 10: S3 on class methods,
+  // which need the `class` node to prove their "use strict" redundant.
+  spreadRestClass as Pass,
   // R13 (docs/specs/passes/28-super-call.md): rebuilds a DERIVED class
   // constructor's `Reflect.construct(Object.getPrototypeOf(<class>), [args],
   // new.target)` lowering into `super(args)`. It reads the `class` node

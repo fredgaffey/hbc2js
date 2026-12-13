@@ -1,0 +1,6 @@
+frozen: ok x,mx
+frozen write: ok y
+still frozen: ok true,k
+sealed: ok x,mx,true
+non-extensible: ok true,false
+fresh: ok false
