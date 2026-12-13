@@ -1287,7 +1287,17 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterNext"), [RG(insn, 1), RG(insn, 2)])));
       setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
-      // Same write order as IteratorBegin: the value (operand 0) is written last.
+      // If dst == iterator, keep the value (operand 0), as the HBC 99 VM does:
+      // caseIteratorNext (Interpreter-slowpaths.cpp, vendored src-99) writes
+      // the iterator/index (O2) first and the value (O1) last on every path,
+      // "in case it is the same register as O2REG". The src-94/src-96 VMs
+      // wrote the value first and the index second on the array path, so
+      // there the index would survive. No hermesc we ship (v96/v98/v99, -O,
+      // -O0, -Og over ~24 destructure/for-of/spread shapes) emits this alias:
+      // the iterator stays live for the IteratorClose check or the loop back
+      // edge. The aliases it does emit are dst == source/next (operand 2), which
+      // the SCRATCH call already reads before any write. So this guard is
+      // defensive; it follows the newest VM.
       if (V(insn, 1) !== V(insn, 0)) setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
