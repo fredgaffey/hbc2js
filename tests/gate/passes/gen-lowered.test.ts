@@ -61,7 +61,9 @@ test("gen-lowered: the hand-written protocol look-alike stays a plain function (
   for (const v of [98, 99]) {
     const src = code("903-gen-lowered-lookalike", v);
     assert.match(src, /function makeIter\(/, `v${v}: makeIter is no longer a plain function`);
-    assert.match(src, /function body\(|function \w+\(action, value\)|function \w+\(a1, a2\)/, `v${v}: the look-alike body was rewritten`);
+    // land3-1213: fn-naming's name-only class (spec 05 section 4a) now gives
+    // `_fn4` its `.name` `body` without a binding, printed `body = function (a1, a2)`.
+    assert.match(src, /function body\(|function \w+\(action, value\)|function \w+\(a1, a2\)|body = function \(a1, a2\)/, `v${v}: the look-alike body was rewritten`);
     assert.match(src, /Generator functions may not be called on executing generators/, `v${v}: the look-alike's own TypeError text vanished`);
   }
 });
