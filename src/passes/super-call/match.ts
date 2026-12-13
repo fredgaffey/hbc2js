@@ -44,7 +44,7 @@
 // frame (R-SC4/R-SC5), and the arguments are an array literal, at the site or
 // materialised just before an applyWithNewTarget spread site (R-SC7, spec 28
 // section 11).
-import type { Expr, Param, Stmt } from "../ast.ts";
+import type { Expr, Param, Pattern, Stmt } from "../ast.ts";
 import { deadCallStores, identUses, mapStmts, stmtLists, walk, propParts, exprChildren } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -279,13 +279,26 @@ function mentionedInNestedFunction(body: readonly Stmt[], name: string): boolean
   return found;
 }
 
-/** Every write to `name` anywhere in `stmts`, nested frames included. Used on
- *  the WHOLE module body to prove an env slot holds one value for ever. */
+/** Every write to `name` anywhere in `stmts`, nested frames included: `init`,
+ *  plain assignment, a destructuring-pattern binding at any depth, and a
+ *  for-in/for-of left side. Used on the WHOLE module body to prove an env slot
+ *  holds one value for ever, so a missed write form is a miscompile (R-SC1). */
 function writesAnywhere(stmts: readonly Stmt[], name: string): number {
   let n = 0;
+  const pattern = (p: Pattern): void => {
+    if (p.k === "pid") { if (p.name === name) n++; return; }
+    const els = p.k === "parr" ? p.elements : p.props.map((x) => x.value);
+    for (const el of els) if (el.k !== "hole") pattern(el.target);
+  };
   walk(stmts, {
-    stmt: (s) => { if (s.k === "init" && s.name === name) n++; },
-    expr: (e) => { if (e.k === "assign" && e.target.k === "ident" && e.target.name === name) n++; },
+    stmt: (s) => {
+      if (s.k === "init" && s.name === name) n++;
+      if ((s.k === "for-in" || s.k === "for-of") && s.left.k === "ident" && s.left.name === name) n++;
+    },
+    expr: (e) => {
+      if (e.k === "assign" && e.target.k === "ident" && e.target.name === name) n++;
+      if (e.k === "destructure") pattern(e.pattern);
+    },
   });
   return n;
 }
