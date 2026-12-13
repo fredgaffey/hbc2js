@@ -840,10 +840,58 @@ The role-wise state-escapes sets moved from a strict `<` to the same rule
 was holes), `destructure.test.ts` "#37732" (the checker alone, with the
 pre-fix matcher, abandons the site), `sweep-1130-destructure-cond-reuse`.
 
+## 8.9 Defaults inside their abrupt-close try (destr-1213)
+
+**Census.** Over the construct fixtures (decompiled, `= __hbc_iterBegin(`
+left), array rest after an element was already recovered (§8.1); the
+remaining refusals were per-element defaults (37, 39, 70 and every
+HBC 98/99 function-body default), nested compound elements (37, 70) and
+top-level sites. §8.5's react-navigation census names try-wrapped
+defaults as the largest refused group, so defaults come first.
+
+**Shape.** HBC 98+ (never v84-v96, whose defaults are the plain
+direct-commit form of §2.2) lower each `x = init` element as `Lo: { Ld:
+{ <step> } try { <init>; rS = v; [flag copies] break Lo; } catch (e) {
+__exc = e; Lc: { rX = __exc; if (done) break Lc; [it copies]
+__hbc_iterClose(it, true); break Lc; } throw rX; } }`. `<step>` is the
+prologue (begin, step, `if (done) break Ld; rS = v; if (v !== u) break
+Lo; break Ld;`) or a later element, staged-commit: `Ls: { [prev =
+rS; rS = undefined;] if (prevDone) break Ls; step; if (done) break Ld;
+rS = v; break Ls; } [copies] if (rS' !== u) break Lo; break Ld;`. The
+handler is the JS protocol verbatim: a throw from the default closes the
+iterator with a throw completion unless it is done, then rethrows.
+
+**Rules.** The registers are proved by a small path walk over the unit
+(`walkFlow`), not by name: a `break Ld`/`break Ls` guard must test a
+register holding this element's done flag on every path to it; the
+`!== u` guard a register holding the element's value (`undefined` when
+the step was skipped); the handler's done test a register holding the
+flag at every statement of the try body; the next element's guard a
+register holding it at both exits of `Lo`. The try body is expression
+statements only, ends `rS = init` plus flag copies, writes neither the
+iterator nor the next method, and reads no register the run wrote except
+targets already committed (`[a, b = a]`). A pc-tracked try is accepted
+only as entry store `k` (every store in it `k`) plus a `[k, k]` guard.
+The checker expands each default with the handler effects (guard throw,
+`__exc` store, `__hbc_iterClose(_, true)`, rethrow), one per non-loop
+try of the run, re-derived from the run. Refused, unchanged: two or more
+defaults sharing one handler (hermesc merges them into one close block at
+the function's tail: `twoDefaults`), a default plus rest (same merge),
+nested compound elements and top-level sites. Fixture
+`720-destructure-default-abrupt-close`; T2 in
+`tests/gate/decompile/destr-1213-default-abrupt-close.test.ts`.
+
+**Version note.** v84-v96 bytecode never closes the iterator when a
+default throws; the recovered `[a, b = f()] = it` does. That divergence
+predates this section (the direct-commit recovery of §2.2) and only shows
+when a default throws with the iterator open; the fixture avoids the case
+and `docs/BUGS.md` records it.
+
 ## 8. Open questions
 
-1. **The `try`-wrapped variants.** *Partly answered by §8.1: array rest at
-   function-body scope is recovered; the cases listed in R6 remain.* The rest-element loop and every top-level
+1. **The `try`-wrapped variants.** *Partly answered by §8.1 (array rest at
+   function-body scope) and §8.9 (single-handler defaults); the cases listed
+   in R6 and §8.9's refusals remain.* The rest-element loop and every top-level
    site sit inside `__pc` exception regions; v1 refuses them
    (`pc-tracked-region`). The sound extension is to match the region
    *including* its `__hbc_iterClose(it, true)` handler and check it against

@@ -37,7 +37,27 @@ function restTryGuarded(run: readonly Stmt[]): boolean {
   return guarded;
 }
 
-function expand(pattern: Pattern, source: Expr, guarded = true): readonly Stmt[] {
+/** §8.9: the run's default abrupt-close trys (every `try` outside the rest
+ *  loop), in pattern order, each flagged by whether its handler still opens
+ *  with the emitter's `__pc` guard. Re-derived from the run itself. */
+function defaultTries(run: readonly Stmt[]): boolean[] {
+  const out: boolean[] = [];
+  const walkT = (xs: readonly Stmt[]): void => {
+    for (const x of xs) {
+      if (x.k === "while") continue;
+      if (x.k === "try") out.push(x.handler.find((h) => !(h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident" && h.expr.target.name === "__pc"))?.k === "if");
+      for (const key of ["then", "else", "body", "block"] as const) {
+        const v = (x as unknown as Record<string, unknown>)[key];
+        if (Array.isArray(v)) walkT(v as readonly Stmt[]);
+      }
+    }
+  };
+  walkT(run);
+  return out;
+}
+
+function expand(pattern: Pattern, source: Expr, guarded = true, tries: readonly boolean[] = []): readonly Stmt[] {
+  const triesLeft = [...tries];
   // A register-*shaped* dummy (`effectSequence`'s `isVisible` treats a real
   // register as invisible plumbing — no `assign` effect — exactly as the
   // original matched run's own register copies are; a non-register-shaped
@@ -78,6 +98,13 @@ function expand(pattern: Pattern, source: Expr, guarded = true): readonly Stmt[]
       }
       out.push(...tupleCall("__hbc_iterNext", [X, X]));
       if (el.init !== undefined) out.push({ k: "expr", expr: el.init });
+      // §8.9: HBC 98+ evaluate the default inside the abrupt-close try:
+      // [guard throw], `__exc = e`, close if not done, rethrow.
+      if (el.init !== undefined && triesLeft.length > 0) {
+        if (triesLeft.shift() === true) out.push({ k: "throw", arg: X });
+        out.push({ k: "expr", expr: { k: "assign", target: { k: "ident", name: "__exc" }, value: X } });
+        out.push({ k: "expr", expr: { k: "call", callee: { k: "ident", name: "__hbc_iterClose" }, args: [X, { k: "lit", text: "true" }] } }, { k: "throw", arg: X });
+      }
       // §8.2: the element's own PutValue, after its step (and default) and
       // before the next step. Invisible for a register target.
       if (el.target.k === "pid") out.push({ k: "expr", expr: { k: "assign", target: { k: "ident", name: el.target.name }, value: X } });
@@ -242,7 +269,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // §8.1 R1: `__pc` stores are compared away on both sides — the recomputed
   // `match` above already proved them unobservable (pcStoresInert).
   const notPc = (e: { readonly k: string; readonly name?: string }): boolean => !(e.k === "assign" && e.name === "__pc");
-  const expected = JSON.stringify(effectSequence([...lead, ...expand(written.expr.pattern, written.expr.source, restTryGuarded(matchedRun))]).filter(notPc));
+  const expected = JSON.stringify(effectSequence([...lead, ...expand(written.expr.pattern, written.expr.source, restTryGuarded(matchedRun), defaultTries(matchedRun))]).filter(notPc));
   const actual = JSON.stringify(effectSequence(matchedRun).filter(notPc));
   if (expected !== actual) return { ok: false, reason: "destructure changed the observable effect sequence" };
 
