@@ -26,7 +26,7 @@ function outermostLoops(body: readonly Stmt[]): Stmt[] {
   const visit = (list: readonly Stmt[]): void => {
     for (const s of list) {
       if (LOOPS.has(s.k)) out.push(s);
-      else if (s.k !== "iife") for (const l of childLists(s)) visit(l); // `iife` stays opaque here (pre-stmt-shape rule)
+      else if (s.k !== "iife") for (const l of childLists(s)) visit(l); // migration shim: `iife` stays opaque here (pre-stmt-shape rule)
     }
   };
   visit(body);

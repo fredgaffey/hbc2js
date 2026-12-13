@@ -56,15 +56,20 @@ each kind's head expressions and child lists in walk order. Its frame rule is
 the one these helpers always had: a `func` body is a different site (only
 `walk` and `mapStmts` cross into it, explicitly), an `iife` body is a child
 list (slot `newFunction`), an absent `finalizer` stays absent. Rungs use
-`childLists`/`frameStmts` for a same-frame read-only walk,
-`childSlots`/`mapChildLists` when they need jump meaning or an
-identity-preserving rebuild, and `labelUses`/`escapingBareBreaks` instead of
-re-deriving them. Those two queries stop at an `iife` body (a new function:
-no label or bare `break` crosses it), as value-join's and switch-chain's
+`childLists` for a same-frame read-only walk, `childSlots`/`mapChildLists`
+when they need jump meaning or an identity-preserving rebuild, and
+`labelUses` (two callers) instead of re-deriving it; `stmtParts`/`mapParts`
+are framework-internal (not re-exported to rungs), and `escapingBareBreaks`
+stays in switch-chain, its one caller, until a second one appears. The
+per-site "`iife` stays opaque" guards (closure-inline, switch-chain match and
+check, restructure) are migration shims, a known follow-up: they should take
+the frame rule from the module. `labelUses` and `escapingBareBreaks` stop at
+an `iife` body (a new function: no label or bare `break` crosses it), as value-join's and switch-chain's
 copies did; label-clean-late's copy used to cross it, so that rung keeps a
 local crossing walk as a migration shim. restructure's path-keyed adapters
 are `segLists`/`mapSegLists` (they keep `for-in`/`for-of`/`iife` opaque, also a
-migration shim), named apart from the module's `childLists`/`mapChildLists`. `tests/gate/passes/stmt-shape.test.ts` holds the sentinel
+migration shim), named apart from the module's `childLists`/`mapChildLists`.
+`tests/gate/passes/stmt-shape.test.ts` holds the sentinel
 (every walker reaches every list and head of every kind) and a ratchet on the
 remaining private child-list copies, which may only shrink.
 ## 2. F2 — PL-06 readability rows

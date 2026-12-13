@@ -8,7 +8,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { classify as classifyLate } from "../../../src/passes/label-clean-late/match.ts";
-import { childLists, childSlots, escapingBareBreaks, frameStmts, labelUses, mapChildLists, mapParts, mapStmts, spliceList, stmtLists, walk } from "../../../src/passes/ast.ts";
+import { childLists, childSlots, labelUses, mapChildLists, mapStmts, spliceList, stmtLists, walk } from "../../../src/passes/ast.ts";
+import { mapParts } from "../../../src/emit/stmt-shape.ts";
+import { escapingBareBreaks } from "../../../src/passes/switch-chain/match.ts";
 
 let n = 0;
 const ms = (): Stmt => ({ k: "comment", text: `M${n++}` });
@@ -72,9 +74,10 @@ test("stmt-shape sentinel: walk reaches every child list and head of every kind"
   for (const x of exprMarkers()) assert.ok(seenX.has(x), `walk missed head ${x}`);
 });
 
-test("stmt-shape sentinel: frameStmts / stmtLists / childLists reach every same-frame list (func excluded)", () => {
+test("stmt-shape sentinel: childLists / stmtLists reach every same-frame list (func excluded)", () => {
   const want = [...allStmt()].filter((m) => !inFunc.has(m)).sort();
-  const viaFrame = [...frameStmts(ALL)].flatMap((s) => (s.k === "comment" && s.text.startsWith("M") ? [s.text] : []));
+  const frame = (l: readonly Stmt[]): Stmt[] => l.flatMap((s) => [s, ...childLists(s).flatMap(frame)]);
+  const viaFrame = frame(ALL).flatMap((s) => (s.k === "comment" && s.text.startsWith("M") ? [s.text] : []));
   assert.deepEqual([...viaFrame].sort(), want);
   const viaLists = stmtLists(ALL).flatMap((l) => l.flatMap((s) => (s.k === "comment" && s.text.startsWith("M") ? [s.text] : [])));
   assert.deepEqual([...viaLists].sort(), want);

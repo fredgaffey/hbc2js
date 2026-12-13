@@ -125,26 +125,19 @@ const SHAPE = {
 
 const shapeOf = (s: Stmt): Shape<Stmt> => (SHAPE as unknown as Record<Stmt["k"], Shape<Stmt>>)[s.k];
 
-/** Head expressions and child lists of `s`, in walk order (see header). */
+/** Head expressions and child lists of `s`, in walk order (see header).
+ *  Framework-internal: `src/passes/ast.ts` builds `walk` on it; not re-exported to rungs. */
 export function stmtParts(s: Stmt): readonly Part[] {
   return shapeOf(s).parts(s);
 }
 
-// ---- Tier 1: the read-only same-frame walk. No options. ----
+// ---- Tier 1: the read-only same-frame child lists. No options. ----
 
 /** The statement lists directly inside `s` (frame rule above). */
 export function childLists(s: Stmt): readonly (readonly Stmt[])[] {
   const out: (readonly Stmt[])[] = [];
   for (const p of stmtParts(s)) if (p.k === "list") out.push(p.slot.list);
   return out;
-}
-
-/** Every statement in `list` and its nested child lists, pre-order, lazily. */
-export function* frameStmts(list: readonly Stmt[]): Generator<Stmt, void, undefined> {
-  for (const s of list) {
-    yield s;
-    for (const l of childLists(s)) yield* frameStmts(l);
-  }
 }
 
 // ---- Tier 2: slots with their jump meaning, and identity-preserving rebuild. ----
@@ -158,7 +151,7 @@ export function childSlots(s: Stmt): readonly Slot[] {
 
 /** Rebuild `s` with each head through `fe` and each child list through `fl`,
  *  in walk order (heads interleaved with lists exactly as `stmtParts`).
- *  Returns `s` itself when nothing changed. */
+ *  Returns `s` itself when nothing changed. Framework-internal (`mapStmts`). */
 export function mapParts(s: Stmt, fe: (e: Expr) => Expr, fl: (list: readonly Stmt[], slot: Slot) => readonly Stmt[]): Stmt {
   const shape = shapeOf(s);
   const parts = shape.parts(s);
@@ -202,15 +195,4 @@ export function labelUses(list: readonly Stmt[], label: string): { readonly brea
   };
   visit(list);
   return { breaks, continues };
-}
-
-/** Bare `break`s in `list` not captured by a nested loop or `switch`; a new
- *  function (`iife` body) captures them too. */
-export function escapingBareBreaks(list: readonly Stmt[]): number {
-  let n = 0;
-  for (const s of list) {
-    if (s.k === "break" && s.label === null) n++;
-    for (const sl of childSlots(s)) if (!sl.breaks && !sl.newFunction) n += escapingBareBreaks(sl.list);
-  }
-  return n;
 }
