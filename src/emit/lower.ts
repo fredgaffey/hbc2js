@@ -8,7 +8,7 @@ import type { BasicBlock } from "../cfg/types.ts";
 import { isEnvCreate } from "../cfg/env-graph.ts";
 import { writtenRegisters } from "../cfg/reg-effects.ts";
 import type { Expr, Stmt } from "./ast.ts";
-import { assign, bin, call, envId, id, lit, member, num, un, UNDEF } from "./ast.ts";
+import { assign, bin, call, envId, id, lit, member, newObjectParent, num, un, UNDEF } from "./ast.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { arrayFromBuffer, bigIntLiteral, objectFromBuffers, objectKeys, regExpExpr, stringLiteral } from "./literals.ts";
 import { EXC_VALUE, envSlot, envViewHandle, fnName, GEN_DONE, GEN_IS_RETURN, GEN_SENT, GEN_STATE, isSafePropertyName, quote, reg, SCRATCH } from "./names.ts";
@@ -881,8 +881,8 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       return set(V(insn, 0), { k: "object", props: [] });
     case "NewObjectWithParent": {
       const p = RG(insn, 1);
-      const parent: Expr = { k: "cond", test: bin("===", p, lit("null")), then: lit("null"), else: { k: "cond", test: bin("===", un("typeof ", p), lit('"object"')), then: p, else: prop(id("Object"), "prototype") } };
-      return set(V(insn, 0), call(prop(id("Object"), "create"), [parent]));
+      // A function parent is an object too (fnparent-1214, constructs/1043).
+      return set(V(insn, 0), call(prop(id("Object"), "create"), [newObjectParent(p)]));
     }
     case "NewArray":
     case "NewFastArray":
