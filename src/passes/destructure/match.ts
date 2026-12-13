@@ -1141,6 +1141,288 @@ function unfusedFirstStep(body: readonly Stmt[]): readonly Stmt[] | null {
   return [...body.slice(0, b + 1), read(rI, 0), read(FUSED_NEXT, 1), call, ...body.slice(b + 2)];
 }
 
+/** §8.9 (destr-1213): register facts along the paths of one defaulted unit.
+ *  `done` = holds the iterator's done flag *for this element*; `val` = holds
+ *  this element's value (`undefined` when the iterator was already done). */
+type Tag = "done" | "val";
+type Flow = Map<string, Tag>;
+const joinFlows = (fs: readonly Flow[]): Flow | null => {
+  if (fs.length === 0) return null;
+  const out = new Map(fs[0]!);
+  for (const f of fs.slice(1)) for (const [r, t] of out) if (f.get(r) !== t) out.delete(r);
+  return out;
+};
+/** Walks `body` from `state`, recording the state at every `break L` (and
+ *  `if (x) break L`) into `exits`. `special` overrides a statement's effect
+ *  on the facts. Returns the fall-through state, `null` when every path left,
+ *  or `"bad"` for a statement outside the unit's small grammar. */
+function walkFlow(body: readonly Stmt[], state0: Flow, exits: Map<string, Flow[]>, special: ReadonlyMap<Stmt, (f: Flow) => void>): Flow | null | "bad" {
+  let state = new Map(state0);
+  const exit = (l: string, f: Flow): void => {
+    exits.set(l, [...(exits.get(l) ?? []), new Map(f)]);
+  };
+  for (const s of body) {
+    const sp = special.get(s);
+    if (sp !== undefined) {
+      sp(state);
+      continue;
+    }
+    if (s.k === "break" && s.label !== null) {
+      exit(s.label, state);
+      return null;
+    }
+    if (s.k === "if" && s.else.length === 0 && s.then.length === 1 && s.then[0]!.k === "break" && s.then[0]!.label !== null) {
+      exit(s.then[0]!.label, state);
+      continue;
+    }
+    if (s.k === "labeled") {
+      const inner = walkFlow(s.body, state, exits, special);
+      if (inner === "bad") return "bad";
+      const fs = [...(exits.get(s.label) ?? []), ...(inner !== null ? [inner] : [])];
+      exits.delete(s.label);
+      const j = joinFlows(fs);
+      if (j === null) return null;
+      state = j;
+      continue;
+    }
+    if (s.k !== "expr") return "bad";
+    const c = asCopy(s);
+    for (const [name, du] of defUse([s])) if (du.defs.length > 0) state.delete(name);
+    if (c !== null && state0 !== undefined) {
+      const t = state.get(c.from);
+      if (t !== undefined) state.set(c.to, t);
+    }
+  }
+  return state;
+}
+const tagsOf = (f: Flow | null, t: Tag): Set<string> => new Set([...(f ?? new Map<string, Tag>())].filter(([, x]) => x === t).map(([r]) => r));
+
+/** The abrupt-close handler hermesc puts around a default (§8.9) and around
+ *  the rest append (§8.1): `[guard;] __exc = e; [rX = __exc;] Lc: { [rX =
+ *  __exc;] if (done) break Lc; [it copies] __hbc_iterClose(it, true); break
+ *  Lc; } throw rX;`. With an entry store `k`, the guard must be exactly
+ *  `[k, k]`; without one there must be no guard. */
+function closeHandlerOk(tr: Extract<Stmt, { k: "try" }>, k: string | null, doneOk: ReadonlySet<string>, rIter: string): boolean {
+  if (tr.param === null || (tr.finalizer !== undefined && tr.finalizer.length > 0)) return false;
+  const h0 = stripPcStores(tr.handler);
+  let h: readonly Stmt[];
+  if (k !== null) {
+    const range = pcGuardRange(h0[0], tr.param);
+    if (range === null || range.lo !== k || range.hi !== k) return false;
+    h = h0;
+  } else {
+    if (pcGuardRange(h0[0], tr.param) !== null) return false;
+    h = [NO_STORE, ...h0];
+  }
+  const exc = asIdentAssign(h[1] ?? NO_STORE);
+  if (exc === null || exc.name !== "__exc" || !isIdent(exc.value) || exc.value.name !== tr.param) return false;
+  const asExcRead = (s: Stmt | undefined): string | null => {
+    const a = s === undefined ? null : asIdentAssign(s);
+    return a !== null && isRegisterName(a.name) && isIdent(a.value) && a.value.name === "__exc" ? a.name : null;
+  };
+  let hi = 2;
+  let rX = asExcRead(h[hi]);
+  if (rX !== null) hi++;
+  const lc = h[hi];
+  if (lc === undefined || lc.k !== "labeled" || hi + 2 !== h.length) return false;
+  const cb = lc.body;
+  let ci = 0;
+  if (rX === null) {
+    rX = asExcRead(cb[0]);
+    if (rX === null) return false;
+    ci = 1;
+  }
+  const g = asTailBreakGuard(cb[ci] ?? NO_STORE, lc.label);
+  if (g === null || !isIdent(g) || !doneOk.has(g.name)) return false;
+  ci++;
+  const iterEquiv = new Set<string>([rIter]);
+  ci = growEquivSet(cb, ci, iterEquiv);
+  const cl = cb[ci];
+  if (cl === undefined || cl.k !== "expr" || cl.expr.k !== "call" || !isIdent(cl.expr.callee) || cl.expr.callee.name !== "__hbc_iterClose") return false;
+  const ca = cl.expr.args;
+  if (ca.length !== 2 || !isIdent(ca[0]!) || !iterEquiv.has(ca[0]!.name) || !isLitText(ca[1]!, "true")) return false;
+  const cbk = cb[ci + 1];
+  if (cbk === undefined || cbk.k !== "break" || cbk.label !== lc.label || ci + 2 !== cb.length) return false;
+  const th = h[hi + 1]!;
+  return th.k === "throw" && isIdent(th.arg) && th.arg.name === rX;
+}
+
+interface TriedResult {
+  readonly resolvedPrevTarget: string | null;
+  readonly rawTarget: string;
+  readonly doneSet: ReadonlySet<string>;
+  readonly rIterNew: string;
+  readonly u: Expr;
+  readonly init: Expr;
+  readonly source?: Expr;
+  readonly rIter?: string;
+  readonly rNextFn?: string;
+}
+
+/** §8.9: a per-element default whose evaluation hermesc (HBC 98+) wraps in
+ *  an abrupt-close try. `Lo: { Ld: { <step unit> } try { <default>; rS =
+ *  init; [flag copies] break Lo; } catch (e) { <close protocol> } }`, the
+ *  step unit being either the prologue (`prev === null`: begin, tuple reads,
+ *  step, `if (done) break Ld; rS = v; if (v !== u) break Lo; break Ld;`) or
+ *  a later element (`Ls: { [real = prevStage; prevStage = undefined;] [rS =
+ *  undefined;] if (prevDone) break Ls; step; if (done) break Ld; rS = v;
+ *  break Ls; } [copies] if (x !== u) break Lo; break Ld;`). Every flag and
+ *  value test is proved by `walkFlow` on every path, not by register names. */
+function parseTriedUnit(lo: Extract<Stmt, { k: "labeled" }>, prev: { readonly rIter: string; readonly rNextFn: string; readonly prevDone: ReadonlySet<string>; readonly prevStage: string } | null, priorWrites: ReadonlySet<string>): TriedResult | null {
+  if (lo.body.length !== 2) return null;
+  const ld = lo.body[0]!;
+  const tr = lo.body[1]!;
+  if (ld.k !== "labeled" || tr.k !== "try") return null;
+  const special = new Map<Stmt, (f: Flow) => void>();
+  const entry: Flow = new Map();
+  let sb: readonly Stmt[]; // the body holding the step
+  let i0: number;
+  let rIter: string;
+  let rNextFn: string;
+  let source: Expr | undefined;
+  let resolvedPrevTarget: string | null = null;
+  let headWrites: string[] = [];
+  if (prev === null) {
+    sb = ld.body;
+    const begin = asCallAssign(sb[0] ?? NO_STORE);
+    if (begin === null || begin.callee !== "__hbc_iterBegin" || begin.args.length !== 1) return null;
+    source = begin.args[0]!;
+    const ri = asTupleRead(sb[1] ?? NO_STORE, begin.to, 0);
+    const rn = asTupleRead(sb[2] ?? NO_STORE, begin.to, 1);
+    if (ri === null || rn === null) return null;
+    rIter = ri;
+    rNextFn = rn;
+    i0 = 3;
+  } else {
+    ({ rIter, rNextFn } = prev);
+    const ls = ld.body[0];
+    if (ls === undefined || ls.k !== "labeled") return null;
+    sb = ls.body;
+    for (const r of prev.prevDone) entry.set(r, "done");
+    const head = asIdentAssign(sb[0] ?? NO_STORE);
+    i0 = 0;
+    if (head !== null && isIdent(head.value) && head.value.name === prev.prevStage && isRegisterName(prev.prevStage) && isResetStmt(sb[1] ?? NO_STORE) && asIdentAssign(sb[1]!)!.name === prev.prevStage) {
+      resolvedPrevTarget = head.name;
+      headWrites = [head.name];
+      i0 = 2;
+    }
+    // Before the step every path that skips it has a done iterator, so a
+    // reset register holds this element's value (`undefined`).
+    for (let k = resolvedPrevTarget !== null ? 1 : 0; k < sb.length && asCallAssign(sb[k]!)?.callee !== "__hbc_iterNext"; k++) {
+      const s = sb[k]!;
+      if (isResetStmt(s)) special.set(s, (f) => f.set(asIdentAssign(s)!.name, "val"));
+    }
+  }
+  // The step: find it, parse the shared tail from the earliest start that fits.
+  const stepAt = sb.findIndex((s) => asCallAssign(s)?.callee === "__hbc_iterNext");
+  if (stepAt < 0 || sb.slice(stepAt + 1).some((s) => asCallAssign(s)?.callee === "__hbc_iterNext")) return null;
+  let tail: TailResult | null = null;
+  for (let k = Math.min(stepAt, Math.max(i0, stepAt - 1)); k <= stepAt && tail === null; k++) {
+    if (k < i0) continue;
+    if (sb.slice(i0, k).some((s) => s.k !== "expr" && s.k !== "if")) return null;
+    tail = parseTail(sb, k, rIter, rNextFn);
+  }
+  if (prev === null && tail === null) tail = parseTail(sb, i0, rIter, rNextFn);
+  if (tail === null || tail.value === null) return null;
+  const valueAt = tail.valueAt;
+  special.set(sb[valueAt - 1]!, (f) => {
+    for (const [r, t] of [...f]) if (t === "done" || t === "val") f.delete(r);
+    f.delete(asCallAssign(sb[valueAt - 1]!)!.to);
+  });
+  special.set(sb[valueAt]!, (f) => f.set(tail!.value!, "val"));
+  const cmpAt = sb.findIndex((s, k) => k > valueAt && k < tail!.next && tail!.doneSet.has(asIdentAssign(s)?.name ?? "") && asIdentAssign(s)!.value.k === "bin");
+  if (cmpAt < 0) return null;
+  special.set(sb[cmpAt]!, (f) => {
+    for (const [r, t] of [...f]) if (t === "done") f.delete(r);
+    f.set(asIdentAssign(sb[cmpAt]!)!.name, "done");
+  });
+  // Statements outside the tail: only copies, resets, guards, the stage write, breaks.
+  const plain = (xs: readonly Stmt[]): boolean => xs.every((s) => s.k === "break" || (s.k === "if" && asTailBreakGuard(s, (s.then[0] as { label?: string } | undefined)?.label ?? "") !== null) || (asIdentAssign(s) !== null && isRegisterName(asIdentAssign(s)!.name) && (isIdent(asIdentAssign(s)!.value) || isUndefLit(asIdentAssign(s)!.value))));
+  const ldRest = prev === null ? [] : ld.body.slice(1);
+  if (!plain(sb.slice(i0, stepAt)) || !plain(sb.slice(tail.next)) || !plain(ldRest)) return null;
+  // Every guard must test a fact: `break Ld`/`break Ls` only on done, `break
+  // Lo` only on `val !== u`.
+  const guardsOk = (xs: readonly Stmt[]): boolean => {
+    for (const s of xs) if (s.k === "if") {
+      const l = (s.then[0] as { label: string }).label;
+      special.set(s, (f) => {
+        const t = s.test;
+        if (l === lo.label) {
+          if (!(t.k === "bin" && t.op === "!==" && isIdent(t.left) && f.get(t.left.name) === "val" && exprEq(t.right, tail!.u))) bad = true;
+        } else if (!(isIdent(t) && f.get(t.name) === "done")) bad = true;
+        exits.set(l, [...(exits.get(l) ?? []), new Map(f)]);
+      });
+    }
+    return true;
+  };
+  let bad = false;
+  const exits = new Map<string, Flow[]>();
+  guardsOk(sb);
+  guardsOk(ldRest);
+  if (prev !== null && tail.rIterNew !== rIter) return null; // broken-threading
+  const tryEntry = walkFlow([ld], entry, exits, special);
+  if (bad || tryEntry === "bad" || tryEntry === null) return null;
+  const valExits = exits.get(lo.label) ?? [];
+  if (valExits.length === 0 || [...exits.keys()].some((l) => l !== lo.label)) return null;
+  // The try block: an optional entry store `k` (every store in it is `k`),
+  // the default's statements ending in `rS = init`, flag copies, `break Lo`.
+  let blk = tr.block;
+  const k = asPcStore(blk[0]);
+  if (k !== null) {
+    if (blk.some((s) => asPcStore(s) !== null && asPcStore(s) !== k)) return null;
+    blk = blk.filter((s) => asPcStore(s) === null);
+  } else if (hasPcStore(blk)) return null;
+  const last = blk[blk.length - 1];
+  if (last === undefined || last.k !== "break" || last.label !== lo.label) return null;
+  const body = blk.slice(0, -1);
+  if (!body.every((s) => s.k === "expr")) return null;
+  let st: Flow = new Map(tryEntry);
+  const before: Flow[] = [];
+  let doneAlways = tagsOf(st, "done");
+  for (const s of body) {
+    before.push(new Map(st));
+    const r = walkFlow([s], st, new Map(), new Map());
+    if (r === "bad" || r === null) return null;
+    st = r;
+    const d = tagsOf(st, "done");
+    doneAlways = new Set([...doneAlways].filter((x) => d.has(x)));
+  }
+  let j = body.length - 1;
+  while (j >= 0) {
+    const c = asCopy(body[j]!);
+    if (c === null || before[j]!.get(c.from) !== "done") break;
+    j--;
+  }
+  if (j < 0) return null;
+  const defStmts = body.slice(0, j + 1);
+  const fin = asIdentAssign(defStmts[defStmts.length - 1]!);
+  if (fin === null || !isRegisterName(fin.name)) return null;
+  const rS = fin.name;
+  if (!valExits.every((f) => f.get(rS) === "val")) return null; // not-undefined-guard
+  const init = collapseDefault(defStmts, rS);
+  if (init === null) return null;
+  // default-reads-body-state: the default reads only its own temporaries,
+  // registers the run never wrote, and targets already committed.
+  const defWrites = new Set<string>();
+  for (const [r, du] of defUse(defStmts)) if (du.defs.length > 0) defWrites.add(r);
+  if (defWrites.has(rIter) || defWrites.has(rNextFn)) return null; // broken-threading
+  const unitOther = new Set<string>(priorWrites);
+  for (const [r, du] of defUse([ld])) if (du.defs.length > 0) unitOther.add(r);
+  for (const r of headWrites) unitOther.delete(r);
+  const seen = new Set<string>();
+  for (const s of defStmts) {
+    for (const [r, du] of defUse([s])) {
+      if (du.reads.length > 0 && !seen.has(r) && unitOther.has(r)) return null; // default-reads-body-state
+    }
+    for (const [r, du] of defUse([s])) if (du.defs.length > 0) seen.add(r);
+  }
+  if (!closeHandlerOk(tr, k, doneAlways, rIter)) return null; // pc-tracked-region
+  const loExit = joinFlows([...valExits, st]);
+  const doneSet = tagsOf(loExit, "done");
+  if (doneSet.size === 0) return null; // broken-threading
+  return { resolvedPrevTarget, rawTarget: rS, doneSet, rIterNew: tail.rIterNew, u: tail.u, init, ...(source !== undefined ? { source, rIter, rNextFn } : {}) };
+}
+
 function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[], cont: readonly Stmt[]): ArrayPatternSite | null {
   const site = matchArrayView(rawList, startIndex, fnBody, false, cont);
   if (site !== null) return site;
@@ -1195,6 +1477,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   if (first.k !== "labeled") return null;
   let pro = parsePrologueBlock(first.body, first.label);
   let proInit: Expr | undefined;
+  let proTried = false;
   const elements: ArrayElement[] = [];
   const sentinels: Expr[] = [];
   if (pro === null) {
@@ -1203,6 +1486,14 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
       pro = dpro;
       proInit = dpro.init;
     } else {
+      const tpro = first.k === "labeled" ? parseTriedUnit(first, null, new Set()) : null;
+      if (tpro !== null) {
+        pro = { source: tpro.source!, rIter: tpro.rIter!, rNextFn: tpro.rNextFn!, rawTarget: tpro.rawTarget, doneSet: tpro.doneSet, rIterNew: tpro.rIterNew, u: tpro.u };
+        proInit = tpro.init;
+        proTried = true;
+      }
+    }
+    if (pro === null) {
       const hpro = parseHolePrologueBlock(first.body, first.label, ext.slice(startIndex + 1));
       if (hpro === null) return null;
       if (!isUndefinedSentinel(hpro.u0, fnBody)) return null; // not-undefined-guard
@@ -1212,7 +1503,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
       pro = hpro;
     }
   }
-  if (!noPcOrTry(first.body)) return null; // pc-tracked-region
+  if (!proTried && !noPcOrTry(first.body)) return null; // pc-tracked-region
   const proResolved = elements.length === 2 && elements[1]!.hole === true;
   if (!proResolved && !isRegisterName(pro.rawTarget)) return null; // non-register-target
   if (!isUndefinedSentinel(pro.u, fnBody)) return null; // not-undefined-guard
@@ -1229,8 +1520,16 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   for (;;) {
     const s = list[idx];
     if (s === undefined || s.k !== "labeled") break;
-    if (!noPcOrTry(s.body)) break;
-    let el: ElementResult | null = parseElementBlock(s.body, s.label, rIter, rNextFn, prevDone, prevStage ?? "");
+    let tried: TriedResult | null = null;
+    if (!noPcOrTry(s.body)) {
+      // §8.9: a default wrapped in its abrupt-close try.
+      const prior = new Set<string>();
+      for (const [r, du] of defUse(list.slice(startIndex, idx))) if (du.defs.length > 0) prior.add(r);
+      for (const e of elements) if (e.target !== undefined) prior.delete(e.target);
+      tried = parseTriedUnit(s, { rIter, rNextFn, prevDone, prevStage: prevStage ?? "" }, prior);
+      if (tried === null) break;
+    }
+    let el: ElementResult | null = tried !== null ? tried : parseElementBlock(s.body, s.label, rIter, rNextFn, prevDone, prevStage ?? "");
     if (el === null) {
       const del = parseDefaultedElementBlock(s.body, s.label, rIter, rNextFn, prevDone);
       if (del === null) {
