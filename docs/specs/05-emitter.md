@@ -572,8 +572,13 @@ is ECMAScript's Type-is-Object, printed as `typeof x === "object" && x !== null
 `x instanceof Object`, which is false for an `Object.create(null)` object or a
 `class extends null` instance and so made `new` drop the object the constructor
 returned. `CreateThisForNew`'s operand `<closure>.prototype` is a property
-read, so its test is spelled `Object(p) === p` (same meaning, `p` read twice as
-before rather than three times).
+read, and the VM reads it once, so the lowering reads it once into the scratch
+`__t`: `Object.create(Object(__t = r.prototype) === __t ? __t : Object.prototype)`
+(`Object(p) === p` is the same Type-is-Object test). The previous spelling read
+`.prototype` three times; hermesc emits this form only for an inlined `new` of a
+closure whose `prototype` is a non-configurable data property, so the difference
+was not observable on the VM, and the read count is pinned on the decompiled text
+(`tests/gate/passes/unpaired-new-proto-read.test.ts`).
 
 Measured on `tests/fixtures/constructs/13-try-finally-no-catch` (`new Error('propagated')`):
 
