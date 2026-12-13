@@ -8,6 +8,7 @@
 // `driver.ts`'s `applyPasses` at the granularity F1 specifies — a statement
 // list, not a tree node — with a cheaper whole-function guard (`parses`
 // once per pass, not the stage-A round-trip per site).
+import { passWork, workCounters } from "../util/work-counters.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
 import vm from "node:vm";
 import type { Diagnostic } from "../errors.ts";
@@ -890,6 +891,7 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
   if (list === fnBody) return NO_REGS;
   let m = exceptionLiveMemo.get(fnBody);
   if (m === undefined) {
+    workCounters.coldExceptionLive++;
     const out = new Map<readonly Stmt[], ReadonlySet<string>>();
     // Live-in of a handler/finalizer: a register read anywhere before a
     // top-level plain store has (definitely) redefined it. Writes nested in
@@ -1004,6 +1006,7 @@ export function continuationAfter(fnBody: readonly Stmt[], list: readonly Stmt[]
   if (list === fnBody) return NO_STMTS;
   let m = continuationMemo.get(fnBody);
   if (m === undefined) {
+    workCounters.coldContinuation++;
     const lazy = new Map<readonly Stmt[], { value?: readonly Stmt[]; readonly make: () => readonly Stmt[] }>();
     const visit = (l: readonly Stmt[], cont: () => readonly Stmt[]): void => {
       l.forEach((s, i) => {
@@ -1252,6 +1255,8 @@ export function parses(stmts: readonly Stmt[]): boolean {
     // Byte-identical to `printProgram` of the same wrapper, with unchanged
     // statements' lines reused across calls (parseguard-1214).
     const src = printParseCheckSource(stmts);
+    workCounters.parseCalls++;
+    workCounters.parseBytes += src.length;
     new vm.Script(src);
     ok = true;
   } catch {
@@ -1398,6 +1403,8 @@ const registerUsesMemo = new WeakMap<readonly Stmt[], ReadonlyMap<string, IdentU
 export function registerUses(stmts: readonly Stmt[]): ReadonlyMap<string, IdentUses> {
   let m = registerUsesMemo.get(stmts);
   if (m === undefined) {
+    workCounters.coldRegisterUses++;
+    workCounters.coldRegisterUsesLen += stmts.length;
     m = foldStmtRegisterUses(stmts);
     registerUsesMemo.set(stmts, m);
   }
@@ -3263,14 +3270,18 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
     };
     let firedHere = false;
     const size = stmtCount(current);
+    const passEntry = passWork(pass.name);
     for (let guard = 0; guard < MAX_SITES_PER_PASS; guard++) {
       work += size;
+      workCounters.bSiteRounds++;
+      workCounters.bStmtVisits += size;
+      passEntry.rounds++;
       if (work > budget) {
         overBudget = true;
         break;
       }
       const ctx: PassContext = { ...base, applied: appliedNames, fnBody: current, refuse };
-      const site = firstAstMatch(current, pass, ctx, refused);
+      const site = firstAstMatch(current, pass, ctx, refused, passEntry);
       if (site === null) break;
       const { list, match } = site;
       let after: readonly Stmt[];
@@ -3294,6 +3305,7 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
       diagnostics.push({ severity: "info", code: "W_PASS_REFUSED", message: `pass ${pass.name} refused ${sites.size} site(s): ${reason}`, context: { pass: pass.name, reason, count: sites.size } });
     }
     if (overBudget) {
+      workCounters.bBudgetStops++;
       applied.length = appliedCountBefore;
       current = beforePass;
       diagnostics.push({
@@ -3325,13 +3337,16 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
     diagnostics.push({ severity: "info", code: "W_PASS_ABANDONED", message: `pass ${a.pass} left fn#${a.at.functionIndex} @${a.at.offset} as is: ${a.reason}`, context: { functionIndex: a.at.functionIndex, offset: a.at.offset } });
   }
   if (!interposed) current = interpose!.apply(current);
+  if (work > workCounters.bStmtVisitsMaxFn) workCounters.bStmtVisitsMaxFn = work;
   return { body: current, applied, abandoned, diagnostics };
 }
 
-function firstAstMatch(fnBody: readonly Stmt[], pass: StmtListPass, ctx: PassContext, refused: ReadonlySet<readonly Stmt[]>): { list: readonly Stmt[]; match: NonNullable<ReturnType<StmtListPass["match"]>> } | null {
+function firstAstMatch(fnBody: readonly Stmt[], pass: StmtListPass, ctx: PassContext, refused: ReadonlySet<readonly Stmt[]>, passEntry: { matches: number }): { list: readonly Stmt[]; match: NonNullable<ReturnType<StmtListPass["match"]>> } | null {
   for (const list of stmtLists(fnBody, { sameFrame: pass.sameFrame === true })) {
     if (refused.has(list)) continue;
     let m: ReturnType<StmtListPass["match"]>;
+    workCounters.bMatchCalls++;
+    passEntry.matches++;
     try {
       m = pass.match(list, ctx);
     } catch (e) {

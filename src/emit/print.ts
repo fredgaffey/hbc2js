@@ -3,6 +3,7 @@
 import type { ClassMember, Expr, Origin, Param, Pattern, PatternElement, Stmt } from "./ast.ts";
 import { originOf } from "./origin.ts";
 import { jsxToCall } from "./ast.ts";
+import { workCounters } from "../util/work-counters.ts";
 
 /** F16 §3: render a pattern. `hole` prints as an empty slot (a run of them
  *  is what gives `[a, , b]` its double comma — handled by the caller joining
@@ -388,7 +389,10 @@ function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): v
   } finally {
     curDepth = saved;
   }
-  if (memo !== undefined) memo.set(s, { depth, lines: out.slice(start) });
+  if (memo !== undefined) {
+    workCounters.printStmtMisses++;
+    memo.set(s, { depth, lines: out.slice(start) });
+  }
 }
 
 function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOptions): void {
