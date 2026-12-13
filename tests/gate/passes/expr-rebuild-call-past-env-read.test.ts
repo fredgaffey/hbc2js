@@ -25,7 +25,7 @@ test("huntf-1214: an impure value never moves past an env-slot read into a later
   const value = call("__hbc_b_arraySpread", id("r3"), id("r2"), lit("0"));
   const list: Stmt[] = [assign("r5", value), assign("r0", call("__hbc_b_arraySpread", id("r3"), id("_e1_0"), id("r5"))), { k: "expr", expr: call("use", id("r0")) } as Stmt];
   const v = classifySite(list, list, 0, "r5", value);
-  assert.deepEqual(v, { ok: false, reason: "impure-move" });
+  assert.deepEqual(v, { ok: false, reason: "env-slot-before-impure" });
   // A register read ahead of the folded read is still fine.
   const list2: Stmt[] = [assign("r5", value), assign("r0", call("__hbc_b_arraySpread", id("r3"), id("r6"), id("r5"))), { k: "expr", expr: call("use", id("r0")) } as Stmt];
   assert.equal(classifySite(list2, list2, 0, "r5", value).ok, true);
@@ -40,4 +40,10 @@ test("huntf-1214: fixture 1190 decompiles to code with the source's output at ev
     runInNewContext(code, { print: (...a: unknown[]) => lines.push(a.map(String).join(" ")), Object, Symbol, Array, Reflect, TypeError });
     assert.equal(lines.join("\n") + "\n", expected, `v${v}`);
   }
+});
+
+test("review land14 C: the env-slot refusal is its own W_PASS_REFUSED reason on fixture 1190", () => {
+  const dir = join(repoRoot(), "tests/fixtures/constructs/1190-spread-env-read-after-iterator");
+  const hits = [84, 94, 96, 98, 99].map((v) => decompile(readFileSync(join(dir, `v${v}.hbc`)), { resolveV98Ambiguity: true, moduleName: "1190" }).diagnostics.filter((d) => d.code === "W_PASS_REFUSED" && (d.context as { reason?: string } | undefined)?.reason === "env-slot-before-impure").length);
+  assert.ok(hits.some((n) => n > 0), `per version: ${hits.join(",")}`);
 });

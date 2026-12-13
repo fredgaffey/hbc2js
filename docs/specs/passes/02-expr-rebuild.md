@@ -178,6 +178,13 @@ one list.
   `tests/gate/passes/env-slot-order.test.ts` (docs/BUGS.md 2026-09-01
   "captured-variable declaration order" row). Cross-environment moves, and
   moves over register-only statements, are unaffected.
+* `env-slot-before-impure` — `E` is impure and `L[j]` evaluates an
+  environment-slot read (`_e<env>_<slot>`) before the read of `rX`: `E` may
+  run code that stores the captured variable, so the read would see the old
+  value (huntf-1214, fixture 1190: `f(...it, ...x)`, the first spread's
+  iterator reassigns `x`). Sound but broader than the bug (any slot, not only
+  slots another frame stores); reported as `W_PASS_REFUSED` (info) so its
+  corpus cost is countable. Split out of `impure-move` 2026-12-14.
 * `use-under-control-flow` — the only read is inside a body, not a test.
 * `two-reads` — `L[j]` reads `rX` more than once (folding would duplicate an
   effect or an allocation).
