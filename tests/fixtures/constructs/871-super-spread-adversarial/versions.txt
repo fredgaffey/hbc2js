@@ -1,0 +1,5 @@
+v84: FAILS - hermesc rejects the `class` keyword (see 740-super-spread-args/versions.txt).
+v94: FAILS - same root cause.
+v96: FAILS - same root cause.
+v98: OK.
+v99: OK.
