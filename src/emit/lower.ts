@@ -759,18 +759,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "PutOwnByVal":
     case "DefineOwnByVal": {
       const enumerable = V(insn, 3) !== 0;
-      // `o[k] = v` is a [[Set]]; PutOwnByVal is a define. They differ for a
-      // computed `["__proto__"]: v` key, where the assignment would run the
-      // Object.prototype.__proto__ setter instead of creating an own property
-      // (adversarial-1110, constructs/351). Statically-known key only; a
-      // dynamic key that evaluates to "__proto__" is still lowered as a Set
-      // (docs/BUGS.md).
-      if (enumerable && isLiteralStringReg(f, plan, index, V(insn, 2), "__proto__")) {
-        out.push(defineProperty(RG(insn, 0), RG(insn, 2), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
+      // `o[k] = v` is a [[Set]]; PutOwnByVal is a define. The two agree only
+      // when the key is statically known not to be "__proto__" (the
+      // Object.prototype.__proto__ setter) AND the object is a fresh
+      // `NewObject`/`NewObjectWithBuffer` (no parent whose setters a [[Set]]
+      // would run), or the object is a fresh array literal (spread tail). Anything else -- a dynamic key, a static "__proto__"
+      // key, or a `NewObjectWithParent` object -- is an all-true
+      // Object.defineProperty, which the object-literal pass folds back into
+      // a computed `{[k]: v}` key whenever the store belongs to a literal
+      // being built (adversarial-1110, constructs/351 and 770).
+      if (enumerable && (isFreshArrayReg(f, plan, index, V(insn, 0)) || (isStaticPlainKeyReg(f, plan, index, V(insn, 2)) && isFreshObjectReg(f, plan, index, V(insn, 0))))) {
+        out.push(assign(member(RG(insn, 0), RG(insn, 2), true), RG(insn, 1)));
         return;
       }
       if (enumerable) {
-        out.push(assign(member(RG(insn, 0), RG(insn, 2), true), RG(insn, 1)));
+        out.push(defineProperty(RG(insn, 0), RG(insn, 2), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
         return;
       }
       // The VM defines with getDefaultNewPropertyFlags() minus enumerable:
@@ -1387,24 +1390,40 @@ function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: numbe
 }
 
 /**
- * True when register `r`, read by the instruction at `index`, statically holds
- * the string literal `want`: the nearest preceding in-block write is a
- * `LoadConstString*` of it, or (no in-block write) every write in the function
- * is. Anything else answers false.
+ * True when every value register `r` can hold at the instruction at `index`
+ * was written by an instruction satisfying `pred`: the nearest preceding
+ * in-block write, or (no in-block write) every write in the function.
  */
-function isLiteralStringReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, want: string): boolean {
-  const isWant = (ins: Instruction): boolean => (ins.name === "LoadConstString" || ins.name === "LoadConstStringLongIndex") && f.mod.strings.get(V(ins, 1)) === want;
+function regWrittenOnlyBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
   for (let i = index - 1; i >= 0; i--) {
     const prev = plan.instructions[i]!;
-    if (writtenRegisters(prev).includes(r)) return isWant(prev);
+    if (writtenRegisters(prev).includes(r)) return pred(prev);
   }
   let writes = 0;
   for (const ins of f.fn.instructions) {
     if (!writtenRegisters(ins).includes(r)) continue;
-    if (!isWant(ins)) return false;
+    if (!pred(ins)) return false;
     writes++;
   }
   return writes > 0;
+}
+
+const NUMERIC_CONST = new Set(["LoadConstZero", "LoadConstUInt8", "LoadConstInt", "LoadConstDouble"]);
+/** A key register statically holding a number or a string other than "__proto__". */
+function isStaticPlainKeyReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, r, (ins) => NUMERIC_CONST.has(ins.name) || ((ins.name === "LoadConstString" || ins.name === "LoadConstStringLongIndex") && f.mod.strings.get(V(ins, 1)) !== "__proto__"));
+}
+const FRESH_LITERAL_OBJECT = new Set(["NewObject", "NewObjectWithBuffer", "NewObjectWithBufferLong"]);
+// Hermes emits PutOwnByVal onto an array only for an array literal's spread
+// tail, always with an integer index key; Array.prototype has no setters.
+const FRESH_LITERAL_ARRAY = new Set(["NewArray", "NewFastArray", "NewArrayWithBuffer", "NewArrayWithBufferLong"]);
+/** An object register statically holding a fresh array literal. */
+function isFreshArrayReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_ARRAY.has(ins.name));
+}
+/** An object register statically holding a fresh Object.prototype-parented literal object. */
+function isFreshObjectReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_OBJECT.has(ins.name));
 }
 
 function hasOwn(obj: Expr, key: Expr): Expr {
