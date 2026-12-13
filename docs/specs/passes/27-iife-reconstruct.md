@@ -490,7 +490,10 @@ was already created at its site; its output is unchanged (byte-identical on
 all 106 v98/v99 class fixture outputs). Test:
 `tests/gate/decompile/hunt8-1214-class-identity-in-loop.test.ts` (fixture
 `1080-class-identity-in-loop`, v98/v99; failed before with `methods true`,
-`statics 2,2,2 true`).
+`statics 2,2,2 true`). The gen2-1214 random generator found the same bug
+independently (fixture `1131-class-created-in-loop`, static counter per
+iteration, failed with `4,4,4,true`); it passes on this implementation
+unchanged (`gen2-1214-class-created-in-loop.test.ts`).
 
 **review-1110: the cycle test covers exceptional edges and generator
 resumes.** "Can execute twice" was decided on the normal CFG only, which
