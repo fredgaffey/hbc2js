@@ -1,3 +1,4 @@
+// Note: the R4b (member-key name) half is pinned by pending/1154-r4b-member-key-name.
 // hunt10-1214: a function the source leaves anonymous (`.name === ""`: an
 // assignment to a member, a call argument, an array element, a comma operand)
 // must stay anonymous. The emitter prints it as `function _fnN` (`.name`
