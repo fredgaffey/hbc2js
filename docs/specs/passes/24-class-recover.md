@@ -1225,3 +1225,33 @@ refusals 32 -> 22, `group-interrupted` stays 36; all 74 builds that print a
 class still match expected.txt under the v99 VM. rn-template is v94 (section 1.8): 0 before and after. Fixture
 800-class-in-helper-recover, `tests/gate/passes/class-recover-helper.test.ts`
 (shape at v98/v99, T2 under the Hermes VM with passes none and on).
+
+## 11. The `<ctor>.prototype` store is not a head (2026-12-13)
+
+The brief was to classify the 36 `group-interrupted` refusals over the v98/v99
+construct builds by what interrupts the group (a computed key, a static
+initializer, a private-name creation, a hoisted statement) and lift the largest
+sound class. They were all one thing, and none was a real interruption. Every
+one of them came from the derived-site link check (`site.derived` without both
+`Object.setPrototypeOf` links), on a class that the same run had already
+recovered (fixtures 33, 78, 80, 81, 88, 91, 93, 111, 332, 343: no
+`setPrototypeOf` survives in any of them). The class-creation instruction
+writes two registers, so two stores carry its origin: the constructor binding
+(`r6 = _fn3`, the head) and the `r5 = r6.prototype` store after it, which the
+rewrite keeps because later statements may read it. The matcher took any
+simple store stamped with a class site as a candidate head. On the next
+fixed-point round the real head was `class` and was skipped, so the prototype
+store was read as a head and refused: `group-interrupted` for a derived site,
+because its link pair had already been consumed. Now only the first store
+stamped with a site counts as its head; later ones are skipped silently (R-C0).
+That is sound, because a skipped candidate builds nothing. When the real head
+is refused, it has already reported at the same offset. Over the v98/v99
+construct builds (old fixtures; fixture 830 adds 8 heads, 4 of them
+`extends`), `= class` heads stay at 118 and `extends` at 52. `group-interrupted`
+drops from 36 to 0, and `no-members` stays at 22. Those 22 are real
+refusals on classes that stay unrecovered, outside this item: for example,
+fixture 67's static-only `Base`/`Super` stay `function` + `defineProperty`.
+R-C3 has no measured site left in the construct corpus. Fixture
+830-class-prototype-store-not-a-head, `tests/gate/passes/class-recover-prototype-head.test.ts`
+(no class-recover refusal on 830, none `group-interrupted` on 33/78, T2 under
+the Hermes VM with passes none and on).
