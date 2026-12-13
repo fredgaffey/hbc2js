@@ -169,7 +169,7 @@ const FRESH_OBJECT_INIT = /^(PutOwnBySlotIdx\w*|PutNewOwnById\w*|PutNewOwnNEById
  * `SelectObject` have no JS expression form on their own, so §4's
  * one-instruction-one-statement model does not apply to them.
  */
-export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase?: number): BlockPlan {
+export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase?: number, strings?: { get(index: number): string }): BlockPlan {
   const consumed = new Set<number>();
   const thisSlotMovs = new Map<number, number>();
   const newSites = new Map<number, NewSite>();
@@ -241,6 +241,34 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
     const localConstruct = localIndexOf.get(construct.offset);
     const localSelect = localIndexOf.get(sel.offset);
     if (localCreate !== undefined) consumed.add(localCreate);
+    // rtres-1213 (fixture 760): `CreateThis` takes `callee.prototype` from a
+    // `GetById rP, callee, "prototype"` hermesc emits immediately before it;
+    // the `new` re-reads it itself, so printing the read too made the
+    // recompile (and a Proxy's `get` trap) see it twice. Fold it into the
+    // `new` when it is that adjacent read in this block, nothing but
+    // frame-local work separates `CreateThis` from the `Construct` (so the
+    // read keeps its place relative to every observable step), and `rP` is
+    // dead after `CreateThis` (overwritten before any read).
+    if (localCreate !== undefined && localConstruct !== undefined && strings !== undefined && all[createIdx]!.name === "CreateThis" && createIdx > 0) {
+      const get = all[createIdx - 1]!;
+      const protoReg = V(all[createIdx]!, 1);
+      const localGet = localIndexOf.get(get.offset);
+      if (localGet !== undefined && GETBYID.test(get.name) && !get.name.startsWith("Try") && V(get, 0) === protoReg && V(get, 1) === calleeReg && strings.get(V(get, 3)) === "prototype" && protoReg !== calleeReg) {
+        let quiet = true;
+        let dead = V(all[createIdx]!, 0) === protoReg;
+        for (let j = createIdx + 1; j <= constructIdx && quiet; j++) {
+          const c = all[j]!;
+          if (j < constructIdx && !(FRAME_LOCAL.test(c.name) || BINDING_READ.test(c.name))) quiet = false;
+          if (j < constructIdx && writtenRegisters(c).includes(calleeReg)) quiet = false;
+          if (!dead) {
+            const w = writtenRegisters(c);
+            if (c.operands.some((o, k) => o.role === "reg" && o.value === protoReg && !(k === 0 && w.includes(protoReg)))) quiet = false;
+            else if (w.includes(protoReg)) dead = true;
+          }
+        }
+        if (quiet && dead) consumed.add(localGet);
+      }
+    }
     // The `new` is emitted at the *Construct*, not at the SelectObject: the two
     // are not always adjacent, and an instruction between them can overwrite the
     // callee register (07-for-of-iterable v99 emits `NewArray r2, 0` between

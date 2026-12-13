@@ -532,6 +532,18 @@ instructions (plus the `Mov` and, at v≤96, the `GetByIdShort … "prototype"`
 whose only use is the `CreateThis`). Do not emit anything for the individual
 opcodes.
 
+**The prototype read (rtres-1213, fixture 760).** Until 2026-12-13 the
+`GetById rP, rC, "prototype"` was not consumed: the `new` printed fine but the
+read stayed a statement (`rC.prototype;`), so a recompile read it twice. That
+was the largest passes-on round-trip bucket on rn-template-0.72
+(`diff:CreateThis/GetById`, 187 functions), and a `Proxy` constructor's `get`
+trap observed the extra read. `planBlock` now consumes it when it is the
+instruction immediately before `CreateThis` in the same block, `rP` is dead
+after `CreateThis` (overwritten before any read), and only frame-local
+instructions sit between `CreateThis` and the `Construct`. Then the `new`'s
+own read occurs at the same point relative to every observable step;
+otherwise the read stays a statement.
+
 **Fallbacks, both loud.** A `CreateThis`/`CreateThisForNew` or `SelectObject`
 reached **outside** a recognised triple is `E_EMIT_UNSUPPORTED` naming the opcode
 and offset (EM-05) — not a crash, and not a silent skip. A bare `Construct` with
