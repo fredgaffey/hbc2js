@@ -3768,6 +3768,16 @@ export function walkFrame(stmts: readonly Stmt[], visit: FrameVisitor): void {
 /** An ASCII IdentifierName: printable as a bare key and after a dot. */
 const NAME_ONLY_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+/** The emitter's own name classes (copy of fn-naming's
+ *  `EMITTER_NAME_CLASS_RE`, D12a): a name-only key spelling one is quoted
+ *  (`{"r0": f}["r0"]`, hunto-1214), so it never prints in an identifier
+ *  position a text scanner or a later rename could read as the emitter's
+ *  own register, label, env slot or scratch name. */
+const NAME_ONLY_EMITTER_RE = /^(_fn\d+|_e\d+_\d+|r\d+(_\d+)?|__.*|_exc\d+|L\d+|__state\d+)$/;
+
+/** Printed bare (`{ raw: f }.raw`) rather than quoted. */
+const nameOnlyBare = (raw: string): boolean => NAME_ONLY_IDENT_RE.test(raw) && !NAME_ONLY_EMITTER_RE.test(raw);
+
 /** A double-quoted pure-ASCII literal for `s`: `\\\\`, `\\"`, and `\\uNNNN`
  *  for every other code unit outside 0x20-0x7e, lone surrogates included
  *  (`src/emit/names.ts` `quote` is not importable from a rung). */
@@ -3790,10 +3800,11 @@ function nameOnlyUnquote(text: string): string | null {
 }
 
 /** `{ raw: <fn> }.raw`; a `raw` that is not an ASCII IdentifierName
- *  (`a-b`, `01`, a lone surrogate) is quoted: `{ "a-b": <fn> }["a-b"]`.
+ *  (`a-b`, `01`, a lone surrogate) or spells an emitter name class (`r0`,
+ *  `L2`, `_e1_0`, `__x`) is quoted: `{ "a-b": <fn> }["a-b"]`.
  *  NamedEvaluation gives `.name` the key's string value either way. */
 export function nameOnlyExpr(raw: string, fn: Expr & { readonly k: "func" }): Expr {
-  const bare = NAME_ONLY_IDENT_RE.test(raw);
+  const bare = nameOnlyBare(raw);
   const text = bare ? raw : nameOnlyQuote(raw);
   return {
     k: "member",
@@ -3814,7 +3825,7 @@ export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Ex
   if (p.value.k !== "func" || p.value.name !== null || p.value.sameFrame === true) return null;
   if (!e.computed) return NAME_ONLY_IDENT_RE.test(p.key) ? { raw: p.key, fn: p.value } : null;
   const raw = nameOnlyUnquote(p.key);
-  if (raw === null || NAME_ONLY_IDENT_RE.test(raw) || nameOnlyQuote(raw) !== p.key) return null;
+  if (raw === null || nameOnlyBare(raw) || nameOnlyQuote(raw) !== p.key) return null;
   return { raw, fn: p.value };
 }
 

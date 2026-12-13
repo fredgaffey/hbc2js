@@ -21,7 +21,7 @@
 // class's checker obligation.
 import type { Expr, Stmt } from "../ast.ts";
 import { freeNames, identUses, mapStmts, nameOnlyExpr, printProgram, unwrapNameOnly, walk } from "../ast.ts";
-import { EMITTER_NAME_CLASS_RE, FN_RE } from "./match.ts";
+import { FN_RE } from "./match.ts";
 
 /** One name-only site: `_fnN` (`from`) gets `.name` `raw`. */
 export interface NameOnlySite {
@@ -42,11 +42,17 @@ export type NameOnlyRefusal =
  *  huntm-1214) -- never `__proto__` (a `__proto__: v` literal property sets
  *  the prototype instead of defining a property), never a Hermes internal
  *  name (`?anon_0_...`, a generator's inner function: not source-visible,
- *  and other rungs match that function by its `_fnN` shape). */
+ *  and other rungs match that function by its `_fnN` shape). An emitter
+ *  name class (`r0`, `L2`, `_e1_0`, `__x`, ...) is fine: `nameOnlyExpr`
+ *  quotes it, so it prints only inside string literals (hunto-1214) --
+ *  except `_fnN`, which stays refused: `src/split/index.ts`
+ *  `scanFnIdentifiers` scans the printed text for `_fn\d+` outside
+ *  comments but not outside strings, and would pull function N into the
+ *  module file. */
 export function nameOnlyKeyOk(raw: string): NameOnlyRefusal | null {
   if (raw === "" || raw.startsWith("?")) return "unsafe-identifier";
   if (raw === "__proto__") return "proto-key";
-  if (EMITTER_NAME_CLASS_RE.test(raw)) return "emitter-name-class";
+  if (FN_RE.test(raw)) return "emitter-name-class";
   return null;
 }
 

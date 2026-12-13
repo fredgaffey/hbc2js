@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
-import { printProgram } from "../../../src/passes/ast.ts";
+import { printProgram, unwrapNameOnly } from "../../../src/passes/ast.ts";
 import { nameOnlyCheck, nameOnlyRefusal, nameOnlyRewrite } from "../../../src/passes/fn-naming/name-only.ts";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
@@ -104,7 +104,7 @@ test("fix-closure-identity-2 name-only: the checker refuses what the class never
 // 880 (fnfree-1213) and 931 (triage-1213 note 1, the BUGS.md
 // captures-free-name row): with the class wired into match/check, every
 // `.name` prints the source name and the output equals expected.txt.
-for (const fixture of ["880-fn-name-reads-own-global", "931-fn-name-captures-free-name", "1260-fn-name-non-identifier-key"]) {
+for (const fixture of ["880-fn-name-reads-own-global", "931-fn-name-captures-free-name", "1260-fn-name-non-identifier-key", "1261-fn-name-emitter-class"]) {
   test(`fix-closure-identity-2 / bugs-triage-1213 note 1: a function named after a binding its body reads keeps its name (${fixture})`, () => {
     const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);
     const expected = readFileSync(join(dir, "expected.txt"), "utf8");
@@ -138,4 +138,35 @@ test("huntm-1214 name-only: a non-IdentifierName key is quoted and keeps the exa
   // Still refused: the `__proto__` key, an emitter name class.
   assert.equal(nameOnlyRefusal(before, { from: "_fn5", raw: "__proto__" }), "proto-key");
   assert.equal(nameOnlyRefusal(before, { from: "_fn5", raw: "_fn9" }), "emitter-name-class");
+});
+
+// hunto-1214 (fixture 1261): a bytecode name spelling one of the emitter's
+// own name classes (a register, label, env slot, catch binding, dispatch or
+// scratch name) was refused (`emitter-name-class`) and kept `.name` `_fnN`.
+// It now takes the name-only class through a quoted key, so the name only
+// ever prints inside a string literal: `{"r0": function () {}}["r0"]`.
+// `_fnN` stays refused: the split module's `scanFnIdentifiers` reads
+// `_fn\d+` anywhere outside comments, string literals included.
+test("hunto-1214 name-only: an emitter-name-class key is quoted and keeps the exact .name; _fnN stays refused", () => {
+  for (const raw of ["r0", "r3_1", "L2", "_e1_0", "_exc0", "__state0", "__x", "__proto__x", "__"]) {
+    const before: readonly Stmt[] = [exprStmt(call(id("g"), [fnExpr("_fn5", [], [ret(lit("1"))])]))];
+    const sites = [{ from: "_fn5", raw }];
+    assert.equal(nameOnlyRefusal(before, sites[0]!), null, raw);
+    const after = nameOnlyRewrite(before, sites);
+    const text = printProgram(after);
+    assert.ok(text.includes(`{"${raw}": function () {`) && text.includes(`}}["${raw}"]`), text);
+    // No identifier-position occurrence: every occurrence is quoted.
+    assert.equal(text.split(raw).length - 1, text.split(`"${raw}"`).length - 1, text);
+    assert.deepEqual(nameOnlyCheck(before, after, sites), { ok: true }, raw);
+    const got: unknown[] = [];
+    runInNewContext(`(function () {\n${text}\n})();`, { g: (f: () => unknown) => got.push(f.name, f()) });
+    assert.deepEqual(got, [raw, 1], raw);
+    const arg = after[0]!.k === "expr" && after[0]!.expr.k === "call" ? after[0]!.expr.args[0]! : null;
+    assert.equal(arg === null ? null : unwrapNameOnly(arg)?.raw, raw);
+  }
+  const before: readonly Stmt[] = [exprStmt(call(id("g"), [fnExpr("_fn5", [], [])]))];
+  for (const raw of ["_fn0", "_fn9", "_fn123"]) assert.equal(nameOnlyRefusal(before, { from: "_fn5", raw }), "emitter-name-class", raw);
+  assert.equal(nameOnlyRefusal(before, { from: "_fn5", raw: "__proto__" }), "proto-key");
+  // An ordinary IdentifierName still prints bare.
+  assert.match(printProgram(nameOnlyRewrite(before, [{ from: "_fn5", raw: "rx" }])), /\{rx: function \(\) \{\s*\}\}\.rx/);
 });
