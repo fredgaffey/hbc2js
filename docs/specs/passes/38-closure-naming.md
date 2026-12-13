@@ -2,7 +2,8 @@
 
 Stage B, catalogue R5 (its cross-function part; spec 07 owns registers only).
 Code: `src/analysis/closure-slots.ts` (module half, `ModuleView.closureSlotNames`)
-and `src/passes/closure-naming/` (owner-body half). Fixtures `860-closure-naming-decl-alias` (v1) and `910`-`912` (v2),
+and `src/passes/closure-naming/` (owner-body half). Fixtures `860-closure-naming-decl-alias` (v1), `910`-`912` (v2), `970` (section 7
+inner name) and `1021` (R-CN7),
 tests `tests/gate/passes/closure-naming.test.ts` and `closure-naming-v2.test.ts`.
 (Numbered 38: 36 is the string-array-decode spec.)
 
@@ -90,13 +91,13 @@ declaration; every rung that matches `_eD_S` spellings -- super-call R-SC1,
 babel-async, call-shape(-late)'s this-free slots -- has run), `before:
 [var-naming]` (the owner's var-naming then sees `N` as taken).
 
-## 4. Left for v3
+## 4. Not covered (after v3)
 
 - Owners where the slot's `var` hoisting stores `undefined` first (v84/v94
   store twice; the module half refuses, R-CN1).
 - var-naming's invented names lifted to slots (spec 07's evidence is
   per-register).
-- No rn-template re-measurement yet (low-compute lane): the §2 row is v1's.
+- The §2 census row is still v1's; the round-trip effect is measured in section 7.
 
 ## 5. v2: the escape rule (2026-12-13)
 
@@ -145,11 +146,14 @@ slot refuses).
 
 ## 6. v3: the function-expression store (2026-12-13, land2-1213)
 
-Since clospos-1213 (spec 05, ROUNDTRIP-RESIDUAL cause E) a closure created
-outside its host's entry block is printed as a function expression at its
-creation site, so the store reaches this pass as `V = function NAME(...) {...};
-slot = V;` (V a register; var-naming later folds it into `let V = ...`) or as
-`slot = function NAME(...) {...};`, with no hoisted declaration. Choice: keep
+clospos-1213 (print a closure created outside its host's entry block as an
+expression at its site, ROUNDTRIP-RESIDUAL cause E) landed in land2-1213 and
+was reverted the same day (d7606eb7); cause E is open
+(`rtclass-1213-residual.test.ts`, todo). v3 still accepts a function-expression
+store, `V = function NAME(...) {...}; slot = V;` (V a register; var-naming
+later folds it into `let V = ...`) or `slot = function NAME(...) {...};`,
+wherever the emitter still prints one (a closure created more than once per
+activation, spec 27 section 12), with no hoisted declaration. Choice: keep
 the expression where it is created and rename the slot to NAME there: the
 slot's `let` becomes `let NAME`, the store becomes `NAME = function (...)
 {...};` at the same site, and V (its `let` entry and its definition) goes.
@@ -159,9 +163,10 @@ NAME by NamedEvaluation, so dropping it is exact; when the body refers to
 NAME it keeps its own binding. Extra conditions on top of section 3 and the
 section 5 escape rule: V is mentioned nowhere else in the owner frame
 (`alias-store`), and NAME occurs nowhere in the owner body outside that
-function expression and is not a parameter (`nested-occurrence`). Rejected:
-narrowing clospos to hoist again when the slot is once-stored, which would
-put back the round-trip `CreateClosure` move that clospos removed. Pinned by
+function expression and is not a parameter (`nested-occurrence`). (History:
+narrowing clospos to hoist again when the slot was once-stored was rejected,
+as it would have put back the round-trip `CreateClosure` move; clospos is
+since reverted.) Pinned by
 the v3 unit tests in `tests/gate/passes/closure-naming.test.ts` and by
 fixtures 910/912 (`closure-naming-v2.test.ts`).
 
@@ -184,8 +189,9 @@ the copy (`owner-binding`). No declaration form preserves the order, so
 readability yields here. Pinned by "a rename never costs round-trip identity"
 in `tests/gate/passes/closure-naming.test.ts` (fixtures 860/910/912, every
 version: each function exact with closure-naming skipped is exact with it
-on). rn-template passes-on: 2849 IDENTICAL (2850 with closure-naming off; the
-one left was module 289 fn#2989, fixed below).
+on). rn-template passes-on: 2849 IDENTICAL when measured with clospos in the tree
+(2850 with closure-naming off; the one left was module 289 fn#2989, fixed
+below); 2821 after its revert (d0b7f861, `docs/e2e/roundtrip-baseline.json`).
 
 The inner name of the stored function is kept only when the function itself
 reads NAME as an identifier (`identIn`, exact over the tree). Module 289

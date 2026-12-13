@@ -1,0 +1,104 @@
+; hbc2js disassembly of 1200-new-select-object-null-proto/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=7 strings=21 globalCodeIndex=0
+function #0 "global"  params=1 frame=9 env=0 flags=strict,dbg  @0x000001c0 size=33
+  0000  DeclareGlobalVar     s16 "run"
+  0005  CreateEnvironment    r0
+  0007  CreateClosure        r1, r0, f1 "run"
+  000c  GetGlobalObject      r0
+  000e  PutById              r0, r1, #c1, s16 "run"
+  0014  GetByIdShort         r1, r0, #c1, s16 "run"
+  0019  LoadConstUndefined   r0
+  001b  Call1                r0, r1, r0
+  001f  Ret                  r0
+
+function #1 "run"  params=1 frame=22 env=1 flags=strict,dbg  @0x000001e1 size=287
+  0000  CreateEnvironment    r5
+  0002  CreateClosure        r4, r5, f2 "Ret"
+  0007  CreateClosure        r0, r5, f3 "Proto"
+  000c  CreateClosure        r3, r5, f4 "Fn"
+  0011  CreateClosure        r1, r5, f6 "Prim"
+  0016  GetGlobalObject      r2
+  0018  TryGetById           r8, r2, #c1, s17 "Object"
+  001e  GetByIdShort         r6, r8, #c2, s18 "create"
+  0023  LoadConstNull        r7
+  0025  Call2                r10, r6, r8, r7
+  002a  StoreToEnvironment   r5, 0, r10
+  002e  LoadConstString      r5, s8 "bare"
+  0032  PutById              r10, r5, #c1, s14 "tag"
+  0038  TryGetById           r6, r2, #c1, s17 "Object"
+  003e  GetByIdShort         r5, r6, #c2, s18 "create"
+  0043  Call2                r9, r5, r6, r7
+  0048  LoadConstString      r5, s1 "nullproto"
+  004c  PutById              r9, r5, #c2, s19 "kind"
+  0052  PutById              r0, r9, #c3, s12 "prototype"
+  0058  GetByIdShort         r5, r4, #c3, s12 "prototype"
+  005d  CreateThis           r5, r5, r4
+  0061  Mov                  r15, r5
+  0064  Construct            r4, r4, 1
+  0068  SelectObject         r4, r5, r4
+  006c  GetByIdShort         r5, r0, #c3, s12 "prototype"
+  0071  CreateThis           r5, r5, r0
+  0075  Mov                  r15, r5
+  0078  Construct            r0, r0, 1
+  007c  SelectObject         r5, r5, r0
+  0080  TryGetById           r8, r2, #c4, s20 "print"
+  0086  GetByIdShort         r7, r4, #c5, s14 "tag"
+  008b  LoadConstUndefined   r0
+  008d  LoadConstString      r6, s9 "ret"
+  0091  StrictEq             r4, r4, r10
+  0095  Call4                r4, r8, r0, r6, r4, r7
+  009c  TryGetById           r8, r2, #c4, s20 "print"
+  00a2  TryGetById           r6, r2, #c1, s17 "Object"
+  00a8  GetByIdShort         r4, r6, #c6, s13 "getPrototypeOf"
+  00ad  Call2                r4, r4, r6, r5
+  00b2  GetByIdShort         r12, r5, #c7, s19 "kind"
+  00b7  GetByIdShort         r11, r5, #c8, s15 "a"
+  00bc  LoadConstString      r14, s2 "proto"
+  00c0  StrictEq             r13, r4, r9
+  00c4  LoadConstUndefined   r15
+  00c6  Call                 r4, r8, 5
+  00ca  GetByIdShort         r4, r3, #c3, s12 "prototype"
+  00cf  CreateThis           r4, r4, r3
+  00d3  Mov                  r15, r4
+  00d6  Construct            r3, r3, 1
+  00da  SelectObject         r3, r4, r3
+  00de  TryGetById           r6, r2, #c4, s20 "print"
+  00e4  Call1                r5, r3, r0
+  00e8  LoadConstString      r4, s5 "fn"
+  00ec  TypeOf               r3, r3
+  00ef  Call4                r3, r6, r0, r4, r3, r5
+  00f6  TryGetById           r3, r2, #c4, s20 "print"
+  00fc  GetByIdShort         r2, r1, #c3, s12 "prototype"
+  0101  CreateThis           r2, r2, r1
+  0105  Mov                  r15, r2
+  0108  Construct            r1, r1, 1
+  010c  SelectObject         r1, r2, r1
+  0110  LoadConstString      r2, s11 "prim"
+  0114  TypeOf               r1, r1
+  0117  Call3                r1, r3, r0, r2, r1
+  011d  Ret                  r0
+
+function #2 "Ret"  params=1 frame=1 env=0 flags=strict  @0x00000300 size=9
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  Ret                  r0
+
+function #3 "Proto"  params=1 frame=2 env=0 flags=strict,dbg  @0x00000309 size=16
+  0000  LoadConstUInt8       r1, 1
+  0003  LoadParam            r0, 0
+  0006  PutById              r0, r1, #c1, s15 "a"
+  000c  LoadConstUndefined   r0
+  000e  Ret                  r0
+
+function #4 "Fn"  params=1 frame=1 env=0 flags=strict  @0x00000319 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r0, r0, f5 "inner"
+  0007  Ret                  r0
+
+function #5 "inner"  params=1 frame=1 env=0 flags=strict  @0x00000322 size=6
+  0000  LoadConstString      r0, s5 "fn"
+  0004  Ret                  r0
+
+function #6 "Prim"  params=1 frame=1 env=0 flags=strict  @0x00000328 size=5
+  0000  LoadConstUInt8       r0, 7
+  0003  Ret                  r0

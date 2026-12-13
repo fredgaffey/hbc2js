@@ -1,0 +1,5 @@
+call 0|x1
+array 0|x1
+new 0|x1
+local m|y1 m|y1
+log next,next,next

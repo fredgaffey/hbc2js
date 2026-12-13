@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs after every checkout, including `git worktree add` (whoever creates the worktree:
+# a person, tools/wt-new.sh or an agent). Acts only on a brand-new worktree, which git
+# signals with the all-zero previous HEAD, and then links the main checkout's ignored
+# inputs into it. Never fails the checkout.
+# Enable once per clone:  git config core.hooksPath "$(git rev-parse --show-toplevel)/tools/git-hooks"
+[ "${1:-}" = "0000000000000000000000000000000000000000" ] || exit 0
+here="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+main="$(cd "$(dirname "$common")" && pwd)"
+hookdir="$(cd "$(dirname "$0")" && pwd)"
+# Prefer the wt-link.sh beside this hook, so worktrees of older branches (which lack the
+# script) are linked too.
+for s in "$hookdir/../wt-link.sh" "$main/tools/wt-link.sh" "$here/tools/wt-link.sh"; do
+  [ -x "$s" ] && { "$s" "$here" || true; exit 0; }
+done
+exit 0
