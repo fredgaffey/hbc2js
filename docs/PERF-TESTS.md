@@ -219,6 +219,22 @@ walking the whole function from the top for every (def, use) pair -> skips
 subtrees that cannot change the flag (`quietSubtrees`). All byte-identical on
 rn-template and react-navigation-example.
 
+The driver's whole-function guard still re-printed the whole function after
+every pass that fired on it, and on rn-template's large module-root function
+that print was ~0.9 s of the ~1.9 s the guard cost (the rest is `vm.Script`).
+`parses` now prints through `printParseCheckSource` (`src/emit/print.ts`),
+which reuses each statement's printed lines keyed by (statement identity,
+depth): statements are immutable and `spliceList` keeps every untouched
+sibling's identity, so only the spine down to the changed list is re-printed.
+The memo is live only inside that call, where printing is "plain" (no `--jsx`,
+no line-map/range hooks, two-space indent) and a statement's lines are a pure
+function of (statement, depth); `printProgram` switches it off. The text handed
+to `vm.Script` is byte-identical, so every verdict is unchanged
+(`tests/gate/passes/parse-guard-memo.test.ts`). Re-parsing only the changed
+statement was rejected: `let` redeclarations, label targets and directive
+strictness are not local to one statement, and an exact-text verdict cache
+was not pursued because a fired pass changes the text.
+
 ## Running a subset: `npm test -- <paths>`
 
 `npm test` runs `tools/run-tests.mjs`. With no arguments it is the full gate
