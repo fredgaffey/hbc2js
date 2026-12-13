@@ -82,3 +82,31 @@ test("bootflake-1213: a run that times out once and completes on the retry is co
     assert.equal(cmp.verdict, TRACE_VERDICT.EQUIVALENT, cmp.why);
   });
 });
+
+// bootprefix-1213: a killed run can only lose records at its END, so a
+// mismatch inside the common prefix is a sound DIVERGENT; only a clean prefix
+// with a killed side stays INCONCLUSIVE (environment).
+test("bootprefix-1213: a killed run whose early records already differ is DIVERGENT (and says a side was killed)", () => {
+  withStubs((_dir, stub) => {
+    const full = stub("full.sh", printAll(FULL));
+    const killed = stub("killed.sh", `${printAll([OUT("DIFFERENT")])}\nkill -9 $$`);
+    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
+    const b = bootTrace("", { vm: killed, timeoutMs: 15000 });
+    assert.match(b.incomplete ?? "", /SIGKILL/);
+    const cmp = compareBootTraces(a, b);
+    assert.equal(cmp.verdict, TRACE_VERDICT.DIVERGENT, cmp.why);
+    assert.match(cmp.why, /killed/);
+  });
+});
+
+test("bootprefix-1213: a killed run with a matching prefix stays INCONCLUSIVE (environment)", () => {
+  withStubs((_dir, stub) => {
+    const full = stub("full.sh", printAll(FULL));
+    const killed = stub("killed.sh", `${printAll([OUT("boot")])}\nkill -9 $$`);
+    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
+    const b = bootTrace("", { vm: killed, timeoutMs: 15000 });
+    const cmp = compareBootTraces(a, b);
+    assert.equal(cmp.verdict, TRACE_VERDICT.INCONCLUSIVE, cmp.why);
+    assert.match(cmp.why, /environment/);
+  });
+});

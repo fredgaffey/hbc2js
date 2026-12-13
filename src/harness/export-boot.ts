@@ -349,6 +349,16 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
     // The export's own code does not compile to bytecode: a real failure.
     return { ...common, verdict: "DIVERGENT", divergence: { index: 0, a: null, b: null, exportThrow: b.why }, reason: b.why };
   }
+  if (b.incomplete != null) {
+    // bootprefix-1213: a kill only loses records at the END, so a mismatch
+    // inside the common prefix of the projections is still a sound DIVERGENT.
+    let k = 0;
+    while (k < pa.length && k < pb.length && pa[k] === pb[k]) k++;
+    if (k < pa.length && k < pb.length) {
+      const divergence = { index: k, a: pa[k] ?? null, b: pb[k] ?? null };
+      return { ...common, verdict: "DIVERGENT", divergence, reason: `first boot-projection mismatch at entry ${k}: original ${divergence.a}, export ${divergence.b} (the export's run was killed: ${b.incomplete}; the mismatch is inside the common prefix, which a kill cannot change)` };
+    }
+  }
   if (b.incomplete != null) return { ...inconclusive(`environment: the export's boot run did not finish: ${b.incomplete}`, pb), exportExec };
   if (!b.ran) return { ...inconclusive(`the export side produced no boot trace: ${errText(b)}`, pb), exportExec };
 
