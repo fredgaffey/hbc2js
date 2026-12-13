@@ -18,6 +18,7 @@
 // Every rule is a pure function of the list; `check.ts` re-derives the
 // result's meaning independently (per-value path execution) and never calls
 // into this file.
+import { childLists, escapingBareBreaks, labelUses } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import { identUses, isRegisterName, stmtLists } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
@@ -43,37 +44,14 @@ function endsAbrupt(b: readonly Stmt[]): boolean {
   if (s.k === "if") return endsAbrupt(s.then) && endsAbrupt(s.else);
   if (s.k === "switch") {
     const last = s.cases[s.cases.length - 1];
-    return s.cases.some((c) => c.test === null) && last !== undefined && endsAbrupt(last.body) && s.cases.every((c) => countBreaks(c.body, null) === 0);
+    return s.cases.some((c) => c.test === null) && last !== undefined && endsAbrupt(last.body) && s.cases.every((c) => escapingBareBreaks(c.body) === 0);
   }
   return false;
 }
 const BRK: Stmt = { k: "break", label: null };
 
-/** Child statement lists of `s` (nested functions excluded), and whether a
- *  bare `break` inside them is captured by `s` itself. */
-export function childLists(s: Stmt): { lists: readonly (readonly Stmt[])[]; capturesBreak: boolean } {
-  switch (s.k) {
-    case "if": return { lists: [s.then, s.else], capturesBreak: false };
-    case "labeled": return { lists: [s.body], capturesBreak: false };
-    case "while": case "do-while": case "for": case "for-in": case "for-of": return { lists: [s.body], capturesBreak: true };
-    case "switch": return { lists: s.cases.map((c) => c.body), capturesBreak: true };
-    case "try": return { lists: [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])], capturesBreak: false };
-    default: return { lists: [], capturesBreak: false };
-  }
-}
-
-/** Number of `break label` (label null: only breaks not captured by a nested
- *  loop/switch) inside `stmts`. */
-export function countBreaks(stmts: readonly Stmt[], label: string | null): number {
-  let n = 0;
-  for (const s of stmts) {
-    if (s.k === "break" && s.label === label) n++;
-    const { lists, capturesBreak } = childLists(s);
-    if (label === null && capturesBreak) continue;
-    for (const l of lists) n += countBreaks(l, label);
-  }
-  return n;
-}
+/** Child statement lists (stmt-shape); `iife` stays opaque here (pre-stmt-shape rule). */
+const kids = (s: Stmt): readonly (readonly Stmt[])[] => (s.k === "iife" ? [] : childLists(s));
 
 function declaredNames(stmts: readonly Stmt[]): string[] | null {
   const out: string[] = [];
@@ -150,7 +128,7 @@ function reaching(l: readonly Stmt[], k: number, t: string): Stmt[] | "entry" | 
       return identUses([{ k: "expr", expr: s.expr.value }], t).reads > 0 ? null : [s];
     }
     if (u.writes === 0) {
-      if (s.k !== "labeled" || countBreaks([s], s.label) === 0) continue;
+      if (s.k !== "labeled" || labelUses([s], s.label).breaks === 0) continue;
     }
     if (s.k !== "labeled") return null;
     // into the block: its normal end and every `break label` that reaches here
@@ -164,7 +142,7 @@ function reaching(l: readonly Stmt[], k: number, t: string): Stmt[] | "entry" | 
     if (!endsAbrupt(s.body) && !add(reaching(s.body, s.body.length, t), true)) return null;
     const walk = (m: readonly Stmt[], path: Path): boolean => m.every((x, q) => {
       if (x.k === "break" && x.label === s.label && !add(climb(path, m, q, t), true)) return false;
-      return x.k === "func" || x.k === "classdecl" || childLists(x).lists.every((c) => walk(c, [...path, [m, q]]));
+      return x.k === "func" || x.k === "classdecl" || kids(x).every((c) => walk(c, [...path, [m, q]]));
     });
     if (!walk(s.body, [])) return null;
     if (!entry) return defs;
@@ -238,7 +216,7 @@ function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stm
       // "entry": the function start, where `t` holds no store of ours
       if (defs !== "entry" && defs.some((d) => (store === undefined ? d.k === "expr" && d.expr.k === "assign" && d.expr.value.k === "lit" : d === store))) return false;
     }
-    return childLists(s).lists.every((c) => visit(c, [...path, [l, k]]));
+    return kids(s).every((c) => visit(c, [...path, [l, k]]));
   });
   if (!visit(fnBody, [])) return false;
   return true;
@@ -382,8 +360,8 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
   if (d === null || (links.length < minLinks && joined === null)) return null;
   // A bare `break` inside an arm (or the default) would be captured by the
   // new switch.
-  for (const l of links) if (countBreaks(l.body, null) > 0) return null;
-  if (countBreaks(dflt, null) > 0) return null;
+  for (const l of links) if (escapingBareBreaks(l.body) > 0) return null;
+  if (escapingBareBreaks(dflt) > 0) return null;
   if (!spine) {
     // the list tail moves into `default:`: its declarations must not be seen
     // from before it.
@@ -410,7 +388,7 @@ function underTry(fnBody: readonly Stmt[], list: readonly Stmt[]): boolean {
     if (l === list) return inTry;
     for (const s of l) {
       if (s.k === "func" || s.k === "classdecl") continue;
-      for (const k of childLists(s).lists) { const r = walk(k, inTry || s.k === "try"); if (r !== null) return r; }
+      for (const k of kids(s)) { const r = walk(k, inTry || s.k === "try"); if (r !== null) return r; }
     }
     return null;
   };
@@ -418,7 +396,7 @@ function underTry(fnBody: readonly Stmt[], list: readonly Stmt[]): boolean {
 }
 
 function hasJump(stmts: readonly Stmt[]): boolean {
-  return stmts.some((s) => s.k === "break" || s.k === "continue" || (s.k !== "func" && s.k !== "classdecl" && childLists(s).lists.some(hasJump)));
+  return stmts.some((s) => s.k === "break" || s.k === "continue" || (s.k !== "func" && s.k !== "classdecl" && kids(s).some(hasJump)));
 }
 
 /** `body[p]` is a literal store `t = K` to an uncaptured register (not `d`)
@@ -497,12 +475,12 @@ function flattenAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): {
       const t = c.body[c.body.length - 1];
       const brk = t !== undefined && t.k === "break" && t.label === null;
       const inside = brk ? c.body.slice(0, -1) : c.body;
-      if (countBreaks(inside, null) > 0) return null;
+      if (escapingBareBreaks(inside) > 0) return null;
       if (brk || (!endsAbrupt(c.body) && k === icases.length - 1)) { icases[k] = { test: c.test, body: [...inside, ...tail] }; n++; }
     }
     if (n * tail.length > MAX_TAIL + 2) return null;
     if (J === null && rest.length > 0 && s.cases[s.cases.length - 1] !== last) return null;
-  } else if (icases.some((c) => countBreaks(c.body, null) > 0) && s.cases[s.cases.length - 1] !== last) return null;
+  } else if (icases.some((c) => escapingBareBreaks(c.body) > 0) && s.cases[s.cases.length - 1] !== last) return null;
   const sw: Stmt = { ...s, cases: [...s.cases.slice(0, -1), ...icases] };
   return { disc: d, repl: [...list.slice(0, i), sw, ...list.slice(i + 1)] };
 }
@@ -546,7 +524,7 @@ function labelAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { r
   const S2: Stmt = { ...S, cases };
   const nb = [...P, S2];
   const names = declaredNames(nb);
-  const unwrap = countBreaks(nb, L) === 0 && names !== null && names.length === 0;
+  const unwrap = labelUses(nb, L).breaks === 0 && names !== null && names.length === 0;
   const repl = unwrap ? [...list.slice(0, i), ...nb, ...T] : [...list.slice(0, i), { ...lab, body: nb }, ...T];
   return { rule: "C4", disc: d, repl };
 }
@@ -568,7 +546,7 @@ function dupMerge(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { 
   if (d === null) return null;
   const P = B.slice(0, m);
   const T = B.slice(m + 1, -1);
-  if (T.some((x) => x.k !== "expr") || countBreaks(P, L) > 0) return null;
+  if (T.some((x) => x.k !== "expr") || labelUses(P, L).breaks > 0) return null;
   const runs: SwitchCase[][] = [];
   let run: SwitchCase[] = [];
   for (const c of S.cases) { run.push(c); if (endsAbrupt(c.body)) { runs.push(run); run = []; } }
@@ -578,7 +556,7 @@ function dupMerge(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { 
   for (const c of S.cases) {
     const t = tail(c.body);
     const inner = t !== undefined && t.k === "break" && (t.label === L || t.label === null) ? c.body.slice(0, -1) : c.body;
-    if (countBreaks(inner, L) > 0 || countBreaks(inner, null) > 0) return null;
+    if (labelUses(inner, L).breaks > 0 || escapingBareBreaks(inner) > 0) return null;
   }
   const n = runs.filter(reachesT).length;
   if (n === 0 || n * T.length > MAX_TAIL) return null;
@@ -590,13 +568,13 @@ function dupMerge(list: readonly Stmt[], i: number, fnBody: readonly Stmt[]): { 
   }));
   const nb = [...P, { ...S, cases } as Stmt];
   const names = declaredNames(nb);
-  const repl = countBreaks(nb, L) === 0 && names !== null && names.length === 0 ? [...list.slice(0, i), ...nb, ...list.slice(i + 1)] : [...list.slice(0, i), { ...lab, body: nb }, ...list.slice(i + 1)];
+  const repl = labelUses(nb, L).breaks === 0 && names !== null && names.length === 0 ? [...list.slice(0, i), ...nb, ...list.slice(i + 1)] : [...list.slice(0, i), { ...lab, body: nb }, ...list.slice(i + 1)];
   return { rule: "C2", disc: d, repl };
 }
 
 function segmentMerge(list: readonly Stmt[], i: number, L: string, P: readonly Stmt[], S: SwitchStmt, T: readonly Stmt[], d: string): readonly Stmt[] | null {
   void d;
-  if (countBreaks(P, L) > 0 || countBreaks(T, null) > 0) return null;
+  if (labelUses(P, L).breaks > 0 || escapingBareBreaks(T) > 0) return null;
   const pn = declaredNames(P);
   const tn = declaredNames(T);
   if (pn === null || tn === null || pn.length > 0 || tn.length > 0) return null;
@@ -618,7 +596,7 @@ function segmentMerge(list: readonly Stmt[], i: number, L: string, P: readonly S
     const t = c.body[c.body.length - 1];
     const trailing = t !== undefined && t.k === "break" && (t.label === L || t.label === null) ? 1 : 0;
     const inner = trailing === 1 ? c.body.slice(0, -1) : c.body;
-    if (countBreaks(inner, L) > 0 || countBreaks(inner, null) > 0) return null;
+    if (labelUses(inner, L).breaks > 0 || escapingBareBreaks(inner) > 0) return null;
   }
   const strip = (r: SwitchCase[]): SwitchCase[] => r.map((c, k) => {
     const t = c.body[c.body.length - 1];
