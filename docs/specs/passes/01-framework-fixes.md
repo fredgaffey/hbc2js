@@ -78,10 +78,16 @@ by positive and negative samples in the same test. The table stores a
 non-allocating `each(s, onExpr, onList)` per kind (slot metadata is static
 per kind; `childSlots` adds the per-instance label and case test), so `walk`
 allocates nothing per statement; `stmt-shape-perf.test.ts` (load-gated)
-pins `walk`/`mapStmts` against an inline-switch reference walk. On a 5.76M
-statement synthetic tree the table walk still costs about 1.3x main's inline
-switch (209 vs 157 ms CPU) and `mapStmts` about 1.4x (closures in
-`mapParts`): a known follow-up if a profile ever shows it.
+pins `walk`/`mapStmts` against an inline-switch reference walk. Dispatching
+`walk`/`mapStmts` through the table cost about 1.3x/1.4x main on a 5.76M
+statement synthetic tree (megamorphic `each` dispatch; per-statement closures
+in `mapParts`), so those two hot paths keep main's hand-written per-kind
+switches (`assertNever` defaults), while the table stays the specification for
+everything else. `tests/gate/passes/stmt-shape-conformance.test.ts` locks them
+together over exhaustive samples (visit order equals `eachPart`'s, `mapStmts`
+equals `mapParts` with identity preserved, no `finalizer` key added); a new
+kind fails typecheck in the samples and in both switches. Timing of the
+restored switches is for the orchestrator to measure.
 ## 2. F2 — PL-06 readability rows
 
 `catalogue: []` fails the gate, and the readability rungs recognise no Hermes
