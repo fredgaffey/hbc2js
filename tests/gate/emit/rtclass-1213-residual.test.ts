@@ -45,6 +45,30 @@ test("rtclass-1213 cause B: a call with an impure callee and undefined `this` is
   assertRoundTrip("921-apply-impure-callee", ["run", "viaArg"], ALL, (w) => t.skip(w));
 });
 
-test("rtclass-1213 cause E: a closure rebinding the function's own name is created at its original position (fixture 922)", { todo: "fix not implemented: nested-closure declaration hoisting" }, (t) => {
+test("rtclass-1213 cause E: a closure rebinding the function's own name is created at its original position (fixture 922)", { todo: "cause E fixed (clospos-1213, see the next test); the function still differs elsewhere: v84 `let` TDZ ThrowIfEmpty, v94-v99 operand order inside the try" }, (t) => {
   assertRoundTrip("922-closure-expr-position", ["probe"], ALL, (w) => t.skip(w));
+});
+
+test("clospos-1213 cause E: the recompiled closure is created after the try, where the original created it (fixture 922)", (t) => {
+  const fixture = "922-closure-expr-position";
+  for (const v of ALL) {
+    const hc = findHermesc(v);
+    if (hc === null) return t.skip(`hermesc v${v} not available`);
+    const orig = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", fixture, `v${v}.hbc`)));
+    const out = decompile(orig, { moduleName: fixture, resolveV98Ambiguity: true }).code;
+    const c = compileWithHermesc(hc, out, "m.js");
+    assert.ok(c.ok, c.ok ? "" : c.error);
+    // The outer `probe` is the only function with a try; its last
+    // CreateClosure (the rebinding closure) follows the Catch in both.
+    const tail = (fns: readonly string[]): string => {
+      const f = fns.find((x) => x.includes("Catch") && x.includes('s#"push"'));
+      assert.ok(f !== undefined, `v${v}: no probe body`);
+      const lines = f.split("\n");
+      const catchAt = lines.findIndex((l) => l.includes("Catch"));
+      const lastClosure = lines.map((l, i) => (l.includes("CreateClosure") ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+      return lastClosure > catchAt ? "after" : "before";
+    };
+    assert.equal(tail(normaliseModule(parseHbc(orig), { strong: true })), "after", `v${v}: original`);
+    assert.equal(tail(normaliseModule(parseHbc(c.bytes), { strong: true })), "after", `v${v}: recompile creates the closure before the try`);
+  }
 });
