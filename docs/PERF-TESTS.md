@@ -207,6 +207,12 @@ built module-level analyses behind `ctx.module` (`src/analysis/this-free.ts`,
 `analysis:this-free` / `analysis:babel-async`; they run inside the pass that
 first asks, so their time is also in that pass's row.
 
+2026-12-14 (perffix/perffix2): closure-naming's per-candidate mention walk and
+`namesIn` copies, switch-chain's per-statement `identUses`, reg-split's per-name
+use walk and globalthis-dead-store's double `JSON.stringify` were each replaced
+with memoised per-body answers; byte-identical (cc94b1ae, 0a4ae5f0, 5562cb01,
+0b356ca6, df349ed8).
+
 What it found on 2026-11-30 (rn-template, main 5f517ae0 vs 26c0b89, ~+38 %
 CPU): `switch-chain` asking `identUses(fnBody, name)` (a whole-function walk)
 for every `if` test operand of every list -> memoised per body;

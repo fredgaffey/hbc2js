@@ -1395,7 +1395,7 @@ hoists name creations and inlines constructions into the frame (fixture 890),
 and no fixture measures the order as an invariant.
 
 **Tests.** Pure: `tests/gate/passes/classbase-1213-helpers.test.ts`.
-Acceptance, all `todo` ("needs compute lane") until the wiring lands:
+Acceptance (`todo` until classbase2-1213 wired it; live since):
 `tests/gate/passes/class-recover-base.test.ts`. For fixture 67: `class Base`,
 `static make(`, `class Super`, and no `Object.defineProperty(`. For fixture 81:
 `class A {`, with `#x = 1;` / `this.#x` still folded. For the new fixture
