@@ -327,3 +327,14 @@ After: `effect-check-prefilter` 2,516 → 191 (rn-template), 4,490 → 1,502
 (react-navigation). `rN` mentions 79,261 → 78,516 and 251,339 → 249,091.
 Tests: `tests/gate/passes/expr-rebuild-prefilter-classes.test.ts`, fixtures
 670-reflect-apply-arg-fold and 671-livein-first-def-fold.
+
+## 13. Amendment 2026-12-02 — a loop test after a body that redefines `rX` (app-fuzz seed 1102)
+
+A loop consumer `j` is refused (`loop-variant-input`) when the loop's body, or
+a `for`'s `update`, writes the folded register itself, not only one of the
+value's inputs. A `do-while` test runs only after its body, and a
+`while`/`for` test re-runs after it, so with such a write the test never reads
+the store at `i` on its own. The scan stops at the body's write (`dead`), so
+before this check the fold went through: v98/v99 printed fixture 550's inner
+`do { … } while (b < 3)` as `while (_e1_5 < 3)` and ran the inner loop once.
+Pinned by `tests/gate/passes/expr-rebuild-do-while-body-def.test.ts`.
