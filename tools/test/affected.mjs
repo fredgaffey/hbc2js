@@ -64,6 +64,52 @@ export function mentionsIn(text, knownPaths, from = "") {
   }
   return out;
 }
+/** `text` with // and /* *\/ comments blanked (newlines kept). Respects '/" strings, template literals
+ * (incl. nested ${...}) and regex literals (a `/` after an operator/open bracket/keyword). */
+export function blankComments(text) {
+  let out = ""; let i = 0; const n = text.length; const braces = []; // braces: stack of template-depth markers
+  let lastSig = ""; // last significant char (for regex-vs-divide)
+  const REGEX_PREV = /[(,=:[!&|?{};+\-*%<>~^]/;
+  const tpl = () => { // inside a template literal body, from after the opening ` or after a closing }
+    while (i < n) {
+      const c = text[i];
+      if (c === "\\") { out += text.slice(i, i + 2); i += 2; continue; }
+      if (c === "`") { out += c; i++; lastSig = "`"; return; }
+      if (c === "$" && text[i + 1] === "{") { out += "${"; i += 2; braces.push(true); return; }
+      out += c; i++;
+    }
+  };
+  while (i < n) {
+    const c = text[i], d = text[i + 1];
+    if (c === "/" && d === "/") { while (i < n && text[i] !== "\n") { out += " "; i++; } continue; }
+    if (c === "/" && d === "*") {
+      const e = text.indexOf("*/", i + 2); const end = e < 0 ? n : e + 2;
+      for (; i < end; i++) out += text[i] === "\n" ? "\n" : " ";
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1; while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1); i = j + 1; lastSig = c; continue;
+    }
+    if (c === "`") { out += c; i++; tpl(); continue; }
+    if (c === "{") { braces.push(false); out += c; i++; lastSig = c; continue; }
+    if (c === "}") {
+      const t = braces.pop(); out += c; i++; lastSig = c;
+      if (t) tpl();
+      continue;
+    }
+    if (c === "/" && (lastSig === "" || REGEX_PREV.test(lastSig) || /\b(?:return|typeof|case|in|of)\s*$/.test(out.slice(-8)))) {
+      let j = i + 1, cls = false;
+      while (j < n && text[j] !== "\n" && (cls || text[j] !== "/")) {
+        if (text[j] === "\\") j++; else if (text[j] === "[") cls = true; else if (text[j] === "]") cls = false;
+        j++;
+      }
+      out += text.slice(i, j + 1); i = j + 1; lastSig = "/"; continue;
+    }
+    out += c; i++; if (!/\s/.test(c)) lastSig = c;
+  }
+  return out;
+}
 function resolveSpec(from, spec, known) {
   const base = posix.normalize(posix.join(posix.dirname(from), spec));
   const cands = [base, base.replace(/\.(m?)js$/, ".$1ts"), base.replace(/\.js$/, ".tsx"), `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`, `${base}/index.ts`, `${base}/index.js`];
@@ -191,7 +237,7 @@ export function graph(files, opts = {}) {
     if (sh.size) shallow.set(f, sh);
     const fromSrc = !/\.test\.ts$/.test(f); // prose/comment mentions in non-test files are noise: only code-file mentions link
     // an import specifier is also a string literal: its target is already an (import) edge above
-    for (const p of mentionsIn(text, known, f)) if (p !== f && !imported.has(p) && (!fromSrc || SRC_EXT.test(p) || p.endsWith(".sh")) && !(opts.fast && p.startsWith('src/'))) d.add(p);
+    for (const p of mentionsIn(fromSrc && SRC_EXT.test(f) ? blankComments(text) : text, known, f)) if (p !== f && !imported.has(p) && (!fromSrc || SRC_EXT.test(p) || p.endsWith(".sh")) && !(opts.fast && p.startsWith('src/'))) d.add(p);
     deps.set(f, d);
   }
   const tests = [...known].filter((f) => IS_TEST.test(f));

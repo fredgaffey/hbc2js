@@ -165,3 +165,18 @@ test("split-ast-match-lower T1: no false negatives vs whole-module edges on 25 s
   }
   assert.ok(dropped > 0, "the facade path was exercised (src/name-overlay/id.ts drops tests in --fast mode)");
 });
+
+test("path mentions only inside comments of non-test source create no edge; strings and test comments still do", () => {
+  const t = () => new Map<string, string | null>([
+    ["src/cli.ts", `export const cli = 1;`],
+    ["src/svc.ts", `// spawns src/cli.ts\n/* also src/cli.ts */ export const s = /\\/\\/src\\/x/; const u = \`a\${1}\`; // src/cli.ts`],
+    ["src/str.ts", `export const p = "src/cli.ts"; // note`],
+    ["tests/gate/x/s.test.ts", `import "../../../src/svc.ts";`],
+    ["tests/gate/x/t.test.ts", `// runs src/cli.ts\nexport {};`],
+    ["tests/gate/x/u.test.ts", `import "../../../src/str.ts";`],
+  ]);
+  const g = mod.graph(t());
+  assert.ok(!g.deps.get("src/svc.ts")!.has("src/cli.ts"), "comment mention must not link");
+  assert.ok(g.deps.get("src/str.ts")!.has("src/cli.ts"), "string mention links");
+  assert.ok(g.deps.get("tests/gate/x/t.test.ts")!.has("src/cli.ts"), "test comment mention links");
+});
