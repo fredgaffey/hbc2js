@@ -12,6 +12,7 @@
 // short-circuit keeps). Exact: the same expressions are evaluated in the
 // same order on both paths, and `rX` receives the same final value; only
 // the label's two jumps become the conditional expression's own.
+import { labelUses } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import { isRegisterName, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
@@ -24,46 +25,6 @@ export interface ValueJoinSite {
 }
 
 export type ValueJoinMatch = Match<readonly Stmt[], ValueJoinSite>;
-
-/** Every `break label` / `continue label` reachable in `stmts`, nested
- *  functions excluded (a different frame cannot jump to this label). */
-export function labelUses(stmts: readonly Stmt[], label: string): number {
-  let n = 0;
-  const visit = (list: readonly Stmt[]): void => {
-    for (const s of list) {
-      switch (s.k) {
-        case "break":
-        case "continue":
-          if (s.label === label) n++;
-          break;
-        case "if":
-          visit(s.then);
-          visit(s.else);
-          break;
-        case "while":
-        case "do-while":
-        case "for":
-        case "for-in":
-        case "for-of":
-        case "labeled":
-          visit(s.body);
-          break;
-        case "try":
-          visit(s.block);
-          visit(s.handler);
-          if (s.finalizer !== undefined) visit(s.finalizer);
-          break;
-        case "switch":
-          for (const c of s.cases) visit(c.body);
-          break;
-        default:
-          break;
-      }
-    }
-  };
-  visit(stmts);
-  return n;
-}
 
 function isBreak(s: Stmt | undefined, label: string): boolean {
   return s !== undefined && s.k === "break" && s.label === label;
@@ -142,7 +103,8 @@ export function parseSite(list: readonly Stmt[], index: number): ValueJoinSite |
   if (g < 0) return null;
   const guard = body[g] as Extract<Stmt, { k: "if" }>;
   if (guard.else.length !== 0 || !isBreak(guard.then[guard.then.length - 1], L)) return null;
-  if (labelUses(body, L) !== 2) return null; // the guard's break and the tail break, nothing else
+  const uses = labelUses(body, L);
+  if (uses.breaks + uses.continues !== 2) return null; // the guard's break and the tail break, nothing else
   const pre = body.slice(0, g);
   if (pre.some(declares)) return null;
   const thenArm = collapseArm(guard.then.slice(0, -1));

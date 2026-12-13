@@ -22,6 +22,15 @@ import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } f
 // file) is. Without this re-export no stage-B rung could be typed at all.
 export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 export { isNewObjectParentOf, p } from "../emit/ast.ts";
+// Statement shape (one per-kind table of child lists and heads; review 2026-12-13 candidate 1).
+export { childLists, childSlots, labelUses, mapChildLists } from "../emit/stmt-shape.ts";
+import { childLists, mapChildLists } from "../emit/stmt-shape.ts";
+
+/** A new statement kind must fail typecheck in the hand-written `walk` / `mapStmtChildren` switches. */
+function assertNever(x: never): never {
+  throw new Hbc2jsError(ErrorCode.E_INTERNAL, `unreachable statement kind: ${JSON.stringify(x)}`);
+}
+export type { Slot, SlotField } from "../emit/stmt-shape.ts";
 import type { Pattern, PatternElement } from "../emit/ast.ts";
 
 // docs/specs/passes/05-fn-naming.md §6 obligation 3 ("printing `before`, and
@@ -489,6 +498,17 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
   const walkStmts = (list: readonly Stmt[]): void => {
     for (const s of list) {
       visit.stmt?.(s);
+      if (s.k === "func") {
+        // A nested function is outside the statement shape (a different
+        // site); `walk` crosses into it on purpose.
+        for (const param of s.params) if (param.init !== undefined) walkExpr(param.init);
+        walkStmts(s.body);
+        visit.leave?.(s);
+        continue;
+      }
+      // Hand-written switch (main's body): V8 inlines it where the table's
+      // megamorphic `eachPart` dispatch cannot. Its visit order is locked to
+      // the table by tests/gate/passes/stmt-shape-conformance.test.ts.
       switch (s.k) {
         case "expr":
           walkExpr(s.expr);
@@ -533,7 +553,7 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         case "try":
           walkStmts(s.block);
           walkStmts(s.handler);
-          walkStmts(s.finalizer ?? []); // spec 30
+          if (s.finalizer !== undefined) walkStmts(s.finalizer); // spec 30
           break;
         case "switch":
           walkExpr(s.disc);
@@ -545,17 +565,19 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         case "classdecl": // F24-1
           walkExpr(s.value);
           break;
-        case "func":
-          for (const param of s.params) if (param.init !== undefined) walkExpr(param.init);
-          walkStmts(s.body);
-          visit.leave?.(s);
-          break;
         case "iife":
           walkStmts(s.body);
           visit.leave?.(s);
           break;
+        case "decl":
+        case "break":
+        case "continue":
+        case "directive":
+        case "comment":
+        case "raw":
+          break;
         default:
-          break; // decl, break, continue, directive, comment, raw
+          assertNever(s);
       }
     }
   };
@@ -734,6 +756,13 @@ export function mapStmts(list: readonly Stmt[], fs: (s: Stmt) => Stmt, fx: (e: E
 }
 
 function mapStmtChildren(s: Stmt, fs: (s: Stmt) => Stmt, fx: (e: Expr) => Expr): Stmt {
+  if (s.k === "func") {
+    const params = mapParams(s.params, fx);
+    const body = mapStmts(s.body, fs, fx);
+    return params === s.params && body === s.body ? s : { ...s, params, body };
+  }
+  // Hand-written switch (main's body), locked to the table's `mapParts` by
+  // tests/gate/passes/stmt-shape-conformance.test.ts.
   switch (s.k) {
     case "expr": {
       const expr = mapExpr(s.expr, fx);
@@ -806,17 +835,19 @@ function mapStmtChildren(s: Stmt, fs: (s: Stmt) => Stmt, fx: (e: Expr) => Expr):
       const value = mapExpr(s.value, fx);
       return value === s.value ? s : { ...s, value };
     }
-    case "func": {
-      const params = mapParams(s.params, fx);
-      const body = mapStmts(s.body, fs, fx);
-      return params === s.params && body === s.body ? s : { ...s, params, body };
-    }
     case "iife": {
       const body = mapStmts(s.body, fs, fx);
       return body === s.body ? s : { ...s, body };
     }
+    case "decl":
+    case "break":
+    case "continue":
+    case "directive":
+    case "comment":
+    case "raw":
+      return s;
     default:
-      return s; // decl, break, continue, directive, comment, raw
+      return assertNever(s);
   }
 }
 
@@ -844,29 +875,9 @@ export function stmtLists(body: readonly Stmt[], opts?: { readonly sameFrame?: b
           if (resume !== null) visit(resume);
           break;
         }
-        case "if":
-          visit(s.then);
-          visit(s.else);
-          break;
-        case "while":
-        case "do-while":
-        case "for":
-        case "for-in":
-        case "for-of":
-        case "labeled":
-        case "iife":
-          visit(s.body);
-          break;
-        case "try":
-          visit(s.block);
-          visit(s.handler);
-          visit(s.finalizer ?? []); // spec 30
-          break;
-        case "switch":
-          for (const c of s.cases) visit(c.body);
-          break;
         default:
-          break; // "func": a separate site; everything else has no sub-list
+          for (const l of childLists(s)) visit(l); // "func": a separate site (stmt-shape frame rule)
+          break;
       }
     }
     out.push(list);
@@ -1096,36 +1107,6 @@ export function spliceList(root: readonly Stmt[], target: readonly Stmt[], repl:
 
 function spliceInStmt(s: Stmt, target: readonly Stmt[], repl: readonly Stmt[]): Stmt {
   switch (s.k) {
-    case "if": {
-      const then = spliceList(s.then, target, repl);
-      const els = spliceList(s.else, target, repl);
-      return then === s.then && els === s.else ? s : { ...s, then, else: els };
-    }
-    case "while":
-    case "do-while":
-    case "for":
-    case "for-in":
-    case "for-of":
-    case "labeled":
-    case "iife": {
-      const body = spliceList(s.body, target, repl);
-      return body === s.body ? s : { ...s, body };
-    }
-    case "try": {
-      const block = spliceList(s.block, target, repl);
-      const handler = spliceList(s.handler, target, repl);
-      const finalizer = s.finalizer === undefined ? undefined : spliceList(s.finalizer, target, repl); // spec 30
-      return block === s.block && handler === s.handler && finalizer === s.finalizer ? s : { ...s, block, handler, ...(finalizer === undefined ? {} : { finalizer }) };
-    }
-    case "switch": {
-      let changed = false;
-      const cases = s.cases.map((c) => {
-        const cbody = spliceList(c.body, target, repl);
-        if (cbody !== c.body) changed = true;
-        return cbody === c.body ? c : { ...c, body: cbody };
-      });
-      return changed ? { ...s, cases } : s;
-    }
     case "return": {
       // A `sameFrame` resume closure is this frame's own body (`sameFrameBody`).
       const resume = sameFrameBody(s);
@@ -1134,7 +1115,7 @@ function spliceInStmt(s: Stmt, target: readonly Stmt[], repl: readonly Stmt[]): 
       return body === resume ? s : { ...s, arg: { ...s.arg, body } };
     }
     default:
-      return s; // "func": a separate site, never spliced through its parent's list
+      return mapChildLists(s, (l) => spliceList(l, target, repl)); // never a `func` body (stmt-shape frame rule)
   }
 }
 
