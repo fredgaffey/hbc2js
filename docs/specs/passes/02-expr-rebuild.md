@@ -86,7 +86,13 @@ or the `disc` of a `switch` (never inside a body, never inside a nested `func`);
   `&&`/`||`/`?:` branch; the emitter's `Reflect.apply(F, T, [A…])` evaluates
   `F, T, A…`). Without it `rT = X.Text; r1 = r3.createElement(rT, null)`
   folded to a call that reads `r3.createElement` before `X.Text`
-  (fix-jsx-read-order, construct fixture 360).
+  (fix-jsx-read-order, construct fixture 360). A binding read ahead of it
+  must also not be an env slot `_eN_k`: an impure `E` (a call, an iterator)
+  can reassign a captured variable even though it writes no `_eN_k`
+  syntactically. `r5 = arraySpread(T, it, 0); r0 = arraySpread(T, _e1_0, r5)`
+  (the source `f(...it, ...x)`, the previous spread's index passed last)
+  folded to a call that read `x` before the iterator reassigned it
+  (huntf-1214, construct fixture 1190).
 
 **R1b — dead store.** `L[i]` is `rX = E` and `rX` is dead after `i` (use `j =
 i` in the deadness test). Refuse when `E` is `ident rX` (that is R1c).
