@@ -162,6 +162,22 @@ loud `E_EMIT_UNSUPPORTED` naming the opcode rather than a silently wrong branch.
 operands are numbers; they lower to the same `+`/`*` as the general form. The
 assertion is a VM optimisation, not observable behaviour.
 
+**Lowering cost is linear in the function (lowerperf-1214).** The static
+register-provenance questions `lowerInstruction` asks ("was every value of `r`
+here written by a `LoadConstUndefined` / `GetGlobalObject` / fresh literal /
+constant key?") look back through the block, then fall back to every writer of
+`r` in the function. That fallback reads one per-function register-writer index
+(`buildRegWriterIndex` in `src/emit/lower.ts`: writers per register, written
+registers per instruction), built once and cached per `FunctionEmitter` (not
+per instruction array, so a decoder that hands out fresh arrays cannot silently
+defeat it). It used to rescan and reallocate over the whole function per query,
+which made lowering O(queries x instructions). The `TypeOfIs` mask table is
+looked up once per function (`FunctionEmitter.typeOfIsTable`), and the
+per-instruction helpers (`failAt`, `setReg`, the env-view readers) are
+module-level functions, not closures allocated per lowered instruction. Output
+is byte-identical; `tests/gate/emit/reg-writer-index.test.ts` checks the index
+against the old scan on fixture functions.
+
 ---
 
 ## 5. Values: strings, regexps, BigInt, literal buffers

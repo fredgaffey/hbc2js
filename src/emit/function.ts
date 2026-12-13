@@ -67,6 +67,9 @@ export interface FunctionEmitter {
   /** Spec 27 section 13: offsets of the entry `StoreToEnvironment`s a
    *  slot-named parameter replaces (lowered to nothing). */
   readonly paramSlotStores: ReadonlySet<number>;
+  /** The module's `TypeOfIs` mask table (per opcode-table pin), looked up
+   *  once per function rather than per lowered instruction. */
+  readonly typeOfIsTable: TypeOfIsTable | null;
 }
 
 export interface EmitFunctionInput {
@@ -284,6 +287,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
   }
   const labelOf = (id: LabelId): string | null => (hiddenLabels.has(id) ? null : labelName(id));
 
+  let typeOfIsTableMemo: TypeOfIsTable | null | undefined;
   const f: FunctionEmitter = {
     analysis,
     mod,
@@ -296,6 +300,10 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     argsExpr,
     argumentsReified,
     paramSlotStores,
+    get typeOfIsTable(): TypeOfIsTable | null {
+      if (typeOfIsTableMemo === undefined) typeOfIsTableMemo = typeOfIsTableFor(mod);
+      return typeOfIsTableMemo;
+    },
     newTargetExpr: lit("new.target"),
     useHelper(name: string): void {
       usedHelpers.add(name);
@@ -478,7 +486,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     }
     if (last.name === "JmpTypeOfIs") {
       extra.typeOfIsMask = last.operands[2]!.value;
-      extra.typeOfIsTable = typeOfIsTableFor(mod);
+      extra.typeOfIsTable = f.typeOfIsTable;
     }
     return conditionFor(last, regs, extra, fn.index);
   };
