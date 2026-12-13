@@ -367,6 +367,13 @@ activation there, so the declaration through the last reference is wrapped in
 `(function () { ... })();` -- lifted past any label it would `break` out of --
 when no `return`/`this`/`arguments`/`yield`/`await`/outward jump crosses it.
 Fixtures 491-loop-env-mutated-in-body and 17-closure-loop-var.
+A closure of the environment whose `CreateClosure` is not in the owner at all
+is accepted when every function creating it is another accepted closure of the
+same environment (a grandchild made over its creator's closure environment):
+it is emitted nested in that creator, so it sees the same per-iteration
+binding. Without this the whole environment went function-wide and every
+iteration's grandchild read the last iteration's slot (fixture
+1220-loop-env-grandchild-closure, v98/v99 inlined IIFEs).
 
 **A self-capturing recursion group is a closure factory, not copies.** A
 function in `closureFactories` (spec 03 §6.2 G2) is emitted once as
