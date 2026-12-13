@@ -174,7 +174,9 @@ rewritten), `liveAfter` (set form), `edit(fnBody, before, after, deleted?)`
 `store-live` / `throw-live-deletion`, one per legacy checker so a migrating
 rung filters to what it checks today) and `uses`. No query takes an options
 bag or edge subset; internally a "dead" verdict is a branded value only the
-all-edges analysis constructs. In LV1 it is a wrapper over the helpers above
+all-edges analysis constructs. In LV1 it is a wrapper over the helpers above;
+the all-edges rule itself has one copy, `ast-walk.ts`'s `liveAfterTail`, which
+`storeLiveAfter`, `regDeadAfter`, `regDeadAfterTail` and `liveAfter` all call
 (identical answers; `tests/gate/passes/liveness-module.test.ts` holds the edge
 table and the construct-corpus differential). A list not identity-reachable
 from `fnBody` still gets the legacy answer but is counted

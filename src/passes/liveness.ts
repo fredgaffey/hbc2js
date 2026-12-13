@@ -7,19 +7,19 @@
 // bag or an edge subset, so no caller can ask "dead on the normal path only"
 // and treat the answer as a deletion licence.
 //
-// LV1 is a WRAPPER over the legacy helpers in ./ast.ts (`storeLiveAfter`,
-// `continuationAfter`, `exceptionLiveRegisters`, `liveOnEntry`,
+// LV1 is a WRAPPER over the legacy helpers in ./ast-walk.ts (re-exported by
+// ./ast.ts; this file never imports ./ast.ts: no cycle). The all-edges rule
+// has ONE copy, `liveAfterTail` there: `storeLiveAfter`, `regDeadAfter`,
+// `regDeadAfterTail` and `liveAfter` all call it. Also wrapped:
 // `newlyLiveOnEntry`, `droppedExceptionLiveWrite`, `exceptionLiveDeletion`,
-// `deletedStoreLive`, `registerUses`), so every answer is the legacy answer
+// `deletedStoreLive`, `registerUses`, so every answer is the legacy answer
 // by construction. Rungs import it through ../ast.ts (D12a re-export).
 import type { Stmt } from "../emit/ast.ts";
 import {
-  continuationAfter,
   deletedStoreLive,
   droppedExceptionLiveWrite,
   exceptionLiveDeletion,
-  exceptionLiveRegisters,
-  liveOnEntry,
+  liveAfterTail,
   newlyLiveOnEntry,
   registerUses,
   stmtLists,
@@ -42,9 +42,7 @@ const PROOF = Object.freeze({}) as DeadProof;
  *  handler/finalizer an exception edge out of `origin` reaches. */
 function allEdges(fnBody: readonly Stmt[], origin: readonly Stmt[], tail: readonly Stmt[], reg: string): Verdict {
   checkKnown(fnBody, origin);
-  if (liveOnEntry([...tail, ...continuationAfter(fnBody, origin)]).has(reg)) return "maybe-live";
-  if (exceptionLiveRegisters(fnBody, origin).has(reg)) return "maybe-live";
-  return PROOF;
+  return liveAfterTail(fnBody, origin, tail).has(reg) ? "maybe-live" : PROOF;
 }
 
 const isDead = (v: Verdict): boolean => v !== "maybe-live";
@@ -120,9 +118,7 @@ export function regDeadAfterTail(fnBody: readonly Stmt[], origin: readonly Stmt[
  *  `regDeadAfter(f, l, i, r) === !liveAfter(f, l, i).has(r)` for every `r`. */
 export function liveAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: number): ReadonlySet<string> {
   checkKnown(fnBody, list);
-  const out = new Set(liveOnEntry([...list.slice(i + 1), ...continuationAfter(fnBody, list)]));
-  for (const r of exceptionLiveRegisters(fnBody, list)) out.add(r);
-  return out;
+  return liveAfterTail(fnBody, list, list.slice(i + 1));
 }
 
 // ---------------------------------------------------------------------------

@@ -1717,8 +1717,22 @@ export function exceptionLiveDeletion(fnBody: readonly Stmt[], deleted: Readonly
  *  a sure top-level overwrite kills), plus the exception edge out of `list`
  *  (`exceptionLiveRegisters`). The matcher-side form of `deletedStoreLive`. */
 export function storeLiveAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: number, reg: string): boolean {
-  if (liveOnEntry([...list.slice(i + 1), ...continuationAfter(fnBody, list)]).has(reg)) return true;
-  return exceptionLiveRegisters(fnBody, list).has(reg);
+  return liveAfterTail(fnBody, list, list.slice(i + 1)).has(reg);
+}
+
+/** The one copy of the all-edges liveness rule (`storeLiveAfter`, and every
+ *  query of `./liveness.ts`): the names whose value just before `tail` runs
+ *  (`tail` standing for the rest of `list`) may be read -- by `tail` then
+ *  `continuationAfter(fnBody, list)` (`liveOnEntry`: only a sure top-level
+ *  overwrite kills), or by a handler/finalizer an exception edge out of
+ *  `list` reaches (`exceptionLiveRegisters`). Read-only; may share a memo. */
+export function liveAfterTail(fnBody: readonly Stmt[], list: readonly Stmt[], tail: readonly Stmt[]): ReadonlySet<string> {
+  const normal = liveOnEntry([...tail, ...continuationAfter(fnBody, list)]);
+  const thrown = exceptionLiveRegisters(fnBody, list);
+  if (thrown.size === 0) return normal;
+  const out = new Set(normal);
+  for (const r of thrown) out.add(r);
+  return out;
 }
 
 /** liveaudit2-1130, checker side: the first deleted register store
