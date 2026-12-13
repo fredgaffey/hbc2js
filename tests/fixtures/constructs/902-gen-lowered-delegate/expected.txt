@@ -1,0 +1,9 @@
+next-through next={"value":"i1","done":false} next={"value":"i2","done":false} next={"value":"o-after","done":false} next={"value":10,"done":false} next={"value":20,"done":false} next={"value":"oret","done":true} next={"done":true} next={"done":true} | a=A,inner finally,r=iret
+throw@i1 next={"value":"i1","done":false} throw={"value":"icatch","done":false} next={"value":"o-after","done":false} next={"value":10,"done":false} next={"value":20,"done":false} | inner caught X,inner finally,r=iret2
+return@i1 next={"value":"i1","done":false} return={"value":"R","done":true} next={"done":true} | inner finally
+throw@array next={"value":"i1","done":false} next={"value":"i2","done":false} next={"value":"o-after","done":false} next={"value":10,"done":false} next={"value":20,"done":false} throw!TypeError next={"done":true} | a=A,inner finally,r=iret
+{"value":"nundefined","done":false}
+noThrow.return called
+no-throw delegate true
+{"done":true}
+{"value":1,"done":false} {"value":"rv","done":true} {"done":true}

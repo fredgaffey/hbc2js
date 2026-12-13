@@ -1,0 +1,12 @@
+steps body 1 2
+next-through next={"value":10,"done":false} next={"value":2,"done":false} next={"value":3,"done":true} next={"done":true}
+return-before-start return={"value":"r0","done":true} next={"done":true}
+throw-before-start throw!value:t0 next={"done":true}
+return-at-first next={"value":10,"done":false} return={"value":"r1","done":true} next={"done":true}
+throw-at-second next={"value":10,"done":false} next={"value":5,"done":false} throw!value:t1 next={"done":true}
+steps body 1 2
+after-done next={"value":10,"done":false} next={"value":2,"done":false} next={"value":3,"done":true} return={"value":"late","done":true} throw!value:late-t
+reenter trap true
+{"value":1,"done":false} {"done":true}
+[9,5]
+true

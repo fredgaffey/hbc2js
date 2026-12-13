@@ -1,0 +1,5 @@
+{"value":"a","done":false} {"value":"end:z","done":true} {"done":true}
+object true
+2
+70 {"done":true}
+[{"value":0,"done":false},{"value":1,"done":false},{"value":2,"done":false},{"value":"x.y","done":true},{"done":true}]
