@@ -91,15 +91,17 @@ export function buildEnvRows(resources: readonly NativeResourceRow[], buildConfi
   }
 
   // BuildConfig channel: every static String field of a BuildConfig class.
-  // Precedence (strongest first, never overwritten by a weaker one): a
-  // `static_values` string literal (table data, no evaluation) > the
-  // constant `<clinit>` stores (§L10 evaluator, "dex-clinit") > key-only.
-  // A `null` static_values entry is no value, so `<clinit>` may fill it.
-  // The strings.xml channel is a separate row (own `source`): the two never
-  // overwrite each other.
+  // Precedence = what the app sees at runtime: `static_values` is only the
+  // initial value and an evaluated `<clinit>` that writes the field
+  // overwrites it, so a `<clinit>` store wins ("dex-clinit"; a store of
+  // `null` leaves no value -> unresolved). The `static_values` string is
+  // kept when `<clinit>` is absent, refused, or never writes the field (or
+  // writes the same string). The strings.xml channel is a separate row (own
+  // `source`): the two never overwrite each other.
   for (const f of buildConfigFields) {
     if (f.type !== JAVA_LANG_STRING) continue;
-    if (typeof f.value === "string") {
+    const clinitWrote = f.clinitValue !== undefined;
+    if (typeof f.value === "string" && (!clinitWrote || f.clinitValue === f.value)) {
       rows.push({ key: f.name, value: f.value, source: "BuildConfig", resolvedBy: "own-parser" });
     } else if (typeof f.clinitValue === "string") {
       rows.push({ key: f.name, value: f.clinitValue, source: "BuildConfig", resolvedBy: "dex-clinit" });

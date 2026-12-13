@@ -562,12 +562,13 @@ into `native/env.jsonl` and, in reconstruction (§L8), a `.env` file:
   refuses (any invoke, branch, ...) the field name is emitted with
   `value:"unresolved"` (a real, honest partial — we know the key exists, not
   its value), resolvable only via the optional baksmali oracle.
-- **Precedence** (never overwrite a stronger source): within the BuildConfig
-  channel a `static_values` string (table data, no evaluation) beats the
-  `<clinit>` constant, which beats key-only; a `null` `static_values` entry is
-  no value, so `<clinit>` may fill it. (javac/D8 do not emit both for one
-  `final` field; if both ever disagree, the table literal is kept — a choice of
-  read-only evidence over evaluated code.) `strings.xml` and `BuildConfig` are
+- **Precedence** (report what the app sees at runtime): `static_values` is
+  only a field's initial value and `<clinit>` overwrites it, so when an
+  evaluated `<clinit>` writes the field its constant wins
+  (`resolvedBy:"dex-clinit"`; a `null` store leaves no value -> unresolved).
+  The `static_values` string is kept (`own-parser`) when `<clinit>` is absent,
+  refused, never writes that field, or writes the same string. A `null`
+  `static_values` entry is no value. `strings.xml` and `BuildConfig` are
   separate rows (their own `source`) for the same key; neither overwrites the
   other.
 - **Evidence bar:** env values from react-native-config live in `strings.xml`,
@@ -805,8 +806,8 @@ two places only: (1) §L2 — a method named `getName` whose body misses the
 `methods.jsonl`'s `constStringReturn` (and so in `react-modules.jsonl` as
 `nameEvidence:"getName-const"`), a refusal leaves it `null`. (2) §L6 — each
 `BuildConfig` class's `<clinit>` is evaluated with `evalClinitStatics`; its
-String stores fill fields with no `static_values` string, as `env.jsonl` rows
-with `source:"BuildConfig", resolvedBy:"dex-clinit"` (the provenance tag is a
+String stores become `env.jsonl` rows (overriding a disagreeing
+`static_values` literal, since `<clinit>` runs after it) with `source:"BuildConfig", resolvedBy:"dex-clinit"` (the provenance tag is a
 `resolvedBy` value, not a new `source`: the channel is still BuildConfig, only
 the means of recovery differs). Precedence is §L6's. Refusals add no notes —
 the `unresolved` row already says it. Tests: `tests/gate/native/dex-code.test.ts`

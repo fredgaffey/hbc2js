@@ -80,10 +80,9 @@ test("dex-wire §L6: a BuildConfig String assigned only in <clinit> is recovered
   assert.equal(env.find((r) => r.key === "DEBUG"), undefined, "non-String BuildConfig fields are not env rows");
 });
 
-test("dex-wire §L6 precedence: a static_values literal beats a <clinit> write; a null literal yields to it; a refused <clinit> leaves unresolved", () => {
+test("dex-wire §L6 precedence: static_values is kept when <clinit> does not write the field or is refused; a null literal yields to <clinit>", () => {
   const dex = buildConfigDex(
     (f, s) => [
-      CONST_STRING | (0 << 8), s("from-clinit"), SPUT_OBJECT | (0 << 8), f["LITERAL"]!,
       CONST_STRING | (0 << 8), s("api-from-clinit"), SPUT_OBJECT | (0 << 8), f["API_URL"]!,
       RETURN_VOID,
     ],
@@ -93,12 +92,29 @@ test("dex-wire §L6 precedence: a static_values literal beats a <clinit> write; 
   assert.deepEqual(env.find((r) => r.key === "LITERAL"), { key: "LITERAL", value: "from-static-values", source: "BuildConfig", resolvedBy: "own-parser" });
   assert.deepEqual(env.find((r) => r.key === "API_URL"), { key: "API_URL", value: "api-from-clinit", source: "BuildConfig", resolvedBy: "dex-clinit" });
 
-  const refused = buildNativeTables(container(buildConfigDex((f, s) => [
-    CONST_STRING | (0 << 8), s("x"), SPUT_OBJECT | (0 << 8), f["API_URL"]!,
-    INVOKE_STATIC | (0 << 12), 0, 0,
-    RETURN_VOID,
-  ]))).env;
+  const refused = buildNativeTables(container(buildConfigDex(
+    (f, s) => [
+      CONST_STRING | (0 << 8), s("x"), SPUT_OBJECT | (0 << 8), f["LITERAL"]!,
+      CONST_STRING | (0 << 8), s("y"), SPUT_OBJECT | (0 << 8), f["API_URL"]!,
+      INVOKE_STATIC | (0 << 12), 0, 0,
+      RETURN_VOID,
+    ],
+    ["from-static-values"],
+  ))).env;
+  assert.deepEqual(refused.find((r) => r.key === "LITERAL"), { key: "LITERAL", value: "from-static-values", source: "BuildConfig", resolvedBy: "own-parser" });
   assert.deepEqual(refused.find((r) => r.key === "API_URL"), { key: "API_URL", value: "unresolved", source: "BuildConfig", resolvedBy: "none" });
+});
+
+test("dex-wire §L6 precedence: when static_values and <clinit> disagree, the <clinit> value (what the app sees at runtime) wins", () => {
+  const dex = buildConfigDex(
+    (f, s) => [
+      CONST_STRING | (0 << 8), s("from-clinit"), SPUT_OBJECT | (0 << 8), f["LITERAL"]!,
+      RETURN_VOID,
+    ],
+    ["from-static-values"],
+  );
+  const env = buildNativeTables(container(dex)).env;
+  assert.deepEqual(env.find((r) => r.key === "LITERAL"), { key: "LITERAL", value: "from-clinit", source: "BuildConfig", resolvedBy: "dex-clinit" });
 });
 
 test("dex-wire §L6 precedence across channels: strings.xml and BuildConfig rows for one key are both kept, neither overwrites", () => {
