@@ -246,6 +246,14 @@ would skip the trailing copy); otherwise refuse. `for-of` keeps the strict
 one-`continue` P2. The argument does not need the copies to be
 loop-invariant: a loop-carried counter's phi `Mov`s qualify too.
 
+**Refusal reasons (2026-12-13).** Once a loop is recognised as a `GetNextPName`
+loop, every `for-in` refusal reports a `W_PASS_REFUSED` reason via `ctx.refuse`:
+`P3-header-prefix`, `P3-operands`, `P3-guard-register`, `P3-exit-arm`,
+`P4-no-setup`, `P4-setup-registers`, `P5-exit-label-mismatch`,
+`P6-enumerator-state-shared`, `P7-binding-live-after`. Loops that are not
+`GetNextPName` loops (P0-P2, P3 structure) refuse silently, as every ordinary
+loop would otherwise warn. `for-of` does not share this code and is unchanged.
+
 ### 4.2 `for-of` preconditions
 
 3. **Header.** `items(node.body)[0]` is `block bH`, `[1]` is `if` on `bH`.
