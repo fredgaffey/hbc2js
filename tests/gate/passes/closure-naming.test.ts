@@ -1,0 +1,98 @@
+// closure-naming (docs/specs/passes/36-closure-naming.md, ladder section 5.4,
+// catalogue R5's cross-function part): an env slot that holds one named
+// closure, stored once before anything can read it, takes that closure's
+// name in every function touching it. Fixture 860 carries the positive case
+// and the four refusals (two stores, read before the store, a shadowing
+// inner binding, a global with the closure's name).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { repoRoot } from "../../support/paths.ts";
+import { decompile } from "../../../src/decompile.ts";
+import { runTier, hbc2jsDecompiler } from "../../../src/harness/tiers.ts";
+import { VERDICT } from "../../../src/harness/ladder.ts";
+
+const FIXTURE = "860-closure-naming-decl-alias";
+const VERSIONS = [84, 94, 96, 98, 99];
+const code = (v: number): string =>
+  decompile(new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", FIXTURE, `v${v}.hbc`))), { moduleName: FIXTURE, resolveV98Ambiguity: true }).code;
+/** The text of top-level source function `name` (4-space indent in the module wrapper). */
+const fnText = (out: string, name: string): string => {
+  const i = out.indexOf(`\n    function ${name}(`);
+  assert.ok(i >= 0, `function ${name} not found`);
+  const j = out.indexOf("\n    function ", i + 1);
+  return out.slice(i, j < 0 ? undefined : j);
+};
+const SLOT = /\b_e\d+_\d+\b/;
+
+// v98/v99 inline `helper`/`runner`/`note` into their callers (no slot is left
+// to name), so the positive shape exists at v84/v94/v96 only.
+test("closure-naming: fixture 860 names the once-stored closure slots in every function touching them", () => {
+  for (const v of [84, 94, 96]) {
+    const out = code(v);
+    const outer = fnText(out, "outer");
+    assert.doesNotMatch(outer, /_e\d+_\d+ = (helper|runner);/, `v${v} outer: slot store left:\n${outer}`);
+    assert.match(outer, /return runner\(a1\) \+ helper\(1\);/, `v${v} outer: tick not renamed:\n${outer}`);
+    assert.match(outer, /\+ helper\(a1\)/, `v${v} outer: runner not renamed:\n${outer}`);
+    const early = fnText(out, "early");
+    assert.doesNotMatch(early, /_e\d+_\d+ = note;/, `v${v} early: note slot not named:\n${early}`);
+    assert.match(early, /note\("x"\)[^]*note\("y"\)/, `v${v} early: note slot not named in both closures:\n${early}`);
+  }
+});
+
+test("closure-naming: fixture 860 refusals keep `_eD_S` (two stores, read before store, shadow, global clash)", () => {
+  for (const v of VERSIONS) {
+    const out = code(v);
+    assert.match(fnText(out, "twice"), SLOT, `v${v} twice renamed a twice-stored slot`);
+    // v98/v99 fold `typeof later` to a constant: no read precedes the store
+    // at run time there, so only v84-v96 carry the refusal.
+    if (v <= 96) assert.match(fnText(out, "early"), /_e\d+_\d+ = laterFn;/, `v${v} early: slot read before its store was renamed`);
+    // A rename needs an owner-level declaration with the slot's name.
+    assert.doesNotMatch(fnText(out, "shadowed"), /\n {6}function fmt\(/, `v${v} shadowed: slot renamed under a shadowing binding`);
+    assert.doesNotMatch(fnText(out, "clash"), /\n {6}function tag\(/, `v${v} clash: slot renamed onto a global's name`);
+  }
+});
+
+test("closure-naming: fixture 860 is T2 PASS at every version", async () => {
+  const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: [FIXTURE], versions: VERSIONS });
+  const bad = report.results.filter((r) => r.verdict !== VERDICT.PASS).map((r) => `${r.fixture.name}: ${r.verdict}`);
+  assert.deepEqual(bad, []);
+  assert.ok(report.results.length >= 5, `only ${report.results.map((r) => r.fixture.name).join(",")} ran`);
+});
+
+// --- hand-built hygiene (fixture 860's `shadowed` never reaches this rung:
+// fn-naming already refuses the outer `fmt`, so the inner-binding guard is
+// pinned on a hand-built owner body) ------------------------------------------
+import type { Stmt } from "../../../src/emit/ast.ts";
+import { id, lit } from "../../../src/emit/ast.ts";
+import { classify } from "../../../src/passes/closure-naming/match.ts";
+import type { PassContext } from "../../../src/passes/types.ts";
+
+const ctxFor = (): PassContext => ({ functionIndex: 1, fnParams: { names: [], simple: true }, module: { closureSlotNames: () => [{ slotName: "_e1_0", name: "helper" }] } } as unknown as PassContext);
+const fn = (name: string, body: readonly Stmt[]): Stmt => ({ k: "func", name, params: [], body });
+const owner = (inner: readonly Stmt[]): Stmt[] => [
+  { k: "decl", kind: "let", names: ["_e1_0"] },
+  fn("helper", [{ k: "return", arg: lit("1") }]),
+  { k: "expr", expr: { k: "assign", target: id("_e1_0"), value: id("helper") } },
+  fn("use", [...inner, { k: "return", arg: { k: "call", callee: id("_e1_0"), args: [] } as never }]),
+];
+const verdict = (body: readonly Stmt[]): string => {
+  const r = classify(body, ctxFor())[0]!;
+  return r.ok ? "ok" : r.reason;
+};
+
+test("closure-naming: a nested binding of the name refuses; a string or comment mentioning it does not", () => {
+  assert.equal(verdict(owner([])), "ok");
+  assert.equal(verdict(owner([fn("helper", [])])), "nested-occurrence");
+  assert.equal(verdict(owner([{ k: "decl", kind: "let", names: ["helper"] }])), "nested-occurrence");
+  assert.equal(verdict(owner([{ k: "expr", expr: id("helper") }])), "nested-occurrence");
+  assert.equal(verdict(owner([{ k: "expr", expr: lit('"helper"') }, { k: "comment", text: 'fn#2 "helper"' }])), "ok");
+  assert.equal(verdict(owner([{ k: "raw", text: "x" }])), "nested-occurrence");
+});
+
+test("closure-naming: a call before the store refuses (the slot could be read while still undefined)", () => {
+  const b = owner([]);
+  b.splice(2, 0, { k: "expr", expr: { k: "call", callee: id("peek"), args: [] } as never });
+  assert.equal(verdict(b), "read-before-store");
+});

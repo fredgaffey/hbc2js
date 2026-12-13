@@ -1,0 +1,5 @@
+outer: t74 t32
+shadowed: <5> [6]
+twice: b a
+early: undefined12function
+clash: LG
