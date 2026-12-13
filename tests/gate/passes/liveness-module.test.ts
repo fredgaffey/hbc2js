@@ -12,6 +12,7 @@ import ts from "typescript";
 import type { Stmt } from "../../../src/emit/ast.ts";
 import {
   edit,
+  exceptionLiveRegisters,
   isRegisterName,
   liveAfter,
   LivenessUnknownList,
@@ -19,6 +20,7 @@ import {
   regDeadAfter,
   regDeadAfterTail,
   registerUses,
+  regThrowLive,
   resetLivenessStrayQueries,
   setLivenessStrict,
   stmtLists,
@@ -101,6 +103,26 @@ test("liveness: an unknown list (a slice copy) counts as a stray query, and thro
   }
 });
 
+// critique-liveness 4: ~10 rung sites ask only the exception edge
+// (`exceptionLiveRegisters(fnBody, list).has(reg)`) and prove the normal path
+// themselves. regThrowLive is that question, byte-identical, so those sites
+// can migrate without moving goldens; it is "live" polarity, never a proof.
+test("liveness regThrowLive: the exception-edge-only query, equal to exceptionLiveRegisters(...).has", () => {
+  const tryBody = jsToStmts("try { r1 = 777; f(); r1 = 2; } catch (e) { g(r1); }");
+  const t = site(tryBody);
+  assert.equal(regThrowLive(tryBody, t.list, "r1"), true);
+  assert.equal(regDeadAfter(tryBody, t.list, t.i, "r1"), false);
+  // Normal-path live, exception-edge dead: regThrowLive says false (the
+  // caller's own normal-path proof is what rejects it).
+  const plain = jsToStmts("r1 = 777; return r1;");
+  const p = site(plain);
+  assert.equal(regThrowLive(plain, p.list, "r1"), false);
+  assert.equal(regDeadAfter(plain, p.list, p.i, "r1"), false);
+  for (const [body, list] of [[tryBody, t.list], [plain, p.list]] as const) {
+    assert.equal(regThrowLive(body, list, "r1"), exceptionLiveRegisters(body, list).has("r1"));
+  }
+});
+
 test("liveness edit: tagged violations, one per legacy checker", () => {
   // exposed: deleting the sure def `r1 = 777` exposes the read to an older r1.
   const before = jsToStmts("r1 = 777; return r1;");
@@ -143,7 +165,8 @@ test("liveness module: no exported query takes an options bag or an edge subset 
 // else composes continuationAfter into liveOnEntry by hand.
 test("liveness module: one copy of the all-edges rule (liveAfterTail)", () => {
   const live = readFileSync(join(repoRoot(), "src/passes/liveness.ts"), "utf8").replace(/\/\/.*$|^\s*\*.*$|\/\*\*.*$/gm, "");
-  for (const f of ["liveOnEntry(", "continuationAfter(", "exceptionLiveRegisters(", "storeLiveAfter("]) assert.ok(!live.includes(f), `liveness.ts calls ${f}...) itself: use liveAfterTail`);
+  for (const f of ["liveOnEntry(", "continuationAfter(", "storeLiveAfter("]) assert.ok(!live.includes(f), `liveness.ts calls ${f}...) itself: use liveAfterTail`);
+  assert.equal(live.split("exceptionLiveRegisters(").length - 1, 1, "exceptionLiveRegisters is called only by regThrowLive (the exception-edge-only query)");
   assert.ok(live.includes("liveAfterTail("), "liveness.ts must answer through liveAfterTail");
   const walk = readFileSync(join(repoRoot(), "src/passes/ast-walk.ts"), "utf8");
   assert.equal(walk.match(/liveOnEntry\(\[\.\.\.\w+(?:\.slice\([^)]*\))?, \.\.\.continuationAfter\(/g)?.length, 1, "the rest-of-list ++ continuation composition appears once, in liveAfterTail");
@@ -169,7 +192,7 @@ test("liveness differential: module answers equal the legacy helpers on every co
             queries++;
             const legacy = !storeLiveAfter(body, list, i, r);
             const dead = regDeadAfter(body, list, i, r);
-            if (dead !== legacy || set.has(r) === dead || regDeadAfterTail(body, list, list.slice(i + 1), r) !== dead) {
+            if (dead !== legacy || set.has(r) === dead || regDeadAfterTail(body, list, list.slice(i + 1), r) !== dead || regThrowLive(body, list, r) !== exceptionLiveRegisters(body, list).has(r)) {
               mismatches.push(`${fixture} fn#${functionIndex} ${r}@${i}: module=${dead} legacy=${legacy}`);
             }
           }

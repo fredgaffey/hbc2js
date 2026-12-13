@@ -14,11 +14,21 @@
 // `newlyLiveOnEntry`, `droppedExceptionLiveWrite`, `exceptionLiveDeletion`,
 // `deletedStoreLive`, `registerUses`, so every answer is the legacy answer
 // by construction. Rungs import it through ../ast.ts (D12a re-export).
+//
+// Exception-edge-only query (design A's "throw" mode): `regThrowLive(fnBody,
+// list, reg)` is exactly `exceptionLiveRegisters(fnBody, list).has(reg)`.
+// About ten rung sites (method-read, optional-chain, expr-rebuild, destructure,
+// object-literal-arg, array-literal) ask only that and prove the normal path
+// themselves; replacing their question with `regDeadAfter` would be STRICTER
+// and move goldens, so they migrate to `regThrowLive` byte-identically. It
+// answers in "live" polarity on purpose: `false` means "no exception edge
+// reads it", never "dead", and is not a deletion licence on its own.
 import type { Stmt } from "../emit/ast.ts";
 import {
   deletedStoreLive,
   droppedExceptionLiveWrite,
   exceptionLiveDeletion,
+  exceptionLiveRegisters,
   liveAfterTail,
   newlyLiveOnEntry,
   registerUses,
@@ -119,6 +129,15 @@ export function regDeadAfterTail(fnBody: readonly Stmt[], origin: readonly Stmt[
 export function liveAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: number): ReadonlySet<string> {
   checkKnown(fnBody, list);
   return liveAfterTail(fnBody, list, list.slice(i + 1));
+}
+
+/** May an exception edge out of `list` carry the value `reg` holds anywhere
+ *  in `list` to a handler/finalizer read? Exactly
+ *  `exceptionLiveRegisters(fnBody, list).has(reg)`; the normal path is NOT
+ *  considered (the caller proves it), so `false` is no deadness proof. */
+export function regThrowLive(fnBody: readonly Stmt[], list: readonly Stmt[], reg: string): boolean {
+  checkKnown(fnBody, list);
+  return exceptionLiveRegisters(fnBody, list).has(reg);
 }
 
 // ---------------------------------------------------------------------------

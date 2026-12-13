@@ -172,7 +172,11 @@ edges, sameFrame resume), `regDeadAfterTail` (the rest of `origin` already
 rewritten), `liveAfter` (set form), `edit(fnBody, before, after, deleted?)`
 (checker oracle, tagged violations `exposed` / `throw-live-drop` /
 `store-live` / `throw-live-deletion`, one per legacy checker so a migrating
-rung filters to what it checks today) and `uses`. No query takes an options
+rung filters to what it checks today) and `uses`. `regThrowLive(fnBody, list, reg)` is the
+exception-edge-only question (`exceptionLiveRegisters(...).has(reg)` exactly),
+for the rung sites that prove the normal path themselves: they migrate to it
+byte-identically (`regDeadAfter` would be stricter and move goldens); it
+answers in live polarity and is never a deadness proof. No query takes an options
 bag or edge subset; internally a "dead" verdict is a branded value only the
 all-edges analysis constructs. In LV1 it is a wrapper over the helpers above;
 the all-edges rule itself has one copy, `ast-walk.ts`'s `liveAfterTail`, which
