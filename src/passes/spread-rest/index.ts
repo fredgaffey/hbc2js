@@ -1,7 +1,7 @@
 import type { Stmt } from "../ast.ts";
 import type { Pass } from "../types.ts";
-import { check } from "./check.ts";
-import { match } from "./match.ts";
+import { check, checkClassRest } from "./check.ts";
+import { match, matchClassRest } from "./match.ts";
 import type { SpreadRestSite } from "./match.ts";
 import { rewrite } from "./rewrite.ts";
 
@@ -26,4 +26,20 @@ export const spreadRest: Pass<readonly Stmt[], SpreadRestSite> = {
   match,
   rewrite,
   check,
+};
+
+/** docs/specs/passes/17-spread-rest.md §10: S3 re-run on class `method`
+ *  members once `class-recover` has built the `class` node — the only point
+ *  at which a member's redundant `"use strict"` may be dropped for a rest
+ *  parameter. Before `super-call`, which then sees the rest binding. */
+export const spreadRestClass: Pass<readonly Stmt[], SpreadRestSite> = {
+  name: "spread-rest-class",
+  stage: "B",
+  targets: ["810-class-rest-params"],
+  catalogue: [23],
+  after: ["class-recover"],
+  before: ["super-call", "ctor-this", "var-naming"],
+  match: matchClassRest,
+  rewrite,
+  check: checkClassRest,
 };
