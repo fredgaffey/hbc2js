@@ -180,7 +180,11 @@ round trip: hermesc compiles the expansion to a `TypeOf`, a branch and the
 constants `1n`/`"bigint"`, but compiles the prefix form back to one `Inc`
 (fixture `920-inc-bigint-guard`; cause A of `docs/e2e/ROUNDTRIP-RESIDUAL-1213.md`).
 A `const` init, a member target, or a result folded into a larger expression
-has no binding to update, so it keeps the expansion. The same applies to
+has no binding to update, so it keeps the expansion. Nor does an env-slot or global target of a copy (land2-1213): `t = x; ++t`
+stores `t` twice, which for a closure slot is a second `StoreToEnvironment`
+(fixture `71-env-slot-captured-index`, `tests/gate/passes/env-slot-order.test.ts`)
+and for a global a second put that a setter would observe; `++x` on the slot
+itself is still one store. The lowering marks slot bindings `env: true`. The same applies to
 `ToNumeric` feeding a postfix `x++`, which is left for a follow-up. Tests:
 `tests/gate/emit/incdec-1213.test.ts` and cause A in
 `tests/gate/emit/rtclass-1213-residual.test.ts`.

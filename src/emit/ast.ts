@@ -12,7 +12,12 @@ export type Expr =
    * global *read* is marked — a write or a `DeclareGlobalVar` keeps its
    * `globalThis.<name>` form (D14).
    */
-  | { readonly k: "ident"; readonly name: string; readonly global?: true }
+  /**
+   * `env` (land2-1213): set by the environment load/store lowering on a
+   * closure-slot binding, so the printer knows a store to it is a
+   * StoreToEnvironment rather than a free register move.
+   */
+  | { readonly k: "ident"; readonly name: string; readonly global?: true; readonly env?: true }
   /** A pre-rendered literal: number, string, bigint, boolean, null, undefined. */
   | { readonly k: "lit"; readonly text: string }
   | { readonly k: "this" }
@@ -413,6 +418,8 @@ export interface SwitchCase {
 // --- convenience constructors -------------------------------------------------
 
 export const id = (name: string): Expr => ({ k: "ident", name });
+/** A closure-environment slot binding (land2-1213: the printer must not double-store it). */
+export const envId = (name: string): Expr => ({ k: "ident", name, env: true });
 export const lit = (text: string): Expr => ({ k: "lit", text });
 export const UNDEF: Expr = { k: "lit", text: "undefined" };
 export const num = (v: number): Expr => ({ k: "lit", text: renderNumber(v) });

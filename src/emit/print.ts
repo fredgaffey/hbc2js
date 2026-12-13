@@ -528,6 +528,10 @@ function incDecUpdate(target: Expr, value: Expr): { readonly name: string; reado
   const { test: t, then: a, else: b } = value;
   if (t.k !== "bin" || t.op !== "===" || t.left.k !== "unary" || t.left.op !== "typeof " || t.left.arg.k !== "ident" || t.right.k !== "lit" || t.right.text !== '"bigint"') return null;
   const x = t.left.arg.name;
+  // land2-1213: a copy is two stores to the target. That is free for a
+  // register, but an env slot would get two StoreToEnvironment and a global
+  // two puts (a setter runs twice), so those keep the expansion.
+  if (x !== target.name && (target.global === true || target.env === true)) return null;
   if (a.k !== "bin" || a.op !== sign || a.left.k !== "ident" || a.left.name !== x || a.right.k !== "lit" || a.right.text !== "1n") return null;
   if (b.k !== "bin" || b.op !== sign || b.left.k !== "unary" || b.left.op !== "+" || b.left.arg.k !== "ident" || b.left.arg.name !== x || b.right.k !== "lit" || b.right.text !== "1") return null;
   return { name: target.name, operand: x, op: value.incdec };
