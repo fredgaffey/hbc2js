@@ -531,3 +531,15 @@ test("F2 control: a `for` header that neither reads nor writes the register stil
   const v = classifySite(before, before, 0, "r0", value);
   assert.deepEqual(v, { ok: true, rule: "R1a", j: 1 });
 });
+
+test("R1b: a loop body whose scan stops at an escaping try is not proof the body never reads (gen1-1214, fixture 1121)", () => {
+  // r1 = 5; while (true) { if (c) { r1 = 7; break; } else { L4: { try { if (d) continue; } catch (_e) { break L4; } use(r1); } } } r1 = 9;
+  // The try is terminal `clear` (its handler escapes), so the scan never reaches `use(r1)` on the
+  // normal path; the loop used to turn that `clear` into "next" and credit the later `r1 = 9`.
+  const tryS: Stmt = { k: "try", block: [{ k: "if", test: id("d"), then: [{ k: "continue", label: null }], else: [] }], param: "_e", handler: [{ k: "break", label: "L4" }] };
+  const elseArm: Stmt[] = [{ k: "labeled", label: "L4", body: [tryS, exprStmt(call(id("use"), [id("r1")]))] }];
+  const loop: Stmt = { k: "while", label: null, test: lit("true"), body: [{ k: "if", test: id("c"), then: [exprStmt(assignExpr(id("r1"), lit("7"))), { k: "break", label: null }], else: elseArm }] };
+  const before: Stmt[] = [exprStmt(assignExpr(id("r1"), lit("5"))), loop, exprStmt(assignExpr(id("r1"), lit("9"))), { k: "return", arg: id("r1") } as Stmt];
+  const v = classifySite(before, before, 0, "r1", lit("5"));
+  assert.ok(!v.ok || v.rule !== "R1b", `r1 = 5 is read on the first iteration: ${JSON.stringify(v)}`);
+});
