@@ -1,10 +1,10 @@
 // spec-test-speed §3.6.1 T-rerun-2..8: tools/run-tests.mjs reruns timeout-only failures serially
 // after the main run, marks a test load-flaky only when the rerun shows it passing, and never
 // reruns anything else. Fixtures (not *.test.ts, so outside every gate glob) live in fixtures/rerun.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
@@ -16,6 +16,15 @@ type Report = { summary: { real: number; loadFlaky: number }; exitStatus: number
 type Run = { status: number | null; out: string; report: Report };
 
 const cache = new Map<string, Run>();
+// Load evidence comes from a fresh slots.json busy-cores sample: these fixtures pin it so the verdict
+// does not depend on the machine's real load (finding 5: no load evidence -> rerun-passed-unexplained).
+const slotsDir = mkdtempSync(join(tmpdir(), "hbc2js-slots-"));
+const slots = (busy: number) => {
+  const f = join(slotsDir, `slots-${busy}.json`);
+  writeFileSync(f, JSON.stringify({ busy_cores: busy }));
+  return f;
+};
+after(() => rmSync(slotsDir, { recursive: true, force: true }));
 function run(key: string, files: string[], env: Record<string, string> = {}): Run {
   const hit = cache.get(key);
   if (hit) return hit;
@@ -26,7 +35,7 @@ function run(key: string, files: string[], env: Record<string, string> = {}): Ru
   try {
     const r = spawnSync(process.execPath, [join(root, "tools", "run-tests.mjs"), ...files], {
       cwd: root, encoding: "utf8", timeout: 120_000,
-      env: { ...base, HBC2JS_STATE_DIR: state, HBC2JS_RERUN: "", HBC2JS_RERUN_MAX: "", HBC2JS_RUN_DIR: "", ...env },
+      env: { ...base, HBC2JS_STATE_DIR: state, HBC2JS_RERUN: "", HBC2JS_RERUN_MAX: "", HBC2JS_RUN_DIR: "", HBC2JS_SLOTS_FILE: slots(1e6), ...env },
     });
     const out = `${r.stdout}${r.stderr}`;
     const m = /^report: (.+\.json)$/m.exec(out);
@@ -130,4 +139,13 @@ test("a failing subtest skipped on the rerun is not a pass", () => {
   const r = realRun();
   assert.ok(r.report.rerun.ran.includes("parent with skipped leaf"));
   assert.equal(failure(r, "parent with skipped leaf").verdict, "real");
+});
+
+test("a rerun that passes with no load evidence is rerun-passed-unexplained and counts as real", () => {
+  const r = run("lowload", [fx("timeout-then-pass")], { HBC2JS_SLOTS_FILE: slots(0) });
+  assert.notEqual(r.status, 0);
+  const f = failure(r, "slow once");
+  assert.equal(f.verdict, "rerun-passed-unexplained");
+  assert.equal(r.report.summary.real, 1);
+  assert.match(r.out, /^ {2}real: tests\/gate\/tooling\/fixtures\/rerun\/timeout-then-pass\.mjs › slow once \(runner-timeout; rerun passed, no load evidence: busy-cores 0 <= \d+ cores\)$/m);
 });

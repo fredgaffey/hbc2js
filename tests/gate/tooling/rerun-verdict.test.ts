@@ -12,6 +12,8 @@ const mod = (await import(pathToFileURL(join(repoRoot(), "tools", "test", "rerun
   classify(o: Outcome[], r?: { file: string; path: string[] }[]): Group[];
   planRerun(g: Group[], o?: { max?: number; mode?: string }): { toRerun: Group[]; overloaded: boolean };
   rerunPassed(g: Group, o: Outcome[]): boolean;
+  loadEvidence(samples: { busyCores?: number | null; loadavg?: number[] }[], cores: number): { loaded: boolean; signal: string; peak: number | null; cores: number };
+  slotsBusyCores(text: string, mtimeMs: number, now: number, maxAgeMs?: number): number | null;
   readVerdict(text: string): { outcomes: Outcome[]; end: { counts: Record<string, number> } | null; bad: number };
   verdictProblem(v: { outcomes: Outcome[]; end: { counts: Record<string, number> } | null; bad: number }, exitStatus: number | null): string | null;
   exactTitlePattern(t: string): string;
@@ -158,4 +160,20 @@ test("outcome reporter: a failing todo is 'todo-fail' (node exits 0 for it); a f
   assert.deepEqual(v.end?.counts, { rows: 3, fail: 1, todoFail: 1, pass: 1, skip: 0 });
   assert.equal(mod.verdictProblem(v, 1), null);
   assert.equal(mod.classify(v.outcomes).length, 1);
+});
+
+test("loadEvidence: busy-cores (slots.json) when sampled, else max(load1, load5), against the core count", () => {
+  assert.deepEqual(mod.loadEvidence([{ busyCores: 4, loadavg: [50, 50, 50] }, { busyCores: 12, loadavg: [1, 1, 1] }], 10), { loaded: true, signal: "busy-cores", peak: 12, cores: 10 });
+  assert.equal(mod.loadEvidence([{ busyCores: 9.9, loadavg: [80, 80, 80] }], 10).loaded, false); // busy-cores wins over loadavg
+  assert.deepEqual(mod.loadEvidence([{ busyCores: null, loadavg: [3, 11, 40] }], 10), { loaded: true, signal: "loadavg", peak: 11, cores: 10 });
+  assert.equal(mod.loadEvidence([{ loadavg: [3, 9, 40] }], 10).loaded, false); // load15 is too old to count
+  assert.equal(mod.loadEvidence([], 10).loaded, false);
+});
+
+test("slotsBusyCores: a fresh slots.json gives busy_cores; stale, missing or malformed gives null", () => {
+  const now = 1_000_000_000;
+  assert.equal(mod.slotsBusyCores(JSON.stringify({ busy_cores: 8.2 }), now - 60_000, now), 8.2);
+  assert.equal(mod.slotsBusyCores(JSON.stringify({ busy_cores: 8.2 }), now - 11 * 60_000, now), null);
+  assert.equal(mod.slotsBusyCores("{", now, now), null);
+  assert.equal(mod.slotsBusyCores(JSON.stringify({ load1: 3 }), now, now), null);
 });

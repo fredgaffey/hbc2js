@@ -15,10 +15,10 @@
 // HBC2JS_STATE_DIR, HBC2JS_RUN_TESTS_FILES (comma/newline list replacing the gate globs).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, loadavg } from "node:os";
+import { cpus, homedir, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { runGuarded } from "./test/run-guarded.mjs";
-import { classify, exactTitlePattern, parseJsonl, planRerun, readVerdict, rerunPassed, verdictProblem } from "./test/rerun-verdict.mjs";
+import { classify, exactTitlePattern, parseJsonl, loadEvidence, planRerun, readVerdict, rerunPassed, slotsBusyCores, verdictProblem } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
 // load); the preload gives every sync child_process call a default timeout.
@@ -74,7 +74,17 @@ try {
   const old = readdirSync(runsRoot).map((n) => ({ n, m: statSync(join(runsRoot, n)).mtimeMs })).sort((a, b) => b.m - a.m).slice(19);
   for (const { n } of old) rmSync(join(runsRoot, n), { recursive: true, force: true });
 } catch { /* first run */ }
-const loadSamples = [{ at: "start", loadavg: loadavg() }];
+// Load evidence (finding 5): a passing rerun is load-flaky only if the failing stage's sampled load
+// exceeded the core count. busy_cores from a fresh HBC2JS_SLOTS_FILE (default ~/hbc2js/wt/slots.json,
+// a local scheduler's output) when present, else os.loadavg. Sampled at stage start, every 10 s, end.
+const cores = cpus().length;
+const slotsFile = process.env.HBC2JS_SLOTS_FILE || join(homedir(), "hbc2js", "wt", "slots.json");
+function sampleLoad(at) {
+  let busyCores = null;
+  try { busyCores = slotsBusyCores(readFileSync(slotsFile, "utf8"), statSync(slotsFile).mtimeMs, Date.now()); } catch { /* absent */ }
+  return { at, loadavg: loadavg(), busyCores };
+}
+const loadSamples = [sampleLoad("start")];
 const stages = [];
 const groups = []; // all failures, each {stage, …classify() group, attempts}
 const rerunMode = process.env.HBC2JS_RERUN === "off" ? "off" : "on";
@@ -91,8 +101,12 @@ for (const [cmd, a, env, stage] of plan) {
   const fullArgs = isNodeTest ? [...a.slice(0, NODE_FLAGS.length), ...reporters(join(dir, "outcomes.jsonl")), ...a.slice(NODE_FLAGS.length)] : a;
   const stageEnv = { ...env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "0" };
   const st = Date.now();
+  const samples = [sampleLoad("stage-start")];
+  const sampler = setInterval(() => samples.push(sampleLoad("stage")), 10_000);
   const r = await run(cmd, fullArgs, stageEnv, stage);
-  stages.push({ stage, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st });
+  clearInterval(sampler);
+  samples.push(sampleLoad("stage-end"));
+  stages.push({ stage, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st, load: loadEvidence(samples, cores), loadSamples: samples });
   const v = isNodeTest ? readOutcomes(dir) : null;
   const found = v ? classify(v.outcomes, readTimeouts(dir)) : [];
   for (const g of found) groups.push({ stage, env, ...g, attempts: [{ durationMs: g.durationMs, leaves: g.leaves }] });
@@ -115,7 +129,7 @@ const { toRerun, overloaded } = planRerun(groups, { max: rerunMax, mode: rerunMo
 if (overloaded) console.log(`run-tests: machine overloaded: ${groups.filter((g) => g.eligible).length} timeout failures, not rerun`);
 const ran = [];
 if (toRerun.length > 0) {
-  loadSamples.push({ at: "rerun", loadavg: loadavg() });
+  loadSamples.push(sampleLoad("rerun"));
   console.log(`\nrun-tests: rerunning ${toRerun.length} timeout-only failure(s) serially (HBC2JS_RERUN=off disables)`);
   const deadline = Date.now() + rerunWallMs;
   const byFile = new Map();
@@ -143,7 +157,11 @@ if (toRerun.length > 0) {
       const status = tops.length === 0 ? "not-run" : tops.every((o) => o.status === "pass") ? "pass" : tops.find((o) => o.status !== "pass").status;
       g.attempts.push({ durationMs: tops.length ? Math.max(...tops.map((o) => o.durationMs ?? 0)) : null, status, matches: tops.length,
         problem: rerunProblem, leaves: classify(outcomes, readTimeouts(dir)).filter((x) => x.title === g.title).flatMap((x) => x.leaves) });
-      if (!rerunProblem && rerunPassed(g, outcomes)) g.loadFlaky = true;
+      if (!rerunProblem && rerunPassed(g, outcomes)) {
+        const ev = stages.find((x) => x.stage === g.stage)?.load ?? loadEvidence([], cores);
+        g.loadEvidence = ev;
+        if (ev.loaded) g.loadFlaky = true; else g.unexplained = true;
+      }
     }
   }
 }
@@ -152,7 +170,7 @@ if (toRerun.length > 0) {
 const real = groups.filter((g) => !g.loadFlaky);
 const flaky = groups.filter((g) => g.loadFlaky);
 const exitStatus = real.length === 0 ? 0 : (stages.find((s) => s.status !== 0)?.status || 1);
-loadSamples.push({ at: "end", loadavg: loadavg() });
+loadSamples.push(sampleLoad("end"));
 const rel = (f) => (f ? relative(process.cwd(), resolve(f)) : "(stage)");
 const secs = (ms) => (ms == null ? "?" : (ms / 1000).toFixed(1));
 const reportDir = join(stateDir, "gate-reports");
@@ -163,12 +181,15 @@ const report = {
   summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: 0, admissionWaitedS: 0 },
   overloaded, rerun: { mode: rerunMode, max: rerunMax, wallMs: rerunWallMs, ran },
   stages,
-  failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible, verdict: loadFlaky ? "load-flaky" : "real" })),
-  load: loadSamples, slowdown: null, pools: null, admission: null, // L2 / L3 / L4
+  failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, unexplained, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible,
+    verdict: loadFlaky ? "load-flaky" : unexplained ? "rerun-passed-unexplained" : "real",
+    rerunRatio: g.attempts?.[1]?.durationMs && g.attempts[0]?.durationMs ? +(g.attempts[1].durationMs / g.attempts[0].durationMs).toFixed(3) : null })),
+  cores, slotsFile, load: loadSamples, slowdown: null, pools: null, admission: null, // L2 / L3 / L4
 };
 writeFileSync(reportPath, JSON.stringify(report, null, 1));
 console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load 0 · admission waited 0 s`);
 for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; slowdown n/a)`);
-for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")})`);
+const why = (g) => (g.unexplained ? `; rerun passed, no load evidence: ${g.loadEvidence.signal} ${g.loadEvidence.peak ?? "n/a"} <= ${g.loadEvidence.cores} cores` : "");
+for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}${why(g)})`);
 console.log(`report: ${reportPath}`);
 process.exit(exitStatus);

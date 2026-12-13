@@ -143,3 +143,29 @@ export function rerunPassed(group, rerunOutcomes) {
     return m.length > 0 && m.every((o) => o.status === "pass");
   });
 }
+
+/**
+ * busy_cores from a scheduler's slots.json (text + mtime), or null when it is missing, malformed or
+ * older than maxAgeMs: a stale sample says nothing about the stage that just ran.
+ */
+export function slotsBusyCores(text, mtimeMs, now, maxAgeMs = 10 * 60_000) {
+  if (!(now - mtimeMs <= maxAgeMs)) return null;
+  try {
+    const b = JSON.parse(text)?.busy_cores;
+    return typeof b === "number" && Number.isFinite(b) ? b : null;
+  } catch { return null; }
+}
+
+/**
+ * Was the machine overloaded while the failing stage ran? Samples are {busyCores, loadavg}. If any
+ * sample has a busy-cores value that signal decides alone; otherwise max(load1, load5). Loaded iff
+ * the peak exceeds the core count. A timeout that passes when rerun alone without this evidence is
+ * "rerun-passed-unexplained" (real): a deadlock, order-dependent state or a race also looks like that.
+ */
+export function loadEvidence(samples, cores) {
+  const busy = samples.map((x) => x.busyCores).filter((b) => typeof b === "number");
+  const signal = busy.length > 0 ? "busy-cores" : "loadavg";
+  const vals = busy.length > 0 ? busy : samples.filter((x) => Array.isArray(x.loadavg)).map((x) => Math.max(x.loadavg[0], x.loadavg[1]));
+  const peak = vals.length > 0 ? Math.max(...vals) : null;
+  return { loaded: peak !== null && peak > cores, signal, peak, cores };
+}
