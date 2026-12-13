@@ -84,7 +84,7 @@ recorded as an `unresolved` manifest row.
 **Where to read next.**
 - `hbc2js help` (or the `help` MCP tool / `hbc2js://docs/*` resources) --
   the same agent-facing docs from inside a session: `tldr`, `tools`,
-  `workflow`, `examples`, `limits`, `glossary`.
+  `workflow`, `examples`, `limits`, `glossary`, `boot`.
 - `docs/DECISIONS.md` -- the binding architecture decisions for contributors
   working ON hbc2js's own code.
 - `docs/READABILITY.md` -- the LLM naming/rewrite/file-op layer in depth.

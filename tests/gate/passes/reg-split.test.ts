@@ -596,3 +596,29 @@ for (const v of ["v84", "v94", "v96", "v98", "v99"]) {
     }
   });
 }
+
+// ---------------------------------------------------------------------------
+// d0 drop at a join (audited 2026-12-14; see the comment at `FlowState` in
+// src/passes/reg-split/match.ts). The matcher's state uses "absent" for both
+// "only d0" and "unreachable", so `if (c) r0 = 1; print(r0)` reaches {r0 = 1}
+// alone. Pinned here: (1) that case alone proposes no split; (2) when an
+// earlier d0-only read makes the drop produce a split, the checker refuses it,
+// because it relates d0 (named `r0`) to every use independently.
+// ---------------------------------------------------------------------------
+
+test("d0 drop at a join: `if (c) r0 = 1; print(r0)` proposes no split", () => {
+  const before: readonly Stmt[] = [declStmt(["r0", "r1"]), set("r1", id("a1")), ifStmt(id("r1"), [set("r0", lit("1"))]), printCall(id("r0"))];
+  assert.equal(match(before, ctxFor(before)), null);
+});
+
+test("d0 drop at a join: a split that separates a d0-reachable use from d0 is refused by the checker", () => {
+  // print(r0) [d0]; r1 = a1; if (r1) r0 = 1; print(r0) [d0 or 1]
+  const before: readonly Stmt[] = [declStmt(["r0", "r1"]), printCall(id("r0")), set("r1", id("a1")), ifStmt(id("r1"), [set("r0", lit("1"))]), printCall(id("r0"))];
+  const ctx = ctxFor(before);
+  const m = match(before, ctx);
+  assert.ok(m !== null, "the matcher proposes the split (d0 dropped at the join)");
+  assert.deepEqual(m!.data.splits.map((s) => s.reg), ["r0"]);
+  assert.equal(m!.data.splits[0]!.webs.length, 2);
+  const verdict = check(before, rewrite(m!), ctx);
+  assert.deepEqual(verdict, { ok: false, reason: "coarse-reach-crosses-split" });
+});
