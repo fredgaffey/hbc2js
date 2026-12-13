@@ -1,7 +1,8 @@
 # 37 — `gen-lowered`: the v>=97 lowered generator back to `function*`
 
-Catalogue row 18, ladder §5.2 (hard). Status 2026-12-13: **spec + fixtures +
-acceptance tests only; no implementation.** Fixtures 900-903,
+Catalogue row 18, ladder §5.2 (hard). Status 2026-12-13: spec + fixtures +
+acceptance tests; steps 1-2 (slots, arm graph) built as a pure analysis
+(section 3.1), not yet a registered rung. Fixtures 900-903,
 `tests/gate/passes/gen-lowered.test.ts` (A1-A3 and the evidence case `todo`).
 
 ## 1. Problem, and what already exists
@@ -153,6 +154,41 @@ Algorithm (one pure analysis, then one replacement of the stub):
    in it, 903 `captures`) become `let` locals of the `function*`; a slot a
    closure captures stays a slot shared with that closure's env (`_eX_k`),
    unchanged.
+
+### 3.1 Steps 1-2 as built (2026-12-13, `src/passes/gen-lowered/analyse.ts`)
+
+`analyseLowered(stub)` is pure and implements C1 (the `return yield*
+__hbc_makeGeneratorLowered(f)` shell with `f` declared in the stub), step 1
+and step 2; unit tests in `tests/gate/passes/gen-lowered-analyse.test.ts` run
+it on v99 decompiles of 900-903 (`gen-lowered-inputs/`, parsed back with
+`tests/support/js-to-stmts.ts`). What the real output taught:
+
+* **Templates do not match token for token.** hermesc hoists every constant
+  into a register (`let r4 = 2; ... if (r0 === r4)`), mirrors `status` in a
+  register (`r2 = r6; _e1_3 = r6`), and the decompile repeats the dispatch
+  prologue in 901. Step 2 is therefore a **symbolic execution**, once per
+  (state k, action next/throw/return): registers and role slots carry small
+  abstract values (numbers, action, sent value, caught exception), so `k ===
+  idx`, `action === 1`, the `__pc` range guards of the emitted `try`s and a
+  raised `switch (idx)` all fold to constants and the === chain and the switch
+  are one code path; a non-protocol test forks and is recorded as a condition.
+* **S8 is a chain, not `index = handler`.** The landing maps handler values to
+  dispatch states (`if (0 === h) throw; if (1 === h) index = 1; if (2 === h)
+  index = 4; index = 7`), and `thrown` may be absent with a handler present
+  (901 `override`: a `finally` that overrides never reads the exception).
+* **The handler value is a forward dataflow** from the stub's initial write
+  (0) along suspension and re-dispatch edges, done during state exploration;
+  a state reached with two values refuses `handler-ambiguous` (R-GL4). With
+  it, each resume state's throw branch is a single exit: 901 `g` throws at
+  yield 2 -> state 7 (inner catch), at yield 3 -> 4 (inner finally), at yield 1
+  -> 1 (outer finally).
+* **Handler states have no S5 prologue**: their three actions take the same
+  path (`Arm.prologue === false`), which is how states 1/4/7 of 901 `g` are
+  told from resume states without a separate pattern.
+* The look-alike 903 `makeIter` fails C1 and, analysed without provenance,
+  S2 (its trap throws `new TypeError`, not `__hbc_b_throwTypeError`).
+* A source loop with no yield inside one arm is traced whole; one that
+  returns/throws/leaves to an outer label refuses `loop-shape` for now.
 
 ## 4. Rejected alternatives
 

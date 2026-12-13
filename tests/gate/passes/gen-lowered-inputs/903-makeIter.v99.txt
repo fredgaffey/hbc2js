@@ -1,0 +1,102 @@
+function makeIter() {
+  // fn#1 "makeIter"
+  let _e1_0, _e1_1, _e1_2;
+  function body(a1, a2) {
+    // fn#4 "body"
+    let r3, r6;
+    let __exc;
+    let __pc = -1;
+    let r0 = _e1_0;
+    let r2 = r0;
+    let r5 = 2;
+    if (r0 === r5) {
+      _e1_0 = 3;
+      r2 = TypeError;
+      r0 = new r2("Generator functions may not be called on executing generators");
+      throw r0;
+    }
+    r0 = a2;
+    let r4 = 3;
+    if (r2 === r4) {
+      r3 = a1;
+      if (r3 === 1) {
+        throw r0;
+      }
+      L0: {
+        r4 = undefined;
+        if (r3 !== r5) {
+          break L0;
+        }
+        r4 = r0;
+        break L0;
+      }
+      r3 = {value: r4, done: true};
+      return r3;
+    }
+    _e1_0 = r5;
+    L1: {
+      try {
+        __pc = 3;
+        r6 = _e1_1;
+        r3 = 0;
+        if (r6 === r3) {
+          try {
+            __pc = 6;
+            r3 = 1;
+            _e1_1 = r3;
+            r2 = r3;
+            _e1_0 = r3;
+          } catch (_exc1) {
+            __exc = _exc1;
+            break L1;
+          }
+          __pc = 7;
+          r3 = {value: "a", done: false};
+          return r3;
+        } else {
+          __pc = 4;
+          r2 = r4;
+          _e1_0 = r4;
+          r6 = "end:" + r0;
+          r3 = {value: r6, done: true};
+          __pc = 5;
+          return r3;
+        }
+      } catch (_exc0) {
+        if (!(__pc >= 3 && __pc <= 4)) {
+          throw _exc0;
+        }
+        __exc = _exc0;
+        break L1;
+      }
+    }
+    let r3_2 = __exc;
+    let r2_2 = r4;
+    _e1_0 = r4;
+    throw r3_2;
+  }
+  function _fn8() {
+    // fn#8 ""
+    return this;
+  }
+  _e1_2 = body;
+  let r0 = 0;
+  _e1_0 = r0;
+  _e1_1 = r0;
+  let obj = {next: function next(a1) {
+    // fn#5 "next"
+    return _e1_2(0, a1);
+  }, ["throw"]: function _fn6(a1) {
+    // fn#6 "throw"
+    return _e1_2(1, a1);
+  }, ["return"]: function _fn7(a1) {
+    // fn#7 "return"
+    return _e1_2(2, a1);
+  }};
+  let iterator = Symbol.iterator;
+  let r4 = typeof iterator === "symbol" ? iterator : String(iterator);
+  let r3_3 = _fn8;
+  __hbc_b_setFunctionName(r3_3, r4, 0);
+  Object.defineProperty(obj, r4, {value: r3_3, writable: true, enumerable: true, configurable: true});
+  return obj;
+}
