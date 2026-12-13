@@ -360,13 +360,23 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
   // A flat run of abrupt links straight before a switch on the same `d`
   // becomes that switch's leading cases (they were tested first, and none
   // falls through into the old first arm).
+  // An else-spine whose last `else` is `S; switch (d) {...}` (S expression
+  // statements, e.g. a try's `__pc = n` marker, the inner switch raised
+  // first because lists are visited innermost first) joins the same way;
+  // S is carried like `pending`, and a no-match value still runs it.
   let joined: SwitchStmt | null = null;
-  if (!spine && d !== null && links.length >= 1) {
-    const nx = cur[j];
-    if (!inverted && nx !== undefined && nx.k === "switch" && nx.disc.k === "ident" && nx.disc.name === d && (pending.length === 0 || nx.cases.every((c) => endsAbrupt(c.body)))) {
-      joined = { ...nx, cases: nx.cases.map((c) => ({ test: c.test, body: [...pending, ...c.body] })) };
+  if (d !== null && links.length >= 1 && !inverted) {
+    let js = j;
+    while (js < cur.length && cur[js]!.k === "expr") js++;
+    const nx = cur[js];
+    const S = cur.slice(j, js);
+    const pre = [...pending, ...S];
+    if (nx !== undefined && nx.k === "switch" && nx.disc.k === "ident" && nx.disc.name === d && (!spine || js === cur.length - 1) && S.every((x) => identUses([x], d).writes === 0) && (pre.length === 0 || nx.cases.every((c) => endsAbrupt(c.body))) && (S.length === 0 || (copies += S.length * (nx.cases.length + 1)) <= MAX_COPIES)) {
+      const cs = nx.cases.map((c) => ({ test: c.test, body: [...pre, ...c.body] }));
+      if (pre.length > 0 && !nx.cases.some((c) => c.test === null)) cs.push({ test: null, body: pre });
+      joined = { ...nx, cases: cs };
       dflt = [];
-      consumedTo = j + 1;
+      if (!spine) consumedTo = js + 1;
     }
   }
   if (d === null || (links.length < minLinks && joined === null)) return null;

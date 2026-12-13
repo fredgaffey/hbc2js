@@ -101,6 +101,15 @@ test("820: carried case-constant stores dead in their arm are dropped, live ones
   assert.deepEqual(deadArmStores(work.slice(work.indexOf("function work("), work.indexOf("function kind("))), [], "710 v84 work");
 });
 
+test("821: a live case-constant temp under a try raises when no handler or later read sees it; switch2-1213, BUGS 2026-11-30", () => {
+  for (const v of VERSIONS) {
+    const all = run("821-switch-chain-try-temp", v, true);
+    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    const role = on.slice(on.indexOf("function role("), on.indexOf("function seen("));
+    assert.equal(count(role, /^\s*switch \(/gm), 1, `821 v${v}: role switch`);
+  }
+});
+
 test("09: fall-through and a mid-list default survive as real case adjacency", () => {
   for (const v of VERSIONS) {
     const on = run("09-switch-fallthrough", v, true);
@@ -109,8 +118,8 @@ test("09: fall-through and a mid-list default survive as real case adjacency", (
   }
 });
 
-test("09/10/540/710/820 stay PASS under the trace oracle with passes on", async () => {
-  const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: ["09-switch-fallthrough", "10-switch-no-fallthrough", "540-switch-compare-chain", "710-switch-chain-live-temp", "820-switch-chain-dead-carry"], versions: VERSIONS });
+test("09/10/540/710/820/821 stay PASS under the trace oracle with passes on", async () => {
+  const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, only: ["09-switch-fallthrough", "10-switch-no-fallthrough", "540-switch-compare-chain", "710-switch-chain-live-temp", "820-switch-chain-dead-carry", "821-switch-chain-try-temp"], versions: VERSIONS });
   const bad = report.results.filter((r) => r.verdict !== VERDICT.PASS).map((r) => `${r.fixture.name}: ${r.verdict}`);
   assert.deepEqual(bad, []);
   assert.ok(report.summary.pass >= 15, `only ${report.summary.pass} checks ran`);
@@ -197,6 +206,13 @@ test("a live temp store moves into its own arm, but not under a try whose handle
   // `c` may throw with r2 already 2 on the no-case path; the handler sees it
   const fn: Stmt[] = [{ k: "try", block: site, param: "e", handler: [{ k: "return", arg: id("r2") }] }];
   assert.equal(switchChain.check(site, after, ctxFor(fn)).ok, false);
+  // a handler (and everything after the try) that never reads r2 cannot see
+  // the moved store: the raise is sound under the try (switch2-1213)
+  const quiet: Stmt[] = [{ k: "try", block: site, param: "e", handler: [ex("h"), { k: "return", arg: id("e") }] }, ex("after")];
+  assert.equal(switchChain.check(site, after, ctxFor(quiet)).ok, true);
+  // ...but not when the try sits in a loop (the site may run again)
+  const looped: Stmt[] = [{ k: "while", label: null, test: id("q"), body: quiet }];
+  assert.equal(switchChain.check(site, after, ctxFor(looped)).ok, false);
 });
 
 test("checker forks an opaque `if` that jumps inside the site instead of refusing it", () => {

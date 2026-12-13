@@ -1,0 +1,175 @@
+; hbc2js disassembly of 821-switch-chain-try-temp/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=5 strings=20 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=exc,dbg,overflowed  @0x00000180 size=206
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L5 ; handler 1
+  0000  DeclareGlobalVar     s17 "role"
+  0005  DeclareGlobalVar     s19 "seen"
+  000a  GetGlobalObject      r7
+  000c  LoadConstUndefined   r6
+  000e  CreateClosure        r0, r6, f1 "role"
+  0013  PutByIdLoose         r7, r0, #c0, s17 "role"
+  0019  CreateClosure        r0, r6, f2 "seen"
+  001e  PutByIdLoose         r7, r0, #c1, s19 "seen"
+  0024  LoadConstUndefined   r0
+  0026  CreateClosure        r5, r6, f3 "ok"
+  002b  CreateClosure        r4, r6, f4 "bad"
+  0030  NewArrayWithBuffer   r3, 4, 4, lit@0x0000
+  0038  IteratorBegin        r2, r3
+  003b  LoadConstString      r1, s17 "role"
+L1:
+  003f  Mov                  r8, r3
+  0042  IteratorNext         r11, r2, r8
+  0046  Mov                  r8, r2
+  0049  JStrictEqual         L3, r8, r6
+T1:
+  004d  TryGetById           r10, r7, #c0, s18 "print"
+  0053  GetByIdShort         r8, r7, #c1, s17 "role"
+  0058  Call3                r13, r8, r6, r11, r5
+  005e  GetByIdShort         r8, r7, #c1, s17 "role"
+  0063  Call3                r12, r8, r6, r11, r4
+  0069  LoadConstUndefined   r16
+  006b  Mov                  r15, r1
+  006e  Mov                  r14, r11
+  0071  Call                 r0, r10, 5
+  0075  Jmp                  L1
+T2:
+L2:
+  0077  Catch                r1
+  0079  IteratorClose        r2, 1
+  007c  Throw                r1
+L3:
+  007e  NewArrayWithBuffer   r3, 4, 4, lit@0x0009
+  0086  IteratorBegin        r2, r3
+  0089  LoadConstString      r1, s19 "seen"
+L4:
+  008d  Mov                  r8, r3
+  0090  IteratorNext         r11, r2, r8
+  0094  Mov                  r8, r2
+  0097  JStrictEqual         L6, r8, r6
+T3:
+  009b  TryGetById           r10, r7, #c0, s18 "print"
+  00a1  GetByIdShort         r8, r7, #c2, s19 "seen"
+  00a6  Call3                r13, r8, r6, r11, r5
+  00ac  GetByIdShort         r8, r7, #c2, s19 "seen"
+  00b1  Call3                r12, r8, r6, r11, r4
+  00b7  LoadConstUndefined   r16
+  00b9  Mov                  r15, r1
+  00bc  Mov                  r14, r11
+  00bf  Call                 r0, r10, 5
+  00c3  Jmp                  L4
+T4:
+L5:
+  00c5  Catch                r1
+  00c7  IteratorClose        r2, 1
+  00ca  Throw                r1
+L6:
+  00cc  Ret                  r0
+
+function #1 "role"  params=3 frame=16 env=0 flags=exc,dbg,overflowed  @0x0000024e size=87
+  .try T1..T2 -> L4 ; handler 0
+  .try T3..T4 -> L4 ; handler 1
+  .try T5..T6 -> L4 ; handler 2
+  0000  LoadParam            r1, 1
+T1:
+  0003  LoadParam            r3, 2
+  0006  LoadConstString      r2, s6 "button"
+  000a  JStrictEqual         L3, r2, r1
+  000e  LoadConstString      r4, s9 "checkbox"
+  0012  JStrictEqual         L2, r4, r1
+  0016  LoadConstString      r0, s14 "link"
+  001a  JStrictEqual         L1, r0, r1
+  001e  LoadConstUndefined   r5
+  0020  Call2                r6, r3, r5, r1
+  0025  LoadConstString      r5, s8 "none:"
+  0029  Add                  r5, r5, r6
+T2:
+  002d  Ret                  r5
+L1:
+  002f  Ret                  r0
+T3:
+L2:
+  0031  LoadConstUndefined   r0
+  0033  Call2                r0, r3, r0, r1
+  0038  Add                  r0, r4, r0
+T4:
+  003c  Ret                  r0
+T5:
+L3:
+  003e  LoadConstUndefined   r0
+  0040  Call2                r0, r3, r0, r1
+  0045  Add                  r0, r2, r0
+T6:
+  0049  Ret                  r0
+L4:
+  004b  Catch                r0
+  004d  LoadConstString      r0, s12 "err:"
+  0051  Add                  r0, r0, r1
+  0055  Ret                  r0
+
+function #2 "seen"  params=3 frame=15 env=0 flags=exc,dbg,overflowed  @0x000002a5 size=84
+  .try T1..T2 -> L5 ; handler 0
+  .try T3..T4 -> L5 ; handler 1
+  0000  LoadParam            r2, 1
+  0003  LoadConstString      r0, s10 "x"
+T1:
+  0007  LoadParam            r4, 2
+  000a  LoadConstUInt8       r3, 3
+  000d  JStrictEqual         L3, r3, r2
+  0011  LoadConstUInt8       r1, 5
+  0014  JStrictEqual         L2, r1, r2
+  0018  LoadConstUInt8       r1, 8
+  001b  JStrictEqual         L1, r1, r2
+  001f  LoadConstUndefined   r1
+  0021  Call2                r0, r4, r1, r2
+  0026  Jmp                  L4
+T2:
+L1:
+  0028  LoadConstString      r1, s3 "eight"
+  002c  Ret                  r1
+T3:
+L2:
+  002e  LoadConstUndefined   r1
+  0030  Call2                r5, r4, r1, r2
+  0035  LoadConstString      r1, s2 "five"
+  0039  Add                  r0, r1, r5
+  003d  Jmp                  L4
+L3:
+  003f  LoadConstUndefined   r1
+  0041  Call2                r0, r4, r1, r3
+L4:
+  0046  Jmp                  L6
+T4:
+L5:
+  0048  Catch                r1
+  004a  LoadConstString      r1, s11 "err"
+  004e  Add                  r0, r1, r2
+L6:
+  0052  Ret                  r0
+
+function #3 "ok"  params=2 frame=2 env=0 flags=dbg,overflowed,nc  @0x000002f9 size=13
+  0000  LoadConstString      r1, s1 "."
+  0004  LoadParam            r0, 1
+  0007  Add                  r0, r1, r0
+  000b  Ret                  r0
+
+function #4 "bad"  params=2 frame=13 env=0 flags=dbg,overflowed,nc  @0x00000306 size=65
+  0000  LoadParam            r2, 1
+  0003  LoadConstString      r1, s9 "checkbox"
+  0007  JStrictEqual         L1, r2, r1
+  000b  LoadConstString      r1, s4 "tab"
+  000f  JStrictEqual         L1, r2, r1
+  0013  LoadConstUInt8       r0, 5
+  0016  JStrictEqual         L1, r2, r0
+  001a  LoadConstString      r1, s0 "!"
+  001e  Add                  r1, r1, r2
+  0022  Ret                  r1
+L1:
+  0024  GetGlobalObject      r1
+  0026  TryGetById           r3, r1, #c0, s16 "Error"
+  002c  CreateThisForNew     r2, r3, 1
+  0030  LoadConstString      r4, s7 "no"
+  0034  Mov                  r5, r2
+  0037  Construct            r1, r3, 2
+  003b  SelectObject         r1, r2, r1
+  003f  Throw                r1

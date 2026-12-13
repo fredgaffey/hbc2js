@@ -354,6 +354,22 @@ stores, so the drop is proven by the same execution of `before`/`after`.
 Copies of non-literal carried statements (`r1 = a2;`) stay; the checker sees
 those as atoms.
 
+**Live temps under a `try` (switch2-1213, fixture 821).** The checker's lazy
+stores were off under any `try`. They are now on for a register that
+`siteLocal` clears: no read outside the site sees it before a plain store in
+its own list, and no loop encloses the site. A throwing atom then reaches a
+handler, finaliser and continuation that all overwrite the register before
+reading it, so a store the raise moved cannot be observed. A handler (or
+anything after the try) that reads the temp still refuses. The matcher-side
+dead-copy pruning stays off under a `try`. hermesc's split try regions put a
+`__pc = n` marker between links; because inner lists are raised first, the
+tail of such a spine is already `__pc = n; switch (d) {...}` when the outer
+links are matched, so C1's join of a run of abrupt links onto a following
+`switch (d)` now also takes an else-spine whose last `else` is `S; switch (d)`
+(S expression statements not writing `d`), carrying S into every inner arm
+and adding `default: S` when the inner switch has none (counted against the
+copy cap).
+
 **Subject re-read per link: refused permanently (switch2-1213).** A chain
 `if (X.OS === "ios") ... else if (X.OS === "android") ...` compiles to a
 fresh property get before every compare (`r = X.OS` or the get inlined into

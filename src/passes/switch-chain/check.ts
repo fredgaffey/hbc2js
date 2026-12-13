@@ -330,7 +330,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     deadAfter.set(n, v);
     return v;
   };
-  const lazyStore = (s: Stmt): s is Stmt & { k: "expr" } => lazyOk && s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && s.expr.target.name !== disc && isRegisterName(s.expr.target.name) && identUses(fnBody, s.expr.target.name).nested === 0;
+  // Under a `try` a store is lazy only for a register no read outside the
+  // site can see (`siteLocal`, which also rules out an enclosing loop): a
+  // throwing atom then reaches a handler, finaliser and continuation that all
+  // overwrite the register before reading it, so the moved store is invisible.
+  const lazyStore = (s: Stmt): s is Stmt & { k: "expr" } => s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.value.k === "lit" && s.expr.target.name !== disc && isRegisterName(s.expr.target.name) && identUses(fnBody, s.expr.target.name).nested === 0 && (lazyOk || (encl !== null && siteLocal(s.expr.target.name)));
   const flush = (r: Run, reads: readonly Stmt[] | null): void => {
     for (const n of [...r.pending.keys()].sort()) {
       if (reads === null && siteLocal(n)) { r.pending.delete(n); continue; }
@@ -349,7 +353,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   };
   // An `if` on something other than `d` whose arms jump inside the site or
   // test `d`: both arms are explored, the outcome taken from the run's
-  // choice list (the same list drives \`before\` and \`after\`, and the test
+  // choice list (the same list drives `before` and `after`, and the test
   // itself is a trace entry, so both sides see the same state at it).
   const mustFork = (s: Stmt & { k: "if" }): boolean => anyJump([...s.then, ...s.else]) || identUses([s.then, s.else].flat(), disc).reads > 0;
   const choose = (r: Run, n: number): number => {
