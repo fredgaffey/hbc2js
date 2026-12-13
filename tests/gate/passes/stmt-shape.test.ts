@@ -145,6 +145,16 @@ test("stmt-shape: labelUses and escapingBareBreaks stop at an iife body (critiqu
   assert.equal(classifyLate(lab), null, "label-clean-late still counts the use inside the iife (its pre-module rule), so keeps the label");
 });
 
+// critique-stmtshape-1213 item 3: no other module exports stmt-shape's names
+// with a different signature (restructure's adapters are segLists/mapSegLists).
+test("stmt-shape: childLists / mapChildLists have no namesakes (critique-stmtshape-1213)", async () => {
+  for (const m of ["../../../src/passes/restructure.ts", "../../../src/passes/tree.ts"]) {
+    const mod = (await import(m)) as Record<string, unknown>;
+    assert.equal("childLists" in mod, false, `${m} exports a childLists namesake`);
+    assert.equal("mapChildLists" in mod, false, `${m} exports a mapChildLists namesake`);
+  }
+});
+
 // Ratchet: files outside stmt-shape.ts that still enumerate a switch's case
 // bodies by hand (the signature line of a private child-list copy). The list
 // may only shrink: migrate a file, then delete its entry.

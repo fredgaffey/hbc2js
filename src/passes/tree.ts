@@ -510,7 +510,7 @@ export function registerLiveAfter(fn: StructuredFunction, block: BlockId, index:
 // `restructureSegments` and the statement-list path helpers it shares with the
 // generator rungs. Framework, re-exported here because D12a lets a pass reach
 // `../tree.ts` and nothing else.
-export { childLists, mapChildLists, restructureSegments } from "./restructure.ts";
+export { segLists, mapSegLists, restructureSegments } from "./restructure.ts";
 export type { Restructure } from "./restructure.ts";
 
 // docs/specs/passes/25-yield-async-recovery.md section 3 + 29-yield-loop.md

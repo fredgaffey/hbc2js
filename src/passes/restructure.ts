@@ -22,10 +22,10 @@
 // program point it already targeted, because the labelled block and its tail
 // both stay where they were.
 import type { Slot, Stmt } from "./ast.ts";
-import { childSlots, mapChildLists as mapSlots } from "./ast.ts";
+import { childSlots, mapChildLists } from "./ast.ts";
 
-/** `for-in`/`for-of` and `iife` are opaque here, as they were before the
- *  stmt-shape migration (review 2026-12-13: a missed opportunity, kept so
+/** Migration shim (stmt-shape, critique-stmtshape-1213): `for-in`/`for-of`
+ *  and `iife` are opaque here, as they were before the stmt-shape migration (review 2026-12-13: a missed opportunity, kept so
  *  `binds` and these lists stay consistent and the output byte-identical). */
 const OPAQUE: ReadonlySet<Stmt["k"]> = new Set(["for-in", "for-of", "iife"]);
 
@@ -42,15 +42,16 @@ function seg(s: Stmt, sl: Slot): string {
   }
 }
 
-/** The child statement lists of `s`, each with the path segment it adds. A
+/** The child statement lists of `s`, each with the path segment it adds
+ *  (named apart from stmt-shape's `childLists`, which has no segments). A
  *  nested `func` is deliberately opaque: it is a different frame. */
-export function childLists(s: Stmt): readonly { readonly seg: string; readonly list: readonly Stmt[] }[] {
+export function segLists(s: Stmt): readonly { readonly seg: string; readonly list: readonly Stmt[] }[] {
   return OPAQUE.has(s.k) ? [] : childSlots(s).map((sl) => ({ seg: seg(s, sl), list: sl.list }));
 }
 
 /** Rebuild `s` with each child list replaced by `f(list, seg)`; `s` itself when unchanged. */
-export function mapChildLists(s: Stmt, f: (list: readonly Stmt[], seg: string) => readonly Stmt[]): Stmt {
-  return OPAQUE.has(s.k) ? s : mapSlots(s, (list, sl) => f(list, seg(s, sl)));
+export function mapSegLists(s: Stmt, f: (list: readonly Stmt[], seg: string) => readonly Stmt[]): Stmt {
+  return OPAQUE.has(s.k) ? s : mapChildLists(s, (list, sl) => f(list, seg(s, sl)));
 }
 
 /** The label a statement binds for a `break`/`continue`, if any. */
@@ -61,7 +62,7 @@ function binds(s: Stmt): string | null {
 }
 
 /** liveness-review-1214: the edge scan also enters for-in/for-of bodies,
- *  which `childLists` keeps opaque for the generator threader's path keys. A
+ *  which `segLists` keeps opaque for the generator threader's path keys. A
  *  `break L` in there is an edge like any other: unseen, it would dangle, or
  *  be silently rebound to the `L: while (true)` a sibling edge introduces.
  *  So it walks the framework's slots directly, stopping only at a new
@@ -91,7 +92,7 @@ function toContinue(stmts: readonly Stmt[], label: string, bound: readonly strin
     if (s.k === "break" && s.label === label && !bound.includes(label)) return { k: "continue", label } as Stmt;
     const b = binds(s);
     const inner = b === null ? bound : [...bound, b];
-    return mapSlots(s, (list, sl) => (sl.newFunction ? list : toContinue(list, label, inner)));
+    return mapChildLists(s, (list, sl) => (sl.newFunction ? list : toContinue(list, label, inner)));
   });
 }
 
@@ -106,7 +107,7 @@ export function restructureSegments(body: readonly Stmt[]): Restructure {
   let loops = 0;
   let refusal: string | null = null;
   const fix = (list: readonly Stmt[]): readonly Stmt[] => {
-    let out: Stmt[] = list.map((s) => mapChildLists(s, (child) => fix(child)));
+    let out: Stmt[] = list.map((s) => mapSegLists(s, (child) => fix(child)));
     for (let i = out.length - 1; i >= 0; i--) {
       const s = out[i]!;
       if (s.k !== "labeled") continue;
