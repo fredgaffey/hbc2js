@@ -36,8 +36,6 @@ export const yieldRecovery: Pass<readonly Stmt[], YieldSite> = {
   stage: "B",
   targets: ["23-generator-basic", "24-generator-return-throw", "25-generator-delegation", "26-infinite-generator-take", "27-async-await-basic", "28-async-await-error"],
   catalogue: [17],
-  after: ["expr-rebuild", "global-access", "call-shape"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

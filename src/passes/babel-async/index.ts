@@ -22,8 +22,6 @@ export const babelAsync: Pass<readonly Stmt[], BabelAsyncSite> = {
   stage: "B",
   targets: ["580-babel-async-helper"],
   catalogue: [19],
-  after: ["expr-rebuild", "global-access", "call-shape", "yield-recovery", "yield-loop"],
-  before: ["async-recovery", "fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

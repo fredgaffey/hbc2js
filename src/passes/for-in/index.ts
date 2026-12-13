@@ -11,8 +11,6 @@ export const forIn: Pass<Stmt, ForInSite> = {
   stage: "A",
   targets: ["05-for-in-object"],
   catalogue: [9],
-  after: ["loop-cond", "for-header"],
-  before: ["if-chain", "label-clean"],
   match,
   rewrite,
   check,

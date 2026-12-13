@@ -8,13 +8,11 @@ import type { Pass, Stage } from "./types.ts";
 
 /** A ladder entry as the driver sees it: the pass object with its rung's
  *  ordering metadata (after/before/gate/optIn/rerunOf) merged on. Those
- *  fields come from src/passes/ladder.ts only; any copy on the pass object
- *  itself is dropped. */
+ *  fields come from src/passes/ladder.ts only (pass objects carry none:
+ *  tests/gate/passes/pass-order.test.ts). */
 function toPass(r: Rung): Pass {
-  const { after: _after, before: _before, versions: _versions, optIn: _optIn, rerunOf: _rerunOf, gate: _gate, ...what } = r.pass;
-  void [_after, _before, _versions, _optIn, _rerunOf, _gate];
   return {
-    ...what,
+    ...r.pass,
     ...(r.after !== undefined ? { after: r.after } : {}),
     ...(r.before !== undefined ? { before: r.before } : {}),
     ...(r.gate !== undefined ? { gate: r.gate } : {}),

@@ -11,8 +11,6 @@ export const forOf: Pass<Stmt, ForOfSite> = {
   stage: "A",
   targets: ["06-for-of-array", "07-for-of-iterable"],
   catalogue: [10],
-  after: ["loop-cond", "for-header"],
-  before: ["if-chain", "label-clean"],
   match,
   rewrite,
   check,

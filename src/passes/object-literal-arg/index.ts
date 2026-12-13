@@ -16,8 +16,6 @@ export const objectLiteralArg: Pass<readonly Stmt[], ArgInlineSite> = {
   stage: "B",
   targets: ["140-define-property-getter"],
   catalogue: [28],
-  after: ["object-literal", "array-literal", "private-fields", "jsx-recover"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

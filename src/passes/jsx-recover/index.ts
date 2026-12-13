@@ -23,8 +23,6 @@ export const jsxRecover: Pass<readonly Stmt[], JsxSites> = {
   stage: "B",
   targets: ["59-jsx-runtime-calls"],
   catalogue: ["R6"],
-  after: ["expr-rebuild", "global-access", "call-shape", "default-params", "destructure", "spread-rest", "template-literal", "optional-chain"],
-  optIn: true,
   match,
   rewrite,
   check,

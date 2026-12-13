@@ -26,8 +26,6 @@ export const globalthisDeadStore: Pass<readonly Stmt[], Analysis> = {
   stage: "B",
   targets: ["19-var-hoisting"],
   catalogue: ["R11"],
-  after: ["expr-rebuild", "global-access"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

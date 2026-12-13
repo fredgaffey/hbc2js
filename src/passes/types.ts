@@ -118,6 +118,9 @@ export interface Pass<TNode = unknown, TData = unknown> {
   rewrite(m: Match<TNode, TData>, ctx: PassContext): TNode;
   /** Local guard: entry/exit edges (stage A) or effect sequence (stage B). */
   check(before: TNode, after: TNode, ctx: PassContext): CheckResult;
+  /** Derived (set by registry.ts from the rung's src/passes/ladder.ts
+   *  entry, never on a pass object): ordering constraints `enabledPasses`
+   *  validates at selection time. Likewise `rerunOf`, `gate`, `optIn`. */
   readonly after?: readonly string[];
   readonly before?: readonly string[];
   /**
@@ -125,7 +128,8 @@ export interface Pass<TNode = unknown, TData = unknown> {
    * is the named registered pass re-applied later in the order, with the
    * same `match`/`rewrite`/`check` objects (identity, checked by
    * tests/gate/passes/imports.test.ts). It has no directory of its own; the
-   * rerun pass's directory is the code. Set only in `src/passes/registry.ts`.
+   * rerun pass's directory is the code. Written only via `rerun()` in
+   * `src/passes/ladder.ts`.
    */
   readonly rerunOf?: string;
   /**
@@ -140,14 +144,6 @@ export interface Pass<TNode = unknown, TData = unknown> {
    * closure stays invisible to the rung, as before.
    */
   readonly sameFrame?: true;
-  /**
-   * F7: restrict a rung to bytecode versions/layouts it has actually been
-   * measured against. Applied by `runPasses` (stage A) and `astPassHook`
-   * (stage B) when the pass list is built *for a module* (they have a
-   * version in hand; `enabledPasses` does not). A filtered-out rung is
-   * reported once per module as `W_PASS_VERSION_SKIP`.
-   */
-  readonly versions?: (hbcVersion: number, layoutClass: LayoutClass) => boolean;
   /**
    * F7 as data (src/passes/ladder.ts): the (version, layout) cells this rung
    * has been measured against. Derived: set only by registry.ts from the
