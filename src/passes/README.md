@@ -168,6 +168,8 @@ from `fnBody` still gets the legacy answer but is counted
 (`livenessStrayQueries`); `setLivenessStrict(true)` makes it throw
 `LivenessUnknownList`. `tests/gate/passes/liveness-ratchet.test.ts` pins the
 rung-private liveness helpers and legacy-helper imports (shrink-only).
+First caller (LV2): private-fields' `deadAfter` (match) and
+`deletedStoreLiveAfterGuard` (check), AND-guarded `regDeadAfter && legacy`.
 
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)
 

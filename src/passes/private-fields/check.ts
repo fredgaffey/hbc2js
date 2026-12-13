@@ -10,7 +10,7 @@
 // third form to diff against), so this checker does not need
 // `effectSequence`.
 import type { Stmt } from "../ast.ts";
-import { freeNames, parsesInContextOf, stmtLists, storeLiveAfter, walk } from "../ast.ts";
+import { freeNames, parsesInContextOf, regDeadAfter, stmtLists, storeLiveAfter, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { ctorBody, foldAll, hasOwnCall, simpleStore } from "./match.ts";
 
@@ -156,7 +156,8 @@ function deletedStoreLiveAfterGuard(body: readonly Stmt[], deleted: ReadonlyMap<
         walk(next.then, { expr: (x) => { if (x.k === "ident" && x.name === reg) mentioned = true; } });
         if (!mentioned) from = i + 1;
       }
-      if (storeLiveAfter(body, list, from, reg)) return reg;
+      // Liveness LV2: live if either the module or the legacy helper says so.
+      if (!regDeadAfter(body, list, from, reg) || storeLiveAfter(body, list, from, reg)) return reg;
     }
   }
   return null;
