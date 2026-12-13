@@ -47,6 +47,21 @@ between the structurer and lowering. Stage B needs its own driver.
 
 Tests: `stmtLists` order and func-skipping; `spliceList` identity; synthetic
 rungs that rewrite / fail `check` / emit unparseable output / throw.
+
+**Statement shape (2026-12-13).** `stmtLists`, `spliceList`, `walk` and
+`mapStmts` no longer carry their own per-kind `switch`: they read
+`src/emit/stmt-shape.ts`, one table over `Stmt["k"]` (checked with
+`satisfies`, so a new statement kind is a typecheck error there) that gives
+each kind's head expressions and child lists in walk order. Its frame rule is
+the one these helpers always had: a `func` body is a different site (only
+`walk` and `mapStmts` cross into it, explicitly), an `iife` body is a child
+list (slot `newFunction`), an absent `finalizer` stays absent. Rungs use
+`childLists`/`frameStmts` for a same-frame read-only walk,
+`childSlots`/`mapChildLists` when they need jump meaning or an
+identity-preserving rebuild, and `labelUses`/`escapingBareBreaks` instead of
+re-deriving them. `tests/gate/passes/stmt-shape.test.ts` holds the sentinel
+(every walker reaches every list and head of every kind) and a ratchet on the
+remaining private child-list copies, which may only shrink.
 ## 2. F2 — PL-06 readability rows
 
 `catalogue: []` fails the gate, and the readability rungs recognise no Hermes
