@@ -14,6 +14,7 @@
 //   node tools/test/calib.mjs --sampler FILE [--interval MS] [--parent PID]
 //       append {t, calibMs, ŝ, ŝMem, busyCores, swapPagesS, pressure, load1, load5, cores} to FILE
 //       every MS (default 20 s) until PID (default: parent) dies. Env: HBC2JS_CALIB_QUIET, cap.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from "node:fs";
 import { cpus, homedir, hostname, loadavg } from "node:os";
@@ -77,7 +78,19 @@ export function slowdown({ calibMs, calibQuiet, mem = 1, cap = DEFAULT_CAP }) {
 export const capFromEnv = (env = process.env) => { const n = Number(env.HBC2JS_SLOWDOWN_CAP); return Number.isFinite(n) && n >= 1 ? n : DEFAULT_CAP; };
 export const stateDirFromEnv = (env = process.env) =>
   env.HBC2JS_STATE_DIR || join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "hbc2js");
-export const hostKey = () => hostname().split(".")[0] || "localhost";
+/** Stable per-host key: HBC2JS_HOST, else (macOS) `scutil --get LocalHostName` (os.hostname() there
+ *  follows DHCP/reverse DNS and changes with the network), else the short hostname. */
+let hostCache = null;
+export function hostKey(env = process.env) {
+  if (env.HBC2JS_HOST) return env.HBC2JS_HOST;
+  if (hostCache) return hostCache;
+  let h = null;
+  if (process.platform === "darwin") {
+    try { h = execFileSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { /* fall back */ }
+  }
+  hostCache = h ?? (hostname().split(".")[0] || "localhost");
+  return hostCache;
+}
 
 /** A sample counts toward calibQuiet only if the machine was quiet by admission's measure. */
 export function isQuietSample(r, { target = 8, swapMax = 1000 } = {}) {
@@ -148,7 +161,7 @@ export function currentSlowdown(env = process.env) {
 export function calibQuietFromEnv(env = process.env) {
   const n = Number(env.HBC2JS_CALIB_QUIET);
   if (Number.isFinite(n) && n > 0) return n;
-  return env.HBC2JS_CALIB_QUIET === undefined ? quietOf(readCalib(stateDirFromEnv(env))) : null;
+  return env.HBC2JS_CALIB_QUIET === undefined ? quietOf(readCalib(stateDirFromEnv(env)), hostKey(env)) : null;
 }
 
 /** One sampler line from a calib sample and a mem/cpu reading (mem.mjs `between`). */

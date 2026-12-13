@@ -34,9 +34,9 @@ export function childTimeoutMs(s) {
   return Math.round(Math.min(CHILD_BASE_MS * (s ?? 1), CHILD_MAX_MS));
 }
 
-/** Whether a run's durations may update the baselines (T-budget-3). */
-export function runQualifies({ maxS, acceptance = false, rerun = false }) {
-  if (acceptance || rerun) return false;
+/** Whether a run's durations may update the baselines (T-budget-3). Requires a seeded calibQuiet. */
+export function runQualifies({ maxS, acceptance = false, rerun = false, seeded = true }) {
+  if (acceptance || rerun || !seeded) return false; // unseeded: ŝ has no CPU term, so "≤ 2" means nothing
   return typeof maxS === "number" && maxS <= MAX_S_FOR_UPDATE;
 }
 

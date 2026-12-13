@@ -8,7 +8,7 @@ export function slowdownMem(r: Record<string, unknown> | null | undefined): numb
 export function slowdown(o: { calibMs: number | null; calibQuiet: number | null; mem?: number; cap?: number }): number;
 export function capFromEnv(env?: NodeJS.ProcessEnv | Record<string, string | undefined>): number;
 export function stateDirFromEnv(env?: NodeJS.ProcessEnv | Record<string, string | undefined>): string;
-export function hostKey(): string;
+export function hostKey(env?: Record<string, string | undefined>): string;
 export function isQuietSample(r: Record<string, unknown> | null | undefined, o?: { target?: number; swapMax?: number }): boolean;
 export interface CalibStore { hosts: Record<string, { samples: Array<{ t: number; ms: number; source?: string }>; quietMs: number | null }> }
 export function readCalib(stateDir: string): CalibStore;

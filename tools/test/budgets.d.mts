@@ -7,7 +7,7 @@ export function budgetsOn(env?: Record<string, string | undefined>): boolean;
 export function testKey(file: string, title: string): string;
 export function testTimeoutMs(o: { p95u?: number | null; calibQuiet?: number | null; s?: number | null; ceilMs?: number; floorMs?: number }): number;
 export function childTimeoutMs(s: number | null | undefined): number;
-export function runQualifies(o: { maxS: number | null | undefined; acceptance?: boolean; rerun?: boolean }): boolean;
+export function runQualifies(o: { maxS: number | null | undefined; acceptance?: boolean; rerun?: boolean; seeded?: boolean }): boolean;
 export interface Baselines { tests: Record<string, { obs: number[]; p95u: number; n: number; lastSeen: string }>; files: Record<string, { obs?: number[]; medianU?: number; rssObs?: number[]; p95RssMB?: number }> }
 export function readBaselines(path: string): Baselines;
 export function writeBaselines(path: string, b: Baselines): void;

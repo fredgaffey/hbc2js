@@ -18,18 +18,22 @@
 // logged), at most HBC2JS_ADMIT_MAX_WAIT (15 min), then start with reduced --test-concurrency.
 // HBC2JS_ADMIT=off (default under CI) disables; HBC2JS_SLOTS_FILE (default ~/hbc2js/wt/slots.json)
 // is read when fresh; <state>/admission/<pid>.json is published while running.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, cpus, homedir, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { runGuarded } from "./test/run-guarded.mjs";
 import { admit, admitConfig, describe, makeReader, pruneStaleAdmissions, readSlots, writeAdmissionState } from "./test/admit.mjs";
 import { between, probe } from "./test/mem.mjs";
+import { addCalibSamples, calibSample, capFromEnv, hostKey, isQuietSample, median, quietOf, readCalib, readSamples, sampleLine, writeCalib } from "./test/calib.mjs";
+import { baselinesPath, budgetsOn, ceilMsFromEnv, peakRss, readBaselines, readJsonl, runQualifies, updateBaselines, writeBaselines } from "./test/budgets.mjs";
 import { classify, exactTitlePattern, parseJsonl, planRerun, rerunPassed } from "./test/rerun-verdict.mjs";
 
-// Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
-// load); the preload gives every sync child_process call a default timeout.
-const NODE_FLAGS = ["--import", "./tools/test/preload.mjs", "--test-timeout=600000"];
+// Hang guards: --test-timeout is the last-resort ceiling (L2: HBC2JS_TEST_TIMEOUT_CEIL, 1800 s; the
+// preload gives each top-level test a load-aware timeout under it; HBC2JS_TEST_BUDGETS=off restores
+// the fixed 600 s); the preload gives every sync child_process call a default timeout.
+const NODE_FLAGS = ["--import", "./tools/test/preload.mjs", `--test-timeout=${budgetsOn() ? ceilMsFromEnv() : 600000}`];
 
 const GATE_GLOBS = [
   "tests/gate/**/*.test.ts", "tests/artifact/**/*.test.ts", "tests/project/**/*.test.ts",
@@ -88,8 +92,46 @@ const probe0 = probe();
 const slotsPath = process.env.HBC2JS_SLOTS_FILE || join(homedir(), "hbc2js", "wt", "slots.json");
 const slots0 = readSlots(slotsPath);
 const admitCfg = admitConfig({ env: process.env, cores: cpus().length, slots: slots0?.fresh ? slots0.data : null });
-const readLoad = makeReader({ first: probe0, slotsPath, fake: process.env.HBC2JS_ADMIT_FAKE ? JSON.parse(process.env.HBC2JS_ADMIT_FAKE) : null,
-  sampleMs: Number(process.env.HBC2JS_ADMIT_SAMPLE_MS || 3000) });
+const admitFake = process.env.HBC2JS_ADMIT_FAKE ? JSON.parse(process.env.HBC2JS_ADMIT_FAKE) : null;
+const baseRead = makeReader({ first: probe0, slotsPath, fake: admitFake, sampleMs: Number(process.env.HBC2JS_ADMIT_SAMPLE_MS || 3000) });
+
+// Calibration slowdown ŝ (L2, tools/test/calib.mjs): one sample now (gate start), then the sampler
+// child appends one to <run>/slowdown.jsonl every HBC2JS_SAMPLE_MS (20 s). calibQuiet is per host in
+// <state>/calib.json (HBC2JS_CALIB_QUIET overrides); only quiet samples are added to it.
+const host = hostKey();
+const envQuiet = Number(process.env.HBC2JS_CALIB_QUIET);
+const calibQuiet = Number.isFinite(envQuiet) && envQuiet > 0 ? envQuiet : quietOf(readCalib(stateDir), host);
+const cap = capFromEnv();
+const slowFile = join(runDir, "slowdown.jsonl");
+mkdirSync(runDir, { recursive: true });
+let lastProbe = probe0;
+function takeSample() {
+  const calibMs = calibSample();
+  const cur = probe();
+  const line = sampleLine({ t: Date.now(), calibMs, calibQuiet, reading: between(lastProbe, cur), cap });
+  lastProbe = cur;
+  appendFileSync(slowFile, JSON.stringify(line) + "\n");
+  return line;
+}
+let lastS = takeSample();
+const readLoad = async () => {
+  const r = await baseRead();
+  if (!admitFake) { // fake readings (test hook) keep their own slowdown
+    if (Date.now() - lastS.t > 20_000) lastS = takeSample();
+    r.slowdown = lastS["ŝ"];
+  }
+  return r;
+};
+const sampler = spawn(process.execPath, [fileURLToPath(new URL("./test/calib.mjs", import.meta.url)), "--sampler", slowFile,
+  "--interval", String(Number(process.env.HBC2JS_SAMPLE_MS || 20_000)), "--parent", String(process.pid)],
+  { stdio: "ignore", env: { ...process.env, HBC2JS_CALIB_QUIET: calibQuiet == null ? "" : String(calibQuiet) } });
+sampler.unref();
+process.on("exit", () => { try { sampler.kill(); } catch { /* gone */ } });
+const preloadAbs = fileURLToPath(new URL("./test/preload.mjs", import.meta.url));
+const baselineFile = baselinesPath(stateDir, host);
+/** Env for node test processes: ŝ, calibQuiet, baselines, and the preload in every node descendant. */
+const l2Env = () => ({ HBC2JS_SLOWDOWN_FILE: slowFile, HBC2JS_CALIB_QUIET: calibQuiet == null ? "" : String(calibQuiet), HBC2JS_BASELINES_FILE: baselineFile,
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + " " : ""}--import ${JSON.stringify(preloadAbs)}` });
 const admission = { config: admitCfg, gate: null, rerun: null };
 const admissionDir = join(stateDir, "admission");
 let admState = null;
@@ -134,7 +176,7 @@ for (const [cmd, a, env, stage] of plan) {
     if (admission.gate.Lprime != null && !given) pre = [`--test-concurrency=${admission.gate.Lprime}`];
   }
   const fullArgs = isNodeTest ? [...a.slice(0, NODE_FLAGS.length), ...pre, ...reporters(join(dir, "outcomes.jsonl")), ...a.slice(NODE_FLAGS.length)] : a;
-  const stageEnv = { ...env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "0" };
+  const stageEnv = { ...env, ...(isNodeTest ? l2Env() : {}), HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "0" };
   const st = Date.now();
   const r = await run(cmd, fullArgs, stageEnv, stage);
   stages.push({ stage, args: fullArgs, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st });
@@ -171,7 +213,7 @@ if (toRerun.length > 0) {
     const file = relative(process.cwd(), resolve(gs[0].file));
     const rArgs = [...NODE_FLAGS, ...reporters(join(dir, "outcomes.jsonl")), "--test", "--test-concurrency=1",
       ...gs.map((g) => `--test-name-pattern=${exactTitlePattern(g.title)}`), file];
-    await run(process.execPath, rArgs, { ...gs[0].env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left);
+    await run(process.execPath, rArgs, { ...gs[0].env, ...l2Env(), HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left);
     const outcomes = readOutcomes(dir);
     for (const g of gs) {
       ran.push(g.title);
@@ -191,20 +233,40 @@ loadSamples.push(sampleOf("end", between(probe0, probe())));
 const admissionWaitedS = (admission.gate?.waitedS ?? 0) + (admission.rerun?.waitedS ?? 0);
 const rel = (f) => (f ? relative(process.cwd(), resolve(f)) : "(stage)");
 const secs = (ms) => (ms == null ? "?" : (ms / 1000).toFixed(1));
+// L2: ŝ over the run, calibQuiet update (quiet samples only), baselines, per-test peak RSS.
+try { sampler.kill(); } catch { /* gone */ }
+takeSample(); // end sample: every run has at least a start and an end ŝ
+const samples = readSamples(slowFile);
+const sVals = samples.map((x) => x["ŝ"]).filter((x) => typeof x === "number");
+const maxS = sVals.length ? Math.max(...sVals) : null;
+const runCalibMs = median(samples.map((x) => x.calibMs));
+const quietNew = samples.filter((x) => isQuietSample(x, { target: admitCfg.target, swapMax: admitCfg.swapMax })).map((x) => ({ t: x.t, ms: x.calibMs, source: "run" }));
+if (quietNew.length) { try { writeCalib(stateDir, addCalibSamples(readCalib(stateDir), host, quietNew)); } catch { /* best effort */ } }
+const stageDirs = [...stages.map((st) => st.stage), ...readdirSync(runDir).filter((d) => d.startsWith("rerun-"))].map((d) => join(runDir, d));
+const rssRows = peakRss(stageDirs.flatMap((d) => readJsonl(join(d, "rss.jsonl"))));
+const perfSkips = stageDirs.reduce((n, d) => n + readJsonl(join(d, "perf-skips.jsonl")).length, 0);
+const qualifies = budgetsOn() && runQualifies({ maxS, acceptance: !!process.env.HBC2JS_LOAD_ACCEPTANCE, seeded: calibQuiet != null });
+const passedTop = stages.filter((st) => st.stage === "gate" || st.stage === "e2e").flatMap((st) => readOutcomes(join(runDir, st.stage)))
+  .filter((o) => o.path?.length === 1 && o.status === "pass" && o.file).map((o) => ({ file: rel(o.file), title: o.path[0], durationMs: o.durationMs }));
+try { writeBaselines(baselineFile, updateBaselines(readBaselines(baselineFile), { tests: passedTop, calibMs: runCalibMs, qualifies, rss: rssRows })); } catch { /* best effort */ }
+const rssOf = (g) => rssRows.find((x) => g.file && x.file === rel(g.file) && x.title === g.title)?.peakRssMB ?? null;
+const sFmt = (v) => (v == null ? "n/a" : v.toFixed(2));
+const slowdownReport = { calib: calibQuiet == null ? "unseeded" : "seeded", host, calibQuietMs: calibQuiet, cap, samples: samples.length,
+  max: maxS, median: median(sVals), last: sVals[sVals.length - 1] ?? null, runCalibMs, quietSamplesAdded: quietNew.length, baselinesUpdated: qualifies, file: slowFile };
 const reportDir = join(stateDir, "gate-reports");
 mkdirSync(reportDir, { recursive: true });
 const reportPath = join(reportDir, `${sha.slice(0, 12)}-${stamp}-${process.pid}.json`);
 const report = {
   version: 1, sha, runId, runDir, argv: args, startedAt: new Date(t0).toISOString(), wallMs: Date.now() - t0, exitStatus,
-  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: 0, admissionWaitedS },
+  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: perfSkips, admissionWaitedS, maxSlowdown: maxS },
   overloaded, rerun: { mode: rerunMode, max: rerunMax, wallMs: rerunWallMs, ran },
   stages,
-  failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible, verdict: loadFlaky ? "load-flaky" : "real" })),
-  load: loadSamples, slowdown: null, pools: null, admission, // L2 / L3
+  failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible, verdict: loadFlaky ? "load-flaky" : "real", peakRssMB: rssOf(g) })),
+  load: loadSamples, slowdown: slowdownReport, rss: { tests: rssRows.length, top: rssRows.slice(0, 20) }, pools: null, admission, // L3: pools
 };
 writeFileSync(reportPath, JSON.stringify(report, null, 1));
-console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load 0 · admission waited ${admissionWaitedS} s`);
-for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; slowdown n/a)`);
+console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load ${perfSkips} · admission waited ${admissionWaitedS} s · ŝ max ${sFmt(maxS)} (calib ${slowdownReport.calib}) · top RSS ${rssRows[0] ? `${rssRows[0].peakRssMB} MB ${rel(rssRows[0].file)} › ${rssRows[0].title}` : "n/a"}`);
+for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; run ŝ max ${sFmt(maxS)})`);
 for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")})`);
 console.log(`report: ${reportPath}`);
 process.exit(exitStatus);

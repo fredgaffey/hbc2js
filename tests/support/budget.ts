@@ -53,7 +53,7 @@ function unitsOf(id: string, budgets: Budgets): number {
 export interface BudgetOpts { env?: Env; budgets?: Budgets; now?: () => number; spot?: () => number }
 export interface BudgetResult { elapsedMs: number; budgetMs: number; slowdown: number; calibQuiet: number | null }
 
-export function startBudget(id: string, opts: BudgetOpts = {}): { end(): BudgetResult } {
+export function startBudget(id: string, opts: BudgetOpts = {}): { end(addMs?: number): BudgetResult } {
   const env = opts.env ?? process.env;
   const now = opts.now ?? Date.now;
   const units = unitsOf(id, opts.budgets ?? loadBudgets());
@@ -62,9 +62,10 @@ export function startBudget(id: string, opts: BudgetOpts = {}): { end(): BudgetR
   const startCalib = file ? null : spot();
   const t0 = now();
   return {
-    end(): BudgetResult {
+    /** `addMs`: pretend the work took this much longer (HBC2JS_PERF_INJECT_MS red-checks). */
+    end(addMs = 0): BudgetResult {
       const t1 = now();
-      const elapsedMs = t1 - t0;
+      const elapsedMs = t1 - t0 + addMs;
       let quiet = calibQuietFromEnv(env);
       let s: number;
       if (file) {
