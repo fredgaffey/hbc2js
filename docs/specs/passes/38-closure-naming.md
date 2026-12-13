@@ -200,3 +200,12 @@ own name and the slot refuses (`nested-occurrence`): keeping the name rebinds
 the slot reads, dropping it rebinds the own-name reads, and both change the
 recompile. Fixture 970 (cnhoist-1213) carries the shape and joins the
 round-trip test.
+
+**Cost (perffix-1214).** The "is NAME mentioned anywhere else in the owner
+body" checks (`mentions` in `match.ts`) run per candidate; a module factory
+has hundreds of candidates, so a whole-body walk per candidate was quadratic
+(rn-template passes-on 11 s -> 25 s when v3 landed). Each check now consults
+the memoised per-statement name set (`ownNames`, the same strings-and-raw test
+as the exact scan) and walks only the top-level statements that can contain
+the name. Output is byte-identical (all construct fixtures, all versions,
+passes on and off, plus rn-template).
