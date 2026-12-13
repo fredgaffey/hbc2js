@@ -319,6 +319,24 @@ definitions); C2b copies a short tail into the runs that reach it; the
 checker forks opaque `if`/`switch` statements that jump. Fixture 540 raises
 8/8 switches at every version.
 
+**Live case-constant temps (switch-1213, fixture 710).** hermesc often loads
+a case constant into a register for the `JStrictEqual` and reads that
+register again: a case that returns its own label (`r0 = "button"; if (r0 ===
+d) return r0;`), or a later arm that reuses the number (`r0 = 1; if (r0 ===
+d) ...; ... x & r0`). C1 used to end the chain there. Now the store is kept
+and travels with the arms: when the store reaches no non-compare read outside
+its own arm (the `then` list, or the `R` of an inverted last link) it moves to
+the head of that arm only; otherwise it is carried like any statement between
+links, into its own arm, every later arm and the default (counted against
+the copy cap). The checker treats such a literal store to an uncaptured
+register as lazy: it enters the atom trace only when an atom (or a forked
+test) reads the register, is forgotten when an atom overwrites it or the path
+leaves the function, and is flushed at any other completion unless every read
+outside the site follows a plain store in its own list with the site not in
+between (and no loop encloses the site). Lazy stores are off when the site is
+under a `try` (a throwing atom would let the handler see the moved store);
+the checker then sees the store as an atom and refuses the move.
+
 **Measured 2026-11-30 (rn-template-0.72, v94 bundle, switch-chain off -> on):**
 `switch` statements 15 -> 72; literal compare chains (runs of >= 2
 `if (x ===/!== K)` links on one subject in one block, `K` a literal or a

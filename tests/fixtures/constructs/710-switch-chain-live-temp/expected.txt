@@ -1,0 +1,21 @@
+role button button
+role checkbox checkbox
+role combobox combobox
+role heading header
+role grid grid
+role img image
+role link link
+role tab none:tab
+work 3 0 root
+work 5 1 host
+work 1 1 cls
+work 1 2 cls0
+work 13 3 susp1
+work 19 4 list4
+work 7 0 other7
+kind 3 k1
+kind -1 k2
+kind s string
+kind true boolean
+kind null k9
+kind undefined k9
