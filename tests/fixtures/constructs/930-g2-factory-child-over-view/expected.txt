@@ -1,0 +1,1 @@
+s1/1 smb15/1 smbm14/1 smbmm140/1 s:1:1#1 smb:15:2#3 smbm:14:1#4 smbmmm:147:0#7 false map/both seq=7

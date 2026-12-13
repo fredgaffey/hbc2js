@@ -1,0 +1,3 @@
+probe global-probe
+step 42
+probe global-probe!
