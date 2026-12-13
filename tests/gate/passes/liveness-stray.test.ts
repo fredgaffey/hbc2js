@@ -18,14 +18,17 @@ const CONSTRUCTS = join(repoRoot(), "tests/fixtures/constructs");
 /** v99: every fixture using `#private` syntax (private-fields, LV2's migrated
  *  rung) plus every 6th other fixture. v84/v94/v96 (prelanding-liveness 3a,
  *  opcode-era generators: sameFrame resume lists): every fixture with a
- *  generator or async function, plus the `#private` ones. Plain binaries. */
+ *  generator or async function, plus the `#private` ones. LV4 (regThrowLive
+ *  rung sites): every version also takes the method-read, optional-chain,
+ *  object-literal(-arg) and array-literal fixtures. Plain binaries. */
+const LV4_RUNGS = /method-read|optional-(?:chain|call)|objlit|object-literal|array-literal/;
 function sample(v: number): string[] {
   const out: string[] = [];
   readdirSync(CONSTRUCTS).sort().forEach((name, n) => {
     const src = join(CONSTRUCTS, name, "source.js");
     if (!existsSync(join(CONSTRUCTS, name, `v${v}.hbc`)) || !existsSync(src)) return;
     const text = readFileSync(src, "utf8");
-    if (/#[A-Za-z_$]/.test(text) || (v === 99 ? n % 6 === 0 : v === 98 ? n % 6 === 0 : /function\s*\*|async /.test(text))) out.push(name);
+    if (/#[A-Za-z_$]/.test(text) || LV4_RUNGS.test(name) || (v === 99 ? n % 6 === 0 : v === 98 ? n % 6 === 0 : /function\s*\*|async /.test(text))) out.push(name);
   });
   return out;
 }
