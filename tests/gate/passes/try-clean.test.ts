@@ -152,6 +152,33 @@ test("try-clean: an open __exc read outside the handler keeps every copy (fixtur
   assert.ok(text(after).includes('"__exc"'));
 });
 
+test("try-clean: an outer-handler __exc read AFTER a nested try keeps the nested copy (hunt12-1214, fixture 1110)", async () => {
+  // catch (_exc0) { __exc = _exc0; r0 = __exc; try { .. } catch (_exc1) { __exc = _exc1; } r3 = __exc; }
+  // The trailing read is the nested catch's Catch (HBC 84-96 layout); it reads _exc1, not _exc0.
+  const inner = tryStmt([set(id("r1"), num(1))], "_exc1", [excCopy("_exc1")]);
+  const body: Stmt[] = [excFrame, tryStmt([set(id("r0"), num(1))], "_exc0", [excCopy("_exc0"), set(id("r0"), id("__exc")), inner, set(id("r3"), id("__exc"))])];
+  const after = await clean(body);
+  if (after === null) return; // refusing the whole function is also correct
+  assert.equal(countStores(after, "__exc"), 2, "the nested copy feeds the trailing read and must stay");
+});
+
+test("try-clean: an outer-handler __exc read only BEFORE a nested try still lets the nested copy go", async () => {
+  const inner = tryStmt([set(id("r1"), num(1))], "_exc1", [excCopy("_exc1")]);
+  const body: Stmt[] = [excFrame, tryStmt([set(id("r0"), num(1))], "_exc0", [excCopy("_exc0"), set(id("r0"), id("__exc")), inner, set(id("r3"), num(2))])];
+  const after = await clean(body);
+  assert.ok(after !== null);
+  assert.equal(countStores(after, "__exc"), 1, "only the outer copy (read) survives");
+});
+
+test("try-clean: a nested try inside a loop in a handler that reads __exc keeps its copy", async () => {
+  const inner = tryStmt([set(id("r1"), num(1))], "_exc1", [excCopy("_exc1")]);
+  const loop: Stmt = { k: "while", label: null, test: id("r9"), body: [set(id("r0"), id("__exc")), inner] };
+  const body: Stmt[] = [excFrame, tryStmt([set(id("r0"), num(1))], "_exc0", [excCopy("_exc0"), loop])];
+  const after = await clean(body);
+  if (after === null) return;
+  assert.equal(countStores(after, "__exc"), 2, "the loop back edge carries the nested copy to the read");
+});
+
 test("try-clean: a guarded handler keeps its catch binding (the guard rethrows it)", async () => {
   const body: Stmt[] = [excFrame, pcFrame, tryStmt([pc(0), set(id("r0"), num(1))], "_exc0", [guardOf(0, 0, "_exc0"), excCopy("_exc0"), set(id("r0"), num(2))])];
   const after = await clean(body);

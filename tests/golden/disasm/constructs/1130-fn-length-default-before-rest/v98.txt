@@ -1,0 +1,219 @@
+; hbc2js disassembly of 1130-fn-length-default-before-rest/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=10 strings=23 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=strict,dbg,overflowed  @0x000001f0 size=461
+  0000  DeclareGlobalVar     s10 "f1"
+  0005  DeclareGlobalVar     s11 "f2"
+  000a  DeclareGlobalVar     s12 "f3"
+  000f  DeclareGlobalVar     s13 "f5"
+  0014  DeclareGlobalVar     s14 "f6"
+  0019  DeclareGlobalVar     s15 "f7"
+  001e  DeclareGlobalVar     s16 "f8"
+  0023  DeclareGlobalVar     s17 "f9"
+  0028  DeclareGlobalVar     s18 "fs"
+  002d  DeclareGlobalVar     s22 "out"
+  0032  GetGlobalObject      r6
+  0034  LoadConstUndefined   r5
+  0036  CreateClosure        r7, r5, f1 "f1"
+  003b  PutByIdStrict        r6, r7, #c0, s10 "f1"
+  0041  CreateClosure        r7, r5, f2 "f2"
+  0046  PutByIdStrict        r6, r7, #c1, s11 "f2"
+  004c  CreateClosure        r7, r5, f3 "f3"
+  0051  PutByIdStrict        r6, r7, #c2, s12 "f3"
+  0057  CreateClosure        r7, r5, f4 "f5"
+  005c  PutByIdStrict        r6, r7, #c3, s13 "f5"
+  0062  CreateClosure        r7, r5, f5 "f6"
+  0067  PutByIdStrict        r6, r7, #c4, s14 "f6"
+  006d  CreateClosure        r7, r5, f6 "f7"
+  0072  PutByIdStrict        r6, r7, #c5, s15 "f7"
+  0078  CreateClosure        r7, r5, f7 "f8"
+  007d  PutByIdStrict        r6, r7, #c6, s16 "f8"
+  0083  CreateClosure        r7, r5, f8 "f9"
+  0088  PutByIdStrict        r6, r7, #c7, s17 "f9"
+  008e  GetByIdShort         r8, r6, #c0, s10 "f1"
+  0093  NewArray             r7, 8
+  0097  DefineOwnInDenseArray r7, r8, 0
+  009b  GetByIdShort         r8, r6, #c1, s11 "f2"
+  00a0  DefineOwnInDenseArray r7, r8, 1
+  00a4  GetByIdShort         r8, r6, #c2, s12 "f3"
+  00a9  DefineOwnInDenseArray r7, r8, 2
+  00ad  GetByIdShort         r8, r6, #c3, s13 "f5"
+  00b2  DefineOwnInDenseArray r7, r8, 3
+  00b6  GetByIdShort         r8, r6, #c4, s14 "f6"
+  00bb  DefineOwnInDenseArray r7, r8, 4
+  00bf  GetByIdShort         r8, r6, #c5, s15 "f7"
+  00c4  DefineOwnInDenseArray r7, r8, 5
+  00c8  GetByIdShort         r8, r6, #c6, s16 "f8"
+  00cd  DefineOwnInDenseArray r7, r8, 6
+  00d1  GetByIdShort         r8, r6, #c7, s17 "f9"
+  00d6  DefineOwnInDenseArray r7, r8, 7
+  00da  PutByIdStrict        r6, r7, #c8, s18 "fs"
+  00e0  GetByIdShort         r9, r6, #c8, s18 "fs"
+  00e5  GetByIdShort         r8, r9, #c9, s20 "map"
+  00ea  CreateClosure        r7, r5, f9 ""
+  00ef  Call2                r9, r8, r9, r7
+  00f4  GetByIdShort         r8, r9, #c10, s19 "join"
+  00f9  LoadConstString      r7, s1 ","
+  00fd  Call2                r7, r8, r9, r7
+  0102  PutByIdStrict        r6, r7, #c9, s22 "out"
+  0108  GetByIdShort         r8, r6, #c11, s22 "out"
+  010d  GetByIdShort         r7, r6, #c1, s11 "f2"
+  0112  LoadConstUInt8       r0, 1
+  0115  Call2                r9, r7, r5, r0
+  011a  LoadConstString      r7, s3 ";"
+  011e  Add                  r7, r7, r9
+  0122  GetByIdShort         r9, r6, #c1, s11 "f2"
+  0127  LoadConstUInt8       r2, 4
+  012a  LoadConstUInt8       r3, 3
+  012d  LoadConstUInt8       r4, 2
+  0130  LoadConstUndefined   r17
+  0132  Mov                  r16, r0
+  0135  Mov                  r15, r4
+  0138  Mov                  r14, r3
+  013b  Mov                  r13, r2
+  013e  Call                 r9, r9, 5
+  0142  LoadConstString      r10, s5 "|"
+  0146  AddS                 r7, r7, r10
+  014a  Add                  r7, r7, r9
+  014e  GetByIdShort         r9, r6, #c4, s14 "f6"
+  0153  Call2                r9, r9, r5, r0
+  0158  AddS                 r7, r7, r10
+  015c  Add                  r7, r7, r9
+  0160  GetByIdShort         r9, r6, #c7, s17 "f9"
+  0165  LoadConstUInt8       r12, 5
+  0168  LoadConstUndefined   r17
+  016a  Mov                  r16, r4
+  016d  LoadConstUndefined   r15
+  016f  Call                 r9, r9, 6
+  0173  AddS                 r7, r7, r10
+  0177  Add                  r7, r7, r9
+  017b  GetByIdShort         r11, r6, #c3, s13 "f5"
+  0180  LoadConstZero        r1
+  0182  NewObjectWithBuffer  r9, sh0(numProps=1), lit@0x0000
+  0188  Call4                r9, r11, r5, r1, r9, r0
+  018f  AddS                 r7, r7, r10
+  0193  Add                  r7, r7, r9
+  0197  Add                  r7, r8, r7
+  019b  PutByIdStrict        r6, r7, #c9, s22 "out"
+  01a1  GetByIdShort         r7, r6, #c12, s21 "print"
+  01a6  JmpTypeOfIs          L1, r7, 128
+  01ae  TryGetById           r7, r6, #c13, s8 "console"
+  01b4  GetByIdShort         r7, r7, #c14, s6 "log"
+  01b9  Jmp                  L2
+L1:
+  01bb  TryGetById           r7, r6, #c12, s21 "print"
+L2:
+  01c1  GetByIdShort         r6, r6, #c11, s22 "out"
+  01c6  Call2                r6, r7, r5, r6
+  01cb  Ret                  r6
+
+function #1 "f1"  params=2 frame=11 env=0 flags=strict,dbg,overflowed  @0x000003bd size=14
+  0000  LoadConstUInt8       r2, 1
+  0003  CallBuiltin          r1, b47 "copyRestArgs", 2
+  0007  GetByIdShort         r1, r1, #c0, s9 "length"
+  000c  Ret                  r1
+
+function #2 "f2"  params=2 frame=15 env=0 flags=strict,dbg,overflowed  @0x000003cb size=59
+  0000  LoadParam            r3, 2
+  0003  LoadConstUndefined   r1
+  0005  JStrictNotEqual      L1, r3, r1
+  0009  LoadConstUInt8       r3, 1
+L1:
+  000c  LoadParam            r5, 1
+  000f  LoadConstUInt8       r6, 2
+  0012  CallBuiltin          r2, b47 "copyRestArgs", 2
+  0016  NewArray             r4, 3
+  001a  DefineOwnInDenseArray r4, r5, 0
+  001e  DefineOwnInDenseArray r4, r3, 1
+  0022  GetByIdShort         r2, r2, #c0, s9 "length"
+  0027  DefineOwnInDenseArray r4, r2, 2
+  002b  GetByIdShort         r3, r4, #c1, s19 "join"
+  0030  LoadConstString      r2, s2 "."
+  0034  Call2                r2, r3, r4, r2
+  0039  Ret                  r2
+
+function #3 "f3"  params=2 frame=4 env=0 flags=strict,dbg,overflowed  @0x00000406 size=21
+  0000  LoadParam            r3, 2
+  0003  LoadConstUndefined   r1
+  0005  JStrictNotEqual      L1, r3, r1
+  0009  LoadConstUInt8       r3, 1
+L1:
+  000c  LoadParam            r2, 1
+  000f  Add                  r2, r2, r3
+  0013  Ret                  r2
+
+function #4 "f5"  params=3 frame=12 env=0 flags=strict,dbg,overflowed  @0x0000041b size=26
+  0000  LoadParam            r1, 2
+  0003  GetByIdShort         r2, r1, #c0, s7 "b"
+  0008  LoadConstUInt8       r3, 2
+  000b  CallBuiltin          r1, b47 "copyRestArgs", 2
+  000f  GetByIdShort         r1, r1, #c1, s9 "length"
+  0014  Add                  r1, r2, r1
+  0018  Ret                  r1
+
+function #5 "f6"  params=2 frame=15 env=0 flags=strict,dbg,overflowed  @0x00000435 size=73
+  0000  LoadParam            r5, 2
+  0003  LoadConstUndefined   r4
+  0005  JStrictNotEqual      L1, r5, r4
+  0009  NewArrayWithBuffer   r5, 1, 1, lit@0x0005
+L1:
+  0011  Mov                  r3, r5
+  0014  IteratorBegin        r2, r3
+  0017  IteratorNext         r3, r2, r3
+  001b  Mov                  r5, r2
+  001e  StrictEq             r1, r5, r4
+  0022  LoadConstUndefined   r4
+  0024  JmpTrue              L2, r1
+  0027  Mov                  r4, r3
+L2:
+  002a  JmpTrue              L3, r1
+  002d  IteratorClose        r2, 0
+L3:
+  0030  LoadParam            r3, 1
+  0033  LoadConstUInt8       r6, 2
+  0036  CallBuiltin          r2, b47 "copyRestArgs", 2
+  003a  Add                  r3, r3, r4
+  003e  GetByIdShort         r2, r2, #c0, s9 "length"
+  0043  Add                  r2, r3, r2
+  0047  Ret                  r2
+
+function #6 "f7"  params=1 frame=11 env=0 flags=strict,dbg,overflowed  @0x0000047e size=13
+  0000  LoadConstZero        r2
+  0002  CallBuiltin          r1, b47 "copyRestArgs", 2
+  0006  GetByIdShort         r1, r1, #c0, s9 "length"
+  000b  Ret                  r1
+
+function #7 "f8"  params=3 frame=13 env=0 flags=strict,dbg,overflowed  @0x0000048b size=28
+  0000  LoadConstUInt8       r4, 2
+  0003  CallBuiltin          r1, b47 "copyRestArgs", 2
+  0007  LoadParam            r3, 2
+  000a  LoadParam            r2, 1
+  000d  Add                  r2, r2, r3
+  0011  GetByIdShort         r1, r1, #c0, s9 "length"
+  0016  Add                  r1, r2, r1
+  001a  Ret                  r1
+
+function #8 "f9"  params=2 frame=15 env=0 flags=strict,dbg,overflowed  @0x000004a7 size=66
+  0000  LoadParam            r5, 1
+  0003  LoadParam            r3, 2
+  0006  LoadConstUndefined   r1
+  0008  JStrictNotEqual      L1, r3, r1
+  000c  Mov                  r3, r5
+L1:
+  000f  LoadConstUInt8       r6, 3
+  0012  CallBuiltin          r2, b47 "copyRestArgs", 2
+  0016  NewArray             r4, 4
+  001a  DefineOwnInDenseArray r4, r5, 0
+  001e  DefineOwnInDenseArray r4, r3, 1
+  0022  LoadParam            r3, 3
+  0025  DefineOwnInDenseArray r4, r3, 2
+  0029  GetByIdShort         r2, r2, #c0, s9 "length"
+  002e  DefineOwnInDenseArray r4, r2, 3
+  0032  GetByIdShort         r3, r4, #c1, s19 "join"
+  0037  LoadConstString      r2, s2 "."
+  003b  Call2                r2, r3, r4, r2
+  0040  Ret                  r2
+
+function #9 ""  params=2 frame=1 env=0 flags=strict,dbg,overflowed  @0x000004e9 size=10
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c0, s9 "length"
+  0008  Ret                  r0

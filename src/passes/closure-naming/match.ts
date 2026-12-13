@@ -52,8 +52,21 @@ const isStoreOf = (s: Stmt, slot: string): string | null =>
  *  `skip` and `skipDeclName` inside `decl` statements? A `raw` node counts
  *  (it can hide any name). */
 function mentions(body: readonly Stmt[], n: string, skip: ReadonlySet<object>, skipDeclName: string | null = null): boolean {
+  // Per top-level statement: the memoised `namesIn` set is a superset of what
+  // the exact scan below can hit (same string/raw tests, no skipping), so a
+  // statement whose set has neither `n` nor RAW is skipped without a walk.
+  // Scanning the whole body per candidate was O(candidates x body) (perffix-1214).
+  for (const s of body) {
+    if (skip.has(s)) continue;
+    const names = ownNames(s);
+    if (!names.has(n) && !names.has(RAW)) continue;
+    if (mentionsIn(s, n, skip, skipDeclName)) return true;
+  }
+  return false;
+}
+function mentionsIn(node: Stmt, n: string, skip: ReadonlySet<object>, skipDeclName: string | null): boolean {
   let hit = false;
-  JSON.stringify(body, (k, v: unknown) => {
+  JSON.stringify(node, (k, v: unknown) => {
     if (hit || (typeof v === "object" && v !== null && skip.has(v))) return undefined;
     if (typeof v === "object" && v !== null && (v as { k?: string }).k === "decl" && skipDeclName !== null) {
       const d = v as { names: readonly string[] };
@@ -133,24 +146,32 @@ const memo = new WeakMap<object, ReadonlySet<string>>();
  *  "N occurs nowhere" is `!has(N)` -- conservative (an object key or a node
  *  kind equal to N also refuses). A `raw` node hides its identifiers and
  *  adds the RAW marker, which refuses every name. */
-function namesIn(...nodes: readonly unknown[]): Set<string> {
+function namesIn(...nodes: readonly unknown[]): ReadonlySet<string> {
+  // One node: the memoised set itself. Two nodes (a function's params and
+  // body, the only multi-node use): the union, memoised per identity pair --
+  // copying it on every query was the closure-naming hotspot.
+  if (nodes.length === 1) return ownNames(nodes[0]);
+  const [a, b] = nodes;
+  const keyed = nodes.length === 2 && typeof a === "object" && a !== null && typeof b === "object" && b !== null;
+  if (keyed) { const hit = pairMemo.get(a)?.get(b); if (hit !== undefined) return hit; }
   const out = new Set<string>();
-  for (const node of nodes) {
-    const hit = typeof node === "object" && node !== null ? memo.get(node) : undefined;
-    if (hit !== undefined) {
-      for (const n of hit) out.add(n);
-      continue;
-    }
-    const own = new Set<string>();
-    JSON.stringify(node, (k, v: unknown) => {
-      if (typeof v === "string" && k !== "text") own.add(v);
-      if (k === "k" && v === "raw") own.add(RAW);
-      return v;
-    });
-    if (typeof node === "object" && node !== null) memo.set(node, own);
-    for (const n of own) out.add(n);
-  }
+  for (const node of nodes) for (const n of ownNames(node)) out.add(n);
+  if (keyed) { let inner = pairMemo.get(a); if (inner === undefined) pairMemo.set(a, (inner = new WeakMap())); inner.set(b, out); }
   return out;
+}
+const pairMemo = new WeakMap<object, WeakMap<object, ReadonlySet<string>>>();
+/** `namesIn` of one node without the copy (the memoised set itself). */
+function ownNames(node: unknown): ReadonlySet<string> {
+  const hit = typeof node === "object" && node !== null ? memo.get(node) : undefined;
+  if (hit !== undefined) return hit;
+  const own = new Set<string>();
+  JSON.stringify(node, (k, v: unknown) => {
+    if (typeof v === "string" && k !== "text") own.add(v);
+    if (k === "k" && v === "raw") own.add(RAW);
+    return v;
+  });
+  if (typeof node === "object" && node !== null) memo.set(node, own);
+  return own;
 }
 
 /** The names through which code can read `slot`: the slot itself plus every

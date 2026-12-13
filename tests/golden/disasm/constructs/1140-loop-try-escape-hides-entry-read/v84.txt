@@ -1,0 +1,174 @@
+; hbc2js disassembly of 1140-loop-try-escape-hides-entry-read/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=4 strings=13 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=strict,dbg  @0x00000140 size=146
+  0000  DeclareGlobalVar     s7 "L"
+  0005  DeclareGlobalVar     s11 "t"
+  000a  DeclareGlobalVar     s4 "S"
+  000f  DeclareGlobalVar     s6 "g"
+  0014  CreateEnvironment    r1
+  0016  CreateClosure        r2, r1, f1 "t"
+  001b  GetGlobalObject      r0
+  001d  PutById              r0, r2, #c1, s11 "t"
+  0023  CreateClosure        r2, r1, f2 "S"
+  0028  PutById              r0, r2, #c2, s4 "S"
+  002e  CreateClosure        r1, r1, f3 "g"
+  0033  PutById              r0, r1, #c3, s6 "g"
+  0039  NewArray             r1, 0
+  003d  PutById              r0, r1, #c4, s7 "L"
+  0043  TryGetById           r4, r0, #c1, s10 "print"
+  0049  GetByIdShort         r2, r0, #c2, s6 "g"
+  004e  LoadConstUndefined   r3
+  0050  LoadConstUInt8       r6, 1
+  0053  LoadConstUInt8       r5, 2
+  0056  LoadConstUInt8       r8, 3
+  0059  LoadConstUndefined   r12
+  005b  LoadConstZero        r11
+  005d  Mov                  r10, r6
+  0060  Mov                  r9, r5
+  0063  Call                 r2, r2, 5
+  0067  GetByIdShort         r1, r0, #c2, s6 "g"
+  006c  Mov                  r11, r6
+  006f  Mov                  r10, r5
+  0072  LoadConstZero        r9
+  0074  Mov                  r8, r6
+  0077  Call                 r1, r1, 5
+  007b  GetByIdShort         r5, r0, #c3, s7 "L"
+  0080  GetByIdShort         r0, r5, #c4, s8 "join"
+  0085  Call1                r0, r0, r5
+  0089  Call4                r0, r4, r3, r2, r1, r0
+  0090  Ret                  r0
+
+function #1 "t"  params=3 frame=11 env=0 flags=strict,dbg  @0x000001d2 size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s7 "L"
+  0007  GetByIdShort         r1, r2, #c2, s12 "push"
+  000c  LoadParam            r0, 1
+  000f  Call2                r0, r1, r2, r0
+  0014  LoadParam            r0, 2
+  0017  Ret                  r0
+
+function #2 "S"  params=2 frame=11 env=0 flags=strict,dbg  @0x000001eb size=20
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c1, s5 "String"
+  0008  LoadConstUndefined   r1
+  000a  LoadParam            r0, 1
+  000d  Call2                r0, r2, r1, r0
+  0012  Ret                  r0
+
+function #3 "g"  params=6 frame=23 env=0 flags=strict,exc,dbg  @0x000001ff size=311
+  .try T3..T4 -> L4 ; handler 0
+  .try T4..T5 -> L2 ; handler 1
+  .try T10..T11 -> L5 ; handler 2
+  .try T3..T6 -> L7 ; handler 3
+  .try T9..T12 -> L7 ; handler 4
+  .try T2..T7 -> L8 ; handler 5
+  .try T9..T13 -> L8 ; handler 6
+  .try T1..T8 -> L9 ; handler 7
+  .try T9..T14 -> L9 ; handler 8
+  0000  LoadParam            r2, 1
+  0003  LoadConstZero        r12
+  0005  GetGlobalObject      r0
+  0007  LoadConstUndefined   r11
+  0009  LoadConstInt         r10, 275
+  000f  LoadConstString      r7, s1 "df"
+  0013  LoadConstUInt8       r8, 1
+  0016  LoadConstUInt8       r6, 3
+  0019  LoadConstUndefined   r4
+  001b  LoadConstUndefined   r5
+  001d  NewArray             r1, 0
+T1:
+  0021  LoadConstZero        r4
+T2:
+L1:
+  0023  LoadConstZero        r5
+T3:
+  0025  Mov                  r9, r1
+  0028  GetByIdShort         r3, r9, #c1, s12 "push"
+  002d  Call3                r3, r3, r9, r2, r2
+T4:
+  0033  Mov                  r13, r1
+  0036  GetByIdShort         r9, r13, #c1, s12 "push"
+  003b  GetByIdShort         r3, r0, #c2, s11 "t"
+  0040  Call3                r3, r3, r11, r10, r12
+  0046  Call2                r3, r9, r13, r3
+T5:
+  004b  Jmp                  L3
+L2:
+  004d  Catch                r3
+T6:
+L3:
+  004f  Mov                  r13, r1
+  0052  GetByIdShort         r9, r13, #c1, s12 "push"
+  0057  Mov                  r3, r5
+  005a  Call3                r3, r9, r13, r7, r3
+T7:
+  0060  Mov                  r13, r1
+  0063  GetByIdShort         r9, r13, #c1, s12 "push"
+  0068  Mov                  r3, r4
+  006b  Call3                r9, r9, r13, r7, r3
+  0071  ToNumber             r3, r3
+  0074  AddN                 r3, r3, r8
+  0078  Mov                  r4, r3
+  007b  JLessN               L1, r3, r6
+T8:
+  007f  Jmp                  L10
+T9:
+L4:
+  0081  Catch                r3
+T10:
+  0083  Mov                  r9, r1
+  0086  GetByIdShort         r8, r9, #c1, s12 "push"
+  008b  GetByIdShort         r6, r0, #c2, s11 "t"
+  0090  Call3                r6, r6, r11, r10, r12
+  0096  Call2                r6, r8, r9, r6
+T11:
+  009b  Jmp                  L6
+L5:
+  009d  Catch                r6
+L6:
+  009f  Throw                r3
+T12:
+L7:
+  00a1  Catch                r3
+  00a3  Mov                  r8, r1
+  00a6  GetByIdShort         r6, r8, #c1, s12 "push"
+  00ab  Call3                r5, r6, r8, r7, r5
+  00b1  Throw                r3
+T13:
+L8:
+  00b3  Catch                r3
+  00b5  Mov                  r6, r1
+  00b8  GetByIdShort         r5, r6, #c1, s12 "push"
+  00bd  Call3                r4, r5, r6, r7, r4
+  00c3  Throw                r3
+T14:
+L9:
+  00c5  Catch                r6
+  00c7  Mov                  r5, r1
+  00ca  GetByIdShort         r4, r5, #c1, s12 "push"
+  00cf  LoadConstString      r3, s3 "y"
+  00d3  Call3                r3, r4, r5, r3, r6
+L10:
+  00d9  Mov                  r4, r1
+  00dc  GetByIdShort         r3, r4, #c3, s9 "map"
+  00e1  GetByIdShort         r1, r0, #c4, s4 "S"
+  00e6  Call2                r3, r3, r4, r1
+  00eb  GetByIdShort         r1, r3, #c5, s8 "join"
+  00f0  Call1                r3, r1, r3
+  00f4  LoadConstString      r1, s0 ";"
+  00f8  Add                  r1, r3, r1
+  00fc  NewArray             r3, 4
+  0100  PutOwnByIndex        r3, r2, 0
+  0104  LoadParam            r2, 2
+  0107  PutOwnByIndex        r3, r2, 1
+  010b  LoadParam            r2, 3
+  010e  PutOwnByIndex        r3, r2, 2
+  0112  LoadParam            r2, 4
+  0115  PutOwnByIndex        r3, r2, 3
+  0119  GetByIdShort         r2, r3, #c3, s9 "map"
+  011e  GetByIdShort         r0, r0, #c4, s4 "S"
+  0123  Call2                r2, r2, r3, r0
+  0128  GetByIdShort         r0, r2, #c5, s8 "join"
+  012d  Call1                r0, r0, r2
+  0131  Add                  r0, r1, r0
+  0135  Ret                  r0
