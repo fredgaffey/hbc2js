@@ -1,7 +1,6 @@
 // docs/specs/05-emitter.md §5 — strings, regexps, BigInt and the literal buffers.
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { HbcModule, SerializedLiteral } from "../parse/types.ts";
-
 import type { Expr, ObjectProp } from "./ast.ts";
 import { lit, renderNumber } from "./ast.ts";
 import { isSafePropertyName, quote } from "./names.ts";
