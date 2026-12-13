@@ -11,7 +11,7 @@
 // several walks *per rename*, on the whole function body, per driver
 // iteration).
 import type { Stmt } from "../ast.ts";
-import { declaredNames, EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE } from "./match.ts";
+import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, renameHygiene, scopeIndex } from "./match.ts";
 import { freeNames, identUsesMany, isSafeIdentifier, printProgram, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { renameIdents } from "./rewrite.ts";
@@ -83,10 +83,14 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // `freeNames(fnBody)` and item 1's `freeNames(before)` are one walk.
   const freeBefore = freeNames(before);
   const freeBody = fnBody === before ? freeBefore : freeNames(fnBody);
-  const declaredBody = declaredNames(fnBody);
-  for (const to of tos) {
+  // Conditions 4-5, scope-exact (fix-closure-identity-2): the same
+  // `renameHygiene` the matcher uses, re-run on `before`.
+  const index = scopeIndex(fnBody);
+  for (const { from, to } of renames) {
     if (freeBody.has(to)) return { ok: false, reason: "captures-free-name" };
-    if (declaredBody.has(to)) return { ok: false, reason: "already-declared" };
+    const declaration = fnBody.some((s) => s.k === "func" && s.name === from);
+    const hygiene = renameHygiene(index, from, to, declaration);
+    if (hygiene !== null) return { ok: false, reason: hygiene };
   }
 
   // Item 1: `freeNames(after)` equals `freeNames(before)` with each `from`
@@ -108,12 +112,16 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
 
   // Item 4: the counts match, and no `from` survives — one walk of `before`
   // for every `from`, one walk of `after` for every `from` and `to`.
-  const beforeCounts = identUsesMany(before, froms);
+  // fix-closure-identity-2: `to` may already occur in `before`, bound in
+  // some other nested scope (spec 05 section 4), so its after-count is the
+  // renamed references plus the ones it already had.
+  const beforeCounts = identUsesMany(before, [...froms, ...tos]);
   const afterCounts = identUsesMany(after, [...froms, ...tos]);
   for (const { from, to } of renames) {
     const b = beforeCounts.get(from)!;
     const a = afterCounts.get(to)!;
-    if (b.reads + b.writes !== a.reads + a.writes) {
+    const had = beforeCounts.get(to)!;
+    if (b.reads + b.writes + had.reads + had.writes !== a.reads + a.writes) {
       return { ok: false, reason: "the rewrite changed the number of references to the renamed function" };
     }
     // "identUses(after, from) is zero" (§6 item 4) means the whole triple —
@@ -129,10 +137,13 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     }
   }
 
-  // Item 3: printing `before`, and printing `after` with every rename
-  // undone, is byte-identical.
-  const undo = new Map(renames.map((r) => [r.to, r.from]));
-  if (printProgram(before) !== printProgram(renameIdents(after, undo))) {
+  // Item 3: `after` prints byte-identically to `before` with every rename
+  // applied. (fix-closure-identity-2: stated forwards, not as "undoing the
+  // rename on `after` reproduces `before`": `to` may already occur in
+  // `before`, bound in another nested scope, so `to -> from` is not
+  // injective, while `from` -- an emitter `_fnN` -- occurs nowhere else.)
+  const redo = new Map(renames.map((r) => [r.from, r.to]));
+  if (printProgram(after) !== printProgram(renameIdents(before, redo))) {
     return { ok: false, reason: "the rewrite is not a pure rename: undoing it does not reproduce the original source" };
   }
 

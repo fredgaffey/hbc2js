@@ -1,0 +1,8 @@
+gen: counter 0,1,2
+async: fetchIt
+local: probe 8 2
+call-local: probe 3,4 awaiting
+param: key 5 k1
+nested: walk:w:5
+inner-local: helper 3
+expr: step:3:true

@@ -12,6 +12,10 @@
 //       declaration at their common host, so every call returned the same
 //       object at v98/v99, both modes: `distinct: false false false`,
 //       `weakmap: 2 2 2`.
+//   730 (the refused-name residual) a function whose bytecode name is also
+//       declared in some other nested scope (a generator's inner body
+//       function, a sibling's local, a nested closure's local) kept `.name`
+//       `_fnN`: `fn-naming` refused any name declared anywhere in the body.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -34,6 +38,7 @@ const ALL = ["v84", "v94", "v96", "v98", "v99"] as const;
 const cases: readonly { readonly title: string; readonly fixture: string; readonly modes: readonly ("none" | "on")[] }[] = [
   { title: "a named function expression in a loop keeps its name", fixture: "380-named-fn-expr-in-loop", modes: ["on"] },
   { title: "a closure whose creator was inlined into two functions is fresh per call", fixture: "381-closure-inlined-creator-identity", modes: ["none", "on"] },
+  { title: "a function whose name is declared only in another nested scope keeps its name", fixture: "730-fn-name-shadowed-in-nested-scope", modes: ["on"] },
 ];
 
 for (const c of cases) {
