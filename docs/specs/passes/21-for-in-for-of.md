@@ -490,6 +490,17 @@ to be nothing but the jump to the wrapper's end (a `break` to it, or blocks of
 bare jumps) and otherwise leaves the loop as `while (true)`; other fixtures
 decompile byte-identically.
 
+**Head printed outside the loop (hunt1-1214, fixture 1000).** At v84-v96 a
+generator whose for-in body yields after a guarded `continue` resumes at the
+`GetNextPName` head straight from the resume switch, so the structurer prints
+the head a second time outside the loop. That copy reads the index register
+on from where the entry copy left it; a `for (k in o)` keeps its enumerator
+hidden and never writes that register, so the first key came back after the
+first yield. The for-in matcher now refuses (`P6-head-printed-elsewhere`)
+when the head block is printed anywhere in the function outside the loop it
+is matching; the loop stays a `__hbc_nextPName` `while (true)`. Other
+fixtures decompile byte-identically.
+
 ## 8. How the acceptance tests are gated
 
 `tests/gate/passes/for-in.test.ts` and `tests/gate/passes/for-of.test.ts`
