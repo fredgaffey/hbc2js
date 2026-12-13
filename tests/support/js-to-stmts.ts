@@ -12,11 +12,18 @@ import type { BinaryOp, Expr, ObjectProp, Param, Stmt, SwitchCase } from "../../
 
 type N = { readonly type: string; readonly [k: string]: any };
 
+let undefinedAsLit = true;
+
 const fail = (n: N): never => {
   throw new Error(`js-to-stmts: unsupported node ${n.type} at line ${n.loc?.start?.line}`);
 };
 
-export function jsToStmts(src: string): Stmt[] {
+/** `undefinedAsLit` (default true, gen-lowered's reading): the identifier
+ *  `undefined` becomes `{ k: "lit", text: "undefined" }` as the emitter prints
+ *  it. The string-array-decode matcher suite passes false and sees a plain
+ *  identifier (its escape scan treats the lit form as an unknown value). */
+export function jsToStmts(src: string, opts: { readonly undefinedAsLit?: boolean } = {}): Stmt[] {
+  undefinedAsLit = opts.undefinedAsLit ?? true;
   const file = parse(src, { sourceType: "script", allowReturnOutsideFunction: true }) as unknown as N;
   return (file.program.body as N[]).flatMap(stmt);
 }
@@ -102,7 +109,7 @@ function key(p: N): { key: string; computed: boolean; keyExpr?: Expr } {
 function expr(n: N): Expr {
   switch (n.type) {
     case "Identifier":
-      if (n.name === "undefined") return { k: "lit", text: "undefined" };
+      if (undefinedAsLit && n.name === "undefined") return { k: "lit", text: "undefined" };
       if (n.name === "arguments") return { k: "argumentsObject" };
       return { k: "ident", name: n.name };
     case "NumericLiteral":

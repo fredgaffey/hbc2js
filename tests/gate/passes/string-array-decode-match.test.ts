@@ -35,7 +35,7 @@ for (const dir of FIXTURES) {
     for (const v of [94, 99]) {
       const file = join(CONSTRUCTS, dir, `v${v}.obf.hbc`);
       assert.ok(existsSync(file), `${file} missing`);
-      const stmts = await jsToStmts(cachedDecompile(new Uint8Array(readFileSync(file))).code);
+      const stmts = await jsToStmts(cachedDecompile(new Uint8Array(readFileSync(file))).code, { undefinedAsLit: false });
       const m = matchStringArray(stmts);
       assert.ok(m.ok, `${dir} v${v}: refused (${m.ok ? "" : m.reason})`);
       assert.equal(m.family.encoding, "rc4");
@@ -153,7 +153,7 @@ const EXCERPT = `
 `;
 
 test("spec 36 §4: hand-built v99-shape excerpt yields the exact family and sites", async () => {
-  const m = matchStringArray(await jsToStmts(EXCERPT));
+  const m = matchStringArray(await jsToStmts(EXCERPT, { undefinedAsLit: false }));
   assert.ok(m.ok, m.ok ? "" : m.reason);
   assert.deepEqual(m.family, {
     array: ["aaa", "bbb", "ccc"],
@@ -199,7 +199,7 @@ for (const [name, mutate, reason] of REFUSALS) {
   test(`spec 36 §4/§7: look-alike refused: ${name}`, async () => {
     const src = mutate(EXCERPT);
     assert.notEqual(src, EXCERPT, "mutation applied");
-    const m = matchStringArray(await jsToStmts(src));
+    const m = matchStringArray(await jsToStmts(src, { undefinedAsLit: false }));
     assert.equal(m.ok ? "ok" : m.reason, reason);
   });
 }
