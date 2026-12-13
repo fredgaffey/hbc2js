@@ -19,4 +19,4 @@ The three verbs an agent actually uses: **read** first (`get_context`,
 nothing is a correct answer, not a failure.
 
 Call the `help` tool with a `topic` to go deeper: `tools`, `workflow`,
-`examples`, `limits`, `glossary`.
+`examples`, `limits`, `glossary`, `boot`.

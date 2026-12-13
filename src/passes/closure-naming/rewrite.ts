@@ -1,7 +1,9 @@
 // closure-naming writer -- docs/specs/passes/38-closure-naming.md section 3.
-// Deletes each `slot = name;` store and the slot from its `let`, then renames
+// v1: deletes each `slot = name;` store and the slot from its `let`, then renames
 // every `slot` identifier in the whole owner body (nested closures included)
 // to the closure's own name: the hoisted declaration IS the slot's value.
+// Since spec 38 section 7 the declaration is removed and the store becomes
+// `NAME = function ...` at its site (and v3 renames in place, section 6).
 import type { Expr, Stmt } from "../ast.ts";
 import { mapStmts } from "../ast.ts";
 import type { PassContext } from "../types.ts";

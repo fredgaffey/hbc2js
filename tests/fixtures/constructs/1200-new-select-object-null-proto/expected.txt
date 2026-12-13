@@ -1,0 +1,4 @@
+ret true bare
+proto true nullproto 1
+fn function fn
+prim object

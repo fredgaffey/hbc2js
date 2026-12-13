@@ -785,10 +785,32 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
       const b = cfg.blocks.find((x) => x.start >= 0 && offset >= x.start && offset < x.end);
       return b !== undefined && !avoiding.has(b.id);
     };
-    const closuresOutside = node.closures.some((child) => {
+    // A child with no CreateClosure in the owner can still be a GRANDCHILD:
+    // created inside another closure of this same environment, over that
+    // closure's own closure environment (`function () { return function ()
+    // { ... }; }` with nothing captured at the middle level). It is emitted
+    // nested in that creator, which is itself inline at a dominated site, so
+    // it sees the per-iteration binding exactly as its creator does. Before
+    // this every such environment was kept function-wide and all iterations
+    // shared the last one's slots (fixture 1220). Accepted only when every
+    // creator is another closure of this node that is itself accepted.
+    const direct = new Set(node.closures.filter((child) => {
       const sites = closureSites.get(child);
-      return sites === undefined || sites.length === 0 || sites.some((o) => !dominated(o));
-    });
+      return sites !== undefined && sites.length > 0 && sites.every((o) => dominated(o));
+    }));
+    const accepted = new Set(direct);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const child of node.closures) {
+        if (accepted.has(child) || (closureSites.get(child)?.length ?? 0) > 0) continue;
+        const creators = [...(envGraph.closureCreationSites.get(child)?.keys() ?? [])].map((k) => Number(k.slice(0, k.indexOf(":"))));
+        if (creators.length > 0 && creators.every((c) => c !== child && c !== owner && accepted.has(c))) {
+          accepted.add(child);
+          grew = true;
+        }
+      }
+    }
+    const closuresOutside = node.closures.some((child) => !accepted.has(child));
     const outside = closuresOutside || accesses.some((a) => a.functionIndex === owner && !dominated(a.offset));
     if (outside) {
       diagnostics.push({

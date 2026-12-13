@@ -41,11 +41,11 @@ export function runOracle(bin: string, args: readonly string[]): { status: numbe
 
 /** Async twin of `runOracle`: lets sibling subtests (with a `concurrency` option) overlap
  *  their oracle spawns instead of serialising on a blocking spawnSync. */
-export function runOracleAsync(bin: string, args: readonly string[]): Promise<{ status: number; stdout: string }> {
+export function runOracleAsync(bin: string, args: readonly string[]): Promise<{ status: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    execFile(bin, [...args], { shell: false, encoding: "utf8", maxBuffer: 1024 * 1024 * 256 }, (err, stdout) => {
+    execFile(bin, [...args], { shell: false, encoding: "utf8", maxBuffer: 1024 * 1024 * 256 }, (err, stdout, stderr) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1;
-      resolve({ status: code, stdout: stdout ?? "" });
+      resolve({ status: code, stdout: stdout ?? "", stderr: stderr ?? "" });
     });
   });
 }

@@ -221,3 +221,13 @@ handle):
    allowlist, 5th entry (the spec text still says "at most the four entries
    in §7.B" — that acceptance-criteria wording needs the architect's update,
    not made here since it's outside this pass's authorized doc-edit scope).
+
+10. **`hbc-disassembler` crashes on a lone-surrogate name** (land15-1214).
+    `constructs/1260-fn-name-non-identifier-key` has a function named by the
+    key `"\ud800"`; hermes-dec writes its `repr` through Python's UTF-8 stdout,
+    which raises `UnicodeEncodeError: ... surrogates not allowed` and exits 1
+    at every version, so there is no reference output to compare. The test
+    excuses exactly that crash, and only when the module has a function name
+    that is not well-formed UTF-16; any other non-zero exit still fails. Our
+    canonical output escapes the name (`"\ud800"`, spec 02 section 6.2),
+    pinned by `tests/gate/disasm/fn-name-escape.test.ts` and the 1260 goldens.

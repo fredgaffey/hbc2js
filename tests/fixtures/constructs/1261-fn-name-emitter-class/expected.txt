@@ -1,0 +1,4 @@
+r0 a L2 b
+r3_1 1 _e1_0 2 __x 3 __proto__x 4
+_exc0 5 __state0 6 _v1 7
+_e2_3 e
