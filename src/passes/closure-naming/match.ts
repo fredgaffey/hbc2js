@@ -1,4 +1,4 @@
-// closure-naming matcher -- docs/specs/passes/36-closure-naming.md section 3.
+// closure-naming matcher -- docs/specs/passes/38-closure-naming.md section 3.
 //
 // Runs on the env OWNER's whole body. Stage B is bottom-up (src/emit/index.ts
 // emits a function's children before running its passes), so the owner's
@@ -8,7 +8,7 @@
 // made once and applied everywhere. The module-level half (one store, made
 // by the owner, of a named closure; no copies/factories/unresolved
 // accesses) is `ModuleView.closureSlotNames` (src/analysis/closure-slots.ts).
-import type { Expr, Stmt } from "../ast.ts";
+import type { Stmt } from "../ast.ts";
 import { isSafeIdentifier, walkFrame } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -16,32 +16,42 @@ import type { Match, PassContext } from "../types.ts";
 export interface ClosureRename {
   readonly slotName: string;
   readonly name: string;
-  /** Top-level index of the `slot = name;` store, deleted by the rewrite. */
+  /** Top-level index of the statement holding the `slot = name;` store (the
+   *  store itself, or the labeled/`try` block it sits under). */
   readonly storeIndex: number;
+  /** The store statement itself (object identity), deleted by the rewrite. */
+  readonly store: Stmt;
 }
 export interface ClosureNamingSite {
   readonly renames: readonly ClosureRename[];
 }
 export type ClosureNamingMatch = Match<readonly Stmt[], ClosureNamingSite>;
 
-export type RefuseReason = "no-store" | "no-declaration" | "no-slot-decl" | "read-before-store" | "owner-binding" | "nested-occurrence" | "unsafe-name";
-
-const LOCAL_NAME = /^(_e\d+_\d+|r\d+(_\d+)?|a\d+)$/;
+export type RefuseReason = "no-store" | "alias-store" | "no-declaration" | "no-slot-decl" | "read-before-store" | "abrupt-before-store" | "owner-binding" | "nested-occurrence" | "unsafe-name";
 
 const isStoreOf = (s: Stmt, slot: string): string | null =>
   s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === slot && s.expr.value.k === "ident" ? s.expr.value.name : null;
 
-/** A statement before the store that cannot run any code: so no read of the
- *  slot (in this frame or through a call) can happen before the store. */
-function inert(s: Stmt, frameNames: ReadonlySet<string>): boolean {
-  if (s.k === "comment" || s.k === "decl" || s.k === "directive" || s.k === "func") return true;
-  if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident") return false;
-  const v: Expr = s.expr.value;
-  if (v.k === "lit" || v.k === "this" || v.k === "func") return true;
-  if (v.k === "ident") return frameNames.has(v.name) || LOCAL_NAME.test(v.name);
-  if (v.k === "array") return v.elements.length === 0;
-  if (v.k === "object") return v.props.length === 0;
-  return false;
+/** One level of the path from the owner's top-level list down to the store:
+ *  the list, the index in it, and (below the top) the labeled/`try` statement
+ *  whose once-run block that list is. */
+export interface StoreLevel {
+  readonly list: readonly Stmt[];
+  readonly index: number;
+}
+/** The store's path: top-level, or under a chain of labeled blocks and `try`
+ *  blocks (each runs at most once per owner call, from its start). A store
+ *  under any other statement (`if`, a loop, a handler) is not found. */
+export function findStore(list: readonly Stmt[], slot: string): StoreLevel[] | null {
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i]!;
+    if (isStoreOf(s, slot) !== null) return [{ list, index: i }];
+    const inner = s.k === "labeled" ? s.body : s.k === "try" ? s.block : null;
+    if (inner === null) continue;
+    const below = findStore(inner, slot);
+    if (below !== null) return [{ list, index: i }, ...below];
+  }
+  return null;
 }
 
 const RAW = "\u0000raw";
@@ -72,14 +82,129 @@ function namesIn(...nodes: readonly unknown[]): Set<string> {
   return out;
 }
 
+/** The names through which code can read `slot`: the slot itself plus every
+ *  owner-frame function declaration (at any block depth) whose text mentions
+ *  the slot or another such name, to a fixpoint. A closure created by a
+ *  function expression is caught at its creation site instead (its text
+ *  holds the slot or a reader name). */
+export function slotReaders(body: readonly Stmt[], slot: string): Set<string> {
+  const funcs: { name: string; names: ReadonlySet<string> }[] = [];
+  walkFrame(body, { stmt: (s) => { if (s.k === "func") funcs.push({ name: s.name, names: namesIn(s.params, s.body) }); } });
+  const readers = new Set([slot]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const f of funcs) {
+      if (readers.has(f.name)) continue;
+      if (f.names.has(RAW) || [...readers].some((r) => f.names.has(r))) (readers.add(f.name), (grew = true));
+    }
+  }
+  return readers;
+}
+
+/** Can running `s` read the slot (directly, or by creating, passing, storing
+ *  or calling a closure that reads it)? Declarations without a value only
+ *  bind; a function declaration only defines (its uses are what count). */
+function touches(s: Stmt, readers: ReadonlySet<string>): boolean {
+  if (s.k === "comment" || s.k === "decl" || s.k === "directive" || s.k === "func") return false;
+  const names = namesIn(s);
+  return names.has(RAW) || [...readers].some((r) => names.has(r));
+}
+
+const SLOT_NAME = /^_e\d+_\d+$/;
+/** `local = reader;` / `let local = reader;` with `local` an owner-frame
+ *  variable that is not an env slot: no other function can see it, so the
+ *  copy is not an escape -- `local` just joins the readers. */
+function localAlias(s: Stmt, readers: ReadonlySet<string>, locals: ReadonlySet<string>): string | null {
+  const [target, value] = s.k === "init" ? [s.name, s.value] : s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" ? [s.expr.target.name, s.expr.value] : [null, null];
+  return target !== null && value?.k === "ident" && readers.has(value.name) && locals.has(target) ? target : null;
+}
+
+/** `slot = V;` where V is a frame-local defined exactly once in the whole
+ *  owner frame, by `let V = N;` / `V = N;` earlier in the store's own list
+ *  (the register alias Hermes stores through): V holds N at the store. */
+export function aliasOf(body: readonly Stmt[], at: StoreLevel, v: string, name: string): boolean {
+  if (SLOT_NAME.test(v)) return false;
+  let defs = 0;
+  let local = false;
+  walkFrame(body, {
+    stmt: (s) => {
+      if (s.k === "decl" && s.names.includes(v)) local = true;
+      if (s.k === "init" && s.name === v) (local = true, defs++);
+      if ((s.k === "for-in" || s.k === "for-of") && s.left.k === "ident" && s.left.name === v) defs += 2;
+    },
+    expr: (e) => { if (e.k === "assign" && e.target.k === "ident" && e.target.name === v) defs++; },
+  });
+  if (!local || defs !== 1) return false;
+  return at.list.slice(0, at.index).some((s) =>
+    s.k === "init" ? s.name === v && s.value.k === "ident" && s.value.name === name
+      : s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === v && s.expr.value.k === "ident" && s.expr.value.name === name);
+}
+
+const STRAIGHT = new Set(["expr", "init", "decl", "comment", "directive", "func"]);
+/** Can `stmts`, run in order from a state where `readers` may hold a slot
+ *  reader, read the slot? Flow-sensitive only on straight-line code: a
+ *  frame-local overwritten with a non-reader value stops being a reader
+ *  (`r0 = __exc` in a handler reuses the register that held the alias), but
+ *  only until the first compound statement, after which a break could skip
+ *  a later overwrite. */
+function runsReader(stmts: readonly Stmt[], start: ReadonlySet<string>, locals: ReadonlySet<string>): boolean {
+  const readers = new Set(start);
+  let straight = true;
+  for (const s of stmts) {
+    if (!STRAIGHT.has(s.k)) straight = false;
+    const alias = localAlias(s, readers, locals);
+    if (alias !== null) { readers.add(alias); continue; }
+    const target = s.k === "init" ? s.name : s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" ? s.expr.target.name : null;
+    const value = s.k === "init" ? s.value : s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" ? s.expr.value : null;
+    if (target !== null && value !== null && locals.has(target)) {
+      const names = namesIn(value);
+      if (names.has(RAW) || [...readers].some((r) => names.has(r))) return true;
+      if (straight) readers.delete(target);
+      continue;
+    }
+    if (touches(s, readers)) return true;
+  }
+  return false;
+}
+
+/** The escape rule (spec 38 section 5) on the store's path. */
+export function escapes(body: readonly Stmt[], path: readonly StoreLevel[], slot: string): RefuseReason | null {
+  const locals = new Set<string>();
+  walkFrame(body, { stmt: (s) => { if (s.k === "decl") s.names.forEach((n) => locals.add(n)); else if (s.k === "init") locals.add(s.name); } });
+  for (const n of [...locals]) if (SLOT_NAME.test(n)) locals.delete(n);
+  const readers = slotReaders(body, slot);
+  for (const { list, index } of path) {
+    for (let i = 0; i < index; i++) {
+      const alias = localAlias(list[i]!, readers, locals);
+      if (alias !== null) readers.add(alias);
+      else if (touches(list[i]!, readers)) return "read-before-store";
+    }
+  }
+  for (let k = 0; k + 1 < path.length; k++) {
+    const container = path[k]!.list[path[k]!.index]!;
+    if (container.k === "labeled") {
+      // A `break L` anywhere before the store skips it; code after the block
+      // would then see `undefined` where the rename gives the function.
+      let brk = false;
+      for (let j = k + 1; j < path.length; j++) walkFrame(path[j]!.list.slice(0, path[j]!.index), { stmt: (s) => { if (s.k === "break" && s.label === container.label) brk = true; } });
+      if (brk) return "abrupt-before-store";
+    } else if (container.k === "try") {
+      // A throw before the store runs the handler, the finalizer and (if
+      // caught) everything after the try with the slot still unwritten.
+      const after = [...container.handler, ...(container.finalizer ?? [])];
+      for (let j = k; j >= 0; j--) after.push(...path[j]!.list.slice(path[j]!.index + 1));
+      if (runsReader(after, readers, locals)) return "abrupt-before-store";
+    }
+  }
+  return null;
+}
+
 /** Every candidate's verdict on `body`, in candidate order. */
 export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ readonly ok: true; readonly rename: ClosureRename } | { readonly ok: false; readonly reason: RefuseReason; readonly slotName: string })[] {
   const candidates = ctx.module?.closureSlotNames?.(ctx.functionIndex) ?? [];
   if (candidates.length === 0) return [];
   const topFuncs = new Map<string, number>();
   for (const s of body) if (s.k === "func") topFuncs.set(s.name, (topFuncs.get(s.name) ?? 0) + 1);
-  const frameNames = new Set<string>([...topFuncs.keys(), ...(ctx.fnParams?.names ?? [])]);
-  for (const s of body) if (s.k === "decl") for (const n of s.names) frameNames.add(n);
   // Lazily: owner-frame bindings/assignments and the text of every
   // outermost nested function (printed once, shared by all candidates).
   let frame: { readonly bound: Map<string, number>; readonly assigned: Map<string, number>; readonly nested: { readonly decl: string | null; readonly names: ReadonlySet<string> }[] } | undefined;
@@ -115,11 +240,17 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
   return candidates.map((c) => {
     const fail = (reason: RefuseReason) => ({ ok: false as const, reason, slotName: c.slotName });
     if (!isSafeIdentifier(c.name)) return fail("unsafe-name");
-    const storeIndex = body.findIndex((s) => isStoreOf(s, c.slotName) !== null);
-    if (storeIndex < 0 || isStoreOf(body[storeIndex]!, c.slotName) !== c.name) return fail("no-store");
+    const path = findStore(body, c.slotName);
+    const last = path?.[path.length - 1];
+    const store = last?.list[last.index];
+    const stored = store === undefined ? null : isStoreOf(store, c.slotName);
+    if (path === null || last === undefined || store === undefined || stored === null) return fail("no-store");
+    if (stored !== c.name && !aliasOf(body, last, stored, c.name)) return fail("alias-store");
+    const storeIndex = path[0]!.index;
     if (topFuncs.get(c.name) !== 1) return fail("no-declaration");
     if (!body.some((s) => s.k === "decl" && s.names.includes(c.slotName))) return fail("no-slot-decl");
-    for (let i = 0; i < storeIndex; i++) if (!inert(body[i]!, frameNames)) return fail("read-before-store");
+    const escape = escapes(body, path, c.slotName);
+    if (escape !== null) return fail(escape);
     const f = frameFacts();
     // The name's only owner-frame binding is its function declaration, and
     // nothing ever assigns it (otherwise the binding and the slot could differ).
@@ -127,7 +258,7 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
     // No nested body mentions the name at all: no inner binding can capture
     // the renamed reads, and no inner free read changes meaning.
     if (f.nested.some((n) => n.names.has(c.name) || n.names.has(RAW))) return fail("nested-occurrence");
-    return { ok: true as const, rename: { slotName: c.slotName, name: c.name, storeIndex } };
+    return { ok: true as const, rename: { slotName: c.slotName, name: c.name, storeIndex, store } };
   });
 }
 

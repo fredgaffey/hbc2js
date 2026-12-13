@@ -1,4 +1,4 @@
-// closure-naming checker -- docs/specs/passes/36-closure-naming.md section 4.
+// closure-naming checker -- docs/specs/passes/38-closure-naming.md section 4.
 // Independent re-derivation: the verdicts are recomputed from `before` and the
 // rename re-applied; `after` must be exactly that, parse, and contain no
 // renamed slot name anywhere (a nested body the rename missed would read an

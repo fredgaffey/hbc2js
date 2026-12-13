@@ -1,4 +1,4 @@
-// docs/specs/passes/36-closure-naming.md section 3: the module-level half of
+// docs/specs/passes/38-closure-naming.md section 3: the module-level half of
 // `closure-naming`. An env slot `_e<env>_<slot>` is a CANDIDATE for a
 // readable name when the whole module agrees on what it holds: exactly one
 // store anywhere, made by the environment's own owner function, of a value

@@ -68,7 +68,7 @@ export interface ModuleView {
    */
   thisFreeSlot?(env: number, slot: number): boolean;
   /**
-   * docs/specs/passes/36-closure-naming.md section 3: the env slots owned by
+   * docs/specs/passes/38-closure-naming.md section 3: the env slots owned by
    * function `owner` that hold exactly one named closure, stored once by the
    * owner (`src/analysis/closure-slots.ts`). Computed on first call, once per
    * module.

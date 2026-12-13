@@ -1,9 +1,10 @@
-# 36 — `closure-naming`: one name per env slot, across every function (ladder §5.4)
+# 38 — `closure-naming`: one name per env slot, across every function (ladder §5.4)
 
 Stage B, catalogue R5 (its cross-function part; spec 07 owns registers only).
 Code: `src/analysis/closure-slots.ts` (module half, `ModuleView.closureSlotNames`)
-and `src/passes/closure-naming/` (owner-body half). Fixture `860-closure-naming-decl-alias`,
-tests `tests/gate/passes/closure-naming.test.ts`.
+and `src/passes/closure-naming/` (owner-body half). Fixtures `860-closure-naming-decl-alias` (v1) and `910`-`912` (v2),
+tests `tests/gate/passes/closure-naming.test.ts` and `closure-naming-v2.test.ts`.
+(Numbered 38: 36 is the string-array-decode spec.)
 
 ## 1. Problem, choice, rejected alternative
 
@@ -60,15 +61,13 @@ Module half (`closureSlotCensus`):
   emitter never mints. Two slots of one owner claiming the same name: neither.
 
 Owner half (`classify`, on the owner's `fnBody`):
-- **R-CN3** the owner's top-level list holds `slot = N;`, exactly one
-  top-level `function N`, and `slot` in a top-level `let`.
-- **R-CN4** every top-level statement before the store is inert (function
-  declaration, `let`, comment, directive, or a plain-name assignment of a
-  literal, `this`, a function, an empty `[]`/`{}`, or a frame-local name), so
-  no code can read the slot before it is written: after the rewrite the
-  hoisted declaration would read as a function where the original read
-  `undefined`. (v98/v99 fold fixture 860's `typeof later` read away at compile
-  time, so the same source is renamed there, soundly.)
+- **R-CN3** (v2) the store `slot = N;` (or `slot = V;`, V a register alias,
+  §5) sits in the owner's top-level list or under a chain of top-level
+  labeled blocks and `try` blocks (each runs once, from its start); the
+  owner's top-level list holds exactly one `function N` and `slot` in a
+  top-level `let`. A store under `if`, a loop or a handler is not matched.
+- **R-CN4** (v2) the escape rule, §5. (v1 required every statement before
+  the store to be inert; fixture 860's `typeof later` read still refuses.)
 - **R-CN5** in the owner frame `N` is bound once (the declaration) and never
   assigned; `slot` is assigned once (the store).
 - **R-CN6** `N` occurs nowhere inside any nested function or class (as any
@@ -85,11 +84,55 @@ declaration; every rung that matches `_eD_S` spellings -- super-call R-SC1,
 babel-async, call-shape(-late)'s this-free slots -- has run), `before:
 [var-naming]` (the owner's var-naming then sees `N` as taken).
 
-## 4. Left for v2
+## 4. Left for v3
 
-- R-CN4 is a prefix rule; an escape rule (no closure that reads the slot is
-  passed, stored or called before the store) would admit the module bodies
-  that `require` first.
-- Owners whose body sits under a top-level block (R-CN3).
-- Register-alias stores (`_eD_S = e2`, 167 on rn-template) and var-naming's
-  invented names lifted to slots (spec 07's evidence is per-register).
+- Owners where the slot's `var` hoisting stores `undefined` first (v84/v94
+  store twice; the module half refuses, R-CN1).
+- var-naming's invented names lifted to slots (spec 07's evidence is
+  per-register).
+- No rn-template re-measurement yet (low-compute lane): the §2 row is v1's.
+
+## 5. v2: the escape rule (2026-12-13)
+
+**Problem.** v1 refused every store preceded by a call: 561 of rn-template's
+739 unrenamed candidates follow `require(...)` or sit under a top-level
+block. **Choice.** Before its store the slot is `undefined`; after the rename
+it reads as the hoisted function. Only code that reads the slot can tell, and
+other functions read it only through a closure the owner created. So the
+rename is sound if, on every path that runs before the store, nothing reads
+the slot directly and nothing creates, passes, stores or calls a closure that
+reads it. A call such as `require(...)` is fine: it cannot reach a closure it
+has never been handed. **Rejected:** a callee-purity analysis of the calls
+before the store (a list of "safe" callees) -- unknowable for `require` and
+not needed, because the closure has to escape first.
+
+`match.ts`, pure and unit-tested on hand-built ASTs:
+- `slotReaders(body, slot)`: the slot plus every owner-frame `function`
+  declaration (any block depth) whose text mentions the slot or another
+  reader, to a fixpoint. A declaration only defines; mentioning its name
+  (call, argument, property store, copy into another slot) is the escape.
+- Before the store (every level of the store's path, in order), a statement
+  refuses (`read-before-store`) if its text, nested function bodies
+  included, mentions a reader or holds a `raw` node -- except `local =
+  reader;` / `let local = reader;` with `local` an owner-frame `let` that is
+  not an env slot (and not a parameter, which `arguments` aliases): no other
+  function can see it, so it joins the readers instead.
+- `abrupt-before-store`: a labeled container refuses if a `break` to its
+  label precedes the store anywhere below it. A `try` container refuses if
+  the handler, the finalizer, or anything after the try (innermost list
+  first) can read the slot after a caught throw left it unwritten; the scan
+  (`runsReader`) drops a local alias that straight-line code overwrites
+  (`r0 = __exc`), but stops dropping after the first compound statement (a
+  break could skip the overwrite).
+- `alias-store` (R-CN2's register-alias case, rn-template's 167): `slot = V;`
+  is accepted when V is an owner-frame local defined exactly once in the
+  frame, by `V = N` / `let V = N` earlier in the store's own list. V stays
+  (later rungs inline or name it); only the store goes.
+
+Rewrite: the store is deleted by identity wherever it sits (top level or
+inside its labeled/`try` blocks). Fixtures: 910 (calls and a top-level
+`try` before a register-alias store; renamed at v96-v99, v84/v94 refused by
+the module half), 911 (passed, called through a hoisted reader, stored on an
+object: all refused at every version), 912 (store inside a top-level `try`
+renamed at every version; a function returned after the try that reads the
+slot refuses).

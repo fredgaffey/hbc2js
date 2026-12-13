@@ -1,4 +1,4 @@
-// closure-naming (docs/specs/passes/36-closure-naming.md, ladder section 5.4,
+// closure-naming (docs/specs/passes/38-closure-naming.md, ladder section 5.4,
 // catalogue R5's cross-function part): an env slot that holds one named
 // closure, stored once before anything can read it, takes that closure's
 // name in every function touching it. Fixture 860 carries the positive case
@@ -91,8 +91,12 @@ test("closure-naming: a nested binding of the name refuses; a string or comment 
   assert.equal(verdict(owner([{ k: "raw", text: "x" }])), "nested-occurrence");
 });
 
-test("closure-naming: a call before the store refuses (the slot could be read while still undefined)", () => {
+// v2 (spec 38 section 5): an unrelated call before the store is fine; a call
+// of a closure that reads the slot still refuses.
+test("closure-naming: a call before the store refuses only when it can reach a closure reading the slot", () => {
   const b = owner([]);
   b.splice(2, 0, { k: "expr", expr: { k: "call", callee: id("peek"), args: [] } as never });
+  assert.equal(verdict(b), "ok");
+  b.splice(2, 1, { k: "expr", expr: { k: "call", callee: id("use"), args: [] } as never });
   assert.equal(verdict(b), "read-before-store");
 });

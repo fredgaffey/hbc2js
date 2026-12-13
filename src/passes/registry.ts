@@ -234,7 +234,7 @@ export const REGISTRY: readonly Pass[] = [
   // R19 (docs/specs/passes/35-web-dead-store.md): once every register web has
   // its own name, an effect-free store to an unread one is dead outright.
   webDeadStore as Pass,
-  // Ladder section 5.4 (docs/specs/passes/36-closure-naming.md): a slot
+  // Ladder section 5.4 (docs/specs/passes/38-closure-naming.md): a slot
   // holding one named closure takes its name in the whole owner subtree;
   // after every rung that reads `_eD_S` spellings, before var-naming.
   closureNaming as Pass,
