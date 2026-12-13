@@ -3765,24 +3765,56 @@ export function walkFrame(stmts: readonly Stmt[], visit: FrameVisitor): void {
 
 // ---- fn-naming name-only shape (spec 05 section 4a), shared by fn-naming and closure-inline ----
 
-/** `{ raw: <fn> }.raw` */
+/** An ASCII IdentifierName: printable as a bare key and after a dot. */
+const NAME_ONLY_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/** A double-quoted pure-ASCII literal for `s`: `\\\\`, `\\"`, and `\\uNNNN`
+ *  for every other code unit outside 0x20-0x7e, lone surrogates included
+ *  (`src/emit/names.ts` `quote` is not importable from a rung). */
+function nameOnlyQuote(s: string): string {
+  let out = '"';
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 0x5c) out += "\\\\";
+    else if (c === 0x22) out += '\\"';
+    else if (c < 0x20 || c >= 0x7f) out += `\\u${c.toString(16).padStart(4, "0")}`;
+    else out += s[i];
+  }
+  return out + '"';
+}
+
+/** Inverse of `nameOnlyQuote` (only its own escapes), else `null`. */
+function nameOnlyUnquote(text: string): string | null {
+  if (!/^"(?:[^"\\]|\\["\\]|\\u[0-9a-f]{4})*"$/.test(text)) return null;
+  return text.slice(1, -1).replace(/\\(["\\]|u[0-9a-f]{4})/g, (_m, g: string) => (g.length === 1 ? g : String.fromCharCode(parseInt(g.slice(1), 16))));
+}
+
+/** `{ raw: <fn> }.raw`; a `raw` that is not an ASCII IdentifierName
+ *  (`a-b`, `01`, a lone surrogate) is quoted: `{ "a-b": <fn> }["a-b"]`.
+ *  NamedEvaluation gives `.name` the key's string value either way. */
 export function nameOnlyExpr(raw: string, fn: Expr & { readonly k: "func" }): Expr {
+  const bare = NAME_ONLY_IDENT_RE.test(raw);
+  const text = bare ? raw : nameOnlyQuote(raw);
   return {
     k: "member",
-    obj: { k: "object", props: [{ key: raw, computed: false, value: { ...fn, name: null } }] },
-    prop: { k: "lit", text: raw },
-    computed: false,
+    obj: { k: "object", props: [{ key: text, computed: false, value: { ...fn, name: null } }] },
+    prop: { k: "lit", text },
+    computed: !bare,
   };
 }
 
-/** The `func` a `{ raw: function () {...} }.raw` node wraps, else `null`. */
+/** The `func` a `{ raw: function () {...} }.raw` (or quoted
+ *  `{ "r": function () {...} }["r"]`) node wraps, else `null`. */
 export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Expr & { readonly k: "func" } } | null {
-  if (e.k !== "member" || e.computed || e.prop.k !== "lit" || e.obj.k !== "object") return null;
+  if (e.k !== "member" || e.prop.k !== "lit" || e.obj.k !== "object") return null;
   const props = e.obj.props;
   if (props.length !== 1) return null;
   const p = props[0]!;
   if ("k" in p || p.computed || p.key !== e.prop.text) return null;
   if (p.value.k !== "func" || p.value.name !== null || p.value.sameFrame === true) return null;
-  return { raw: p.key, fn: p.value };
+  if (!e.computed) return NAME_ONLY_IDENT_RE.test(p.key) ? { raw: p.key, fn: p.value } : null;
+  const raw = nameOnlyUnquote(p.key);
+  if (raw === null || NAME_ONLY_IDENT_RE.test(raw) || nameOnlyQuote(raw) !== p.key) return null;
+  return { raw, fn: p.value };
 }
 

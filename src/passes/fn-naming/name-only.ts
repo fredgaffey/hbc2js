@@ -21,7 +21,7 @@
 // class's checker obligation.
 import type { Expr, Stmt } from "../ast.ts";
 import { freeNames, identUses, mapStmts, nameOnlyExpr, printProgram, unwrapNameOnly, walk } from "../ast.ts";
-import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE } from "./match.ts";
+import { EMITTER_NAME_CLASS_RE, FN_RE } from "./match.ts";
 
 /** One name-only site: `_fnN` (`from`) gets `.name` `raw`. */
 export interface NameOnlySite {
@@ -36,12 +36,15 @@ export type NameOnlyRefusal =
   | "not-a-function"
   | "self-reference";
 
-/** A property key that NamedEvaluation turns into `.name` verbatim:
- *  any IdentifierName (reserved words included: `{ default: f }.default` is
- *  valid ES5), never `__proto__` (a `__proto__: v` literal property sets the
- *  prototype instead of defining a property). */
+/** A property key that NamedEvaluation turns into `.name` verbatim: any
+ *  string -- an IdentifierName bare (reserved words included: `{ default: f
+ *  }.default` is valid ES5), anything else quoted (`{ "a-b": f }["a-b"]`,
+ *  huntm-1214) -- never `__proto__` (a `__proto__: v` literal property sets
+ *  the prototype instead of defining a property), never a Hermes internal
+ *  name (`?anon_0_...`, a generator's inner function: not source-visible,
+ *  and other rungs match that function by its `_fnN` shape). */
 export function nameOnlyKeyOk(raw: string): NameOnlyRefusal | null {
-  if (!IDENT_RE.test(raw)) return "unsafe-identifier";
+  if (raw === "" || raw.startsWith("?")) return "unsafe-identifier";
   if (raw === "__proto__") return "proto-key";
   if (EMITTER_NAME_CLASS_RE.test(raw)) return "emitter-name-class";
   return null;

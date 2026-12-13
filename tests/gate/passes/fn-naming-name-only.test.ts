@@ -73,7 +73,6 @@ test("fix-closure-identity-2 name-only: refusals", () => {
   // An expression that calls itself by its own name: removing the name would unbind it.
   assert.equal(nameOnlyRefusal(expr([ret(call(id("_fn5"), []))]), { from: "_fn5", raw: "JSON" }), "self-reference");
   assert.equal(nameOnlyRefusal(expr([]), { from: "_fn5", raw: "__proto__" }), "proto-key");
-  assert.equal(nameOnlyRefusal(expr([]), { from: "_fn5", raw: "a-b" }), "unsafe-identifier");
   assert.equal(nameOnlyRefusal(expr([]), { from: "_fn5", raw: "_fn9" }), "emitter-name-class");
   assert.equal(nameOnlyRefusal(expr([]), { from: "_fn6", raw: "x" }), "not-a-function");
   // A reserved word is a fine property key: `{default: function () {}}.default`.
@@ -105,7 +104,7 @@ test("fix-closure-identity-2 name-only: the checker refuses what the class never
 // 880 (fnfree-1213) and 931 (triage-1213 note 1, the BUGS.md
 // captures-free-name row): with the class wired into match/check, every
 // `.name` prints the source name and the output equals expected.txt.
-for (const fixture of ["880-fn-name-reads-own-global", "931-fn-name-captures-free-name"]) {
+for (const fixture of ["880-fn-name-reads-own-global", "931-fn-name-captures-free-name", "1260-fn-name-non-identifier-key"]) {
   test(`fix-closure-identity-2 / bugs-triage-1213 note 1: a function named after a binding its body reads keeps its name (${fixture})`, () => {
     const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);
     const expected = readFileSync(join(dir, "expected.txt"), "utf8");
@@ -119,3 +118,24 @@ for (const fixture of ["880-fn-name-reads-own-global", "931-fn-name-captures-fre
     }
   });
 }
+
+// huntm-1214 (fixture 1260): a bytecode name that is not a usable binding --
+// a reserved word (`class`, `yield`, `let`, `await`) or a non-IdentifierName
+// key (`a-b`, `01`, `5`, `x y`, a lone surrogate) -- was refused
+// (`reserved-word` / `unsafe-identifier`) and kept `.name` `_fnN`. It now
+// takes the name-only class, the non-IdentifierName case through a quoted
+// key: `{"a-b": function () {}}["a-b"]`.
+test("huntm-1214 name-only: a non-IdentifierName key is quoted and keeps the exact .name", () => {
+  const raw = "a-b\ud800\"\\";
+  const before: readonly Stmt[] = [exprStmt(call(id("g"), [fnExpr("_fn5", [], [ret(lit("1"))])]))];
+  const sites = [{ from: "_fn5", raw }];
+  assert.equal(nameOnlyRefusal(before, sites[0]!), null);
+  const after = nameOnlyRewrite(before, sites);
+  assert.deepEqual(nameOnlyCheck(before, after, sites), { ok: true });
+  const got: unknown[] = [];
+  runInNewContext(`(function () {\n${printProgram(after)}\n})();`, { g: (f: () => unknown) => got.push(f.name, f()) });
+  assert.deepEqual(got, [raw, 1]);
+  // Still refused: the `__proto__` key, an emitter name class.
+  assert.equal(nameOnlyRefusal(before, { from: "_fn5", raw: "__proto__" }), "proto-key");
+  assert.equal(nameOnlyRefusal(before, { from: "_fn5", raw: "_fn9" }), "emitter-name-class");
+});
