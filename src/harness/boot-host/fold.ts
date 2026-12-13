@@ -1,5 +1,5 @@
-/** The fold from catalog facts (+ override) to the NativeManifest the
- *  prelude consumes. THE derivation rule (native-manifest.ts and spec 31 link
+/** The fold from catalog facts (+ override) to the HostPlan the prelude
+ *  consumes (NativeManifest is a legacy view of it, manifestFromPlan). THE derivation rule (native-manifest.ts and spec 31 link
  *  here; the scanners that produce the rule facts live in evidence.ts):
  *   1. KNOWN modules, minus the override's absences;
  *   2. RULE modules in rule order, unless absent (KNOWN absences + the
@@ -20,7 +20,7 @@
  *  not raises HostRuleError instead of being silently dropped. */
 
 import type { NativeManifest, NativeOverride } from "../native-manifest.ts";
-import type { FactRule, KnownFact, NativeConstants, RuleFact } from "./facts.ts";
+import type { FactRule, HostPlan, KnownFact, NativeConstants, RuleFact } from "./facts.ts";
 
 export interface Catalog {
   readonly known: readonly KnownFact[];
@@ -79,7 +79,7 @@ export function methodTable(known: readonly KnownFact[], kind: "sync" | "promise
   return t;
 }
 
-export function foldManifest(source: string, ov: NativeOverride, catalog: Catalog): NativeManifest {
+export function foldPlan(source: string, ov: NativeOverride, catalog: Catalog): HostPlan {
   const ovAbsent = ov.absent ?? [];
   const base: Record<string, NativeConstants> = {};
   for (const f of catalog.known) if (f.kind === "constants") base[f.module] = { ...(base[f.module] ?? {}), ...f.constants };
@@ -97,13 +97,34 @@ export function foldManifest(source: string, ov: NativeOverride, catalog: Catalo
   }
   const sorted: Record<string, NativeConstants> = {};
   for (const k of Object.keys(present).sort()) sorted[k] = present[k]!;
-  const jsi: string[] = [];
-  const vals: Record<string, string> = {};
-  const inst: string[] = [];
+  const startup: { name: string; value: HostPlan["startup"][number]["value"] }[] = [];
+  const installers: HostPlan["installers"][number][] = [];
   for (const f of facts) {
-    if (f.kind === "global" && "stub" in f.value && f.value.stub === "jsi") jsi.push(f.name);
-    else if (f.kind === "global" && "json" in f.value && typeof f.value.json === "string") vals[f.name] = f.value.json;
-    else if (f.kind === "installer") for (const i of f.installs) inst.push(i.name);
+    if (f.kind === "global") startup.push({ name: f.name, value: f.value });
+    else if (f.kind === "installer") installers.push(f);
   }
-  return { schema: "boot-native/1", present: sorted, ...(jsi.length > 0 ? { jsiGlobals: jsi } : {}), ...(inst.length > 0 ? { installGlobals: inst } : {}), ...(Object.keys(vals).length > 0 ? { jsiValues: vals } : {}) };
+  return { schema: "boot-host/1", open: false, modules: sorted, sync: methodTable(catalog.known, "sync"), promise: methodTable(catalog.known, "promise"), startup, installers };
+}
+
+/** The values the prelude injects (boot-equiv.ts buildPrelude), read off a
+ *  plan. ruleFacts admits only `{stub:"jsi"}` and string `{json}` startup
+ *  globals, which is what the prelude can stand in today (BH3 generalises). */
+export function hostInputs(plan: HostPlan): { natives: HostPlan["modules"] | null; promises: HostPlan["promise"]; sync: HostPlan["sync"]; installGlobals: string[]; jsiGlobals: string[]; jsiValues: Record<string, string> } {
+  const jsiGlobals: string[] = [];
+  const jsiValues: Record<string, string> = {};
+  for (const g of plan.startup) {
+    if ("stub" in g.value && g.value.stub === "jsi") jsiGlobals.push(g.name);
+    else if ("json" in g.value && typeof g.value.json === "string") jsiValues[g.name] = g.value.json;
+  }
+  return { natives: plan.open ? null : plan.modules, promises: plan.promise, sync: plan.sync, installGlobals: plan.installers.flatMap((f) => f.installs.map((i) => i.name)), jsiGlobals, jsiValues };
+}
+
+/** The legacy NativeManifest view of a (closed) plan. */
+export function manifestFromPlan(plan: HostPlan): NativeManifest {
+  const { jsiGlobals: jsi, installGlobals: inst, jsiValues: vals } = hostInputs(plan);
+  return { schema: "boot-native/1", present: plan.modules, ...(jsi.length > 0 ? { jsiGlobals: jsi } : {}), ...(inst.length > 0 ? { installGlobals: inst } : {}), ...(Object.keys(vals).length > 0 ? { jsiValues: vals } : {}) };
+}
+
+export function foldManifest(source: string, ov: NativeOverride, catalog: Catalog): NativeManifest {
+  return manifestFromPlan(foldPlan(source, ov, catalog));
 }

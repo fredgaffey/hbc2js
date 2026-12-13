@@ -63,3 +63,22 @@ export interface FactRule {
   /** Mandatory; tests/gate/harness/boot-host-catalog.test.ts runs each. */
   readonly examples: readonly { readonly bundle: string; readonly expect: readonly RuleFact[] | "none" }[];
 }
+
+/** What the stub host is for one comparison (landing plan BH2): the fold of
+ *  the catalog + override, and the only input the prelude takes from the
+ *  native side. Both sides of a comparison get the same plan. */
+export interface HostPlan {
+  readonly schema: "boot-host/1";
+  /** true = the open host (every name is a present module): today's
+   *  `natives === null`. */
+  readonly open: boolean;
+  /** Present modules -> constants, keys sorted (NativeManifest.present). */
+  readonly modules: Readonly<Record<string, NativeConstants>>;
+  /** Device answers, module -> method -> value, from the catalog's KNOWN
+   *  `sync` / `promise` facts (in KNOWN order). */
+  readonly sync: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly promise: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** Globals the native side defines before any JS runs, in fact order. */
+  readonly startup: readonly { readonly name: string; readonly value: HostValue }[];
+  readonly installers: readonly InstallerFact[];
+}

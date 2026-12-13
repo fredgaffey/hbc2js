@@ -90,3 +90,63 @@ for (const r of CATALOG.rules) r.examples.forEach((ex, i) => {
     assert.deepEqual(ruleFacts([r], ex.bundle), ex.expect === "none" ? [] : ex.expect, `rule ${r.id} example ${i}`);
   });
 });
+
+// ---- BH2: HostPlan / planHost / planFromManifest (landing plan boothost BH2;
+// critique F2: the device-answer tables travel in the plan, so a substitute
+// catalog changes what the host answers; F3: the prelude reads the plan).
+import { mkdtempSync, readFileSync as readFile, writeFileSync as writeFile } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { hostInputs, planFromManifest, planHost, readOverride, type HostPlan } from "../../../src/harness/boot-host/index.ts";
+import { deriveNativeManifest, PROMISE_METHODS, SYNC_METHODS, type NativeOverride } from "../../../src/harness/native-manifest.ts";
+import { buildPrelude } from "../../../src/harness/boot-equiv.ts";
+
+const STUBHOST_INPUTS = (JSON.parse(readFile(new URL("../../golden/stubhost/manifest-inputs.json", import.meta.url), "utf8")) as { inputs: { id: string; source: string }[] }).inputs;
+const PLAN_OVERRIDES: (NativeOverride | undefined)[] = [undefined, { absent: ["PlatformConstants", "ExpoModulesCore"] }, { present: { PlatformConstants: { Version: 30 }, DeviceInfo: true } }, { present: { ExponentConstants: { manifest: { name: "real" } } } }];
+
+test("boot-host plan: planHost over a fake catalog carries modules, the catalog's sync/promise tables, startup globals and installers (F2)", () => {
+  const p = planHost("use(Lib) proxy install()", {}, FAKE);
+  assert.deepEqual(p, {
+    schema: "boot-host/1", open: false,
+    modules: { Core: { a: 1, b: 2 }, Lib: { k: "known", m: null } },
+    sync: { Lib: { get: [1] } }, promise: { Lib: { url: null } },
+    startup: [{ name: "__xModuleProxy", value: { stub: "jsi" } }, { name: "_V", value: { json: "3.3.0" } }],
+    installers: [{ kind: "installer", module: "", method: "install", installs: [{ name: "getX", value: { stub: "fn" } }, { name: "setX", value: { stub: "fn" } }], returns: "true" }],
+  });
+  assert.equal(JSON.stringify(planHost("use(Lib) proxy install()", {}, FAKE)), JSON.stringify(p), "pure: same input, same plan");
+});
+
+test("boot-host plan: planFromManifest(deriveNativeManifest(s)) deep-equals planHost(s) for every sentinel input and override", () => {
+  for (const { id, source } of [...STUBHOST_INPUTS, { id: "empty", source: "" }]) for (const ov of PLAN_OVERRIDES) {
+    assert.deepEqual(planFromManifest(deriveNativeManifest(source, ov)), planHost(source, ov), `${id} ${JSON.stringify(ov)}`);
+  }
+});
+
+test("boot-host plan: the open host is planFromManifest(null), with the real device tables", () => {
+  assert.deepEqual(planFromManifest(null), { schema: "boot-host/1", open: true, modules: {}, sync: SYNC_METHODS, promise: PROMISE_METHODS, startup: [], installers: [] });
+  assert.deepEqual(hostInputs(planFromManifest(null)), { natives: null, promises: PROMISE_METHODS, sync: SYNC_METHODS, installGlobals: [], jsiGlobals: [], jsiValues: {} });
+});
+
+test("boot-host plan: planHost raises HostRuleError for a throwing rule and for a HostValue that does not round-trip JSON", () => {
+  assert.throws(() => planHost("x", {}, { ...FAKE, rules: [rule("broken", () => { throw new RangeError("boom"); })] }), (e: unknown) => e instanceof HostRuleError && e.id === "broken");
+  assert.throws(() => planHost("x", {}, { ...FAKE, rules: [rule("undef", () => [{ kind: "global", name: "g", at: "startup", value: { json: undefined } }])] }), (e: unknown) => e instanceof HostRuleError && e.id === "undef");
+});
+
+test("boot-host plan: buildPrelude reads the plan; a plan and its manifest give the same bytes, and the plan's tables reach the prelude", () => {
+  const src = STUBHOST_INPUTS.find((i) => i.id === "native-manifest#all")!.source;
+  const plan = planHost(src);
+  assert.equal(buildPrelude(7, 3, true, null, plan, false, false), buildPrelude(7, 3, true, null, deriveNativeManifest(src), false, false));
+  const fake: HostPlan = { ...plan, sync: { Lib: { get: [42] } } };
+  assert.match(buildPrelude(7, 3, true, null, fake, false, false), /var __hbcSync = \{"Lib":\{"get":\[42\]\}\};/);
+});
+
+test("boot-host plan: boot-native.json is read as data; schema boot-host/1 or legacy (none / boot-native/1), anything else is rejected", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-bh2-"));
+  const f = (name: string, body: string): string => { const p = join(dir, name); writeFile(p, body); return p; };
+  assert.deepEqual(readOverride(f("legacy.json", `{"absent":["X"]}`)), { absent: ["X"] });
+  assert.deepEqual(readOverride(f("v1.json", `{"schema":"boot-host/1","present":{"A":true}}`)).present, { A: true });
+  assert.deepEqual(readOverride(undefined), {});
+  assert.throws(() => readOverride(f("other.json", `{"schema":"boot-host/9"}`)), /schema/);
+  assert.throws(() => readOverride(f("code.json", `module.exports = {}`)), SyntaxError);
+  assert.deepEqual(planHost("", f("ov.json", `{"absent":["PlatformConstants"]}`)).modules.PlatformConstants, undefined);
+});

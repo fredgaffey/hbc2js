@@ -25,7 +25,8 @@ import { TRACE_VERDICT, compareTraces } from "./compare.ts";
 import type { TraceComparison, TraceVerdict } from "./compare.ts";
 import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
 import { isComparable } from "./trace.ts";
-import { PROMISE_METHODS, SYNC_METHODS, type NativeManifest } from "./native-manifest.ts";
+import type { NativeManifest } from "./native-manifest.ts";
+import { asHostPlan, hostInputs, type HostPlan } from "./boot-host/index.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
 export const DEFAULT_FIRST_NATIVE = 64;
@@ -89,8 +90,13 @@ export interface BootTraceOptions {
   /** Spec 31 §4.2 / spec 33 L4: the native-module presence manifest
    *  (`native-manifest.ts`). Absent: the open host, where every name is a
    *  present module with no constants beyond `hostConstants`. A comparison
-   *  passes the SAME manifest (derived from the original) to both sides. */
+   *  passes the SAME manifest (derived from the original) to both sides.
+   *  @deprecated pass `host` (boot-host/index.ts planHost); adapted through
+   *  planFromManifest. `host` wins when both are given. */
   readonly natives?: NativeManifest;
+  /** The stub host's plan (boot-host/index.ts `planHost`, from the original
+   *  and its boot-native.json); the same plan goes to both sides. */
+  readonly host?: HostPlan;
   /** Where to resolve Babel from when the source needs class-syntax
    *  lowering (an export tree's directory); hbc2js's own install otherwise. */
   readonly lowerFrom?: string;
@@ -180,13 +186,14 @@ function excerpt(s: string): string {
  *  cannot collide with a top-level `var` the bundle itself declares; only the
  *  specific global names spec §4.1 lists, plus the two boot-orchestration
  *  hooks `__hbcBootEnd`/`__hbcBootErr`, are left on `globalThis`. */
-export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
+export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false): string {
+  const h = hostInputs(asHostPlan(host));
   return `
 (function () {
   "use strict";
   // Spec 31 §4.2 (L4): present native modules -> their constants; null is
   // the open host (every name present).
-  var __hbcNatives = ${JSON.stringify(natives === null ? null : natives.present)};
+  var __hbcNatives = ${JSON.stringify(h.natives)};
   function present(n) { return __hbcNatives === null || Object.prototype.hasOwnProperty.call(__hbcNatives, n); }
   // Spec 33 apps stub-host addition (spec 31 §4.2): Android's Hermes ships
   // \`Intl\`; the host VMs here are built without it. An empty namespace lets
@@ -225,8 +232,8 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
       }),
     };
   }
-  var __hbcPromises = ${JSON.stringify(PROMISE_METHODS)};
-  var __hbcSync = ${JSON.stringify(SYNC_METHODS)};
+  var __hbcPromises = ${JSON.stringify(h.promises)};
+  var __hbcSync = ${JSON.stringify(h.sync)};
   function consts(n) { return __hbcNatives !== null && Object.prototype.hasOwnProperty.call(__hbcNatives, n) ? __hbcNatives[n] : null; }
   // Spec 33 §3 B2 / §4(c): null in B1 (schedules are only recorded, as in
   // spec 31); in B2 the host keeps callbacks and drains them on the virtual
@@ -499,12 +506,12 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
   // Stub-host addition (spec 31 §4.2): JSI globals a native package installs
   // at startup (manifest \`jsiGlobals\`, reanimated 2's
   // \`__reanimatedModuleProxy\`, corpus a08) are recording host objects.
-  var __hbcInstallGlobals = ${JSON.stringify(natives === null ? [] : (natives.installGlobals ?? []))};
-  var __hbcJsiGlobals = ${JSON.stringify(natives === null ? [] : (natives.jsiGlobals ?? []))};
+  var __hbcInstallGlobals = ${JSON.stringify(h.installGlobals)};
+  var __hbcJsiGlobals = ${JSON.stringify(h.jsiGlobals)};
   for (var __hbcJi = 0; __hbcJi < __hbcJsiGlobals.length; __hbcJi++) if (globalThis[__hbcJsiGlobals[__hbcJi]] === undefined) globalThis[__hbcJsiGlobals[__hbcJi]] = hostStub(__hbcJsiGlobals[__hbcJi], true, undefined, true);
   // …and JSI globals with a value (manifest \`jsiValues\`: reanimated 3's
   // \`_REANIMATED_VERSION_CPP\`, the bundle's own jsVersion, corpus a15).
-  var __hbcJsiValues = ${JSON.stringify(natives === null ? {} : (natives.jsiValues ?? {}))};
+  var __hbcJsiValues = ${JSON.stringify(h.jsiValues)};
   for (var __hbcJv in __hbcJsiValues) if (globalThis[__hbcJv] === undefined) globalThis[__hbcJv] = __hbcJsiValues[__hbcJv];
 
   // VM stand-in (spec 31 §4.2): the Hermes RN ships since 0.74 has a native
@@ -1028,9 +1035,9 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
 `;
 }
 
-export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
+export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false): string {
   const drive = run !== null ? "__hbcRunApp();\n" : "";
-  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+  return `${buildPrelude(seed, firstNative, wrapFactories, run, host, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
 }
 
 // --- #37611: Unicode property escapes the executing VM lacks ----------
@@ -1242,7 +1249,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
   let timeoutUsed = timeout;
   try {
     const file = join(dir, "boot.js");
-    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"));
+    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"));
     if (opts.hermesc !== undefined) {
       const hbc = join(dir, "boot.hbc");
       const c = spawnSync(opts.hermesc, ["-w", "-emit-binary", `-out=${hbc}`, file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: Math.max(timeout, 120000) });

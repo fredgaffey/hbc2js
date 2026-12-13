@@ -222,6 +222,20 @@ instead of reading as "no evidence". `tests/gate/harness/stub-host-sentinel.test
 pins the derived manifest for 148 frozen inputs and the prelude bytes for 35
 option combinations; each refactor step must keep both identical.
 
+**The host plan (BH2).** The fold produces a `HostPlan` (`boot-host/index.ts`,
+schema `boot-host/1`): present modules, the device-answer tables (`sync`,
+`promise`, from the catalog's KNOWN facts, so a substitute catalog changes
+what the host answers), startup globals and installers. `planHost(source,
+override)` is the one entry a comparison consults: `export-boot` passes the
+same plan to both sides as `bootTrace`'s `host` option, and `buildPrelude`
+reads only the plan (`hostInputs`). `NativeManifest` is now a legacy view
+(`deriveNativeManifest` = `manifestFromPlan(planHost(...))`); the deprecated
+`natives` option and manifest literals go through `planFromManifest`, which
+inverts it for the real catalog (pinned over every sentinel input). The
+override file is read as JSON data only; a `schema` other than `boot-host/1`
+or the legacy forms (none, `boot-native/1`) is an error. The prelude bytes
+and manifests are unchanged (sentinel pins identical, no regen).
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no

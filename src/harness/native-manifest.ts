@@ -10,11 +10,12 @@
  *  bundle-text scanners (what counts as evidence of a required module, a
  *  library's own native spec, etc.) are in boot-host/evidence.ts. */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CATALOG } from "./boot-host/catalog.ts";
 import type { NativeConstants } from "./boot-host/facts.ts";
-import { foldManifest, methodTable } from "./boot-host/fold.ts";
+import { manifestFromPlan, methodTable } from "./boot-host/fold.ts";
+import { planHost } from "./boot-host/index.ts";
 
 export type { NativeConstants } from "./boot-host/facts.ts";
 // The evidence scanners and the data tables live in ./boot-host/ (landing
@@ -62,10 +63,6 @@ export interface NativeOverride {
   readonly absent?: readonly string[];
 }
 
-function readOverride(path: string | undefined): NativeOverride {
-  if (path === undefined || !existsSync(path)) return {};
-  return JSON.parse(readFileSync(path, "utf8")) as NativeOverride;
-}
 
 /** The override file for an original bundle path (`boot-native.json` in its
  *  directory), or undefined. */
@@ -74,10 +71,8 @@ export function overrideFor(originalPath: string): string | undefined {
   return existsSync(p) ? p : undefined;
 }
 
-/** Derive the manifest for one bundle source (the original's), per the rule
- *  in boot-host/fold.ts: a fold of the boot-host catalog (KNOWN facts, then
- *  RULES in order, then the override; see boot-host/fold.ts). */
+/** The manifest for one bundle source (the original's): the legacy view of
+ *  `planHost` (boot-host/index.ts), which callers should consult instead. */
 export function deriveNativeManifest(source: string, override: NativeOverride | string | undefined = undefined): NativeManifest {
-  const ov = typeof override === "string" || override === undefined ? readOverride(override) : override;
-  return foldManifest(source, ov, CATALOG);
+  return manifestFromPlan(planHost(source, override));
 }

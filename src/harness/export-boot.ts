@@ -9,7 +9,8 @@
 // probe arrives as `call __HBC_BOOT_PROBE__ [ev, id]` records: emitted by
 // the prelude's wrapped `__d` factories on the original side (§4 a) and by
 // the export registry's `r()` under `--instrument=modules` (§4 b).
-import { deriveNativeManifest, overrideFor } from "./native-manifest.ts";
+import { overrideFor } from "./native-manifest.ts";
+import { planHost } from "./boot-host/index.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -292,13 +293,14 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
 
   // The control first: if the original cannot boot here, nothing about the
   // export can be concluded, and the (slow) re-bundle is skipped.
-  // Spec 31 §4.2 (L4): one native-module manifest, derived from the
-  // original (plus its optional boot-native.json), for BOTH sides.
+  // Spec 31 §4.2 (L4): one host plan (native modules, device answers,
+  // startup globals), derived from the original (plus its optional
+  // boot-native.json), for BOTH sides.
   progress(original.endsWith(".hbc") ? `decompiling the original ${original} (the control)` : `reading the original ${original}`);
   const originalSource = acquireBootSource(original, { lenientEnv: true }).source;
-  const natives = deriveNativeManifest(originalSource, overrideFor(original));
+  const host = planHost(originalSource, overrideFor(original));
   progress(`booting the original under the stub host (${vm ?? "discovered VM"}, source mode)`);
-  const a = bootTrace(originalSource, { ...traceOpts, natives, wrapFactories: true, ...(manifestIsWebpack(exportDir) ? { webpack: true } : {}), ...(run !== undefined ? { run } : {}) });
+  const a = bootTrace(originalSource, { ...traceOpts, host, wrapFactories: true, ...(manifestIsWebpack(exportDir) ? { webpack: true } : {}), ...(run !== undefined ? { run } : {}) });
   const ra = observeRun(a.trace);
   const pa = projectBootTrace(a.trace, projOpts(mask));
   const maskedCount = projectBootTrace(a.trace).filter((e) => e.startsWith("enter ")).length - enters(pa);
@@ -332,7 +334,7 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   if (!existsSync(bundlePath)) return inconclusive(`offline bundle missing at ${bundlePath}`);
   const bOpts = compiler !== null ? { ...traceOpts, vm: compiler.vm, hermesc: compiler.hermesc } : traceOpts;
   progress(compiler !== null ? `booting the export (hermesc v${compiler.version} + hermes -b)` : "booting the export (source mode)");
-  const b = bootTrace(readFileSync(bundlePath, "utf8"), { ...bOpts, natives, wrapFactories: false, ...(run !== undefined ? { run } : {}) });
+  const b = bootTrace(readFileSync(bundlePath, "utf8"), { ...bOpts, host, wrapFactories: false, ...(run !== undefined ? { run } : {}) });
   progress(`export booted: ${b.ran ? "trace" : "no trace"}; comparing projections`);
   const rb = observeRun(b.trace);
   const pb = projectBootTrace(b.trace, projOpts());
