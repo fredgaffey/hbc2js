@@ -47,6 +47,49 @@ between the structurer and lowering. Stage B needs its own driver.
 
 Tests: `stmtLists` order and func-skipping; `spliceList` identity; synthetic
 rungs that rewrite / fail `check` / emit unparseable output / throw.
+
+**Statement shape (2026-12-13).** `stmtLists` and `spliceList` no longer
+carry their own per-kind `switch`: they read (and `walk`/`mapStmts` are
+specified by, see below) `src/emit/stmt-shape.ts`, one table over `Stmt["k"]` (checked with
+`satisfies`, so a new statement kind is a typecheck error there) that gives
+each kind's head expressions and child lists in walk order. Its frame rule is
+the one these helpers always had: a `func` body is a different site (only
+`walk` and `mapStmts` cross into it, explicitly), an `iife` body is a child
+list (slot `newFunction`), an absent `finalizer` stays absent. Rungs use
+`childLists` for a same-frame read-only walk, `childSlots`/`mapChildLists`
+when they need jump meaning or an identity-preserving rebuild, and
+`labelUses` (two callers) instead of re-deriving it; `eachPart`/`mapParts`
+are framework-internal (not re-exported to rungs), and `escapingBareBreaks`
+stays in switch-chain, its one caller, until a second one appears. The
+per-site "`iife` stays opaque" guards (closure-inline, switch-chain match and
+check, restructure) are migration shims, a known follow-up: they should take
+the frame rule from the module. `labelUses` and `escapingBareBreaks` stop at
+an `iife` body (a new function: no label or bare `break` crosses it), as value-join's and switch-chain's
+copies did; label-clean-late's copy used to cross it, so that rung keeps a
+local crossing walk as a migration shim. restructure's path-keyed adapters
+are `segLists`/`mapSegLists` (they keep `for-in`/`for-of`/`iife` opaque, also a
+migration shim), named apart from the module's `childLists`/`mapChildLists`.
+`tests/gate/passes/stmt-shape.test.ts` holds the sentinel
+(every walker reaches every list and head of every kind) and a ratchet on the
+remaining private child-list copies, which may only shrink. The ratchet knows
+three spellings of a copy (case bodies projected or visited one by one, an
+`[s.then, s.else]` literal, a `[s.block, s.handler, ...]` literal), each pinned
+by positive and negative samples in the same test. The table stores a
+non-allocating `each(s, onExpr, onList)` per kind (slot metadata is static
+per kind; `childSlots` adds the per-instance label and case test); `eachPart`
+has no `src/` caller now (it is the specification the conformance test reads);
+`stmt-shape-perf.test.ts` (load-gated)
+pins `walk`/`mapStmts` against an inline-switch reference walk. Dispatching
+`walk`/`mapStmts` through the table cost about 1.3x/1.4x main on a 5.76M
+statement synthetic tree (megamorphic `each` dispatch; per-statement closures
+in `mapParts`), so those two hot paths keep main's hand-written per-kind
+switches (`assertNever` defaults), while the table stays the specification for
+everything else. `tests/gate/passes/stmt-shape-conformance.test.ts` locks them
+together over exhaustive samples (visit order equals `eachPart`'s, `mapStmts`
+equals `mapParts` with identity preserved, no `finalizer` key added); a new
+kind fails typecheck in the samples and in both switches. Timing of the
+restored switches is for the orchestrator to measure.
+
 ## 2. F2 — PL-06 readability rows
 
 `catalogue: []` fails the gate, and the readability rungs recognise no Hermes
