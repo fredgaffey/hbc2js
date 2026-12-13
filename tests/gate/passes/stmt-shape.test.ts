@@ -159,7 +159,10 @@ test("stmt-shape: childLists / mapChildLists have no namesakes (critique-stmtsha
 });
 
 // Ratchet: files outside stmt-shape.ts that still enumerate child statement
-// lists by hand. Three signatures, any one marks a private copy:
+// lists by hand. Four signatures, any one marks a private copy (loop-only
+// `case "while": ... return [s.body]` arms, sequential `visit(s.then);
+// visit(s.else);` calls, forEach / destructured / indexed case loops and the
+// reversed or destructured literals are covered too, F5 of the pre-landing review):
 //   1. case bodies projected or visited one by one (`cases.map(c => c.body)`,
 //      with or without parens / a second param / a `{ list: c.body }` wrapper;
 //      `for (const c of s.cases) f(c.body)` / `kids.push(c.body)`);
@@ -168,16 +171,26 @@ test("stmt-shape: childLists / mapChildLists have no namesakes (critique-stmtsha
 // The list may only shrink: migrate a file, then delete its entry.
 const COPY = new RegExp(
   [
-    String.raw`\.cases\.(?:map|flatMap)\(\s*\(?(\w+)(?:,\s*\w+)?\)?\s*=>\s*(?:\(?\{[^\n]*list:\s*)?\1\.body\s*[),}]`,
-    String.raw`for \(const (\w+) of [\w.]+\.cases\)\s*[\w.]+\((?:\.\.\.)?\2\.body\s*[,)]`,
-    String.raw`\[\s*(?:\.\.\.)?(\w+)\.then\s*,\s*(?:\.\.\.)?\3\.else\s*\]`,
-    String.raw`\[\s*(?:\.\.\.)?(\w+)\.block\s*,\s*(?:\.\.\.)?\4\.handler\b`,
+    String.raw`\.cases\.(?:map|flatMap|forEach)\(\s*\(?(\w+)(?:,\s*\w+)?\)?\s*=>\s*(?:\{\s*return\s+)?(?:\(?\{[^\n]*list:\s*)?\1\.body\s*[;)},]`,
+    String.raw`\.cases\.(?:map|flatMap|forEach)\(\s*\(?\{\s*body\s*\}\)?\s*=>\s*(?:\{\s*return\s+)?body\b`,
+    String.raw`\.cases\.(?:map|flatMap|forEach)\(\s*\(?(\w+)(?:,\s*\w+)?\)?\s*=>\s*(?:\{[^\n]*?)?\b\w+\(\s*\2\.body\b`,
+    String.raw`for \(const (\w+) of [\w.]+\.cases\)\s*\{?\s*[\w.]+\((?:\.\.\.)?\3\.body\s*[,)]`,
+    String.raw`for \(let \w+[^\n]*\.cases\.length[^\n]*\.cases\[\w+\]!?\.body\b`,
+    String.raw`\[\s*(?:\.\.\.)?(\w+)\.(?:then\s*,\s*(?:\.\.\.)?\4\.else|else\s*,\s*(?:\.\.\.)?\4\.then)\s*\]`,
+    String.raw`\b(\w+)\(\s*(\w+)\.then\s*\)\s*;?\s*\5\(\s*\6\.else\s*\)`,
+    String.raw`\[\s*(?:\.\.\.)?(\w+)\.block\s*,\s*(?:\.\.\.)?\7\.handler\b`,
+    String.raw`\b(\w+)\(\s*(\w+)\.block\s*\)\s*;?\s*\8\(\s*\9\.handler\s*\)`,
+    String.raw`\[\s*block\s*,\s*handler\b`,
+    String.raw`case "(?:while|do-while|for|for-in|for-of|labeled)":\s*(?:case "[\w-]+":\s*)*return \[\w+\.body\]`,
   ].join("|"),
 );
 const ALLOW = new Set<string>([
   "src/emit/function.ts",
   "src/emit/index.ts",
+  "src/passes/class-recover/match.ts", // known false positive of the sequential-call signature: visits a `cond` EXPRESSION's then/else
+  "src/passes/default-params/match.ts", // known false positive (cond expression), as class-recover
   "src/passes/destructure/check.ts",
+  "src/passes/expr-rebuild/match.ts", // `cases.map((c) => scanFrom(c.body, ...))`, missed before the F5 signatures
   "src/passes/expr-rebuild/check.ts", // found by the item-5 signatures (critique-stmtshape-1213)
   "src/passes/label-clean-late/check.ts", // ditto
   "src/passes/switch-chain/check.ts", // ditto: flow analysis keeps its own per-kind lists
@@ -192,6 +205,7 @@ const ALLOW = new Set<string>([
   "src/passes/scoped-check.ts",
   "src/passes/spread-rest/match.ts",
   "src/passes/try-clean/analysis.ts",
+  "src/passes/var-naming/frame.ts", // sequential `visitStmts(s.then); visitStmts(s.else)`, missed before the F5 signatures
   "src/structure/ir.ts",
   "src/passes/ast-walk.ts", // exceptionLiveRegisters/leavesEarly (moved verbatim from ast.ts), not yet on the table
 ]);
@@ -208,12 +222,31 @@ test("stmt-shape ratchet: the copy signatures (critique-stmtshape-1213)", () => 
     "case \"if\": return [s.then, s.else];",
     "case \"try\": return [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])];",
     "return s.cases.flatMap((x, i) => ({ seg: i, list: x.body }));",
+    // F5 (pre-landing review): the spellings the first signatures missed
+    "visit(s.then); visit(s.else);",
+    "walk(s.block);\n    walk(s.handler);",
+    "for (const c of s.cases) { visit(c.body); }",
+    "s.cases.forEach((c) => visit(c.body));",
+    "return s.cases.map(({ body }) => body);",
+    "return s.cases.map((c) => { return c.body; });",
+    "for (let i = 0; i < s.cases.length; i++) visit(s.cases[i].body);",
+    "return [s.else, s.then];",
+    "const { block, handler } = s; return [block, handler];",
+    "case \"while\": case \"for\": return [s.body];",
   ];
   for (const c of copies) assert.ok(COPY.test(c), `not caught: ${c}`);
   const benign = [
     "if (!sw.cases.some((c) => c.test === null)) return list;",
     "return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: [] })) };",
     "const cs = nx.cases.map((c) => ({ test: c.test, body: [...pre, ...c.body] }));",
+    "visit(s.then); emit(s.test);",
+    "visit(s.block); count(s.param);",
+    "s.cases.forEach((c) => emitCase(c.test));",
+    "return s.cases.map(({ test }) => test);",
+    "for (let i = 0; i < s.cases.length; i++) emit(s.cases[i].test);",
+    "return [s.then, s.test];",
+    "const { block, param } = s; return [block, param];",
+    "case \"while\": return emitWhile(s.body);",
   ];
   for (const b of benign) assert.ok(!COPY.test(b), `false positive: ${b}`);
 });
