@@ -2228,6 +2228,30 @@ export function isPure(e: Expr): boolean {
 
 /** `comment`/`decl` (no value at all), or an `expr` statement that is
  *  exactly an assignment of a pure value to a plain identifier. */
+/**
+ * hunt2-1214 (fixture 1010): may hoisting the pure register store
+ * `reg = <pure>` above `crossed` (statements it commutes past) change what an
+ * exception handler sees? Only when the function has an exception region,
+ * something in `crossed` can throw (a non-pure value, or a computed member
+ * key that is not pure), and `reg` is live into a handler/finalizer that
+ * encloses `list` (`exceptionLiveRegisters`; an unknown `fnBody` counts as
+ * live). On the normal path the hoist is invisible; on the throw edge the
+ * handler would read the later value. `regions` is the CFG's exception
+ * region list (`undefined` = unknown, treated as having handlers).
+ */
+export function hoistCrossesLiveThrow(fnBody: readonly Stmt[] | undefined, list: readonly Stmt[], crossed: readonly Stmt[], reg: string, regions: readonly unknown[] | undefined): boolean {
+  if (Array.isArray(regions) && regions.length === 0) return false;
+  const mayThrow = (st: Stmt): boolean => {
+    if (st.k === "comment" || st.k === "decl") return false;
+    if (st.k !== "expr" || st.expr.k !== "assign" || !isPure(st.expr.value)) return true;
+    const t = st.expr.target;
+    return t.k === "member" && (!isPure(t.obj) || (t.computed && !isPure(t.prop)));
+  };
+  if (!crossed.some(mayThrow)) return false;
+  if (fnBody === undefined) return true;
+  return exceptionLiveRegisters(fnBody, list).has(reg);
+}
+
 export function isPureStmt(s: Stmt): boolean {
   if (s.k === "comment" || s.k === "decl") return true;
   return s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && isPure(s.expr.value);
