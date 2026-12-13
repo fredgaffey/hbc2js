@@ -13,6 +13,7 @@ import { assign, bin, call, id, lit, num, p, un, UNDEF } from "./ast.ts";
 import { conditionFor, isConditionalJump } from "./conds.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { lowerInstruction, planBlock, prop } from "./lower.ts";
+import type { LoweringContext } from "./lower.ts";
 import { originOfInsn, stampFrom, withOrigin, type Origin } from "./origin.ts";
 import { EXC_VALUE, envSlot, envViewHandle, excName, fnName, GEN_DONE, GEN_STATE, labelName, PC_VAR, quote, reg, SCRATCH, stateVar } from "./names.ts";
 import { writtenRegisters } from "../cfg/reg-effects.ts";
@@ -21,55 +22,14 @@ import { resolveShapes } from "./shapes.ts";
 import { reconstructIifes } from "./iife-reconstruct.ts";
 import { guardedTry } from "./try-ladder.ts";
 
-export interface FunctionEmitter {
+/** The production `LoweringContext` (lower.ts): the same members, with the
+ *  wide module/function/CFG types the rest of this file reads, plus the
+ *  module analysis lowering never sees. */
+export interface FunctionEmitter extends LoweringContext {
   readonly analysis: ModuleAnalysis;
   readonly mod: HbcModule;
   readonly fn: DecodedFunction;
   readonly cfg: FunctionCfg;
-  readonly version: number;
-  readonly argBase: number;
-  readonly builtins: BuiltinTable;
-  readonly thisExpr: Expr;
-  readonly argsExpr: Expr;
-  /** True when the function contains a `ReifyArguments*`, i.e. its lazy-arguments
-   *  register can hold a materialised object that later `GetArguments*` reads
-   *  must go through rather than the host `arguments` (docs/BUGS.md
-   *  `arity/arguments-aliasing`). */
-  readonly argumentsReified: boolean;
-  readonly newTargetExpr: Expr;
-  useHelper(name: string): void;
-  needScratch(): void;
-  /** The env node an environment access resolves to, or `null` under
-   *  `--lenient-env` when spec 03 §6 could not resolve it (strict aborts). */
-  resolveEnv(insn: Instruction): number | null;
-  /** Spec 03 §6.2 closure environment view lowering for this site, if any. */
-  envViewOp(insn: Instruction): EnvViewOp | undefined;
-  /** S6: a resolved (remapped) env that is read through a runtime view. */
-  envViewRead(env: number): { readonly handle: number; readonly levels: number } | undefined;
-  /** The `__hbc_env_view(...)` expression to bind on the closure of
-   *  `functionIndex` created at `offset`, when some reader needs it. */
-  closureEnvView(functionIndex: number, offset: number): Expr | undefined;
-  /** G2 closure factory (spec 05 §6): created as `_mk<f>(view)`. */
-  closureFactory(functionIndex: number): boolean;
-  /** The binding name a `Create*Closure`/`Create*Class` at `offset` must use for
-   *  function `functionIndex`: `_fn<n>` normally, `_fn<n>__c<i>` when that
-   *  function has per-creation-context copies and this site captured copy i's
-   *  environment (report 2026-09-05 §4). */
-  closureName(functionIndex: number, offset: number): string;
-  /** The env node created at `offset`, when its slots are declared inline. */
-  loopLocalSlotsAt(offset: number): readonly string[] | undefined;
-  /** The function body to inline at a `CreateClosure` of `functionIndex`. */
-  inlineClosure(functionIndex: number): Stmt | undefined;
-  shapeKeyFor(register: number, slot: number, offset: number): string;
-  suspendStateFor(offset: number): number;
-  diagnostic(d: Diagnostic): void;
-  paramExpr(index: number): Expr;
-  /** Spec 27 section 13: offsets of the entry `StoreToEnvironment`s a
-   *  slot-named parameter replaces (lowered to nothing). */
-  readonly paramSlotStores: ReadonlySet<number>;
-  /** The module's `TypeOfIs` mask table (per opcode-table pin), looked up
-   *  once per function rather than per lowered instruction. */
-  readonly typeOfIsTable: TypeOfIsTable | null;
 }
 
 export interface EmitFunctionInput {

@@ -180,6 +180,19 @@ module-level functions, not closures allocated per lowered instruction. Output
 is byte-identical; `tests/gate/emit/reg-writer-index.test.ts` checks the index
 against the old scan on fixture functions.
 
+**The lowering seam (LS1).** `lowerInstruction` and its helpers take a
+`LoweringContext` (`src/emit/lower.ts`), not the emitter: the function's
+index, instruction list and strict flag, the version, the literal/shape tables
+(`LoweringTables`, a `Pick` of `HbcModule`), the builtin and `TypeOfIs`
+tables, the frame expressions, three effects (`useHelper`, `needScratch`,
+`diagnostic`) and the env-graph *answers* (`resolveEnv`, `closureName`, ...),
+never the module analysis or the env graph itself. `FunctionEmitter`
+(function.ts) `extends` it with the wide types, so production passes the same
+object as before; lower.ts imports nothing from function.ts
+(`tests/gate/emit/lower-no-cycle.test.ts`). `planBlock`'s `argBase` and
+`strings` are required: a caller that omitted `strings` used to lose the
+`CreateThis` prototype-read fold silently.
+
 ---
 
 ## 5. Values: strings, regexps, BigInt, literal buffers

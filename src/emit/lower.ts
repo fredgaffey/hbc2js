@@ -4,16 +4,88 @@
 // E_EMIT_UNSUPPORTED naming it. An instruction is never silently skipped.
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Instruction, Operand } from "../disasm/decode.ts";
-import type { BasicBlock } from "../cfg/types.ts";
+import type { BasicBlock, EnvViewOp, FunctionCfg } from "../cfg/types.ts";
+import type { Diagnostic } from "../errors.ts";
+import type { HbcModule } from "../parse/types.ts";
+import type { BuiltinTable, TypeOfIsTable } from "../tables/types.ts";
 import { isEnvCreate } from "../cfg/env-graph.ts";
 import { writtenRegisters } from "../cfg/reg-effects.ts";
 import type { Expr, Stmt } from "./ast.ts";
 import { assign, bin, call, envId, id, lit, member, newObjectParent, num, un, UNDEF } from "./ast.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { arrayFromBuffer, bigIntLiteral, objectFromBuffers, objectKeys, regExpExpr, stringLiteral } from "./literals.ts";
+import type { LiteralTables } from "./literals.ts";
 import { EXC_VALUE, envSlot, envViewHandle, fnName, GEN_DONE, GEN_IS_RETURN, GEN_SENT, GEN_STATE, isSafePropertyName, quote, reg, SCRATCH } from "./names.ts";
-import type { FunctionEmitter } from "./function.ts";
 import { typeOfIsExpr } from "./typeofis.ts";
+
+/** The module tables lowering reads: the literal tables (src/emit/literals.ts)
+ *  plus the shape table. */
+export type LoweringTables = LiteralTables & Pick<HbcModule, "shapes">;
+
+/**
+ * Everything `lowerInstruction` and its private helpers read about the function
+ * being lowered (docs/specs/05-emitter.md §4). Closed on purpose: no module
+ * analysis, no env graph, only the answers function.ts precomputes from them.
+ * `FunctionEmitter` (function.ts) is the production implementation; the
+ * `lowerAsm` test harness (tests/support/lower-asm.ts) is the other one.
+ * Lowering writes only to its `out` array and the three effects below.
+ */
+export interface LoweringContext {
+  // --- identity, read by errors and literal diagnostics
+  readonly fn: {
+    readonly index: number;
+    /** The whole function, for register-writer facts (`regWrittenOnlyBy`,
+     *  `isLiteralUndefinedReg`, `readsGlobalObject`, `envHandleMovedAsValue`). */
+    readonly instructions: readonly Instruction[];
+    readonly header: { readonly flags: { readonly strictMode: boolean } };
+  };
+  readonly version: number;
+  readonly mod: LoweringTables;
+  readonly builtins: BuiltinTable;
+  /** `slotLiveAfter` only. */
+  readonly cfg: Pick<FunctionCfg, "blocks" | "exceptionSuccs">;
+  /** The module's `TypeOfIs` mask table, looked up once per function. */
+  readonly typeOfIsTable: TypeOfIsTable | null;
+  // --- frame
+  readonly argBase: number;
+  readonly thisExpr: Expr;
+  readonly argsExpr: Expr;
+  readonly newTargetExpr: Expr;
+  /** True when the function contains a `ReifyArguments*` (docs/BUGS.md
+   *  `arity/arguments-aliasing`). */
+  readonly argumentsReified: boolean;
+  /** Spec 27 section 13: offsets of the entry `StoreToEnvironment`s a
+   *  slot-named parameter replaces (lowered to nothing). */
+  readonly paramSlotStores: ReadonlySet<number>;
+  paramExpr(index: number): Expr;
+  // --- effects (the only writes lowering makes outside `out`)
+  useHelper(name: string): void;
+  needScratch(): void;
+  diagnostic(d: Diagnostic): void;
+  // --- answers function.ts precomputes from the env graph
+  /** The env node an environment access resolves to, or `null` under
+   *  `--lenient-env` when spec 03 §6 could not resolve it (strict aborts). */
+  resolveEnv(insn: Instruction): number | null;
+  /** Spec 03 §6.2 closure environment view lowering for this site, if any. */
+  envViewOp(insn: Instruction): EnvViewOp | undefined;
+  /** S6: a resolved (remapped) env that is read through a runtime view. */
+  envViewRead(env: number): { readonly handle: number; readonly levels: number } | undefined;
+  /** The `__hbc_env_view(...)` expression to bind on the closure of
+   *  `functionIndex` created at `offset`, when some reader needs it. */
+  closureEnvView(functionIndex: number, offset: number): Expr | undefined;
+  /** G2 closure factory (spec 05 §6): created as `_mk<f>(view)`. */
+  closureFactory(functionIndex: number): boolean;
+  /** The binding name a `Create*Closure`/`Create*Class` at `offset` must use for
+   *  function `functionIndex`: `_fn<n>` normally, `_fn<n>__c<i>` for a
+   *  per-creation-context copy. */
+  closureName(functionIndex: number, offset: number): string;
+  /** The env node created at `offset`, when its slots are declared inline. */
+  loopLocalSlotsAt(offset: number): readonly string[] | undefined;
+  /** The function body to inline at a `CreateClosure` of `functionIndex`. */
+  inlineClosure(functionIndex: number): Stmt | undefined;
+  shapeKeyFor(register: number, slot: number, offset: number): string;
+  suspendStateFor(offset: number): number;
+}
 
 const R = (n: number): Expr => id(reg(n));
 
@@ -40,7 +112,7 @@ export function prop(obj: Expr, name: string): Expr {
  * exactly as the real VM does (docs/BUGS.md `arity/arguments-aliasing`,
  * fixture 69-arguments-reify-readback).
  */
-function argsSource(f: FunctionEmitter, insn: Instruction, lazyOperand: number): Expr {
+function argsSource(f: LoweringContext, insn: Instruction, lazyOperand: number): Expr {
   if (!f.argumentsReified) return f.argsExpr;
   f.useHelper("__hbc_argsLive");
   return call(id("__hbc_argsLive"), [RG(insn, lazyOperand), f.argsExpr]);
@@ -169,7 +241,7 @@ const FRESH_OBJECT_INIT = /^(PutOwnBySlotIdx\w*|PutNewOwnById\w*|PutNewOwnNEById
  * `SelectObject` have no JS expression form on their own, so §4's
  * one-instruction-one-statement model does not apply to them.
  */
-export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase?: number, strings?: { get(index: number): string }): BlockPlan {
+export function planBlock(block: BasicBlock, functionInstructions: readonly Instruction[], argBase: number, strings: { get(index: number): string }): BlockPlan {
   const consumed = new Set<number>();
   const thisSlotMovs = new Map<number, number>();
   const newSites = new Map<number, NewSite>();
@@ -249,7 +321,7 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
     // frame-local work separates `CreateThis` from the `Construct` (so the
     // read keeps its place relative to every observable step), and `rP` is
     // dead after `CreateThis` (overwritten before any read).
-    if (localCreate !== undefined && localConstruct !== undefined && strings !== undefined && all[createIdx]!.name === "CreateThis" && createIdx > 0) {
+    if (localCreate !== undefined && localConstruct !== undefined && all[createIdx]!.name === "CreateThis" && createIdx > 0) {
       const get = all[createIdx - 1]!;
       const protoReg = V(all[createIdx]!, 1);
       const localGet = localIndexOf.get(get.offset);
@@ -279,7 +351,7 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
     // Sweep 2026-11-29 `:copy` this: the last write of the this-slot before
     // the `Construct`, when it is `Mov <slot>, thisReg` in the same block and
     // nothing else reads the slot in between.
-    if (argBase !== undefined && localConstruct !== undefined && V(construct, construct.operands.length - 1) > 0) {
+    if (localConstruct !== undefined && V(construct, construct.operands.length - 1) > 0) {
       for (let j = localConstruct - 1; j >= 0; j--) {
         const c = ins[j]!;
         if (c.operands.some((o, k) => o.role === "reg" && o.value === argBase && (k > 0 || !writtenRegisters(c).includes(argBase)))) break;
@@ -390,7 +462,7 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
  *  conservative (unknown -> live): a read before a write on some path, where
  *  a `Call`/`Construct` reads its `argc` frame slots, `CallN` only its own
  *  operands, and any other call opcode counts as reading every register. */
-function slotLiveAfter(f: FunctionEmitter, b: number, from: number, r: number): boolean {
+function slotLiveAfter(f: LoweringContext, b: number, from: number, r: number): boolean {
   const seen = new Set<string>();
   const walk = (blk: number, at: number): boolean => {
     const key = `${blk}:${at}`;
@@ -418,7 +490,7 @@ function slotLiveAfter(f: FunctionEmitter, b: number, from: number, r: number): 
   return walk(b, from);
 }
 
-export function frameArgs(f: FunctionEmitter, argCount: number): Expr[] {
+export function frameArgs(f: LoweringContext, argCount: number): Expr[] {
   const out: Expr[] = [];
   for (let i = 0; i < argCount; i++) out.push(R(f.argBase - i));
   return out;
@@ -431,7 +503,7 @@ export function frameArgs(f: FunctionEmitter, argCount: number): Expr[] {
  * and the callee unchanged since its prototype was read. Returns the registers
  * that hold the stand-in at the `Construct` (the `this` slot first), else null.
  */
-function prebuiltThisAliases(f: FunctionEmitter, ins: readonly Instruction[], index: number, calleeReg: number): number[] | null {
+function prebuiltThisAliases(f: LoweringContext, ins: readonly Instruction[], index: number, calleeReg: number): number[] | null {
   const writtenSince = new Set<number>();
   const chain = new Set<number>();
   const holders: number[] = [];
@@ -500,7 +572,7 @@ const CLOSURE_FN_OPERAND: ReadonlyMap<string, number> = new Map([
  *  when spec 27 section 12 inlines it (a site that runs more than once per
  *  activation must make a fresh constructor each time, fixture 1080), else
  *  the hoisted declaration's name. */
-function classCtorExpr(f: FunctionEmitter, fnId: number, offset: number): Expr {
+function classCtorExpr(f: LoweringContext, fnId: number, offset: number): Expr {
   const inline = f.inlineClosure(fnId);
   if (inline !== undefined && inline.k === "func") return { k: "func", name: inline.name, params: inline.params, body: inline.body };
   return id(f.closureName(fnId, offset));
@@ -515,7 +587,7 @@ export function closureFunctionId(insn: Instruction): number | undefined {
 /** Whether `reg` holds the global object at block instruction `index`: its
  *  last write earlier in the block is `GetGlobalObject`, or (no write in the
  *  block) every write of it function-wide is. */
-function readsGlobalObject(f: FunctionEmitter, plan: BlockPlan, index: number, reg: number): boolean {
+function readsGlobalObject(f: LoweringContext, plan: BlockPlan, index: number, reg: number): boolean {
   return regWrittenOnlyBy(f, plan, index, reg, isGetGlobalObject);
 }
 const isGetGlobalObject = (ins: Instruction): boolean => ins.name === "GetGlobalObject";
@@ -549,26 +621,26 @@ function envHandleMovedAsValue(ins: readonly Instruction[]): ReadonlySet<number>
 
 // Per-instruction helpers of `lowerInstruction`, hoisted to module level so
 // lowering allocates no closures per instruction.
-function failAt(f: FunctionEmitter, insn: Instruction, msg: string): never {
+function failAt(f: LoweringContext, insn: Instruction, msg: string): never {
   throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, msg, { functionIndex: f.fn.index, offset: insn.offset, section: "emit/lower" });
 }
 function setReg(out: Stmt[], dst: number, value: Expr): void {
   out.push(assign(R(dst), value));
 }
 /** S6: a copy's remap target that is read through a runtime view. */
-function viewReadExpr(f: FunctionEmitter, env: number): Expr | undefined {
+function viewReadExpr(f: LoweringContext, env: number): Expr | undefined {
   const v = f.envViewRead(env);
   if (v === undefined) return undefined;
   if (v.levels === 0) return id(envViewHandle(v.handle));
   f.useHelper("__hbc_env_up");
   return call(id("__hbc_env_up"), [id(envViewHandle(v.handle)), num(v.levels)]);
 }
-function unresolvedEnvMarker(f: FunctionEmitter, insn: Instruction, kind: "load" | "store", slot: number): Expr {
+function unresolvedEnvMarker(f: LoweringContext, insn: Instruction, kind: "load" | "store", slot: number): Expr {
   f.useHelper("__hbc_unresolved_env");
   return call(id("__hbc_unresolved_env"), [lit(JSON.stringify(kind)), num(f.fn.index), num(insn.offset), num(slot)]);
 }
 
-export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: number, plan: BlockPlan, out: Stmt[]): void {
+export function lowerInstruction(f: LoweringContext, insn: Instruction, index: number, plan: BlockPlan, out: Stmt[]): void {
   const name = insn.name;
   if (plan.consumed.has(index)) return;
   if (NO_OP.has(name)) return;
@@ -1419,7 +1491,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
  * reuses that register. Anything else answers false (the pre-fix full
  * descriptor half is then emitted); never a guess.
  */
-function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+function isLiteralUndefinedReg(f: LoweringContext, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, isLoadConstUndefined);
 }
 const isLoadConstUndefined = (ins: Instruction): boolean => ins.name === "LoadConstUndefined";
@@ -1458,8 +1530,8 @@ export function buildRegWriterIndex(ins: readonly Instruction[]): RegWriterIndex
 // instruction array: an identity-keyed cache on `fn.instructions` would
 // silently stop hitting if a decoder ever handed out a fresh array per access,
 // while `f` is the object every `lowerInstruction` call of a function shares.
-const regWriterCache = new WeakMap<FunctionEmitter, RegWriterIndex>();
-function regWriterIndex(f: FunctionEmitter): RegWriterIndex {
+const regWriterCache = new WeakMap<LoweringContext, RegWriterIndex>();
+function regWriterIndex(f: LoweringContext): RegWriterIndex {
   let ix = regWriterCache.get(f);
   if (ix === undefined) regWriterCache.set(f, (ix = buildRegWriterIndex(f.fn.instructions)));
   return ix;
@@ -1470,7 +1542,7 @@ function regWriterIndex(f: FunctionEmitter): RegWriterIndex {
  * was written by an instruction satisfying `pred`: the nearest preceding
  * in-block write, or (no in-block write) every write in the function.
  */
-function regWrittenOnlyBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
+function regWrittenOnlyBy(f: LoweringContext, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
   return regWrittenOnlyByIndexed(regWriterIndex(f), plan.instructions, index, r, pred);
 }
 /** `regWrittenOnlyBy` over an explicit index and block (exported for tests).
@@ -1507,12 +1579,12 @@ export function regWrittenOnlyByIndexed(ix: RegWriterIndex, block: readonly Inst
 
 const NUMERIC_CONST = new Set(["LoadConstZero", "LoadConstUInt8", "LoadConstInt", "LoadConstDouble"]);
 /** A key register statically holding a number or a string other than "__proto__". */
-function isStaticPlainKeyReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+function isStaticPlainKeyReg(f: LoweringContext, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => NUMERIC_CONST.has(ins.name) || ((ins.name === "LoadConstString" || ins.name === "LoadConstStringLongIndex") && f.mod.strings.get(V(ins, 1)) !== "__proto__"));
 }
 const PARENT_LITERAL_OBJECT = new Set(["NewObjectWithParent", "NewObjectWithBufferAndParent"]);
 /** Some write of `r` reaching `index` may be by an instruction `pred` accepts. */
-function regMayBeWrittenBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
+function regMayBeWrittenBy(f: LoweringContext, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
   for (let i = index - 1; i >= 0; i--) {
     const prev = plan.instructions[i]!;
     if (writtenRegisters(prev).includes(r)) return pred(prev);
@@ -1524,11 +1596,11 @@ const FRESH_LITERAL_OBJECT = new Set(["NewObject", "NewObjectWithBuffer", "NewOb
 // tail, always with an integer index key; Array.prototype has no setters.
 const FRESH_LITERAL_ARRAY = new Set(["NewArray", "NewFastArray", "NewArrayWithBuffer", "NewArrayWithBufferLong"]);
 /** An object register statically holding a fresh array literal. */
-function isFreshArrayReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+function isFreshArrayReg(f: LoweringContext, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_ARRAY.has(ins.name));
 }
 /** An object register statically holding a fresh Object.prototype-parented literal object. */
-function isFreshObjectReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
+function isFreshObjectReg(f: LoweringContext, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_OBJECT.has(ins.name));
 }
 

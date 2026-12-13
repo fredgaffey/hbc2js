@@ -1,15 +1,18 @@
 // docs/specs/05-emitter.md §5 — strings, regexps, BigInt and the literal buffers.
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { HbcModule, SerializedLiteral } from "../parse/types.ts";
+
+/** The module tables literal lowering reads (a narrow view of `HbcModule`). */
+export type LiteralTables = Pick<HbcModule, "strings" | "bigInts" | "header" | "literalValueBuffer" | "objKeyBuffer" | "objValueBuffer">;
 import type { Expr, ObjectProp } from "./ast.ts";
 import { lit, renderNumber } from "./ast.ts";
 import { isSafePropertyName, quote } from "./names.ts";
 
-export function stringLiteral(mod: HbcModule, id: number): Expr {
+export function stringLiteral(mod: LiteralTables, id: number): Expr {
   return lit(quote(mod.strings.get(id)));
 }
 
-export function bigIntLiteral(mod: HbcModule, index: number, functionIndex: number, offset: number): Expr {
+export function bigIntLiteral(mod: LiteralTables, index: number, functionIndex: number, offset: number): Expr {
   const entry = mod.bigInts[index];
   if (entry === undefined) {
     throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, `bigint index ${index} out of range`, { functionIndex, offset, section: "emit/literals" });
@@ -101,7 +104,7 @@ function readOne(buf: Uint8Array, tag: number, at: number, width: number): Seria
   }
 }
 
-function literalExpr(mod: HbcModule, v: SerializedLiteral | null): Expr {
+function literalExpr(mod: LiteralTables, v: SerializedLiteral | null): Expr {
   if (v === null) return lit("undefined");
   if (v.kind === "string" && (v.stringId < 0 || v.stringId >= mod.strings.count)) return lit("undefined");
   switch (v.kind) {
@@ -123,7 +126,7 @@ function literalExpr(mod: HbcModule, v: SerializedLiteral | null): Expr {
 }
 
 /** `NewArrayWithBuffer[Long] dst, sizeHint, numElems, bufIdx`. */
-export function arrayFromBuffer(mod: HbcModule, offset: number, count: number): Expr {
+export function arrayFromBuffer(mod: LiteralTables, offset: number, count: number): Expr {
   const values = readValuesTolerant(mod.literalValueBuffer, offset, count, mod.header.version);
   return { k: "array", elements: values.map((v) => literalExpr(mod, v)) };
 }
@@ -133,7 +136,7 @@ export function arrayFromBuffer(mod: HbcModule, offset: number, count: number): 
  * (`Object.keys`, `for…in`, `JSON.stringify`) and the equivalence checker
  * compares it (EM-06), so the order here is the buffer's, never sorted.
  */
-export function objectKeys(mod: HbcModule, keyBufferOffset: number, numProps: number, functionIndex: number, insnOffset: number): string[] {
+export function objectKeys(mod: LiteralTables, keyBufferOffset: number, numProps: number, functionIndex: number, insnOffset: number): string[] {
   const values = readValuesTolerant(mod.objKeyBuffer, keyBufferOffset, numProps, mod.header.version);
   return values.map((v) => {
     if (v === null) throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, `object key buffer at ${keyBufferOffset} does not hold ${numProps} keys`, { functionIndex, offset: insnOffset, section: "emit/literals" });
@@ -151,7 +154,7 @@ export function objectKeys(mod: HbcModule, keyBufferOffset: number, numProps: nu
  * `05-for-in-object` v99 has `objValueBuffer` empty and a 17-byte
  * `literalValueBuffer`, with `NewObjectWithBuffer sh0, lit@0` and `sh1, lit@4`.
  */
-export function objectFromBuffers(mod: HbcModule, keys: readonly string[], valueOffset: number, functionIndex: number, insnOffset: number): Expr {
+export function objectFromBuffers(mod: LiteralTables, keys: readonly string[], valueOffset: number, functionIndex: number, insnOffset: number): Expr {
   const buffer = mod.header.version >= 97 ? mod.literalValueBuffer : mod.objValueBuffer;
   const values = readValuesTolerant(buffer, valueOffset, keys.length, mod.header.version);
   const props: ObjectProp[] = keys.map((key, i) => {
@@ -173,7 +176,7 @@ export function objectFromBuffers(mod: HbcModule, keys: readonly string[], value
  * pass (it needs escaping analysis for unescaped `/` and newlines and buys
  * nothing at M4).
  */
-export function regExpExpr(mod: HbcModule, patternId: number, flagsId: number): Expr {
+export function regExpExpr(mod: LiteralTables, patternId: number, flagsId: number): Expr {
   // F23-2: `fromRegExpTable` is the provenance bit that lets `literal-forms`
   // (L-R) tell this node apart from a genuine source-level `new RegExp(...)`.
   return { k: "new", callee: { k: "ident", name: "RegExp" }, args: [stringLiteral(mod, patternId), stringLiteral(mod, flagsId)], fromRegExpTable: true };
@@ -188,13 +191,13 @@ export function regExpExpr(mod: HbcModule, patternId: number, flagsId: number): 
  * A member the buffer cannot supply is `null`, exactly as `readValuesTolerant`
  * reports it — never an exception.
  */
-export function objectBufferValues(mod: HbcModule, valueOffset: number, count: number): readonly (SerializedLiteral | null)[] {
+export function objectBufferValues(mod: LiteralTables, valueOffset: number, count: number): readonly (SerializedLiteral | null)[] {
   const buffer = mod.header.version >= 97 ? mod.literalValueBuffer : mod.objValueBuffer;
   return readValuesTolerant(buffer, valueOffset, count, mod.header.version);
 }
 
 /** Raw serialized values of a `NewArrayWithBuffer*` literal (tolerant, like `objectBufferValues`). */
-export function arrayBufferValues(mod: HbcModule, offset: number, count: number): readonly (SerializedLiteral | null)[] {
+export function arrayBufferValues(mod: LiteralTables, offset: number, count: number): readonly (SerializedLiteral | null)[] {
   return readValuesTolerant(mod.literalValueBuffer, offset, count, mod.header.version);
 }
 
@@ -205,7 +208,7 @@ export function arrayBufferValues(mod: HbcModule, offset: number, count: number)
  * buffer must skip that literal rather than fail the whole scan; the emitter
  * still uses `objectKeys`, whose refusal is load-bearing there.
  */
-export function objectKeysTolerant(mod: HbcModule, keyBufferOffset: number, numProps: number): string[] | null {
+export function objectKeysTolerant(mod: LiteralTables, keyBufferOffset: number, numProps: number): string[] | null {
   const values = readValuesTolerant(mod.objKeyBuffer, keyBufferOffset, numProps, mod.header.version);
   const keys: string[] = [];
   for (const v of values) {
