@@ -446,7 +446,9 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     // G: a single computed-key store folds into a one-property literal; no
     // separate `[a1] = a2`-style store survives.
     assert.match(on, /=\s*\{\[\w+\]:\s*\w+\};/);
-    assert.match(off, /\[\w+\]\s*=\s*\w+;/);
+    // (constructs/770: unfolded, a dynamic-key define prints as an all-true
+    // `Object.defineProperty`, never the [[Set]] `o[k] = v`.)
+    assert.match(off, /Object\.defineProperty\(\w+, \w+, \{value: \w+, writable: true, enumerable: true, configurable: true\}\);/);
     // H: the key expression is a call result (via `expr-rebuild`'s own
     // single-use adjacency inline), folded the same way.
     assert.match(on, /=\s*\{\[[^\n]*\]:\s*\w+\};/);
@@ -456,7 +458,7 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     // Rung-owned count: strictly fewer own-property store statements survive
     // with the rung on than off (a count, not a literal-text comparison —
     // CONSOLIDATION §B item 7).
-    const stores = (s: string): number => (s.match(/^\s*\w+(?:\.\w+|\[[^\n]*\]) = [^\n]*;$/gm) ?? []).length;
+    const stores = (s: string): number => (s.match(/^\s*(?:\w+(?:\.\w+|\[[^\n]*\]) = [^\n]*|Object\.defineProperty\([^\n]*\));$/gm) ?? []).length;
     assert.ok(stores(on) < stores(off), `expected fewer property stores with the rung on (${stores(on)} vs ${stores(off)})`);
   });
 

@@ -256,6 +256,21 @@ structure-recovery block.
   of an unproven-non-aliasing computed one). `match.ts`'s `sawComputedKey`
   flag enforces exactly this: once true, no further literal-key fold is
   attempted in the run — a prefix-fold, same as every other refusal here.
+* **Define, not `[[Set]]`, for a key that is not provably plain**
+  (adversarial-1110, constructs/770). `src/emit/lower.ts` prints an
+  enumerable `PutOwnByVal`/`DefineOwnByVal` as `o[k] = v` only when the key
+  register statically holds a number or a string other than `"__proto__"`
+  AND the object register is a fresh `NewObject`/`NewObjectWithBuffer`;
+  otherwise (a dynamic key, which may be `"__proto__"` at runtime, or a
+  `NewObjectWithParent` object whose parent may have a setter for it) it
+  prints `Object.defineProperty(o, k, {value: v, writable: true,
+  enumerable: true, configurable: true})`. `computedStoreOf` folds that
+  exact all-true descriptor shape into `{[k]: v}` like a computed
+  assignment, and the emitter's `Object.defineProperty` callee counts as
+  no read for expr-rebuild (`firstReadOrder`/`effectSequence`, like
+  `Reflect.apply`), so a call key still inlines. Only a define whose object
+  is not a literal being built (a `__proto__:`-parented `Object.create`,
+  or a fold refused above) stays a `defineProperty` call.
 
 **Refusals left open** (each a prefix-fold, never a wrong rewrite):
 

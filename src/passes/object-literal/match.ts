@@ -4,7 +4,7 @@
 // `NewObjectWithBuffer`) followed by a contiguous run of own-property
 // defines into `rN`, and folds the run back into one object literal at the
 // definition.
-import { identUses, isPure, isRegisterName, opcodeAt, originOf, renderComputedKey } from "../ast.ts";
+import { emitterDefineValue, identUses, isPure, isRegisterName, opcodeAt, originOf, renderComputedKey } from "../ast.ts";
 import type { Expr, ObjectProp, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -203,12 +203,30 @@ function storeOf(s: Stmt, reg: string): { readonly key: string; readonly compute
  * one step earlier still, to the object's definition.
  */
 function computedStoreOf(s: Stmt, reg: string): { readonly keyExpr: Expr; readonly value: Expr } | null {
+  const def = definePropertyStoreOf(s, reg);
+  if (def !== null) return def;
   if (s.k !== "expr" || s.expr.k !== "assign") return null;
   const { target, value } = s.expr;
   if (target.k !== "member" || !target.computed) return null;
   if (target.obj.k !== "ident" || target.obj.name !== reg) return null;
   if (target.prop.k === "lit") return null; // `storeOf`'s territory, not this one's.
   return { keyExpr: target.prop, value };
+}
+
+/**
+ * `Object.defineProperty(rN, k, {value: v, writable: true, enumerable: true,
+ * configurable: true})` -- `src/emit/lower.ts`'s rendering of an enumerable
+ * `PutOwnByVal`/`DefineOwnByVal` whose key is not provably a plain static key
+ * (adversarial-1110, constructs/770). That is exactly the define a computed
+ * literal key `{[k]: v}` performs, whatever `k` evaluates to ("__proto__"
+ * included), so it folds like any other computed store.
+ */
+function definePropertyStoreOf(s: Stmt, reg: string): { readonly keyExpr: Expr; readonly value: Expr } | null {
+  if (s.k !== "expr" || s.expr.k !== "call") return null;
+  const value = emitterDefineValue(s.expr);
+  const obj = s.expr.args[0];
+  if (value === null || obj === undefined || obj.k !== "ident" || obj.name !== reg) return null;
+  return { keyExpr: s.expr.args[1]!, value };
 }
 
 /**

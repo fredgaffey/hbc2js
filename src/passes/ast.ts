@@ -2253,6 +2253,11 @@ export function firstReadOrder(e: Expr, reg: string, names: string[]): "found" |
       if (e.k === "call" && e.callee.k === "member" && !e.callee.computed && e.callee.obj.k === "ident" && e.callee.obj.name === "Reflect" && e.callee.prop.k === "lit" && e.callee.prop.text === "apply" && e.args.length === 3 && e.args[2]!.k === "array" && !e.args[2]!.elements.some((x) => x.k === "spread")) {
         return thenEffect([e.args[0]!, e.args[1]!, ...e.args[2]!.elements]);
       }
+      // Likewise the emitter's `Object.defineProperty(O, K, {…})` for a
+      // `PutOwnByVal` define (constructs/770): no `Object` read either.
+      if (emitterDefineValue(e) !== null && e.k === "call") {
+        return thenEffect(e.args);
+      }
       if (e.args.some((a) => a.k === "spread")) return thenEffect([e.callee]);
       return thenEffect([e.callee, ...e.args]);
     case "unary":
@@ -2421,6 +2426,28 @@ export function isEmitterReflectCallee(c: Expr): boolean {
   return c.k === "member" && !c.computed && c.obj.k === "ident" && c.obj.name === "Reflect" && c.obj.global !== true && c.prop.k === "lit" && (c.prop.text === "apply" || c.prop.text === "construct");
 }
 
+/** `Object.defineProperty(O, K, {value: V, writable: true, enumerable: true,
+ *  configurable: true})` exactly as `src/emit/lower.ts` emits it for an
+ *  enumerable `PutOwnByVal`/`DefineOwnByVal` (constructs/770): one define
+ *  instruction, so like `Reflect.apply` its bare `Object` callee is no read
+ *  the original performs. Returns the value expression, or null. */
+export function emitterDefineValue(e: Expr): Expr | null {
+  if (e.k !== "call" || e.args.length !== 3) return null;
+  const c = e.callee;
+  if (c.k !== "member" || c.computed || c.obj.k !== "ident" || c.obj.name !== "Object" || c.obj.global === true || c.prop.k !== "lit" || c.prop.text !== "defineProperty") return null;
+  const desc = e.args[2]!;
+  if (desc.k !== "object" || desc.props.length !== 4) return null;
+  let value: Expr | null = null;
+  const seen = new Set<string>();
+  for (const p of desc.props) {
+    if ("k" in p || p.computed || seen.has(p.key)) return null;
+    seen.add(p.key);
+    if (p.key === "value") value = p.value;
+    else if (!["writable", "enumerable", "configurable"].includes(p.key) || p.value.k !== "lit" || p.value.text !== "true") return null;
+  }
+  return value;
+}
+
 /**
  * The ordered, observable effects of `stmts`: every `call`/`new` (by callee
  * shape + arity), every member write and every member **read**, `delete`,
@@ -2456,7 +2483,7 @@ export function effectSequence(stmts: readonly Stmt[]): readonly Effect[] {
         // instruction), so it is no effect to keep ordered against the
         // arguments. A program-level `Reflect` (`global: true`, or any other
         // callee) is still a real member read.
-        if (!isEmitterReflectCallee(e.callee)) visitExpr(e.callee);
+        if (!isEmitterReflectCallee(e.callee) && emitterDefineValue(e) === null) visitExpr(e.callee);
         e.args.forEach(visitExpr);
         out.push(withDepth({ k: "call", callee: calleeShape(e.callee), arity: e.args.length }, e));
         return;
