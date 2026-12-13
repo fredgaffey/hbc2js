@@ -1284,14 +1284,17 @@ function deriveEnclosingContext(before: readonly Stmt[]): ((stmts: readonly Stmt
   const declared = new Set<string>();
   const broken = new Set<string>();
   const continued = new Set<string>();
-  walk(before, {
-    stmt: (s) => {
+  // Same-frame statements only (`stmtLists` skips function and class member
+  // bodies): a label inside a method body (fixture 890's `get v() { L0: ...
+  // }`) is not in scope for a `break L0` in this frame (classbase2-1213).
+  for (const list of stmtLists(before)) {
+    for (const s of list) {
       if (s.k === "labeled") declared.add(s.label);
       else if ((s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") && s.label !== null) declared.add(s.label);
       else if (s.k === "break" && s.label !== null) broken.add(s.label);
       else if (s.k === "continue" && s.label !== null) continued.add(s.label);
-    },
-  });
+    }
+  }
   const free = [...new Set([...broken, ...continued])].filter((l) => !declared.has(l)).sort();
   const labels = (stmts: readonly Stmt[]): readonly Stmt[] =>
     free.reduce<readonly Stmt[]>((body, label) => [continued.has(label) ? { k: "while", label, body } : { k: "labeled", label, body }], stmts);
