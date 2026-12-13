@@ -159,7 +159,7 @@ export function pruneRegisterDecls(body: readonly AstStmt[], params: readonly Pa
  * `--passes=none` (PL-05) and any function no stage-B rung touched are
  * untouched.
  */
-export function hoistRegisterInits(body: readonly AstStmt[]): readonly AstStmt[] {
+export function hoistRegisterInits(body: readonly AstStmt[], kind: "let" | "var" = "let"): readonly AstStmt[] {
   const idx = body.findIndex((s): s is AstStmt & { readonly k: "decl" } => s.k === "decl" && s.kind === "let" && s.names.length > 0 && s.names.some(isRegisterName));
   if (idx < 0) return body;
   const decl = body[idx] as AstStmt & { readonly k: "decl" };
@@ -199,21 +199,21 @@ export function hoistRegisterInits(body: readonly AstStmt[]): readonly AstStmt[]
     }
     if (hoistedHere !== null) seen.add(hoistedHere);
   }
-  if (hoistAt.size === 0) return body;
+  if (hoistAt.size === 0) return kind === "let" ? body : body.map((s, i) => (i === idx ? { ...decl, kind } : s));
 
   const hoistedNames = new Set(hoistAt.values());
   const remaining = decl.names.filter((n) => !hoistedNames.has(n));
   const out: AstStmt[] = [];
   for (let i = 0; i < body.length; i++) {
     if (i === idx) {
-      if (remaining.length > 0) out.push({ ...decl, names: remaining });
+      if (remaining.length > 0) out.push({ ...decl, kind, names: remaining });
       continue;
     }
     const name = hoistAt.get(i);
     if (name !== undefined) {
       const s = body[i] as AstStmt & { readonly k: "expr" };
       const value = (s.expr as { readonly k: "assign"; readonly value: Expr }).value;
-      out.push(s.origin !== undefined ? { k: "init", kind: "let", name, value, origin: s.origin } : { k: "init", kind: "let", name, value });
+      out.push(s.origin !== undefined ? { k: "init", kind, name, value, origin: s.origin } : { k: "init", kind, name, value });
       continue;
     }
     out.push(body[i]!);
@@ -258,7 +258,13 @@ export function astPassHook(analysis: ModuleAnalysis, opts: PassPipelineOptions 
       diagnostic: (d) => diagnostics.push(d),
     }, extras?.beforeVarNaming !== undefined ? { before: "var-naming", apply: extras.beforeVarNaming } : undefined);
     onResult?.(cfg.functionIndex, r);
-    let body = r.applied.length > 0 ? hoistRegisterInits(pruneRegisterDecls(r.body, fn.params)) : r.body;
+    // tdzlet-1213 (spec 05 §3, "register declarations at HBC 84"): hermesc
+    // 0.8 (HBC 84) guards every read of a `let`/`const` with `ThrowIfEmpty`,
+    // even where no read can be in the TDZ; v90+ elide it. The register
+    // prologue and its hoisted inits are TDZ-free by construction (function
+    // top level, nothing earlier mentions them, no closure ever reads a
+    // register), so at HBC < 90 they print as `var` and recompile identically.
+    let body = r.applied.length > 0 ? hoistRegisterInits(pruneRegisterDecls(r.body, fn.params), mod.header.version < 90 ? "var" : "let") : r.body;
     // A function that ran out of pass budget says so in its own text, which
     // is what export scans for (EXPORT.json `unresolved` kind `passes-skipped`).
     if (r.diagnostics.some((d) => d.code === "W_PASS_BUDGET")) body = [{ k: "comment", text: `${PASS_BUDGET_MARKER} fn#${cfg.functionIndex}: AST passes stopped (work budget); the rest of this body is unrewritten` }, ...body];
