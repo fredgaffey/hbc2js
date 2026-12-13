@@ -157,7 +157,7 @@ sides), never a golden-output compare against a shared fixture (CLAUDE.md).
 | L7 | Known-lib native shortcut; merge native dep channel with `deps` | L2, L4 | merged dependency list (two channels) |
 | L8 | Rebuildable-project emit incl. native (custom-module TODO stubs) | L6, L7 | project emit hook |
 | L9 | Documented futures: iOS Mach-O, DEX method-body reader, resynth custom native — **Landed 2026-09-05** | — | — | docs only |
-| L10 | DEX method-body reader (standalone; §L9.2 made concrete, not yet wired into ingestion) | L1 | `src/native/dex-code.ts` API only |
+| L10 | DEX method-body reader (§L9.2 made concrete; wired into L2 `getName()` and L6 `<clinit>`) | L1 | `src/native/dex-code.ts`; L2/L6 fallbacks |
 
 ---
 
@@ -275,8 +275,12 @@ discovered module:
   from either an `@ReactModule(name="X")` class annotation **or** the string
   returned by `getName()` (recovered as the sole `const-string` such a one-line
   method returns — resolvable from the string pool when the method is trivial;
-  otherwise `nameEvidence:"unresolved"` and the optional baksmali oracle path is
-  noted). Exported methods = every method carrying `@ReactMethod`.
+  when the fixed 6-byte pattern does not match, ingestion falls back to §L10's
+  `evalConstStringReturn` (straight-line `const-string[/jumbo]`/`move-object`/
+  `nop` -> `return-object`), still `nameEvidence:"getName-const"`; anything it
+  refuses is `nameEvidence:"unresolved"` and the optional baksmali oracle path is
+  noted). The fallback runs for methods named `getName` only, so
+  `methods.jsonl`'s `constStringReturn` changes for no other method. Exported methods = every method carrying `@ReactMethod`.
 - **New-architecture TurboModules.** Codegen spec classes `Native<X>Spec`
   extending `ReactContextBaseJavaModule` + implementing a `TurboModule` marker,
   and the `<X>Package`/`getModule` registrations. The spec class's abstract
@@ -551,16 +555,26 @@ into `native/env.jsonl` and, in reconstruction (§L8), a `.env` file:
   keys (all-caps + underscores) — surfaced, but **every** string resource is
   available; the env-key shape is a *filter/label*, not a gate.
 - From L1's DEX: a `BuildConfig` class's `static final String` fields — the
-  *field name* is in the field_ids table; the *value* is a `const-string` in
-  `<clinit>` (a method body) — resolvable via the optional baksmali oracle or a
-  future minimal `<clinit>` reader; **without** it the field name is emitted
-  with `value:"unresolved"` (a real, honest partial — we know the key exists,
-  not its value). This is the documented DEX-method-body gap of §1.2 in action.
+  *field name* is in the field_ids table; the *value* is either a
+  `static_values` literal or a `const-string` stored in `<clinit>` (a method
+  body). The latter is read by §L10's `evalClinitStatics` when the whole
+  `<clinit>` is straight-line constants (`resolvedBy:"dex-clinit"`); when it
+  refuses (any invoke, branch, ...) the field name is emitted with
+  `value:"unresolved"` (a real, honest partial — we know the key exists, not
+  its value), resolvable only via the optional baksmali oracle.
+- **Precedence** (never overwrite a stronger source): within the BuildConfig
+  channel a `static_values` string (table data, no evaluation) beats the
+  `<clinit>` constant, which beats key-only; a `null` `static_values` entry is
+  no value, so `<clinit>` may fill it. (javac/D8 do not emit both for one
+  `final` field; if both ever disagree, the table literal is kept — a choice of
+  read-only evidence over evaluated code.) `strings.xml` and `BuildConfig` are
+  separate rows (their own `source`) for the same key; neither overwrites the
+  other.
 - **Evidence bar:** env values from react-native-config live in `strings.xml`,
   NOT the `.hbc` — so the minimal parser recovers them (no oracle needed).
 
 **Output.** `native/env.jsonl` — `{key:"API_URL", value:"..."|"unresolved",
-source:"strings.xml|BuildConfig", resolvedBy:"own-parser|baksmali|none"}`.
+source:"strings.xml|BuildConfig", resolvedBy:"own-parser|dex-clinit|baksmali|none"}`.
 
 **Files.** `src/native/env.ts`, tests `tests/gate/native/env.test.ts`.
 
@@ -716,7 +730,7 @@ the three deferred capabilities with their evidence bars and refusals:
    `<clinit>` values, and simple constant flows without the baksmali oracle,
    closing the §1.2 gap for the core path. Scoped as its own spec when a need
    arises for a value that only lives in a method body and no oracle is available.
-   *Now scoped as §L10* (standalone module, not yet wired).
+   *Now scoped as §L10* (wired into L2 and L6).
 3. **Resynthesis of custom native behaviour.** Turning a recovered smali method
    body into target-platform source (Kotlin->Swift) is code translation, not
    ingestion — the only true entropy gap. L8 ships the *interface* skeleton + evidence; automated body
@@ -745,7 +759,7 @@ this section's three refusals are cross-referenced from `docs/DECISIONS.md`
 D32.
 
 
-### L10 — DEX method-body reader (standalone, not yet wired)
+### L10 — DEX method-body reader (wired into L2 / L6)
 
 **Problem.** Three facts the native side wants live only in instruction
 streams: a `getName()` that returns a constant module name through anything
@@ -785,11 +799,19 @@ consumers need only straight-line constants. Also rejected: extending the
 6-byte pattern match in `dex.ts` shape by shape, which does not scale and
 cannot skip payloads or check widths.
 
-**Scope / not yet.** Not called from `ingestNative`; `constStringReturn`
-and `env.jsonl` are unchanged. Wiring (L2 `getName()` fallback, L6 `BuildConfig`
-`<clinit>` values with a `source: "dex-clinit"` provenance) is a separate
-landing with its own acceptance tests. Tests: `tests/gate/native/dex-code.test.ts`
-(synthetic DEX bytes assembled by `tests/support/dex-builder.ts`; no APKs).
+**Wiring.** `buildNativeTables` (`src/native/ingest.ts`) calls the reader in
+two places only: (1) §L2 — a method named `getName` whose body misses the
+6-byte pattern is evaluated with `evalConstStringReturn`; a value lands in
+`methods.jsonl`'s `constStringReturn` (and so in `react-modules.jsonl` as
+`nameEvidence:"getName-const"`), a refusal leaves it `null`. (2) §L6 — each
+`BuildConfig` class's `<clinit>` is evaluated with `evalClinitStatics`; its
+String stores fill fields with no `static_values` string, as `env.jsonl` rows
+with `source:"BuildConfig", resolvedBy:"dex-clinit"` (the provenance tag is a
+`resolvedBy` value, not a new `source`: the channel is still BuildConfig, only
+the means of recovery differs). Precedence is §L6's. Refusals add no notes —
+the `unresolved` row already says it. Tests: `tests/gate/native/dex-code.test.ts`
+(reader) and `tests/gate/native/dex-wire.test.ts` (wiring), both on synthetic
+DEX bytes assembled by `tests/support/dex-builder.ts` (no APKs).
 
 ---
 

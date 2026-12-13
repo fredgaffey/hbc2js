@@ -16,6 +16,9 @@ interface ClassSpec {
   readonly type: number;
   readonly superType: number | null;
   readonly staticFields: number[];
+  /** `static_values` encoded_array entries (strings or null), positionally
+   *  matching the first N sorted static fields; absent = no array. */
+  readonly staticValues?: readonly (string | null)[];
   readonly direct: { method: number; flags: number; code?: BuiltCode }[];
   readonly virtual: { method: number; flags: number; code?: BuiltCode }[];
 }
@@ -100,14 +103,20 @@ export class DexBuilder {
     name: string,
     opts: {
       staticFields?: number[];
+      superName?: string;
+      staticValues?: readonly (string | null)[];
       direct?: { method: number; code?: BuiltCode; flags?: number }[];
       virtual?: { method: number; code?: BuiltCode; flags?: number }[];
     },
   ): void {
     this.classes.push({
       type: this.type(name),
-      superType: this.type("Ljava/lang/Object;"),
+      superType: this.type(opts.superName ?? "Ljava/lang/Object;"),
       staticFields: [...(opts.staticFields ?? [])].sort((a, b) => a - b),
+      ...(opts.staticValues === undefined ? {} : { staticValues: opts.staticValues.map((v) => {
+        if (v !== null) this.string(v); // intern before the pools are laid out
+        return v;
+      }) }),
       direct: [...(opts.direct ?? [])].map((d) => ({ flags: ACC_STATIC, ...d })).sort((a, b) => a.method - b.method),
       virtual: [...(opts.virtual ?? [])].map((d) => ({ flags: ACC_PUBLIC, ...d })).sort((a, b) => a.method - b.method),
     });
@@ -171,6 +180,31 @@ export class DexBuilder {
           d.u1(0); // sleb 0: catch-all only
           d.uleb(0); // catch_all_addr
         }
+      }
+    }
+    // static_values: encoded_array of VALUE_STRING (0x17, arg = byte count - 1,
+    // little-endian string index) or VALUE_NULL (0x1e, no payload).
+    const staticValuesOffs: number[] = [];
+    for (const c of this.classes) {
+      if (c.staticValues === undefined) {
+        staticValuesOffs.push(0);
+        continue;
+      }
+      staticValuesOffs.push(at());
+      d.uleb(c.staticValues.length);
+      for (const v of c.staticValues) {
+        if (v === null) {
+          d.u1(0x1e);
+          continue;
+        }
+        let idx = this.strings.indexOf(v);
+        const bytes: number[] = [];
+        do {
+          bytes.push(idx & 0xff);
+          idx >>>= 8;
+        } while (idx !== 0);
+        d.u1(((bytes.length - 1) << 5) | 0x17);
+        for (const x of bytes) d.u1(x);
       }
     }
     const classDataOffs: number[] = [];
@@ -248,7 +282,7 @@ export class DexBuilder {
       h.u4(0xffffffff); // source_file
       h.u4(0); // annotations
       h.u4(classDataOffs[i]!);
-      h.u4(0); // static_values
+      h.u4(staticValuesOffs[i]!); // static_values
     });
     if (h.out.length !== dataOff) throw new Error("dex-builder: id tables misaligned");
     return Uint8Array.from([...h.out, ...d.out]);

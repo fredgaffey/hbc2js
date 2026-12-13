@@ -12,6 +12,8 @@
 // lives in `static_values` (a compile-time-constant literal, read by L1's DEX
 // parser) OR is only ever assigned in `<clinit>` -- a method body this parser
 // does not read (spec 27 §1.2's documented gap). In the latter case the row
+// is resolved by spec 27 §L10's bounded `<clinit>` evaluator when that body
+// is straight-line constants (`resolvedBy:"dex-clinit"`); otherwise the row
 // is still emitted, `value:"unresolved"`, `resolvedBy:"none"` -- the key is a
 // real fact even when the value is not.
 import type { EnvRow, NativeResourceRow } from "./schema.ts";
@@ -41,6 +43,10 @@ export interface BuildConfigField {
   readonly name: string;
   readonly type: string; // DEX type descriptor
   readonly value?: unknown;
+  /** The constant the class's `<clinit>` stores into this field, when spec
+   *  27 §L10's `evalClinitStatics` evaluates the whole `<clinit>` (absent
+   *  when there is none, it is refused, or it never writes this field). */
+  readonly clinitValue?: unknown;
 }
 
 /** `Lcom/x/BuildConfig;` -> true. Matched purely by the class's simple name,
@@ -84,12 +90,19 @@ export function buildEnvRows(resources: readonly NativeResourceRow[], buildConfi
     rows.push({ key: name, value: r.value as string, source: "strings.xml", resolvedBy: "own-parser" });
   }
 
-  // BuildConfig channel: every static final String field of a BuildConfig
-  // class, resolved when it has a static_values literal, else key-only.
+  // BuildConfig channel: every static String field of a BuildConfig class.
+  // Precedence (strongest first, never overwritten by a weaker one): a
+  // `static_values` string literal (table data, no evaluation) > the
+  // constant `<clinit>` stores (§L10 evaluator, "dex-clinit") > key-only.
+  // A `null` static_values entry is no value, so `<clinit>` may fill it.
+  // The strings.xml channel is a separate row (own `source`): the two never
+  // overwrite each other.
   for (const f of buildConfigFields) {
     if (f.type !== JAVA_LANG_STRING) continue;
     if (typeof f.value === "string") {
       rows.push({ key: f.name, value: f.value, source: "BuildConfig", resolvedBy: "own-parser" });
+    } else if (typeof f.clinitValue === "string") {
+      rows.push({ key: f.name, value: f.clinitValue, source: "BuildConfig", resolvedBy: "dex-clinit" });
     } else {
       rows.push({ key: f.name, value: "unresolved", source: "BuildConfig", resolvedBy: "none" });
     }

@@ -243,8 +243,11 @@ export type EnvSource = "strings.xml" | "BuildConfig";
  *    compile-time-constant literal — both read from tables, no method body.
  *  - `baksmali`: reserved for the optional external oracle (§1.2); the own
  *    parser never sets this.
+ *  - `dex-clinit`: a `BuildConfig` field with no `static_values` string,
+ *    whose value is the constant the field's class `<clinit>` stores into it,
+ *    read by the bounded §L10 body evaluator (`evalClinitStatics`).
  *  - `none`: no value could be recovered; `value` is `"unresolved"`. */
-export type EnvResolvedBy = "own-parser" | "baksmali" | "none";
+export type EnvResolvedBy = "own-parser" | "dex-clinit" | "baksmali" | "none";
 
 /** `native/env.jsonl` (spec 27 §L6). One row per recovered (or key-only)
  *  `.env` entry. A value assembled at runtime (a `BuildConfig` field with no
