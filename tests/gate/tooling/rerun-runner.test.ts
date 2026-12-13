@@ -26,7 +26,7 @@ function run(key: string, files: string[], env: Record<string, string> = {}): Ru
   try {
     const r = spawnSync(process.execPath, [join(root, "tools", "run-tests.mjs"), ...files], {
       cwd: root, encoding: "utf8", timeout: 120_000,
-      env: { ...base, HBC2JS_STATE_DIR: state, HBC2JS_RERUN: "", HBC2JS_RERUN_MAX: "", HBC2JS_RUN_DIR: "", ...env },
+      env: { ...base, HBC2JS_STATE_DIR: state, HBC2JS_ADMIT: "off", HBC2JS_RERUN: "", HBC2JS_RERUN_MAX: "", HBC2JS_RUN_DIR: "", ...env },
     });
     const out = `${r.stdout}${r.stderr}`;
     const m = /^report: (.+\.json)$/m.exec(out);
