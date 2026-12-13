@@ -219,6 +219,24 @@ walking the whole function from the top for every (def, use) pair -> skips
 subtrees that cannot change the flag (`quietSubtrees`). All byte-identical on
 rn-template and react-navigation-example.
 
+`reg-split`'s checker (`check.ts`, obligation 3) used to build each split
+register's stmtIdx -> occurrence-position index with its own full scan of the
+before-body's occurrences, O(split registers x occurrences) per check (F4a,
+2026-12-14). `groupOccurrences` now builds every split register's index in one
+pass; the per-register maps hold the same positions in the same order, so the
+verdicts are identical. `tests/gate/passes/reg-split-check-scan.test.ts` counts
+the visits through the test-only `checkScanStats` on a 200-register,
+800-occurrence body (160000 before, 800 now, bound 2 x N). It also checks the
+grouping against a test-only copy of the old scan on 300 seeded random bodies,
+and pins the verdict sequence that main 9f0e777a's checker gives on them. On
+100 construct builds the output matched main byte for byte. Skipping the second
+`match` after reg-split fires (plan F4c) was not shipped. The fixpoint argument
+holds while the loop dataflow converges: per register it is a gen/kill
+analysis, and each web's last strong def on every path to its uses lies in
+that web. But `loopFixpoint` stops at `FIXPOINT_CAP` (24) iterations without
+checking convergence. A capped `before` result is not a fixpoint, so
+`analyzeFrame(after) === null` cannot be proved from the code.
+
 The driver's whole-function guard still re-printed the whole function after
 every pass that fired on it, and on rn-template's large module-root function
 that print was ~0.9 s of the ~1.9 s the guard cost (the rest is `vm.Script`).
