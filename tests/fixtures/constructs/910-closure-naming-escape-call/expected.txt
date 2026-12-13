@@ -1,0 +1,3 @@
+factory: T:6/T:8
+factory: T:3/T:4
+looped: 61,62

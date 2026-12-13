@@ -1,4 +1,4 @@
-// Ladder section 5.4 evidence (docs/specs/passes/36-closure-naming.md
+// Ladder section 5.4 evidence (docs/specs/passes/38-closure-naming.md
 // section 2): per bundle, the env-slot histogram (functions touching each
 // slot), how many slots carry usable name evidence (the module-level
 // candidates of src/analysis/closure-slots.ts), and how many of those the

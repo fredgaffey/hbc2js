@@ -1,0 +1,3 @@
+guarded: b1,b2
+caught: no b
+leaky: function undefined
