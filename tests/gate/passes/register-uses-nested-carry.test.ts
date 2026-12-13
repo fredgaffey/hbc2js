@@ -6,9 +6,11 @@
 // driver iteration must find it memoised instead of re-walking the function.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import type { Stmt } from "../../../src/emit/ast.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
-import { _setColdRegisterUsesProbeForTests, applyAstPasses, noteRegisterUsesSplice, registerUses, registerUsesIfMemoised } from "../../../src/passes/ast.ts";
+import { _hasPendingSpliceWindowForTests, _setColdRegisterUsesProbeForTests, applyAstPasses, noteRegisterUsesSplice, registerUses, registerUsesIfMemoised } from "../../../src/passes/ast.ts";
 import { exprRebuild } from "../../../src/passes/expr-rebuild/index.ts";
 import type { ModuleView } from "../../../src/passes/tree.ts";
 import type { Pass, PassContext } from "../../../src/passes/types.ts";
@@ -148,4 +150,55 @@ test("F1: K nested folds cost O(1) cold whole-function registerUses walks, not ~
     _setColdRegisterUsesProbeForTests(undefined);
   }
   assert.ok(bigWalks.length <= 2, `cold whole-function registerUses walks: ${bigWalks.length}`);
+});
+
+// Review finding 1 (memory): the window record must not chain earlier
+// generations of an edited list alive. Before the fix each window, keyed on
+// `after`, strongly held `before` -- itself the previous generation's
+// `after` key -- so the newest list kept every older one reachable.
+// GC-based: `--expose-gc` set at runtime, `gc` fetched from a fresh context.
+test("F1: splice windows do not keep earlier list generations alive", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as () => void;
+  const build = (): { first: WeakRef<readonly Stmt[]>; last: readonly Stmt[] } => {
+    let cur: readonly Stmt[] = [...nestedBody()];
+    const first = new WeakRef(cur);
+    registerUses(cur);
+    for (let g = 0; g < 8; g++) {
+      const next = [...cur];
+      noteRegisterUsesSplice(cur, next, new Map(), new Map());
+      cur = next;
+    }
+    return { first, last: cur };
+  };
+  const { first, last } = build();
+  await new Promise((r) => setImmediate(r)); // WeakRef targets are kept for the current job
+  gc();
+  assert.equal(first.deref(), undefined, "generation 0 is still reachable from the newest list's window");
+  assert.ok(registerUsesIfMemoised(last) !== undefined); // `last` stays alive and memoised
+});
+
+// Review finding 2: `registerUsesIfMemoised` (isDeadAfter's warm D-b read)
+// must run the same shadow re-walk as `registerUses`.
+test("F1: the shadow check also covers carried maps read through registerUsesIfMemoised", () => {
+  const prev = process.env.HBC2JS_PERF_SHADOW;
+  process.env.HBC2JS_PERF_SHADOW = "1";
+  try {
+    const before = nestedBody();
+    registerUses(before);
+    const after = before.slice(1); // drops `r9 = init()`
+    noteRegisterUsesSplice(before, after, new Map(), new Map()); // deliberately wrong window
+    assert.throws(() => registerUsesIfMemoised(after), /HBC2JS_PERF_SHADOW: carried registerUses differs from a cold walk at r9/);
+  } finally {
+    if (prev === undefined) delete process.env.HBC2JS_PERF_SHADOW;
+    else process.env.HBC2JS_PERF_SHADOW = prev;
+  }
+});
+
+// Finding 1, structural half: the driver consumes the window on every
+// splice (root and nested), so after a whole fold run nothing is held.
+test("F1: no splice window is left held after the driver's fold run", () => {
+  const r = applyAstPasses(nestedBody(), [exprRebuild as unknown as Pass<readonly Stmt[]>], baseCtx());
+  assert.equal(r.applied.length, 8);
+  assert.equal(_hasPendingSpliceWindowForTests(), false);
 });
