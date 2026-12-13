@@ -43,7 +43,12 @@ test("09/10/540: compare chains become switch statements at every version", () =
 test("540: all 8 source switches raise, no labelled break left (inverted last link, store before an atom, jumping arm atom; BUGS 2026-11-30)", () => {
   for (const v of VERSIONS) {
     const all = run("540-switch-compare-chain", v, true);
-    const on = all.slice(0, all.indexOf("function _fn7"));
+    // cut at the module-level body (after the eight function declarations);
+    // `_fn7` (the `get k` getter) is no anchor: since huntm-1214 it prints as
+    // a name-only `var _fn7 = {"get k": function () {...}}["get k"]` at the top
+    const end = all.indexOf("Object.prototype.hasOwnProperty.call(globalThis");
+    assert.ok(end > 0, `540 v${v}: module-body anchor`);
+    const on = all.slice(0, end);
     assert.equal(count(on, /^\s*switch \(/gm), 8, `540 v${v}: switches`);
     // `loop` keeps its for-loop entry guard `L0: { if (!(i < n)) break L0; do ... }`
     const lp = on.slice(on.indexOf("function loop("), on.indexOf("function nested("));

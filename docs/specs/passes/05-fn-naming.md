@@ -140,8 +140,28 @@ it (the declaration was hoisted). SetFunctionName defines `.name` with the
 attributes Hermes gives every function name (non-writable, non-enumerable,
 configurable) and needs no global. Refused: an expression that refers to its
 own `_fnN` (its only binding is removed), the key `__proto__` (a
-`__proto__: v` literal sets the prototype), a non-IdentifierName, the
-emitter name classes; a reserved word is a valid key and is allowed. The
+`__proto__: v` literal sets the prototype), the `_fnN` emitter name class, a
+Hermes internal name (`?anon_0_...`); a reserved word is a valid key and is
+allowed. **huntm-1214 (fixture 1260):** the class also takes the
+`reserved-word` and `unsafe-identifier` refusals of the alpha-rename (a
+function keyed `class`, `yield`, `let`, `a-b`, `01`, `5`, `x y`, a lone
+surrogate kept `.name` `_fnN`); a name that is not an ASCII IdentifierName is
+printed as a quoted key, `{"a-b": function () {...}}["a-b"]` (pure-ASCII
+escapes, `\uNNNN` for lone surrogates), which NamedEvaluation turns into the
+exact `.name`. **hunto-1214 (fixture 1261):** it also takes the
+`emitter-name-class` refusal (`r0`, `r3_1`, `L2`, `_e1_0`, `_exc0`,
+`__state0`, `__x`, `__proto__x`), always as a quoted key
+(`{"r0": function () {...}}["r0"]`), so the name prints only inside a string
+literal, which every printed-text scanner (split `TRACE_STMT_RE`,
+`ENV_SLOT_ORIGIN_RE`, native-manifest, readability binding hints) already
+meets as ordinary user string content and none reads as a register, label
+or env slot. `_fnN` stays refused: `src/split/index.ts` `scanFnIdentifiers`
+skips comments but not string literals, so a quoted `"_fn5"` would pull
+function 5 into the module file. It does match whole tokens only
+(huntp-1214): a name that merely contains `_fnN` (a function renamed
+`my_fn3`, a property `o.get_fn12`) is not a reference, so such a recovered
+name pulls nothing (`tests/gate/split/fn-ident-boundary.test.ts`). The `""` name stays anonymous (BUGS row 2026-12-14 hunt10);
+`--passes=none` keeps `_fnN` (raw tier). The
 checker (`nameOnlyCheck`, `name-only.ts`) re-derives every refusal on
 `before`, requires `freeNames` unchanged (no binding added or removed),
 every moved `var` preceded only by preamble statements, and undoing the

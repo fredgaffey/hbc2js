@@ -2,10 +2,12 @@
 
 Ladder §5.5 (hard row). Proposed catalogue row **R20** (not yet added; see §8).
 Stage B, after `expr-rebuild`/`call-shape` (the accessor call must already be a
-plain call expression), before `template-literal` and `var-naming`. Core:
-`src/passes/string-array-decode/decoders.ts`; tests
-`tests/gate/passes/string-array-decode-decoders.test.ts` (core, live) and
+plain call expression), before `template-literal` and `var-naming`. Code:
+`src/passes/string-array-decode/decoders.ts` (core) and `match.ts` (stage-B
+matcher, section 4); tests `tests/gate/passes/string-array-decode-decoders.test.ts`
+and `string-array-decode-match.test.ts` (live) and
 `tests/gate/passes/string-array-decode.test.ts` (acceptance, mostly skipped).
+Not registered.
 
 ## 1. Problem
 

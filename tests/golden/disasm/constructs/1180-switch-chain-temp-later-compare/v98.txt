@@ -1,0 +1,128 @@
+; hbc2js disassembly of 1180-switch-chain-temp-later-compare/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=22 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=dbg,overflowed  @0x00000154 size=244
+  0000  DeclareGlobalVar     s14 "j"
+  0005  DeclareGlobalVar     s17 "k"
+  000a  DeclareGlobalVar     s18 "m"
+  000f  DeclareGlobalVar     s19 "out"
+  0014  DeclareGlobalVar     s16 "n"
+  0019  GetGlobalObject      r2
+  001b  LoadConstUndefined   r1
+  001d  CreateClosure        r3, r1, f1 "j"
+  0022  PutByIdLoose         r2, r3, #c0, s14 "j"
+  0028  CreateClosure        r3, r1, f2 "k"
+  002d  PutByIdLoose         r2, r3, #c1, s17 "k"
+  0033  CreateClosure        r3, r1, f3 "m"
+  0038  PutByIdLoose         r2, r3, #c2, s18 "m"
+  003e  NewArray             r3, 0
+  0042  PutByIdLoose         r2, r3, #c3, s19 "out"
+  0048  LoadConstZero        r0
+  004a  PutByIdLoose         r2, r0, #c4, s16 "n"
+  0050  GetByIdShort         r3, r2, #c0, s16 "n"
+  0055  LoadConstUInt8       r0, 6
+  0058  LoadConstString      r5, s8 ":"
+  005c  LoadConstString      r4, s3 "/"
+  0060  JNotLess             L2, r3, r0
+L1:
+  0064  GetByIdShort         r7, r2, #c1, s19 "out"
+  0069  GetByIdShort         r6, r7, #c2, s21 "push"
+  006e  GetByIdShort         r3, r2, #c0, s16 "n"
+  0073  Add                  r8, r3, r5
+  0077  GetByIdShort         r9, r2, #c3, s14 "j"
+  007c  GetByIdShort         r3, r2, #c0, s16 "n"
+  0081  Call2                r3, r9, r1, r3
+  0086  Add                  r3, r8, r3
+  008a  GetByIdShort         r9, r2, #c4, s17 "k"
+  008f  GetByIdShort         r8, r2, #c0, s16 "n"
+  0094  Call2                r8, r9, r1, r8
+  0099  AddS                 r3, r3, r4
+  009d  Add                  r3, r3, r8
+  00a1  GetByIdShort         r9, r2, #c5, s18 "m"
+  00a6  GetByIdShort         r8, r2, #c0, s16 "n"
+  00ab  Call2                r8, r9, r1, r8
+  00b0  AddS                 r3, r3, r4
+  00b4  Add                  r3, r3, r8
+  00b8  Call2                r3, r6, r7, r3
+  00bd  GetByIdShort         r3, r2, #c0, s16 "n"
+  00c2  Inc                  r3, r3
+  00c5  PutByIdLoose         r2, r3, #c4, s16 "n"
+  00cb  GetByIdShort         r3, r2, #c0, s16 "n"
+  00d0  JLess                L1, r3, r0
+L2:
+  00d4  TryGetById           r3, r2, #c6, s20 "print"
+  00da  GetByIdShort         r5, r2, #c1, s19 "out"
+  00df  GetByIdShort         r4, r5, #c7, s15 "join"
+  00e4  LoadConstString      r2, s1 " "
+  00e8  Call2                r2, r4, r5, r2
+  00ed  Call2                r2, r3, r1, r2
+  00f2  Ret                  r2
+
+function #1 "j"  params=2 frame=6 env=0 flags=none  @0x00000248 size=70
+  0000  LoadParam            r2, 1
+  0003  LoadConstUInt8       r1, 1
+  0006  JStrictEqual         L1, r1, r2
+  000a  LoadConstString      r5, s0 ""
+  000e  LoadConstUInt8       r0, 2
+  0011  Mov                  r4, r5
+  0014  JStrictEqual         L2, r0, r2
+  0018  Jmp                  L3
+L1:
+  001a  LoadConstString      r5, s4 "1"
+L2:
+  001e  LoadConstString      r3, s7 "2"
+  0022  AddS                 r4, r5, r3
+L3:
+  0026  LoadConstString      r3, s5 "D"
+  002a  AddS                 r4, r4, r3
+  002e  JStrictEqual         L4, r1, r2
+  0032  LoadConstString      r2, s6 "D2"
+  0036  AddS                 r2, r4, r2
+  003a  Jmp                  L5
+L4:
+  003c  LoadConstString      r3, s13 "x"
+  0040  AddS                 r2, r4, r3
+L5:
+  0044  Ret                  r2
+
+function #2 "k"  params=2 frame=5 env=0 flags=none  @0x0000028e size=48
+  0000  LoadParam            r3, 1
+  0003  LoadConstString      r4, s10 "a"
+  0007  LoadConstUInt8       r1, 1
+  000a  JStrictEqual         L2, r1, r3
+  000e  LoadConstUInt8       r0, 2
+  0011  JStrictEqual         L1, r0, r3
+  0015  LoadConstString      r4, s12 "c"
+  0019  Jmp                  L2
+L1:
+  001b  LoadConstString      r4, s11 "b"
+L2:
+  001f  Mov                  r2, r4
+  0022  JStrictNotEqual      L3, r3, r1
+  0026  LoadConstString      r3, s2 "!"
+  002a  AddS                 r2, r4, r3
+L3:
+  002e  Ret                  r2
+
+function #3 "m"  params=2 frame=5 env=0 flags=none  @0x000002be size=53
+  0000  LoadParam            r4, 1
+  0003  LoadConstUInt8       r0, 3
+  0006  JStrictEqual         L1, r0, r4
+  000a  LoadConstUInt8       r1, 4
+  000d  LoadConstZero        r2
+  000f  JStrictEqual         L2, r1, r4
+  0013  Jmp                  L3
+L1:
+  0015  LoadConstUInt8       r2, 1
+L2:
+  0018  LoadConstUInt8       r3, 2
+  001b  AddN                 r1, r2, r3
+L3:
+  001f  JStrictEqual         L4, r0, r4
+  0023  LoadConstUInt8       r0, 16
+  0026  AddN                 r0, r1, r0
+  002a  Jmp                  L5
+L4:
+  002c  LoadConstUInt8       r3, 8
+  002f  AddN                 r0, r1, r3
+L5:
+  0033  Ret                  r0
