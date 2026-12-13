@@ -22,7 +22,7 @@
 import type { Expr, Param, Stmt } from "./ast.ts";
 import { identUses, isPure, isPureStmt, isRegisterName, mapStmts, walk } from "./ast.ts";
 import { checkOneStatementRewrite } from "./scoped-check.ts";
-import { childLists, mapChildLists, restructureSegments } from "./restructure.ts";
+import { segLists, mapSegLists, restructureSegments } from "./restructure.ts";
 import type { CheckResult, Match, PassContext } from "./types.ts";
 
 /** §4: every refusal is a distinct counted `abandoned` reason. */
@@ -102,11 +102,11 @@ function tupleReturn(s: Stmt): Expr | null {
 
 /** Path helpers now live in `../restructure.ts` (F25-4) so `yield-loop` and
  *  this rung agree on what a segment boundary is. */
-const children = childLists;
+const children = segLists;
 
 /** Rebuild `s` with each child list replaced by `f(list, key)`. */
 function mapChildren(s: Stmt, key: string, f: (list: readonly Stmt[], key: string) => readonly Stmt[]): Stmt {
-  return mapChildLists(s, (list, seg) => f(list, key === "" ? seg : `${key}/${seg}`));
+  return mapSegLists(s, (list, seg) => f(list, key === "" ? seg : `${key}/${seg}`));
 }
 
 // ---------------------------------------------------------------------------
@@ -470,7 +470,7 @@ function hasBareJump(list: readonly Stmt[]): boolean {
   for (const s of list) {
     if ((s.k === "break" || s.k === "continue") && s.label === null) return true;
     if (s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of" || s.k === "switch") continue;
-    for (const c of childLists(s)) if (hasBareJump(c.list)) return true;
+    for (const c of segLists(s)) if (hasBareJump(c.list)) return true;
   }
   return false;
 }

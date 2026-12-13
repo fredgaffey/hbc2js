@@ -11,7 +11,7 @@ import type { BuiltinTable, TypeOfIsTable } from "../tables/types.ts";
 import { isEnvCreate } from "../cfg/env-graph.ts";
 import { writtenRegisters } from "../cfg/reg-effects.ts";
 import type { Expr, Stmt } from "./ast.ts";
-import { assign, bin, call, envId, id, lit, member, newObjectParent, num, un, UNDEF } from "./ast.ts";
+import { assign, bin, call, envId, id, isObjectTest, lit, member, newObjectParent, num, un, UNDEF } from "./ast.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { arrayFromBuffer, bigIntLiteral, objectFromBuffers, objectKeys, regExpExpr, stringLiteral } from "./literals.ts";
 import type { LiteralTables } from "./literals.ts";
@@ -800,7 +800,21 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
     return setReg(out, dst, prop(obj, text));
   }
   if (PUTBYID.test(name)) {
-    out.push(assign(prop(RG(insn, 0), f.mod.strings.get(V(insn, 3))), RG(insn, 1)));
+    const text = f.mod.strings.get(V(insn, 3));
+    if (name.startsWith("Try")) {
+      // `TryPutById`: hermesc's strict-mode write of an undeclared global
+      // (`x = v` with no `x` binding) -- store, or throw a ReferenceError if
+      // the property does not exist. The same guard as `TryGetById`'s, at
+      // the store (the value is already evaluated); a plain `G.x = v` would
+      // create the global instead (huntf-1214, fixture 1191).
+      out.push({
+        k: "if",
+        test: un("!", bin("in", lit(quote(text)), RG(insn, 0))),
+        then: [{ k: "throw", arg: { k: "new", callee: id("ReferenceError"), args: [lit(quote(`Property '${text}' doesn't exist`))] } }],
+        else: [],
+      });
+    }
+    out.push(assign(prop(RG(insn, 0), text), RG(insn, 1)));
     return;
   }
   if (DELBYID.test(name)) {
@@ -1298,10 +1312,11 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
     // Unpaired (a `Construct` whose triple straddles a boundary this pass could
     // not close). §7.5 makes this loud; it is lowered rather than skipped,
     // because `SelectObject` has an exact JS form —
-    // "Arg1 = Arg3 instanceof Object ? Arg3 : Arg2".
+    // "Arg1 = isObject(Arg3) ? Arg3 : Arg2" -- the Type-is-Object test, never
+    // `instanceof Object` (false for a null-prototype object; fixture 1200).
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `SelectObject at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     const result = RG(insn, 2);
-    return setReg(out, V(insn, 0), { k: "cond", test: bin("instanceof", result, id("Object")), then: result, else: RG(insn, 1) });
+    return setReg(out, V(insn, 0), { k: "cond", test: isObjectTest(result), then: result, else: RG(insn, 1) });
   }
   if (name === "CreateThisForSuper") {
     // "Some closures are responsible for making their own `this`, so in these
@@ -1316,8 +1331,25 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `${name} at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     // OrdinaryCreateFromConstructor: allocate from the constructor's prototype,
     // falling back to Object.prototype when it is not an object.
-    const proto = name === "CreateThis" ? RG(insn, 1) : prop(RG(insn, 1), "prototype");
-    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test: bin("instanceof", proto, id("Object")), then: proto, else: prop(id("Object"), "prototype") }]));
+    // The object test is Type-is-Object, never `instanceof Object` (fixture
+    // 1200). CreateThis's operand is already the prototype register
+    // (`isObjectTest`). CreateThisForNew reads `<closure>.prototype` once, as
+    // the VM does: `Object(__t = r.prototype) === __t ? __t : Object.prototype`
+    // (`Object(p) === p` is Type-is-Object). Not observable today -- hermesc
+    // emits the unpaired form only for an inlined `new` of a closure whose
+    // `prototype` is a non-configurable data property -- but a Proxy or
+    // accessor `prototype` would see one read, not three.
+    let test: Expr;
+    let proto: Expr;
+    if (name === "CreateThis") {
+      proto = RG(insn, 1);
+      test = isObjectTest(proto);
+    } else {
+      f.needScratch();
+      proto = id(SCRATCH);
+      test = bin("===", call(id("Object"), [{ k: "assign", target: id(SCRATCH), value: prop(RG(insn, 1), "prototype") }]), proto);
+    }
+    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test, then: proto, else: prop(id("Object"), "prototype") }]));
   }
 
   // --- iteration ------------------------------------------------------------
@@ -1327,7 +1359,11 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterBegin"), [RG(insn, 1)])));
       setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
-      setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
+      // The VM writes operand 1 (source/next) first and the iterator last
+      // ("in case it is the same register"); from HBC 98 hermesc emits
+      // `IteratorBegin rN, rN` when the next method is dead (`var [] = it`),
+      // so the iterator must be what survives. Fixture 1155.
+      if (V(insn, 1) !== V(insn, 0)) setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
     case "IteratorNext": {
@@ -1335,7 +1371,18 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterNext"), [RG(insn, 1), RG(insn, 2)])));
       setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
-      setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
+      // If dst == iterator, keep the value (operand 0), as the HBC 99 VM does:
+      // caseIteratorNext (Interpreter-slowpaths.cpp, vendored src-99) writes
+      // the iterator/index (O2) first and the value (O1) last on every path,
+      // "in case it is the same register as O2REG". The src-94/src-96 VMs
+      // wrote the value first and the index second on the array path, so
+      // there the index would survive. No hermesc we ship (v96/v98/v99, -O,
+      // -O0, -Og over ~24 destructure/for-of/spread shapes) emits this alias:
+      // the iterator stays live for the IteratorClose check or the loop back
+      // edge. The aliases it does emit are dst == source/next (operand 2), which
+      // the SCRATCH call already reads before any write. So this guard is
+      // defensive; it follows the newest VM.
+      if (V(insn, 1) !== V(insn, 0)) setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
     case "IteratorClose":
@@ -1403,10 +1450,18 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
       const text = f.mod.strings.get(V(insn, 0));
       // `var` semantics: create the binding if it is not already there, rather
       // than clobbering a value a previous declaration already stored.
+      // `__proto__` is the one name whose plain store does not create an own
+      // property: it runs the inherited Object.prototype setter (replacing the
+      // global object's prototype), so declare it with defineProperty
+      // (constructs/1230).
+      const declare: Stmt =
+        text === "__proto__"
+          ? defineProperty(id("globalThis"), lit(quote(text)), [{ key: "value", value: UNDEF }, { key: "writable", value: lit("true") }], true)
+          : assign(prop(id("globalThis"), text), UNDEF);
       out.push({
         k: "if",
         test: un("!", hasOwn(id("globalThis"), lit(quote(text)))),
-        then: [assign(prop(id("globalThis"), text), UNDEF)],
+        then: [declare],
         else: [],
       });
       return;

@@ -520,6 +520,10 @@ Escaping (deterministic, used in golden files and in test expectations):
 `\uNNNN` for code units ≥ 0x80 **including lone surrogates**, and no
 astral-plane special casing (a surrogate pair renders as two `\uNNNN`). That
 makes the output pure ASCII and byte-stable across platforms.
+The same escaping applies to function names, in the `function #N "name"`
+header line and in every `fN "name"` operand (land15-1214: fixture 1260's
+function named `"\ud800"` was printed raw, so the output was not ASCII and its
+UTF-8 golden could only hold U+FFFD).
 
 Module preamble (`printModule` only):
 
