@@ -229,12 +229,23 @@ var __hbc_arguments = (function () {
   var apply = Reflect.apply;
   var own = Object.getOwnPropertyDescriptor;
   var define = Object.defineProperty;
+  // One copy per frame: \`ReifyArguments*\` is a no-op once the function's
+  // lazy-arguments register holds the object, so a second reify in the same
+  // call (a loop body, an inlined closure, a later branch) must hand back the
+  // object the first one made, writes and all (fixture 1270). The frame's own
+  // \`arguments\` is one object per call, so it keys the cache.
+  var cache = new WeakMap();
+  var cacheGet = WeakMap.prototype.get;
+  var cacheSet = WeakMap.prototype.set;
   return function (a) {
+    var hit = apply(cacheGet, cache, [a]);
+    if (hit !== undefined) return hit;
     var c = apply(make, undefined, a);
     var d = own(a, "callee");
     // (In a strict host scope \`make\` is strict and its own \`callee\` is
     // the non-configurable thrower: keep it rather than throw.)
     if (d !== undefined && own(c, "callee").configurable) define(c, "callee", d);
+    apply(cacheSet, cache, [a, c]);
     return c;
   };
 })();

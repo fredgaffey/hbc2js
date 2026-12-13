@@ -1,0 +1,6 @@
+a-b 1 class 2 01 3
+5 4 x y 7 true 5 if 6
+yield function
+let L
+await A
+false false true

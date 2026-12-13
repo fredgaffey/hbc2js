@@ -1,0 +1,155 @@
+; hbc2js disassembly of 1270-arguments-reify-twice/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=5 strings=29 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg  @0x00000210 size=223
+  0000  DeclareGlobalVar     s22 "twice"
+  0005  DeclareGlobalVar     s27 "viaAlias"
+  000a  DeclareGlobalVar     s24 "loopReify"
+  000f  CreateEnvironment    r1
+  0011  CreateClosure        r2, r1, f1 "twice"
+  0016  GetGlobalObject      r0
+  0018  PutById              r0, r2, #c1, s22 "twice"
+  001e  CreateClosure        r2, r1, f2 "viaAlias"
+  0023  PutById              r0, r2, #c2, s27 "viaAlias"
+  0029  CreateClosure        r1, r1, f4 "loopReify"
+  002e  PutById              r0, r1, #c3, s24 "loopReify"
+  0034  TryGetById           r4, r0, #c1, s21 "print"
+  003a  GetByIdShort         r2, r0, #c2, s22 "twice"
+  003f  LoadConstUndefined   r3
+  0041  LoadConstTrue        r1
+  0043  LoadConstString      r5, s7 "given"
+  0047  Call3                r2, r2, r3, r1, r5
+  004d  LoadConstString      r1, s11 "twice, taken:"
+  0051  Call3                r1, r4, r3, r1, r2
+  0057  TryGetById           r4, r0, #c1, s21 "print"
+  005d  GetByIdShort         r2, r0, #c2, s22 "twice"
+  0062  LoadConstFalse       r1
+  0064  Call3                r2, r2, r3, r1, r5
+  006a  LoadConstString      r1, s10 "twice, not taken:"
+  006e  Call3                r1, r4, r3, r1, r2
+  0074  TryGetById           r5, r0, #c1, s21 "print"
+  007a  GetByIdShort         r4, r0, #c3, s27 "viaAlias"
+  007f  LoadConstUInt8       r2, 1
+  0082  LoadConstUInt8       r1, 2
+  0085  LoadConstUInt8       r6, 3
+  0088  Call4                r4, r4, r3, r2, r1, r6
+  008f  LoadConstString      r1, s5 "alias:"
+  0093  Call3                r1, r5, r3, r1, r4
+  0099  TryGetById           r4, r0, #c1, s21 "print"
+  009f  GetByIdShort         r1, r0, #c3, s27 "viaAlias"
+  00a4  Call2                r2, r1, r3, r2
+  00a9  LoadConstString      r1, s4 "alias, one arg:"
+  00ad  Call3                r1, r4, r3, r1, r2
+  00b3  TryGetById           r2, r0, #c1, s21 "print"
+  00b9  GetByIdShort         r5, r0, #c4, s24 "loopReify"
+  00be  LoadConstString      r9, s14 "x"
+  00c2  LoadConstString      r8, s15 "y"
+  00c6  LoadConstString      r7, s16 "z"
+  00ca  LoadConstUndefined   r11
+  00cc  Mov                  r10, r6
+  00cf  Call                 r1, r5, 5
+  00d3  LoadConstString      r0, s9 "loop:"
+  00d7  Call3                r0, r2, r3, r0, r1
+  00dd  Ret                  r0
+
+function #1 "twice"  params=2 frame=14 env=0 flags=dbg  @0x000002ef size=89
+  0000  LoadConstUndefined   r5
+  0002  LoadConstUndefined   r0
+  0004  LoadParam            r1, 1
+  0007  JmpFalse             L1, r1
+  000a  ReifyArguments       r0
+  000c  Mov                  r3, r0
+  000f  LoadConstString      r2, s13 "written"
+  0013  LoadConstUInt8       r1, 1
+  0016  PutByVal             r3, r1, r2
+L1:
+  001a  GetGlobalObject      r4
+  001c  TryGetById           r3, r4, #c1, s18 "String"
+  0022  LoadConstUInt8       r1, 1
+  0025  GetArgumentsPropByVal r2, r1, r0
+  0029  Call2                r3, r3, r5, r2
+  002e  LoadConstString      r2, s17 "|"
+  0032  Add                  r3, r3, r2
+  0036  TryGetById           r4, r4, #c1, s18 "String"
+  003c  GetArgumentsPropByVal r1, r1, r0
+  0040  Call2                r1, r4, r5, r1
+  0045  Add                  r1, r3, r1
+  0049  ReifyArguments       r0
+  004b  Add                  r1, r1, r2
+  004f  StrictEq             r0, r0, r0
+  0053  Add                  r0, r1, r0
+  0057  Ret                  r0
+
+function #2 "viaAlias"  params=1 frame=14 env=1 flags=dbg  @0x00000348 size=74
+  0000  CreateEnvironment    r1
+  0002  LoadConstUndefined   r4
+  0004  LoadConstUndefined   r0
+  0006  ReifyArguments       r0
+  0008  Mov                  r2, r0
+  000b  StoreToEnvironment   r1, 0, r2
+  000f  CreateClosure        r1, r1, f3 "inner"
+  0014  Call1                r3, r1, r4
+  0018  GetArgumentsLength   r2, r0
+  001b  LoadConstUInt8       r6, 1
+  001e  JNotGreater          L1, r2, r6
+  0022  Mov                  r5, r0
+  0025  LoadConstString      r2, s6 "changed"
+  0029  PutByVal             r5, r6, r2
+L1:
+  002d  LoadConstString      r2, s0 " / "
+  0031  Add                  r3, r3, r2
+  0035  Call1                r1, r1, r4
+  0039  Add                  r1, r3, r1
+  003d  Add                  r1, r1, r2
+  0041  TypeOf               r0, r0
+  0044  Add                  r0, r1, r0
+  0048  Ret                  r0
+
+function #3 "inner"  params=1 frame=13 env=0 flags=dbg  @0x00000392 size=42
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r0, r0, #c1, s23 "Array"
+  0008  GetByIdShort         r0, r0, #c2, s25 "prototype"
+  000d  GetByIdShort         r3, r0, #c3, s19 "join"
+  0012  GetByIdShort         r2, r3, #c4, s20 "call"
+  0017  GetEnvironment       r0, 0
+  001a  LoadFromEnvironment  r1, r0, 0
+  001e  LoadConstString      r0, s2 "-"
+  0022  Call3                r0, r2, r3, r1, r0
+  0028  Ret                  r0
+
+function #4 "loopReify"  params=2 frame=18 env=0 flags=dbg  @0x000003bc size=131
+  0000  LoadParam            r4, 1
+  0003  LoadConstUndefined   r0
+  0005  NewArray             r2, 0
+  0009  LoadConstZero        r3
+  000b  Less                 r6, r3, r4
+  000f  LoadConstString      r1, s12 "w"
+  0013  LoadConstUInt8       r5, 1
+  0016  JmpFalse             L2, r6
+L1:
+  0019  ReifyArguments       r0
+  001b  Mov                  r8, r0
+  001e  Add                  r7, r1, r3
+  0022  Add                  r6, r3, r5
+  0026  PutByVal             r8, r6, r7
+  002a  GetByIdShort         r7, r2, #c1, s26 "push"
+  002f  GetArgumentsLength   r6, r0
+  0032  Call2                r6, r7, r2, r6
+  0037  Inc                  r3, r3
+  003a  JLess                L1, r3, r4
+L2:
+  003e  GetByIdShort         r1, r2, #c2, s19 "join"
+  0043  LoadConstString      r3, s1 ","
+  0047  Call2                r2, r1, r2, r3
+  004c  LoadConstString      r1, s17 "|"
+  0050  Add                  r1, r2, r1
+  0054  GetGlobalObject      r2
+  0056  TryGetById           r2, r2, #c3, s23 "Array"
+  005c  GetByIdShort         r2, r2, #c4, s25 "prototype"
+  0061  GetByIdShort         r4, r2, #c5, s28 "slice"
+  0066  GetByIdShort         r2, r4, #c6, s20 "call"
+  006b  ReifyArguments       r0
+  006d  Call3                r2, r2, r4, r0, r5
+  0073  GetByIdShort         r0, r2, #c2, s19 "join"
+  0078  Call2                r0, r0, r2, r3
+  007d  Add                  r0, r1, r0
+  0081  Ret                  r0
