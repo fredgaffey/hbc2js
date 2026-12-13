@@ -5,7 +5,7 @@
 // quadratic -- the `fn-naming`/M5 lesson, `identUsesMany`'s doc), and
 // `rewrite` moves all the accepted ones at once. The moves are independent: a
 // read inside another moved function is a nested use and is refused.
-import { identUsesMany, stmtLists, walk } from "../ast.ts";
+import { childLists, identUsesMany, stmtLists, walk } from "../ast.ts";
 import type { Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { closureFunctionId } from "../tree.ts";
@@ -20,24 +20,13 @@ export interface ClosureInlineSite {
 const LOOPS = new Set(["while", "do-while", "for", "for-in", "for-of"]);
 type Func = Stmt & { readonly k: "func" };
 
-/** The direct child statement lists of `s` (nested functions excluded). */
-function childLists(s: Stmt): readonly (readonly Stmt[])[] {
-  switch (s.k) {
-    case "if": return [s.then, s.else];
-    case "while": case "do-while": case "for": case "for-in": case "for-of": case "labeled": return [s.body];
-    case "try": return [s.block, s.handler, ...(s.finalizer !== undefined ? [s.finalizer] : [])];
-    case "switch": return s.cases.map((c) => c.body);
-    default: return [];
-  }
-}
-
 /** Every outermost loop statement in `body` (a loop inside one is covered). */
 function outermostLoops(body: readonly Stmt[]): Stmt[] {
   const out: Stmt[] = [];
   const visit = (list: readonly Stmt[]): void => {
     for (const s of list) {
       if (LOOPS.has(s.k)) out.push(s);
-      else for (const l of childLists(s)) visit(l);
+      else if (s.k !== "iife") for (const l of childLists(s)) visit(l); // migration shim: `iife` stays opaque here (pre-stmt-shape rule)
     }
   };
   visit(body);

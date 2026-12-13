@@ -299,9 +299,11 @@ var __hbc_argsLive = function (lazy, raw) { return lazy === undefined ? raw : la
   ),
 
   // IteratorBegin/Next/Close. Hermes has a fast path that represents the state
-  // of an unmodified array iteration as an integer index; taking the ordinary
-  // iterator every time is observationally the same and much simpler. Both
-  // helpers return `[value, newState]` because the opcodes write two registers.
+  // of an unmodified array iteration as an integer index, and the helpers
+  // reproduce it: it is NOT observationally the same as the ordinary iterator,
+  // because the VM never calls %ArrayIteratorPrototype%.next on it (fixture
+  // 1293, huntr-1214). Both helpers return `[value, newState]` because the
+  // opcodes write two registers.
   // Shared by __hbc_iterBegin and __hbc_b_arraySpread (CallBuiltin's internal
   // arraySpread entry, used to lower array-spread), the two places bytecode
   // requires a value that turned out not to be iterable. docs/BUGS.md
@@ -332,41 +334,72 @@ function __hbc_notIterable(src) {
   h(
     "__hbc_iterBegin",
     `
-function __hbc_iterBegin(src) {
-  var m = src === null || src === undefined ? undefined : src[Symbol.iterator];
-  if (typeof m !== "function") __hbc_notIterable(src);
-  var it = m.call(src);
-  return [it, it.next];
-}
+var __hbc_iterBegin = (function () {
+  // Captured before any user code (fixture 1291): the VM calls the iterator
+  // method directly, so an overridden Function.prototype.call, Reflect.apply
+  // or Symbol must not reach this.
+  var apply = Reflect.apply;
+  var isArray = Array.isArray;
+  var values = Array.prototype.values;
+  var iterSym = Symbol.iterator;
+  return function (src) {
+    var m = src === null || src === undefined ? undefined : src[iterSym];
+    // caseIteratorBegin's array fast path (Interpreter-slowpaths.cpp): a real
+    // array whose Symbol.iterator is still the original Array.prototype.values
+    // is walked by index -- the state is the number 0 and the source stays the
+    // array -- so %ArrayIteratorPrototype%.next is never called (fixture 1293).
+    if (m === values && isArray(src)) return [0, src];
+    if (typeof m !== "function") __hbc_notIterable(src);
+    var it = apply(m, src, []);
+    if (it === null || (typeof it !== "object" && typeof it !== "function")) throw new TypeError("iterator is not an object");
+    return [it, it.next];
+  };
+})();
 `,
     ["__hbc_notIterable"],
   ),
   h(
     "__hbc_iterNext",
     `
-function __hbc_iterNext(it, next) {
-  if (it === undefined) return [undefined, undefined];
-  var n = next.call(it);
-  if (n === null || typeof n !== "object") throw new TypeError("iterator result is not an object");
-  if (n.done) return [undefined, undefined];
-  return [n.value, it];
-}
+var __hbc_iterNext = (function () {
+  var apply = Reflect.apply;
+  return function (it, next) {
+    if (it === undefined) return [undefined, undefined];
+    // Index state from the array fast path: \`next\` is the array itself and
+    // the length is re-read every step, as caseIteratorNext does.
+    if (typeof it === "number") {
+      if (it >= next.length) return [undefined, undefined];
+      return [next[it], it + 1];
+    }
+    if (typeof next !== "function") throw new TypeError("'next' method on iterator must be callable");
+    var n = apply(next, it, []);
+    if (n === null || (typeof n !== "object" && typeof n !== "function")) throw new TypeError("iterator result is not an object");
+    if (n.done) return [undefined, undefined];
+    return [n.value, it];
+  };
+})();
 `,
   ),
   h(
     "__hbc_iterClose",
     `
-function __hbc_iterClose(it, ignoreInner) {
-  if (it === null || it === undefined || typeof it !== "object") return;
-  var ret = it.return;
-  if (ret === null || ret === undefined) return;
-  if (ignoreInner) {
-    try { ret.call(it); } catch (e) { /* IteratorClose(..., true) swallows this */ }
-    return;
-  }
-  var r = ret.call(it);
-  if (r === null || typeof r !== "object") throw new TypeError("iterator.return() did not return an object");
-}
+var __hbc_iterClose = (function () {
+  var apply = Reflect.apply;
+  return function (it, ignoreInner) {
+    if (it === null || it === undefined || typeof it !== "object") return;
+    if (ignoreInner) {
+      try {
+        var ret0 = it.return;
+        if (ret0 !== null && ret0 !== undefined) apply(ret0, it, []);
+      } catch (e) { /* IteratorClose(..., true) swallows this */ }
+      return;
+    }
+    var ret = it.return;
+    if (ret === null || ret === undefined) return;
+    var r = apply(ret, it, []);
+    if (r === null || typeof r !== "object") throw new TypeError("iterator.return() did not return an object");
+  };
+})();
 `,
   ),
 
@@ -427,37 +460,73 @@ function __hbc_b_applyWithNewTarget(fn, args, thisArg, newTarget) {
   h(
     "__hbc_b_arraySpread",
     `
-function __hbc_b_arraySpread(target, source, index) {
-  var i = index;
-  var m = source === null || source === undefined ? undefined : source[Symbol.iterator];
-  if (typeof m !== "function") __hbc_notIterable(source);
-  var it = m.call(source);
-  for (;;) {
-    var n = it.next();
-    if (n.done) break;
-    target[i++] = n.value;
+var __hbc_b_arraySpread = (function () {
+  // hermesBuiltinArraySpread (HermesBuiltin.cpp). Elements are *defined* on
+  // the fresh target (an Array.prototype index setter never runs); a real
+  // array with the original Array.prototype.values is copied by index without
+  // touching the array iterator; anything else follows IteratorStep -- next
+  // read once, every result checked to be an object (fixture 1292).
+  var apply = Reflect.apply;
+  var define = Object.defineProperty;
+  var isArray = Array.isArray;
+  var values = Array.prototype.values;
+  var iterSym = Symbol.iterator;
+  function put(target, i, v) {
+    define(target, i, { value: v, writable: true, enumerable: true, configurable: true });
   }
-  return i;
-}
+  return function (target, source, index) {
+    var i = index;
+    var m = source === null || source === undefined ? undefined : source[iterSym];
+    if (m === values && isArray(source)) {
+      for (var j = 0; j < source.length; j++) put(target, i++, source[j]);
+      return i;
+    }
+    if (typeof m !== "function") __hbc_notIterable(source);
+    var it = apply(m, source, []);
+    if (it === null || (typeof it !== "object" && typeof it !== "function")) throw new TypeError("iterator is not an object");
+    var next = it.next;
+    for (;;) {
+      var n = apply(next, it, []);
+      if (n === null || (typeof n !== "object" && typeof n !== "function")) throw new TypeError("iterator result is not an object");
+      if (n.done) break;
+      put(target, i++, n.value);
+    }
+    return i;
+  };
+})();
 `,
     ["__hbc_notIterable"],
   ),
   h(
     "__hbc_b_copyDataProperties",
     `
-function __hbc_b_copyDataProperties(target, source, excluded) {
-  if (source === null || source === undefined) return target;
-  var o = Object(source);
-  var keys = Reflect.ownKeys(o);
-  for (var i = 0; i < keys.length; i++) {
-    var k = keys[i];
-    var d = Object.getOwnPropertyDescriptor(o, k);
-    if (d === undefined || !d.enumerable) continue;
-    if (excluded !== null && excluded !== undefined && k in Object(excluded)) continue;
-    target[k] = o[k];
-  }
-  return target;
-}
+var __hbc_b_copyDataProperties = (function () {
+  // hermesBuiltinCopyDataProperties *defines* each property on the target
+  // (CreateDataProperty), never [[Set]]: an inherited setter must not run and
+  // an own "__proto__" key stays an own property (fixture 1290). The
+  // reflection functions are captured before any user code.
+  var toObject = Object;
+  var ownKeys = Reflect.ownKeys;
+  var getDesc = Object.getOwnPropertyDescriptor;
+  var define = Object.defineProperty;
+  return function (target, source, excluded) {
+    if (source === null || source === undefined) return target;
+    var o = toObject(source);
+    var keys = ownKeys(o);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var d = getDesc(o, k);
+      if (d === undefined || !d.enumerable) continue;
+      // An *own* key of the excluded-keys object (copyDataPropertiesSlowPath_RJS
+      // reads its own descriptor): \`k in excluded\` also saw Object.prototype,
+      // so "__proto__", "toString" or a user-added Object.prototype key was
+      // wrongly dropped from the rest object (fixture 1290).
+      if (excluded !== null && excluded !== undefined && getDesc(excluded, k) !== undefined) continue;
+      define(target, k, { value: o[k], writable: true, enumerable: true, configurable: true });
+    }
+    return target;
+  };
+})();
 `,
   ),
   h(
