@@ -1,0 +1,7 @@
+run 4,40
+has true/false
+hasM true/false
+ss 3
+other throws TypeError
+hasPrim throws TypeError
+ids 3

@@ -1,0 +1,137 @@
+; hbc2js disassembly of 1261-fn-name-emitter-class/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=11 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=28 env=0 flags=dbg,overflowed  @0x000001e4 size=442
+  0000  DeclareGlobalVar     s16 "r0"
+  0005  DeclareGlobalVar     s7 "L2"
+  000a  DeclareGlobalVar     s14 "o"
+  000f  DeclareGlobalVar     s5 "g"
+  0014  GetGlobalObject      r1
+  0016  LoadConstUndefined   r0
+  0018  CreateClosure        r2, r0, f1 "r0"
+  001d  PutByIdLoose         r1, r2, #c0, s16 "r0"
+  0023  CreateClosure        r2, r0, f2 "L2"
+  0028  PutByIdLoose         r1, r2, #c1, s7 "L2"
+  002e  NewObjectWithBuffer  r2, sh0(numProps=7), lit@0x0000
+  0034  CreateClosure        r3, r0, f3 "r3_1"
+  0039  PutOwnBySlotIdx      r2, r3, 0
+  003d  CreateClosure        r3, r0, f4 "_e1_0"
+  0042  PutOwnBySlotIdx      r2, r3, 1
+  0046  CreateClosure        r3, r0, f5 "__x"
+  004b  PutOwnBySlotIdx      r2, r3, 2
+  004f  CreateClosure        r3, r0, f6 "__proto__x"
+  0054  PutOwnBySlotIdx      r2, r3, 3
+  0058  CreateClosure        r3, r0, f7 "_exc0"
+  005d  PutOwnBySlotIdx      r2, r3, 4
+  0061  CreateClosure        r3, r0, f8 "__state0"
+  0066  PutOwnBySlotIdx      r2, r3, 5
+  006a  CreateClosure        r3, r0, f9 "_v1"
+  006f  PutOwnBySlotIdx      r2, r3, 6
+  0073  PutByIdLoose         r1, r2, #c2, s14 "o"
+  0079  TryGetById           r6, r1, #c0, s15 "print"
+  007f  GetByIdShort         r2, r1, #c1, s16 "r0"
+  0084  GetByIdShort         r19, r2, #c2, s13 "name"
+  0089  GetByIdShort         r2, r1, #c1, s16 "r0"
+  008e  Call1                r18, r2, r0
+  0092  GetByIdShort         r2, r1, #c3, s7 "L2"
+  0097  GetByIdShort         r17, r2, #c2, s13 "name"
+  009c  GetByIdShort         r2, r1, #c3, s7 "L2"
+  00a1  Call1                r16, r2, r0
+  00a5  LoadConstUndefined   r20
+  00a7  Call                 r2, r6, 5
+  00ab  TryGetById           r10, r1, #c0, s15 "print"
+  00b1  GetByIdShort         r2, r1, #c4, s14 "o"
+  00b6  GetByIdShort         r2, r2, #c5, s17 "r3_1"
+  00bb  GetByIdShort         r19, r2, #c2, s13 "name"
+  00c0  GetByIdShort         r3, r1, #c4, s14 "o"
+  00c5  GetByIdShort         r2, r3, #c5, s17 "r3_1"
+  00ca  Call1                r18, r2, r3
+  00ce  GetByIdShort         r2, r1, #c4, s14 "o"
+  00d3  GetByIdShort         r2, r2, #c6, s10 "_e1_0"
+  00d8  GetByIdShort         r17, r2, #c2, s13 "name"
+  00dd  GetByIdShort         r3, r1, #c4, s14 "o"
+  00e2  GetByIdShort         r2, r3, #c6, s10 "_e1_0"
+  00e7  Call1                r16, r2, r3
+  00eb  GetByIdShort         r2, r1, #c4, s14 "o"
+  00f0  GetByIdShort         r2, r2, #c7, s9 "__x"
+  00f5  GetByIdShort         r15, r2, #c2, s13 "name"
+  00fa  GetByIdShort         r3, r1, #c4, s14 "o"
+  00ff  GetByIdShort         r2, r3, #c7, s9 "__x"
+  0104  Call1                r14, r2, r3
+  0108  GetByIdShort         r2, r1, #c4, s14 "o"
+  010d  GetByIdShort         r2, r2, #c8, s8 "__proto__x"
+  0112  GetByIdShort         r13, r2, #c2, s13 "name"
+  0117  GetByIdShort         r11, r1, #c4, s14 "o"
+  011c  GetByIdShort         r2, r11, #c8, s8 "__proto__x"
+  0121  Call1                r12, r2, r11
+  0125  LoadConstUndefined   r20
+  0127  Call                 r2, r10, 9
+  012b  TryGetById           r8, r1, #c0, s15 "print"
+  0131  GetByIdShort         r2, r1, #c4, s14 "o"
+  0136  GetByIdShort         r2, r2, #c9, s11 "_exc0"
+  013b  GetByIdShort         r19, r2, #c2, s13 "name"
+  0140  GetByIdShort         r3, r1, #c4, s14 "o"
+  0145  GetByIdShort         r2, r3, #c9, s11 "_exc0"
+  014a  Call1                r18, r2, r3
+  014e  GetByIdShort         r2, r1, #c4, s14 "o"
+  0153  GetByIdShort         r2, r2, #c10, s6 "__state0"
+  0158  GetByIdShort         r17, r2, #c2, s13 "name"
+  015d  GetByIdShort         r3, r1, #c4, s14 "o"
+  0162  GetByIdShort         r2, r3, #c10, s6 "__state0"
+  0167  Call1                r16, r2, r3
+  016b  GetByIdShort         r2, r1, #c4, s14 "o"
+  0170  GetByIdShort         r2, r2, #c11, s12 "_v1"
+  0175  GetByIdShort         r15, r2, #c2, s13 "name"
+  017a  GetByIdShort         r9, r1, #c4, s14 "o"
+  017f  GetByIdShort         r2, r9, #c11, s12 "_v1"
+  0184  Call1                r14, r2, r9
+  0188  LoadConstUndefined   r20
+  018a  Call                 r2, r8, 7
+  018e  CreateClosure        r2, r0, f10 "_e2_3"
+  0193  PutByIdLoose         r1, r2, #c3, s5 "g"
+  0199  TryGetById           r3, r1, #c0, s15 "print"
+  019f  GetByIdShort         r2, r1, #c12, s5 "g"
+  01a4  GetByIdShort         r2, r2, #c2, s13 "name"
+  01a9  GetByIdShort         r1, r1, #c12, s5 "g"
+  01ae  Call1                r1, r1, r0
+  01b2  Call3                r1, r3, r0, r2, r1
+  01b8  Ret                  r1
+
+function #1 "r0"  params=1 frame=1 env=0 flags=none  @0x0000039e size=6
+  0000  LoadConstString      r0, s2 "a"
+  0004  Ret                  r0
+
+function #2 "L2"  params=1 frame=1 env=0 flags=none  @0x000003a4 size=6
+  0000  LoadConstString      r0, s3 "b"
+  0004  Ret                  r0
+
+function #3 "r3_1"  params=1 frame=1 env=0 flags=none  @0x000003aa size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #4 "_e1_0"  params=1 frame=1 env=0 flags=none  @0x000003af size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #5 "__x"  params=1 frame=1 env=0 flags=none  @0x000003b4 size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0
+
+function #6 "__proto__x"  params=1 frame=1 env=0 flags=nc  @0x000003b9 size=5
+  0000  LoadConstUInt8       r0, 4
+  0003  Ret                  r0
+
+function #7 "_exc0"  params=1 frame=1 env=0 flags=none  @0x000003be size=5
+  0000  LoadConstUInt8       r0, 5
+  0003  Ret                  r0
+
+function #8 "__state0"  params=1 frame=1 env=0 flags=none  @0x000003c3 size=5
+  0000  LoadConstUInt8       r0, 6
+  0003  Ret                  r0
+
+function #9 "_v1"  params=1 frame=1 env=0 flags=none  @0x000003c8 size=5
+  0000  LoadConstUInt8       r0, 7
+  0003  Ret                  r0
+
+function #10 "_e2_3"  params=1 frame=1 env=0 flags=none  @0x000003cd size=6
+  0000  LoadConstString      r0, s4 "e"
+  0004  Ret                  r0

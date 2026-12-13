@@ -327,7 +327,10 @@ export function scanFnIdentifiers(text: string): { readonly declared: readonly n
   for (const mm of text.matchAll(/function _fn(\d+)\(/g)) {
     if (mm.index !== undefined && !insideAny(ranges, mm.index)) declared.push(Number(mm[1]));
   }
-  for (const mm of text.matchAll(/_fn(\d+)/g)) {
+  // Whole tokens only (huntp-1214): a source name that merely contains
+  // `_fn<digits>` (`my_fn3`, `o.get_fn12`) is not the emitted function; a
+  // per-creation copy `_fnN__cM` still references N.
+  for (const mm of text.matchAll(/(?<![\w$])_fn(\d+)(?:__c\d+)?(?![\w$])/g)) {
     if (mm.index !== undefined && !insideAny(ranges, mm.index)) referenced.push(Number(mm[1]));
   }
   return { declared, referenced };

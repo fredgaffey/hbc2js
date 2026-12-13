@@ -43,6 +43,14 @@ wrote (`set(dst, id("globalThis"))`). After `expr-rebuild` the member read is
 usually already inlined into its consumer, so the guard and the read sit in the
 same list but are not adjacent.
 
+The same guard precedes a `TryPutById` store (hermesc's strict-mode write of
+an undeclared global, `x = v` with no `x` binding): the store throws a
+`ReferenceError` when the property does not exist, so the emitter writes
+`if (!("x" in G)) throw ...; G.x = v` rather than a plain store that would
+create the global (huntf-1214, fixture 1191). This rung folds only guards
+followed by a read; the guarded store is left as emitted (a strict-mode
+`x = v` fold is a possible readability follow-up).
+
 ## 3. AST shape the rung owns
 
 May match/rewrite: the guard `if` above, `ident globalThis`, `member` reads

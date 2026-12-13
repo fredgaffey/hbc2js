@@ -1,0 +1,215 @@
+; hbc2js disassembly of 1291-iterator-helpers-ignore-call-override/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=5 strings=24 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=exc,dbg  @0x000001e0 size=533
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L15 ; handler 1
+  .try T5..T6 -> L14 ; handler 2
+  .try T7..T8 -> L11 ; handler 3
+  .try T9..T10 -> L10 ; handler 4
+  0000  DeclareGlobalVar     s16 "calls"
+  0005  DeclareGlobalVar     s7 "orig"
+  000a  DeclareGlobalVar     s5 "it"
+  000f  DeclareGlobalVar     s10 "x"
+  0014  DeclareGlobalVar     s19 "p"
+  0019  DeclareGlobalVar     s22 "q"
+  001e  DeclareGlobalVar     s17 "s"
+  0023  DeclareGlobalVar     s18 "m"
+  0028  DeclareGlobalVar     s9 "n"
+  002d  CreateEnvironment    r0
+  002f  LoadConstZero        r1
+  0031  GetGlobalObject      r6
+  0033  PutById              r6, r1, #c1, s16 "calls"
+  0039  TryGetById           r2, r6, #c1, s11 "Function"
+  003f  GetByIdShort         r2, r2, #c2, s21 "prototype"
+  0044  GetByIdShort         r2, r2, #c3, s15 "call"
+  0049  PutById              r6, r2, #c2, s7 "orig"
+  004f  NewObject            r2
+  0051  PutNewOwnByIdShort   r2, r1, s4 "i"
+  0055  TryGetById           r3, r6, #c4, s13 "Symbol"
+  005b  GetByIdShort         r4, r3, #c5, s6 "iterator"
+  0060  CreateClosure        r3, r0, f1 ""
+  0065  PutOwnByVal          r2, r3, r4, 1
+  006a  CreateClosure        r4, r0, f2 "next"
+  006f  LoadConstString      r3, s2 "next"
+  0073  PutOwnByVal          r2, r4, r3, 1
+  0078  CreateClosure        r4, r0, f3 "return"
+  007d  LoadConstString      r3, s3 "return"
+  0081  PutOwnByVal          r2, r4, r3, 1
+  0086  PutById              r6, r2, #c3, s5 "it"
+  008c  TryGetById           r2, r6, #c1, s11 "Function"
+  0092  GetByIdShort         r2, r2, #c2, s21 "prototype"
+  0097  CreateClosure        r0, r0, f4 ""
+  009c  PutById              r2, r0, #c4, s15 "call"
+  00a2  GetByIdShort         r3, r6, #c6, s5 "it"
+  00a7  Mov                  r0, r3
+  00aa  IteratorBegin        r2, r0
+  00ad  LoadConstUndefined   r11
+L1:
+  00af  IteratorNext         r3, r2, r0
+  00b3  Mov                  r4, r2
+  00b6  JStrictEqual         L3, r4, r11
+T1:
+  00ba  PutById              r6, r3, #c5, s10 "x"
+  00c0  TryGetById           r4, r6, #c7, s20 "print"
+  00c6  GetByIdShort         r3, r6, #c8, s10 "x"
+  00cb  Call2                r3, r4, r11, r3
+T2:
+  00d0  Jmp                  L1
+L2:
+  00d2  Catch                r0
+  00d4  IteratorClose        r2, 1
+  00d7  Throw                r0
+L3:
+  00d9  GetByIdShort         r0, r6, #c6, s5 "it"
+  00de  PutById              r0, r1, #c6, s4 "i"
+  00e4  GetByIdShort         r0, r6, #c6, s5 "it"
+  00e9  Mov                  r4, r0
+  00ec  IteratorBegin        r1, r4
+  00ef  LoadConstUndefined   r2
+  00f1  LoadConstUndefined   r3
+  00f3  IteratorNext         r5, r1, r4
+  00f7  Mov                  r7, r1
+  00fa  StrictEq             r7, r7, r11
+  00fe  Mov                  r2, r7
+  0101  JmpTrue              L4, r7
+  0104  Mov                  r3, r5
+T3:
+L4:
+  0107  Mov                  r5, r3
+  010a  PutById              r6, r5, #c7, s19 "p"
+T4:
+  0110  LoadConstUndefined   r3
+  0112  Mov                  r5, r2
+  0115  JmpTrue              L5, r5
+  0118  IteratorNext         r4, r1, r4
+  011c  Mov                  r5, r1
+  011f  StrictEq             r5, r5, r11
+  0123  Mov                  r2, r5
+  0126  JmpTrue              L5, r5
+  0129  Mov                  r3, r4
+T5:
+L5:
+  012c  PutById              r6, r3, #c8, s22 "q"
+T6:
+  0132  Mov                  r3, r2
+  0135  JmpTrue              L6, r3
+  0138  IteratorClose        r1, 0
+L6:
+  013b  TryGetById           r5, r6, #c7, s20 "print"
+  0141  GetByIdShort         r4, r6, #c9, s19 "p"
+  0146  GetByIdShort         r3, r6, #c10, s22 "q"
+  014b  Call3                r3, r5, r11, r4, r3
+  0151  TryGetById           r5, r6, #c11, s12 "Set"
+  0157  GetByIdShort         r3, r5, #c2, s21 "prototype"
+  015c  CreateThis           r4, r3, r5
+  0160  NewArrayWithBuffer   r16, 2, 2, lit@0x0000
+  0168  Mov                  r17, r4
+  016b  Construct            r3, r5, 2
+  016f  SelectObject         r3, r4, r3
+  0173  PutById              r6, r3, #c9, s17 "s"
+  0179  GetByIdShort         r3, r6, #c12, s17 "s"
+  017e  Mov                  r8, r3
+  0181  IteratorBegin        r4, r8
+  0184  LoadConstUndefined   r5
+  0186  LoadConstUndefined   r7
+  0188  IteratorNext         r9, r4, r8
+  018c  Mov                  r10, r4
+  018f  StrictEq             r10, r10, r11
+  0193  Mov                  r5, r10
+  0196  JmpTrue              L7, r10
+  0199  Mov                  r7, r9
+T7:
+L7:
+  019c  Mov                  r9, r7
+  019f  PutById              r6, r9, #c10, s18 "m"
+T8:
+  01a5  LoadConstUndefined   r7
+  01a7  Mov                  r9, r5
+  01aa  JmpTrue              L8, r9
+  01ad  IteratorNext         r8, r4, r8
+  01b1  Mov                  r9, r4
+  01b4  StrictEq             r9, r9, r11
+  01b8  Mov                  r5, r9
+  01bb  JmpTrue              L8, r9
+  01be  Mov                  r7, r8
+T9:
+L8:
+  01c1  PutById              r6, r7, #c11, s9 "n"
+T10:
+  01c7  Mov                  r7, r5
+  01ca  JmpTrue              L9, r7
+  01cd  IteratorClose        r4, 0
+L9:
+  01d0  TryGetById           r10, r6, #c7, s20 "print"
+  01d6  GetByIdShort         r16, r6, #c13, s18 "m"
+  01db  GetByIdShort         r15, r6, #c14, s9 "n"
+  01e0  GetByIdShort         r13, r6, #c15, s16 "calls"
+  01e5  LoadConstString      r14, s16 "calls"
+  01e9  LoadConstUndefined   r17
+  01eb  Call                 r6, r10, 5
+  01ef  Ret                  r6
+L10:
+  01f1  Catch                r3
+  01f3  Jmp                  L12
+L11:
+  01f5  Catch                r3
+  01f7  Jmp                  L12
+  01f9  Catch                r3
+L12:
+  01fb  JmpTrue              L13, r5
+  01fe  IteratorClose        r4, 1
+L13:
+  0201  Throw                r3
+L14:
+  0203  Catch                r0
+  0205  Jmp                  L16
+L15:
+  0207  Catch                r0
+  0209  Jmp                  L16
+  020b  Catch                r0
+L16:
+  020d  JmpTrue              L17, r2
+  0210  IteratorClose        r1, 1
+L17:
+  0213  Throw                r0
+
+function #1 ""  params=1 frame=1 env=0 flags=none  @0x000003f5 size=4
+  0000  LoadThisNS           r0
+  0002  Ret                  r0
+
+function #2 "next"  params=1 frame=4 env=0 flags=dbg  @0x000003f9 size=43
+  0000  LoadThisNS           r1
+  0002  NewObject            r0
+  0004  GetByIdShort         r2, r1, #c1, s4 "i"
+  0009  ToNumeric            r2, r2
+  000c  Inc                  r3, r2
+  000f  PutById              r1, r3, #c1, s4 "i"
+  0015  PutNewOwnByIdShort   r0, r2, s23 "value"
+  0019  GetByIdShort         r2, r1, #c1, s4 "i"
+  001e  LoadConstUInt8       r1, 3
+  0021  Greater              r1, r2, r1
+  0025  PutNewOwnByIdShort   r0, r1, s8 "done"
+  0029  Ret                  r0
+
+function #3 "return"  params=1 frame=11 env=0 flags=dbg  @0x00000424 size=23
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c1, s20 "print"
+  0008  LoadConstUndefined   r1
+  000a  LoadConstString      r0, s3 "return"
+  000e  Call2                r0, r2, r1, r0
+  0013  NewObject            r0
+  0015  Ret                  r0
+
+function #4 ""  params=1 frame=13 env=0 flags=dbg  @0x0000043b size=43
+  0000  LoadConstUndefined   r0
+  0002  GetGlobalObject      r1
+  0004  GetByIdShort         r2, r1, #c1, s16 "calls"
+  0009  Inc                  r2, r2
+  000c  PutById              r1, r2, #c1, s16 "calls"
+  0012  GetByIdShort         r3, r1, #c2, s7 "orig"
+  0017  GetByIdShort         r2, r3, #c3, s14 "apply"
+  001c  ReifyArguments       r0
+  001e  Mov                  r1, r0
+  0021  LoadThisNS           r0
+  0023  Call3                r0, r2, r3, r0, r1
+  0029  Ret                  r0
