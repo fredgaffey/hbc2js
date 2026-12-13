@@ -159,6 +159,16 @@ _e0_1 = r6;
 * `_eD_S` is written **exactly once** anywhere in the module body, nested
   frames included, so the slot can never come to hold anything else.
 
+"Written" means every write form the pass AST has: `init`, plain `X = ...`, a
+destructuring-pattern binding at any depth, and a for-in/for-of left side
+(stmt-shape design review 2026-12-13; units in
+`tests/gate/passes/super-call-slot-writes.test.ts`). Counting only `init` and
+plain assignment would let a pattern or loop-left re-write leave the slot
+looking once-written. hermesc cannot emit such a write from source -- the slot
+is the class's immutable inner binding and `[B] = ...` / `for (B of ...)` in the
+class body are compile errors -- so this is defence against hand-built or
+foreign bytecode, not an observed miscompile.
+
 Anything else is R-SC1. In particular a bare register name is never accepted:
 a Hermes register never crosses a frame boundary, so a constructor reading one
 free is not reading its own class.
