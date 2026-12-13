@@ -3359,7 +3359,7 @@ function parseTierFlag(argv: readonly string[], usage: string): ReadableTier {
 
 async function runRenderModuleCmd(argv: readonly string[]): Promise<void> {
   const usage = "render-module <input.hbc> --module N [--tier passes|jsx] [--names <overlay>] [--out <dir>] [--overwrite]";
-  if (argv.includes("--help")) {
+  if (argv.includes("--help") || argv.includes("-h")) {
     process.stdout.write(`Usage: hbc2js ${usage}\n`);
     process.exit(0);
   }
@@ -3381,7 +3381,7 @@ async function runRenderModuleCmd(argv: readonly string[]): Promise<void> {
 
 async function runRenderModulesCmd(argv: readonly string[]): Promise<void> {
   const usage = "render-modules <input.hbc> --only components|src [--limit N] [--tier passes|jsx] [--names <overlay>] [--out <dir>] [--overwrite]";
-  if (argv.includes("--help")) {
+  if (argv.includes("--help") || argv.includes("-h")) {
     process.stdout.write(`Usage: hbc2js ${usage}\n`);
     process.exit(0);
   }
@@ -3436,7 +3436,21 @@ Same-version VMs for the others: tools/build-hermes-vm.sh <version>.
 const HELP_COMMANDS: readonly string[] = [
   "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
   "check-bundle", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
+  "hbcproj", "name", "readability", "render", "render-module", "render-modules", "device", "ui-server",
 ];
+
+/** `--help` text for the subcommand groups whose own parser has no help flag. */
+const GROUP_HELP: Readonly<Record<string, string>> = {
+  hbcproj: "Usage: hbc2js hbcproj <export|rebuild|verify|status|diff|adopt|restore|install-hooks> [flags]\n(docs/specs/18-project-storage-integrity.md)",
+  name: "Usage: hbc2js name <set|get|revert|search|list|context|llm-fill> (--store <path> | --hbc <input.hbc>) [flags]\nDesign-D naming overlay (docs/RENAME.md)",
+  query: "Usage: hbc2js query <verb> --artifact <dir> [--hbc <input.hbc>] [--json] [--all] …",
+  project: "Usage: hbc2js project <verb> --artifact <dir> …\nThe project store: tags/comments/bookmarks/findings (docs/specs/11-project-store.md)",
+  secrets: "Usage: hbc2js secrets <scan|report|list|show|hosts|paths> --artifact <dir> …\nString-secrets indexer (docs/specs/12-string-secrets.md)",
+  gate: "Usage: hbc2js gate [options]\nRun the gate tier (spec 06 section 7)",
+  sweep: "Usage: hbc2js sweep [options]\nRun the sweep tier (spec 06 section 7)",
+  modules: "Usage: hbc2js modules <in.hbc> [--json] [--offset N] [--limit N]",
+  render: "Usage: hbc2js render --hbc <input.hbc> [--fn N] [--store <path>] [--out <file>]",
+};
 
 function runHelpCmd(argv: readonly string[]): number {
   const topic = argv.find((a) => !a.startsWith("-"));
@@ -3466,6 +3480,11 @@ function main(): void {
   const argv = process.argv.slice(2);
   if (argv[0] === "help") {
     process.exitCode = runHelpCmd(argv.slice(1));
+    return;
+  }
+  if (argv.length >= 2 && argv[1] === "-h") argv[1] = "--help";
+  if (argv[1] === "--help" && argv[0] !== undefined && Object.hasOwn(GROUP_HELP, argv[0])) {
+    process.stdout.write(`${GROUP_HELP[argv[0]]}\n`);
     return;
   }
   if (argv[0] === "setup-vm") {
