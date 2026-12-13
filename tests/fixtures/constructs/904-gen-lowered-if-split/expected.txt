@@ -1,0 +1,17 @@
+start 1
+pos got A
+branchy-pos next={"value":"pos","done":false} next={"value":"join:1","done":false} next={"value":"end:C","done":true} next={"done":true}
+start -1
+neg got B
+branchy-neg next={"value":"neg1","done":false} next={"value":"neg2","done":false} next={"value":"join:-1","done":false} next={"value":"end:C","done":true} next={"done":true}
+start -1
+branchy-throw next={"value":"neg1","done":false} next={"value":"neg2","done":false} throw!value:boom next={"done":true}
+start 2
+pos got A
+branchy-return next={"value":"pos","done":false} next={"value":"join:2","done":false} return={"value":"r","done":true} next={"done":true}
+forkEnd-t next={"value":1,"done":false} next={"value":"early","done":true} next={"done":true}
+forkEnd-f next={"value":2,"done":false} next={"value":"late:y","done":true} next={"done":true}
+inArm 6
+inArm-a next={"value":0,"done":false} next={"value":6,"done":false} next={"value":"z","done":true} next={"done":true}
+inArm 4
+inArm-b next={"value":0,"done":false} next={"value":4,"done":false} return={"value":"q","done":true}

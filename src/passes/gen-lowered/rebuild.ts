@@ -1,7 +1,8 @@
-// gen-lowered (docs/specs/passes/37-gen-lowered.md section 3.2): step 4 for
-// STRAIGHT-LINE lowered generators — no handler slot (no source `try` around
-// a yield), no fork in a resume arm, no back edge, no `yield*`. Pure: from
-// the step-1/2 ArmGraph to the statements of the `function*` body.
+// gen-lowered (docs/specs/passes/37-gen-lowered.md sections 3.2-3.3): step 4
+// for lowered generators with no handler slot (no source `try` around a
+// yield) and no `yield*`: straight-line arms (3.2), arms that fork on a source
+// `if` (3.3 (a)), user throws on the .next() path (3.3 (b)) and back edges
+// (3.3 (c)). Pure: from the step-1/2 ArmGraph to the `function*` body.
 //
 // Each arm's next-path trace (plus the dispatch prologue `pre`) is split
 // into protocol and user statements by a forward copy propagation:
@@ -67,23 +68,6 @@ function exprSome(e: Expr, f: (e: Expr) => boolean): boolean {
   return f(e) || exprChildren(e).some((c) => exprSome(c, f));
 }
 
-/** `n` is read in `rest` (or the exit) before a plain redefinition. */
-function liveIn(rest: readonly Stmt[], exit: Expr | null, n: string): boolean {
-  for (const s of rest) {
-    if (readsName(s, n)) {
-      const t = target(s);
-      if (!(t && t.name === n && !readsName(t.value, n))) return true;
-      return false;
-    }
-  }
-  return exit !== null && readsName(exit, n);
-}
-
-interface Cleaned {
-  readonly stmts: Stmt[];
-  readonly exit: Expr | null;
-}
-
 class Ctx {
   readonly roles: ReadonlySet<string>;
   readonly locals: ReadonlySet<string>;
@@ -111,15 +95,101 @@ const pure = (e: Expr): boolean => e.k === "lit" || e.k === "ident";
 const effectFree = (e: Expr): boolean =>
   pure(e) || (e.k === "object" && e.props.every((p) => !("k" in p) && !p.computed && effectFree(p.value)));
 
-/** Split one path into its kept user statements and its substituted exit
- *  operand (section 3.2 (a)). */
-function clean(p: ArmPath, cx: Ctx): Cleaned {
-  const all = [...p.pre, ...p.trace];
-  const ex = p.exit;
-  const exitExpr = ex.k === "suspend" || ex.k === "complete" ? ex.value : ex.k === "throw" ? ex.arg : null;
-  const map = new Map<string, Expr>();
-  if (cx.actionParam) map.set(cx.actionParam, id(ACTION));
-  if (cx.valueParam) map.set(cx.valueParam, id(SENT));
+/** One arm's next paths as a decision tree (section 3.3 (a)). The paths
+ *  share their full traces (`pre` then `trace`, the same statement objects)
+ *  up to the position `at` of their first differing condition; a node holds
+ *  the statements from its own start to that fork (or to the exit). */
+interface RawNode {
+  readonly at: number;
+  readonly stmts: readonly Stmt[];
+  readonly fork: { readonly test: Expr; readonly yes: RawNode; readonly no: RawNode } | null;
+  readonly path: ArmPath | null;
+  readonly exitExpr: Expr | null;
+}
+
+const fullOf = (p: ArmPath): readonly Stmt[] => [...p.pre, ...p.trace];
+
+function rawTree(paths: readonly ArmPath[], d: number, from: number, userThrow: boolean, cx: Ctx): RawNode {
+  const p0 = paths[0]!;
+  const f0 = fullOf(p0);
+  if (paths.length === 1 && p0.conds.length === d) {
+    const ex = p0.exit;
+    let end = f0.length;
+    let exitExpr: Expr | null = ex.k === "suspend" || ex.k === "complete" ? ex.value : ex.k === "throw" ? ex.arg : null;
+    if (ex.k === "throw" && userThrow) {
+      // Section 3.3 (b): the thrown value is the operand of the FIRST throw
+      // (the emitted catch/landing rethrows it). Everything the path ran
+      // after that throw is the landing: register copies only (plus the
+      // untraced `__exc` and role-slot writes), so it is dropped whole.
+      if (!ex.origin || ex.origin.at < from) refuse("protocol-shape", "a thrown value whose first throw is not on the path");
+      end = ex.origin!.at;
+      exitExpr = ex.origin!.arg;
+      for (const s of f0.slice(end)) {
+        const t = target(s);
+        if (!t || !cx.isReg(t.name) || !pure(t.value)) refuse("protocol-shape", "a non-copy statement between a user throw and the landing's rethrow");
+      }
+    }
+    return { at: from, stmts: f0.slice(from, end), fork: null, path: p0, exitExpr };
+  }
+  const c0 = p0.conds[d];
+  if (!c0) return refuse("not-straight-line", "two paths of one arm with the same conditions");
+  if (c0.multi) refuse("not-straight-line", "a switch fork in a resume arm");
+  for (const p of paths) {
+    const c = p.conds[d];
+    if (!c || c.test !== c0.test || c.at !== c0.at || c.multi) refuse("not-straight-line", "the paths of an arm fork at different points");
+    const f = fullOf(p);
+    for (let i = from; i < c0.at; i++) if (f[i] !== f0[i]) refuse("protocol-shape", "two paths differ before their fork");
+  }
+  const yes = paths.filter((p) => p.conds[d]!.taken);
+  const no = paths.filter((p) => !p.conds[d]!.taken);
+  if (yes.length === 0 || no.length === 0) refuse("protocol-shape", "a recorded fork with one side");
+  return {
+    at: from,
+    stmts: f0.slice(from, c0.at),
+    fork: { test: c0.test, yes: rawTree(yes, d + 1, c0.at, userThrow, cx), no: rawTree(no, d + 1, c0.at, userThrow, cx) },
+    path: null,
+    exitExpr: null,
+  };
+}
+
+/** `n` read in `rest` before a plain redefinition: true/false, or null when
+ *  `rest` neither reads nor redefines it. */
+function liveList(rest: readonly Stmt[], n: string): boolean | null {
+  for (const s of rest) {
+    if (readsName(s, n)) {
+      const t = target(s);
+      return !(t && t.name === n && !readsName(t.value, n));
+    }
+  }
+  return null;
+}
+
+interface CNode {
+  stmts: Stmt[];
+  readonly fork: { readonly test: Expr; readonly yes: CNode; readonly no: CNode } | null;
+  exit: Expr | null;
+  readonly path: ArmPath | null;
+}
+
+/** Liveness over a tree (raw or cleaned): read on ANY continuation. */
+function liveTree(n: { stmts: readonly Stmt[]; fork: { test: Expr; yes: unknown; no: unknown } | null; exit?: Expr | null; exitExpr?: Expr | null }, from: number, name: string): boolean {
+  const r = liveList(n.stmts.slice(from), name);
+  if (r !== null) return r;
+  if (n.fork) return readsName(n.fork.test, name) || liveTree(n.fork.yes as typeof n, 0, name) || liveTree(n.fork.no as typeof n, 0, name);
+  const e = n.exit !== undefined ? n.exit : n.exitExpr;
+  return e != null && readsName(e, name);
+}
+
+/** Split one arm tree into kept user statements and substituted exits
+ *  (section 3.2 (a), per tree: the copy map flows from a node into both
+ *  children, liveness is the union over the continuations). */
+function cleanTree(raw: RawNode, cx: Ctx, preLen: number, map0?: Map<string, Expr>): CNode {
+  const map = map0 ?? new Map<string, Expr>();
+  if (!map0) {
+    if (cx.actionParam) map.set(cx.actionParam, id(ACTION));
+    if (cx.valueParam) map.set(cx.valueParam, id(SENT));
+  }
+  const all = raw.stmts;
   const out: Stmt[] = [];
   const subst = (e: Expr): Expr => {
     if (e.k === "ident") return map.get(e.name) ?? e;
@@ -129,7 +199,7 @@ function clean(p: ArmPath, cx: Ctx): Cleaned {
     }
     return mapExprChildren(e, subst);
   };
-  const liveAfter = (n: string, i: number): boolean => liveIn(all.slice(i + 1), exitExpr, n);
+  const liveAfter = (n: string, i: number): boolean => liveTree(raw, i + 1, n);
   const invalidate = (i: number, hit: (e: Expr) => boolean): void => {
     for (const [n, e] of [...map]) {
       if (!hit(e)) continue;
@@ -138,11 +208,12 @@ function clean(p: ArmPath, cx: Ctx): Cleaned {
     }
   };
   const nonLocal = (e: Expr): boolean => exprSome(e, (x) => x.k === "ident" && x.name !== SENT && x.name !== ACTION && !cx.isReg(x.name));
-  const writesRegInside = (e: Expr): boolean => exprSome(e, (x) => (x.k === "assign" && x.target.k === "ident" && cx.isReg(x.target.name)));
+  const writesRegInside = (e: Expr): boolean => exprSome(e, (x) => x.k === "assign" && x.target.k === "ident" && cx.isReg(x.target.name));
   all.forEach((s, i) => {
     const t = target(s);
-    if (t && i < p.pre.length && !(cx.isReg(t.name) && pure(subst(t.value)))) refuse("protocol-shape", "a non-copy statement before the dispatch");
-    if (i < p.pre.length && !t) refuse("protocol-shape", "a non-copy statement before the dispatch");
+    const inPre = raw.at + i < preLen;
+    if (t && inPre && !(cx.isReg(t.name) && pure(subst(t.value)))) refuse("protocol-shape", "a non-copy statement before the dispatch");
+    if (inPre && !t) refuse("protocol-shape", "a non-copy statement before the dispatch");
     if (t) {
       const v = subst(t.value);
       if (writesRegInside(t.value)) refuse("not-straight-line", "a register written inside an expression");
@@ -174,30 +245,75 @@ function clean(p: ArmPath, cx: Ctx): Cleaned {
     }
     out.push(s);
   });
-  let exit = exitExpr === null ? null : subst(exitExpr);
-  // Dead effect-free register writes (the result objects) go.
-  for (let i = out.length - 1; i >= 0; i--) {
-    const t = target(out[i]!);
-    if (t && cx.isReg(t.name) && effectFree(t.value) && !liveIn(out.slice(i + 1), exit, t.name)) out.splice(i, 1);
+  if (raw.fork) {
+    // The fork's test runs after the node's statements: substituted like an
+    // expression statement (its reads see the operands; an impure test
+    // first materialises what it could change).
+    if (writesRegInside(raw.fork.test)) refuse("not-straight-line", "a register written inside a fork test");
+    const test = subst(raw.fork.test);
+    if (!effectFree(test)) invalidate(all.length - 1, nonLocal);
+    return {
+      stmts: out,
+      fork: { test, yes: cleanTree(raw.fork.yes, cx, preLen, new Map(map)), no: cleanTree(raw.fork.no, cx, preLen, new Map(map)) },
+      exit: null,
+      path: null,
+    };
   }
-  // Fold a register computed by the last kept statement into the exit.
-  const last = out[out.length - 1];
+  return { stmts: out, fork: null, exit: raw.exitExpr === null ? null : subst(raw.exitExpr), path: raw.path };
+}
+
+/** Dead effect-free register writes (the result objects) go; a register
+ *  computed by a leaf's last kept statement folds into its exit. */
+function tidy(n: CNode, cx: Ctx): void {
+  if (n.fork) {
+    tidy(n.fork.yes, cx);
+    tidy(n.fork.no, cx);
+  }
+  for (let i = n.stmts.length - 1; i >= 0; i--) {
+    const t = target(n.stmts[i]!);
+    if (t && cx.isReg(t.name) && !liveTree(n, i + 1, t.name)) {
+      // A dead register write: dropped when effect-free, else its value is
+      // kept as an expression statement (`r = print(x)` -> `print(x)`).
+      if (effectFree(t.value)) n.stmts.splice(i, 1);
+      else n.stmts[i] = { k: "expr", expr: t.value };
+    }
+  }
+  if (n.fork) return;
+  const last = n.stmts[n.stmts.length - 1];
   const lt = last ? target(last) : null;
-  if (exit?.k === "ident" && lt && lt.name === exit.name && cx.isReg(lt.name)) {
-    out.pop();
-    exit = lt.value;
+  if (n.exit?.k === "ident" && lt && lt.name === n.exit.name && cx.isReg(lt.name)) {
+    n.stmts.pop();
+    n.exit = lt.value;
   }
-  for (const x of [...out, ...(exit ? [{ k: "expr", expr: exit } as Stmt] : [])]) {
+}
+
+function checkUser(n: CNode, cx: Ctx): void {
+  const xs: Stmt[] = [...n.stmts];
+  if (n.exit) xs.push({ k: "expr", expr: n.exit });
+  if (n.fork) xs.push({ k: "expr", expr: n.fork.test });
+  for (const x of xs) {
     if (readsName(x, ACTION)) refuse("protocol-shape", "the action read by user code");
     for (const r of cx.roles) if (readsName(x, r)) refuse("role-slot-escape", `${r} read by user code`);
     if (x.k === "expr" && exprSome(x.expr, (e) => e.k === "this" || e.k === "argumentsObject")) refuse("frame-escape", "this/arguments of the body frame read by user code");
   }
-  return { stmts: out, exit };
+  if (n.fork) {
+    checkUser(n.fork.yes, cx);
+    checkUser(n.fork.no, cx);
+  }
 }
 
-/** Step 4 (section 3.2) for straight-line generators: the `function*` body,
- *  or a refusal (the section 1 floor stays). */
-export function rebuildStraightLine(g: ArmGraph): Stmt[] | GenRefusal {
+function cleanPaths(paths: readonly ArmPath[], cx: Ctx, userThrow: boolean): CNode {
+  const preLen = paths[0]!.pre.length;
+  if (paths.some((p) => p.pre.length !== preLen)) refuse("protocol-shape", "paths of one arm with different dispatch prologues");
+  const t = cleanTree(rawTree(paths, 0, 0, userThrow, cx), cx, preLen);
+  tidy(t, cx);
+  checkUser(t, cx);
+  return t;
+}
+
+/** Step 4 (sections 3.2-3.3): the `function*` body, or a refusal (the
+ *  section 1 floor stays). */
+export function rebuildLowered(g: ArmGraph): Stmt[] | GenRefusal {
   try {
     return rebuild(g);
   } catch (e) {
@@ -205,64 +321,224 @@ export function rebuildStraightLine(g: ArmGraph): Stmt[] | GenRefusal {
     throw e;
   }
 }
+/** The section 3.2 entry point, kept: it now covers section 3.3 too. */
+export const rebuildStraightLine = rebuildLowered;
+
+/** Where a transfer to a state already being emitted goes (section 3.3):
+ *  `continue` to a loop header, `break` to a loop's exit state, or `fall`
+ *  off a fork tree to the join state emitted right after it. Each carries
+ *  the temp holding the pending yield operand. `depth` is the loop nesting
+ *  the stop belongs to; `label` is used only from deeper loops. */
+interface Stop {
+  readonly kind: "continue" | "break" | "fall";
+  readonly label: string;
+  readonly temp: string;
+  readonly depth: number;
+  used: boolean;
+}
+interface ECtx {
+  readonly stops: ReadonlyMap<number, Stop>;
+  readonly depth: number;
+}
 
 function rebuild(g: ArmGraph): Stmt[] {
   if (g.slots.handler !== null || g.slots.thrown !== null) refuse("not-straight-line", "a handler slot: a source try around a yield (step 3)");
   const cx = new Ctx(g);
-  // Back edges first (section 3.2 (d)): any cycle along suspension edges.
-  const color = new Map<number, 1 | 2>();
-  const dfs = (k: number): void => {
-    color.set(k, 1);
-    for (const p of g.arms.get(k)?.paths.next ?? []) {
-      if (p.exit.k !== "suspend") continue;
-      const c = color.get(p.exit.to);
-      if (c === 1) refuse("loop-shape", `back edge ${k} -> ${p.exit.to}`);
-      if (c === undefined) dfs(p.exit.to);
-    }
-    color.set(k, 2);
-  };
-  dfs(0);
-  const out: Stmt[] = [];
-  const sentNames: string[] = [];
-  let pendingYield: Expr | null = null;
-  let k: number | null = 0;
-  while (k !== null) {
+  const arms = new Map<number, CNode>();
+  const succ = new Map<number, number[]>();
+  // Clean every reachable arm once, checking its S5 branches (C2).
+  const todo = [0];
+  while (todo.length > 0) {
+    const k = todo.pop()!;
+    if (arms.has(k)) continue;
     const arm = g.arms.get(k);
     if (!arm) return refuse("protocol-shape", `no arm ${k}`);
     if (!arm.prologue) refuse("not-straight-line", `state ${k} is a handler state`);
     checkPrologue(arm.paths.throw, arm.paths.return, k, cx);
-    if (arm.paths.next.length !== 1) refuse("not-straight-line", `state ${k} forks (${arm.paths.next.length} paths)`);
-    const path = arm.paths.next[0]!;
-    const c = clean(path, cx);
-    let stmts = c.stmts;
-    const uses = countName(stmts, SENT) + (c.exit ? countName(c.exit, SENT) : 0);
-    if (pendingYield === null) {
+    for (const p of arm.paths.next) if (p.exit.k === "redispatch") refuse("not-straight-line", `state ${k}: next path re-dispatches`);
+    const t = cleanPaths(arm.paths.next, cx, true);
+    arms.set(k, t);
+    const ts = [...new Set(arm.paths.next.flatMap((p) => (p.exit.k === "suspend" ? [p.exit.to] : [])))];
+    succ.set(k, ts);
+    todo.push(...ts);
+  }
+  /** States reachable from `from` (inclusive) without entering `avoid`. */
+  const reach = (from: readonly number[], avoid: ReadonlyMap<number, unknown>): Set<number> => {
+    const seen = new Set<number>();
+    const st = from.filter((x) => !avoid.has(x));
+    while (st.length > 0) {
+      const x = st.pop()!;
+      if (seen.has(x)) continue;
+      seen.add(x);
+      for (const y of succ.get(x) ?? []) if (!avoid.has(y)) st.push(y);
+    }
+    return seen;
+  };
+  /** The join of several continuations: the first state (breadth-first
+   *  from the first target) every target reaches. null: they never meet
+   *  (each continuation then ends on its own, or is emitted twice). */
+  const joinOf = (targets: readonly number[], avoid: ReadonlyMap<number, unknown>): number | null => {
+    const sets = targets.map((t) => reach([t], avoid));
+    const q = [targets[0]!];
+    const seen = new Set<number>();
+    while (q.length > 0) {
+      const x = q.shift()!;
+      if (seen.has(x) || avoid.has(x)) continue;
+      seen.add(x);
+      if (sets.every((s) => s.has(x))) return x;
+      q.push(...(succ.get(x) ?? []));
+    }
+    return null;
+  };
+  const leaves = (n: CNode): CNode[] => (n.fork ? [...leaves(n.fork.yes), ...leaves(n.fork.no)] : [n]);
+
+  const declared = new Set<string>();
+  const temps = new Map<string, Stmt[]>();
+  let budget = 8 * arms.size + 16;
+  let labels = 0;
+
+  const transfer = (j: number, value: Expr, e: ECtx): Stmt[] => {
+    const stop = e.stops.get(j);
+    if (!stop) return emitState(j, value, e);
+    const a = assign(stop.temp, value);
+    temps.get(stop.temp)!.push(a);
+    if (stop.kind === "fall" && stop.depth === e.depth) return [a];
+    const deeper = stop.depth !== e.depth;
+    if (deeper) stop.used = true;
+    const label = deeper ? stop.label : null;
+    return [a, stop.kind === "continue" ? { k: "continue", label } : { k: "break", label }];
+  };
+  const newTemp = (name: string): string => {
+    let t = name;
+    for (let n = 2; temps.has(t); n++) t = `${name}_${n}`;
+    temps.set(t, []);
+    declared.add(t);
+    return t;
+  };
+
+  const emitState = (k: number, pending: Expr | null, e: ECtx): Stmt[] => {
+    if (--budget < 0) refuse("path-limit", "the rebuilt body duplicates too many arms");
+    // Section 3.3 (c): a header is a state that reaches itself along
+    // suspension edges without passing a stop.
+    const isHeader = reach(succ.get(k) ?? [], e.stops).has(k);
+    if (!isHeader) return emitArm(k, pending, e);
+    if (pending === null) return refuse("loop-shape", "a back edge to the start state");
+    const loopStates = new Set([...reach(succ.get(k) ?? [], e.stops)].filter((s) => s === k || reach(succ.get(s) ?? [], e.stops).has(k)));
+    loopStates.add(k);
+    const exits = [...new Set([...loopStates].flatMap((s) => succ.get(s) ?? []))].filter((t) => !loopStates.has(t) && !e.stops.has(t));
+    const label = `S${k}_${labels++}`;
+    const head: Stop = { kind: "continue", label, temp: newTemp(`__y${k}`), depth: e.depth + 1, used: false };
+    const stops = new Map(e.stops);
+    stops.set(k, head);
+    // The loop's exit state: the join of its exits. Other exits are emitted
+    // inline inside the loop body (they end, or break to the exit state).
+    const exitState = exits.length === 0 ? null : joinOf(exits, stops);
+    let brk: Stop | null = null;
+    if (exitState !== null) {
+      brk = { kind: "break", label, temp: newTemp(`__y${exitState}`), depth: e.depth + 1, used: false };
+      stops.set(exitState, brk);
+    }
+    const first = assign(head.temp, pending);
+    temps.get(head.temp)!.push(first);
+    const body = emitArm(k, id(head.temp), { stops, depth: e.depth + 1 });
+    const out: Stmt[] = [first, { k: "while", label: head.used || brk?.used ? label : null, body }];
+    if (exitState !== null) out.push(...emitState(exitState, id(brk!.temp), e));
+    return out;
+  };
+
+  const emitArm = (k: number, pending: Expr | null, e: ECtx): Stmt[] => {
+    const tree = arms.get(k)!;
+    // Section 3.3 (a): leaves suspending to several (non-stop) states, or
+    // several leaves to one state, rejoin at their join state.
+    const ls = leaves(tree);
+    const targets = ls.flatMap((l) => (l.path!.exit.k === "suspend" && !e.stops.has(l.path!.exit.to) ? [l.path!.exit.to] : []));
+    const join = targets.length >= 2 ? joinOf([...new Set(targets)], e.stops) : null;
+    let inner = e;
+    let fall: Stop | null = null;
+    if (join !== null) {
+      fall = { kind: "fall", label: `J${join}_${labels++}`, temp: newTemp(`__y${join}`), depth: e.depth, used: false };
+      const stops = new Map(e.stops);
+      stops.set(join, fall);
+      inner = { stops, depth: e.depth };
+    }
+    // The sent value: bound by the yield that resumes this arm.
+    const uses = countName(tree, SENT);
+    let sentName: string | null = null;
+    const prefix: Stmt[] = [];
+    let firstDropped = false;
+    if (pending === null) {
       if (uses > 0) refuse("protocol-shape", "the start arm reads the sent value");
     } else {
-      const y: Expr = { k: "yield", arg: pendingYield, delegate: false };
-      const first = stmts[0] ? target(stmts[0]) : null;
-      if (uses === 0) stmts = [{ k: "expr", expr: y }, ...stmts];
-      else if (uses === 1 && first && first.value.k === "ident" && first.value.name === SENT) stmts = [assign(first.name, y), ...stmts.slice(1)];
-      else {
-        const name = `__sent${k}`;
-        sentNames.push(name);
-        stmts = [assign(name, y), ...stmts];
+      const y: Expr = { k: "yield", arg: pending, delegate: false };
+      const first = tree.stmts[0] ? target(tree.stmts[0]) : null;
+      if (uses === 0) prefix.push({ k: "expr", expr: y });
+      else if (uses === 1 && first && first.value.k === "ident" && first.value.name === SENT) {
+        prefix.push(assign(first.name, y));
+        firstDropped = true;
+      } else {
+        sentName = `__sent${k}`;
+        declared.add(sentName);
+        prefix.push(assign(sentName, y));
       }
     }
-    const fill = (x: Expr): Expr => (x.k === "ident" && x.name === SENT ? id(sentNames[sentNames.length - 1]!) : mapExprChildren(x, fill));
-    const fillS = (s: Stmt): Stmt => (s.k === "expr" ? { ...s, expr: fill(s.expr) } : s);
-    out.push(...stmts.map(fillS));
-    const ex = path.exit;
-    const exitExpr = c.exit === null ? null : fill(c.exit);
-    if (ex.k === "suspend") {
-      pendingYield = exitExpr!;
-      k = ex.to;
-    } else if (ex.k === "complete") {
-      out.push({ k: "return", arg: exitExpr!.k === "lit" && exitExpr!.text === "undefined" ? null : exitExpr });
-      k = null;
-    } else refuse("not-straight-line", `state ${k}: next path ends in ${ex.k}`);
+    const fill = (x: Expr): Expr => (x.k === "ident" && x.name === SENT ? id(sentName!) : mapExprChildren(x, fill));
+    const fillS = (s: Stmt): Stmt => (sentName === null ? s : s.k === "expr" ? { ...s, expr: fill(s.expr) } : s);
+    const emitNode = (n: CNode, top: boolean): Stmt[] => {
+      const out = (top && firstDropped ? n.stmts.slice(1) : n.stmts).map(fillS);
+      if (n.fork) {
+        const then = emitNode(n.fork.yes, false);
+        const els = emitNode(n.fork.no, false);
+        // A fork inside one arm that rejoins inside it (a source `?:` or
+        // if/else with no yield) comes back as two copies of the rest of the
+        // arm: hoist the structurally equal tail after the `if` (the same
+        // text runs, in the same order, on both sides).
+        let m = 0;
+        while (m < then.length && m < els.length && JSON.stringify(then[then.length - 1 - m]) === JSON.stringify(els[els.length - 1 - m])) m++;
+        const test = sentName === null ? n.fork.test : fill(n.fork.test);
+        out.push({ k: "if", test, then: then.slice(0, then.length - m), else: els.slice(0, els.length - m) }, ...then.slice(then.length - m));
+        return out;
+      }
+      const ex = n.path!.exit;
+      const v = n.exit === null ? null : sentName === null ? n.exit : fill(n.exit);
+      if (ex.k === "suspend") out.push(...transfer(ex.to, v!, inner));
+      else if (ex.k === "complete") out.push({ k: "return", arg: v!.k === "lit" && v!.text === "undefined" ? null : v });
+      else if (ex.k === "throw") out.push({ k: "throw", arg: v! });
+      else refuse("not-straight-line", `state ${k}: next path ends in ${ex.k}`);
+      return out;
+    };
+    let body = [...prefix, ...emitNode(tree, true)];
+    if (fall !== null) {
+      if (fall.used) body = [{ k: "labeled", label: fall.label, body }];
+      body.push(...emitState(join!, id(fall.temp), e));
+    }
+    return body;
+  };
+
+  let out = emitState(0, null, { stops: new Map(), depth: 0 });
+  // A temp whose every assignment is the same operand is that operand: each
+  // assignment is followed by its yield with nothing evaluated in between
+  // (a continue/break/fall lands on the yield), so the yield reads it there.
+  const drop = new Set<Stmt>();
+  const inline = new Map<string, Expr>();
+  for (const [t, as] of temps) {
+    const vals = as.map((a) => JSON.stringify(target(a)!.value));
+    if (vals.length > 0 && vals.every((v) => v === vals[0])) {
+      as.forEach((a) => drop.add(a));
+      inline.set(t, target(as[0]!)!.value);
+      declared.delete(t);
+    }
   }
-  const regs = new Set<string>(sentNames);
+  const sub = (x: Expr): Expr => (x.k === "ident" && inline.has(x.name) ? inline.get(x.name)! : mapExprChildren(x, sub));
+  const mapS = (list: readonly Stmt[]): Stmt[] =>
+    list.filter((s) => !drop.has(s)).map((s): Stmt => {
+      if (s.k === "expr") return { ...s, expr: sub(s.expr) };
+      if (s.k === "if") return { ...s, then: mapS(s.then), else: mapS(s.else) };
+      if (s.k === "while") return { ...s, body: mapS(s.body) };
+      if (s.k === "labeled") return { ...s, body: mapS(s.body) };
+      return s;
+    });
+  out = mapS(out);
+  const regs = new Set<string>(declared);
   deepSome(out, (e) => {
     if (e.k === "ident" && cx.isReg(e.name)) regs.add(e.name);
     return false;
@@ -275,8 +551,8 @@ function rebuild(g: ArmGraph): Stmt[] {
 function checkPrologue(th: readonly ArmPath[], ret: readonly ArmPath[], k: number, cx: Ctx): void {
   if (th.length !== 1 || ret.length !== 1) refuse("protocol-shape", `state ${k}: S5 branches fork`);
   const t = th[0]!;
-  if (t.exit.k !== "throw" || !t.exit.sent || clean(t, cx).stmts.length > 0) refuse("protocol-shape", `state ${k}: S5 throw branch is not exactly a throw of the sent value`);
+  if (t.exit.k !== "throw" || !t.exit.sent || cleanPaths([t], cx, false).stmts.length > 0) refuse("protocol-shape", `state ${k}: S5 throw branch is not exactly a throw of the sent value`);
   const r = ret[0]!;
-  const rc = r.exit.k === "complete" ? clean(r, cx) : null;
+  const rc = r.exit.k === "complete" ? cleanPaths([r], cx, false) : null;
   if (!rc || rc.stmts.length > 0 || rc.exit?.k !== "ident" || rc.exit.name !== SENT) refuse("protocol-shape", `state ${k}: S5 return branch is not exactly a return of the sent value`);
 }

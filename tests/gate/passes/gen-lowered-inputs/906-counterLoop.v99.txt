@@ -1,0 +1,178 @@
+function* counterLoop(_e1_0) {
+  // fn#1 "counterLoop"
+  let _e1_1, _e1_2, _e1_3, _e5_0, _e5_1, _e5_2, _e5_3;
+  function counterLoop(a1) {
+    // fn#7 "counterLoop"
+    let r5, obj, r7, r8, r9, r10;
+    let __exc;
+    let __pc = -1;
+    let r0 = _e1_3;
+    let r2 = r0;
+    let r4 = 2;
+    if (r0 === r4) {
+      r0 = 3;
+      r2 = r0;
+      _e1_3 = r0;
+      r0 = __hbc_b_throwTypeError("Generator functions may not be called on executing generators");
+      throw new Error("hbc2js: unreachable");
+    }
+    r0 = arguments[1];
+    let r3 = a1;
+    let r6 = 3;
+    if (r2 === r6) {
+      r5 = 1;
+      if (r3 === r5) {
+        throw r0;
+      }
+      if (r3 === r4) {
+        r3 = {value: r0, done: true};
+        return r3;
+      }
+      r3 = {value: undefined, done: true};
+      return r3;
+    }
+    L0: {
+      try {
+        try {
+          L1: {
+            __pc = 2;
+            r2 = r4;
+            _e1_3 = r4;
+            r5 = _e1_2;
+            r8 = 0;
+            if (r8 === r5) {
+              __pc = 12;
+              r5 = 1;
+              if (r3 === r5) {
+                try {
+                  __pc = 21;
+                  r2 = r6;
+                  _e1_3 = r6;
+                  throw r0;
+                } catch (_exc4) {
+                  __exc = _exc4;
+                  break L0;
+                }
+              } else {
+                __pc = 13;
+                if (r3 === r4) {
+                  try {
+                    __pc = 19;
+                    r2 = r6;
+                    _e1_3 = r6;
+                  } catch (_exc3) {
+                    __exc = _exc3;
+                    break L0;
+                  }
+                  __pc = 20;
+                  r5 = {value: r0, done: true};
+                  return r5;
+                } else {
+                  __pc = 14;
+                  r5 = undefined;
+                  _e1_1 = r5;
+                  r7 = _e1_0;
+                  _e5_0 = r7;
+                  r9 = "";
+                  _e5_1 = r9;
+                  _e5_2 = r8;
+                  r5 = _e5_2;
+                  if (r5 < r7) {
+                    break L1;
+                  }
+                }
+              }
+            } else {
+              __pc = 3;
+              r9 = 1;
+              if (r3 === r9) {
+                __pc = 11;
+                r2 = r6;
+                _e1_3 = r6;
+                throw r0;
+              }
+              __pc = 4;
+              if (r3 === r4) {
+                __pc = 9;
+                r2 = r6;
+                _e1_3 = r6;
+                __pc = 10;
+                r5 = {value: r0, done: true};
+                return r5;
+              }
+              L3: {
+                __pc = 5;
+                r7 = _e1_1;
+                _e5_3 = r0;
+                r10 = _e5_1;
+                r5 = ".";
+                if (_e5_3 === undefined) {
+                  break L3;
+                }
+                __pc = 6;
+                r5 = _e5_3;
+                break L3;
+              }
+              __pc = 7;
+              r5 = r10 + r5;
+              _e5_1 = r5;
+              r5 = _e1_1;
+              r7 = _e5_2;
+              r7 = r7 + r9;
+              _e5_2 = r7;
+              r7 = _e5_2;
+              r5 = _e5_0;
+              if (r7 < r5) {
+                break L1;
+              }
+              __pc = 8;
+            }
+            __pc = 15;
+            r5 = _e1_1;
+            r7 = _e5_1;
+            r2 = r6;
+            _e1_3 = r6;
+            __pc = 16;
+            r5 = {value: r7, done: true};
+            return r5;
+          }
+        } catch (_exc1) {
+          if (!(__pc >= 11 && __pc <= 15)) {
+            throw _exc1;
+          }
+          __exc = _exc1;
+          break L0;
+        }
+      } catch (_exc0) {
+        if (!(__pc >= 2 && __pc <= 9)) {
+          throw _exc0;
+        }
+        __exc = _exc0;
+        break L0;
+      }
+      try {
+        r5 = _e1_1;
+        r7 = undefined;
+        _e5_3 = r7;
+        r7 = _e5_2;
+        r5 = 1;
+        _e1_2 = r5;
+        r2 = r5;
+        _e1_3 = r5;
+      } catch (_exc2) {
+        __exc = _exc2;
+        break L0;
+      }
+      obj = {value: r7, done: false};
+      return obj;
+    }
+    let r5_3 = __exc;
+    let r2_2 = r6;
+    _e1_3 = r6;
+    throw r5_3;
+  }
+  let r0 = 0;
+  _e1_2 = r0;
+  _e1_3 = r0;
+  return yield* __hbc_makeGeneratorLowered(counterLoop);
+}

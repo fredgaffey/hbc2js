@@ -26,11 +26,12 @@ const graph = (s: Stmt): ArmGraph => {
   if (isRefusal(g)) assert.fail(`analyse refused ${g.refused}: ${g.detail}`);
   return g;
 };
-const fixture = (file: string): string => {
+const fixtureOf = (num: string, file: string): string => {
   const dir = join(repoRoot(), "tests", "fixtures", "constructs");
-  const d = readdirSync(dir).find((n) => n.startsWith("900"))!;
+  const d = readdirSync(dir).find((n) => n.startsWith(`${num}-`))!;
   return readFileSync(join(dir, d, file), "utf8");
 };
+const fixture = (file: string): string => fixtureOf("900", file);
 
 /** The rebuilt function*: the stub's parameters, its non-role slots as
  *  locals, then the rebuilt body. */
@@ -68,9 +69,17 @@ test("gen-lowered rebuild: 900 steps — the rebuilt function* reproduces the fi
   assert.deepEqual(out, expected);
 });
 
-test("gen-lowered rebuild: 903 counterLoop — the loop's back edge 1 -> 1 is refused in this step (R-GL8 loop-shape)", () => {
-  const r = rebuildStraightLine(graph(input("903-counterLoop")));
-  assert.ok(isRefusal(r) && r.refused === "loop-shape", JSON.stringify(r).slice(0, 200));
+test("gen-lowered rebuild: 903 counterLoop — the back edge 1 -> 1 (refused by the straight-line step, R-GL8) is rebuilt as a loop and reproduces 903's last line under node:vm", () => {
+  const stub = input("903-counterLoop");
+  const g = graph(stub);
+  const r = rebuildStraightLine(g);
+  if (isRefusal(r)) assert.fail(`refused ${r.refused}: ${r.detail}`);
+  assert.match(printProgram(r), /for \(;;\)|while \(true\)/);
+  const src = fixtureOf("903", "source.js");
+  const driver = src.slice(src.indexOf("const cl = counterLoop(3);"));
+  const out: string[] = [];
+  vm.runInContext(rebuiltSource(stub, g, r) + driver, vm.createContext({ print: (...a: unknown[]) => out.push(a.map(String).join(" ")) }));
+  assert.deepEqual(out, fixtureOf("903", "expected.txt").trimEnd().split("\n").slice(-1));
 });
 
 test("gen-lowered rebuild: 901 g / override — a handler slot (source try around a yield) is not straight-line", () => {
@@ -78,4 +87,55 @@ test("gen-lowered rebuild: 901 g / override — a handler slot (source try aroun
     const r = rebuildStraightLine(graph(input(name)));
     assert.ok(isRefusal(r) && r.refused === "not-straight-line", `${name}: ${JSON.stringify(r).slice(0, 200)}`);
   }
+});
+
+const PROTOCOL = ["__pc", "__exc", "done:", "arguments", "__hbc_"];
+
+/** Rebuild every generator of fixture `num` (inputs `<num>-<name>.v99.txt`),
+ *  run them with the fixture's own driver (the text after its `// ---- driver
+ *  ----` marker) under node:vm, and compare with the whole expected.txt. */
+function vmFixture(num: string, names: readonly string[]): Map<string, string> {
+  const texts = new Map<string, string>();
+  let prog = "";
+  for (const name of names) {
+    const stub = input(`${num}-${name}`);
+    const g = graph(stub);
+    const r = rebuildStraightLine(g);
+    if (isRefusal(r)) assert.fail(`${num} ${name}: refused ${r.refused}: ${r.detail}`);
+    const text = printProgram(r);
+    for (const bad of PROTOCOL) assert.ok(!text.includes(bad), `${num} ${name}: protocol text ${bad} left:\n${text}`);
+    texts.set(name, text);
+    prog += rebuiltSource(stub, g, r);
+  }
+  const src = fixtureOf(num, "source.js");
+  const at = src.indexOf("// ---- driver ----");
+  assert.ok(at > 0, "driver marker");
+  const out: string[] = [];
+  vm.runInContext(prog + src.slice(at), vm.createContext({ print: (...a: unknown[]) => out.push(a.map(String).join(" ")) }));
+  assert.deepEqual(out, fixtureOf(num, "expected.txt").trimEnd().split("\n"), prog);
+  return texts;
+}
+
+test("gen-lowered rebuild: 904 if-split — a source if splitting the arms (rejoin at one state, an early return, a fork inside one arm) reproduces expected.txt under node:vm", () => {
+  const t = vmFixture("904", ["branchy", "forkEnd", "inArm"]);
+  assert.match(t.get("branchy")!, /if \(/);
+  assert.equal((t.get("branchy")!.match(/yield/g) ?? []).length, 4, t.get("branchy"));
+});
+
+test("gen-lowered rebuild: 905 throw — a user throw on the .next() path is the source throw and reproduces expected.txt under node:vm", () => {
+  const t = vmFixture("905", ["guard", "thrower"]);
+  // `Error` is a global read before an impure concatenation: kept in a
+  // register (section 3.2 (a) materialisation), so the operands are registers.
+  assert.match(t.get("guard")!, /throw new \w+\(/);
+  assert.match(t.get("guard")!, /throw "done-" \+ /);
+  assert.match(t.get("thrower")!, /throw new TypeError\(/);
+});
+
+test("gen-lowered rebuild: 906 loop — back edges (counted, infinite left by return, nested, loop then yield) rebuild as loops and reproduce expected.txt under node:vm", () => {
+  const t = vmFixture("906", ["counterLoop", "whileTrue", "nested", "afterLoop"]);
+  for (const [name, text] of t) assert.match(text, /for \(;;\)|while \(true\)/, name);
+  // nested: the outer source loop has no yield at its head, so its cycle
+  // {i:j, row} is entered at both yields (a zero-trip inner loop goes
+  // straight to `row`): the row loop is emitted twice (section 3.3 (c)).
+  assert.ok((t.get("nested")!.match(/for \(;;\)|while \(true\)/g) ?? []).length >= 2, t.get("nested"));
 });

@@ -2,8 +2,9 @@
 
 Catalogue row 18, ladder §5.2 (hard). Status 2026-12-13: spec + fixtures +
 acceptance tests; steps 1-2 (slots, arm graph) built as a pure analysis
-(section 3.1) and step 4 for straight-line generators (section 3.2), not yet
-a registered rung. Fixtures 900-903,
+(section 3.1) and step 4 for generators without a source `try` around a
+yield (sections 3.2-3.3: straight line, forks, user throws, loops), not yet
+a registered rung. Fixtures 900-906,
 `tests/gate/passes/gen-lowered.test.ts` (A1-A3 and the evidence case `todo`).
 
 ## 1. Problem, and what already exists
@@ -188,6 +189,14 @@ it on v99 decompiles of 900-903 (`gen-lowered-inputs/`, parsed back with
   told from resume states without a separate pattern.
 * The look-alike 903 `makeIter` fails C1 and, analysed without provenance,
   S2 (its trap throws `new TypeError`, not `__hbc_b_throwTypeError`).
+* The S2 trap's message may reach `__hbc_b_throwTypeError` through a
+  register the trap block loads first (905 `guard` at v99: `r10 = "...";
+  __hbc_b_throwTypeError(r10)`); both forms are accepted.
+* Each recorded condition carries `at`, its index in the full trace (`pre`
+  then `trace`; the statement objects are shared between the paths of one
+  arm), and `multi` for a `switch` dispatch; a `throw` exit carries `origin`,
+  the operand and trace index of the first `throw` of the exception (kept
+  through the emitted catch/rethrows via the caught-exception value).
 * A source loop with no yield inside one arm is traced whole; one that
   returns/throws/leaves to an outer label refuses `loop-shape` for now.
 
@@ -216,13 +225,69 @@ generator does at a yield outside any try. A suspension `yield v` threads
 into arm j: if arm j's first kept statement is `X = <sent>` and that is its
 only sent read, the pair becomes `X = yield v` (900: `_e5_0 = yield _e1_0`);
 no sent read gives `yield v;`; otherwise `__sentJ = yield v`. `complete`
-becomes `return v`. Back edges (903 `counterLoop`, 1 -> 1) refuse
-`loop-shape`, a fork `not-straight-line`, a handler slot `not-straight-line`
-(901, 902). Tested in `tests/gate/passes/gen-lowered-rebuild.test.ts`: the
+becomes `return v`. A handler slot refuses `not-straight-line` (901, 902). Tested in `tests/gate/passes/gen-lowered-rebuild.test.ts`: the
 rebuilt 900 `steps`, wrapped with its stub's parameters and non-role slots,
 reproduces the fixture's next/throw/return interleavings under `node:vm`.
-Left for later steps: forks (rebuild the source `if` from `conds`), loops
-(`restructureSegments` as in `yield-loop`), user `throw` exits.
+
+### 3.3 Forks, user throws and back edges, as built (`rebuild.ts`)
+
+`rebuildLowered(graph)` (`rebuildStraightLine` is kept as an alias) extends
+3.2 to every generator without a handler slot or `yield*`. Tests in
+`gen-lowered-rebuild.test.ts` rebuild every generator of fixtures 904-906
+from their v99 decompiles and run them with the fixture's own driver under
+`node:vm` against the whole `expected.txt` (no Hermes).
+
+* **(a) Forks.** An arm's next paths become a decision tree: they share
+  their trace (by statement identity, checked) up to the `at` of their first
+  differing condition, where the source `if` is rebuilt as `if (test)`, the
+  taken side first; paths that fork at different points or on a `switch`
+  refuse `not-straight-line`. Copy propagation (3.2) runs over the tree: the
+  map flows from a node into both children, liveness is the union over the
+  continuations, an impure test first materialises what it could change.
+  Two copies of an arm's tail (a source `?:` with no yield in it) are
+  hoisted back after the `if` when structurally equal: the same text runs in
+  the same order either way. When the leaves suspend to two or more states
+  (or several leaves to one state), the **join** is the first state, breadth
+  first from one target, that every target reaches; the tree is emitted with
+  a `fall` stop at the join, then the join state once after it (904
+  `branchy`: `yield "neg1"; yield "neg2"` on one side, `yield "pos"` on the
+  other, `yield "join:" + x` after). Continuations that never meet are
+  emitted inside their branch and end on their own (904 `forkEnd`).
+* **(b) User throws.** A next path ending in a throw is rebuilt as `throw
+  <origin>`, the first throw's operand, with the path truncated there; the
+  statements after it (the emitted catch and landing up to its rethrow) must
+  be register copies, else `protocol-shape`. Proof: the landing only sets
+  status 3 (completed) and rethrows the same value, which is what a native
+  generator does when its body throws outside any try; later calls then see
+  `{done: true}` (905).
+* **(c) Back edges.** A state that reaches itself along suspension edges
+  without passing a stop is a loop **header**: its loop states are those it
+  reaches that reach it back; it is emitted as `while (true) { X = yield
+  __yK; ... }` with a `continue` stop at itself and a `break` stop at the
+  join of the loop's exits (other exits are emitted inline and end, or break
+  to it); the state after the loop follows the `while`. A transfer to a stop
+  assigns the pending yield operand to the stop's temp, then
+  `continue`/`break`/falls off the tree (labelled only from a deeper loop; a
+  `fall` from inside a loop is `break` to a label on the tree). Proof that
+  the temps are exact: every assignment of a temp is followed by its `yield`
+  with nothing evaluated in between, so a temp whose assignments all carry
+  the same operand is replaced by it (906 `counterLoop`: `_e5_3 = yield
+  _e5_2` at the loop head). `yield-loop`'s `restructureSegments` is not
+  reused: it restructures flat segments of one function's control flow,
+  while here the cycles are between arms of the state graph and are closed
+  directly with the stops. A source loop with no yield at its head is
+  entered at two yields (906 `nested`, a zero-trip inner loop goes straight
+  to `row`), so its state cycle has two entries and one inner loop is
+  emitted twice: correct, not minimal. Emission duplicates are capped (8
+  per arm, `path-limit`); a back edge to the start state refuses
+  `loop-shape`.
+
+Every transfer lands on the code of its target state with the pending yield
+operand, so the rebuilt body is the unfolding of the arm graph: the
+emission adds structure only by `if`, `while (true)`, labelled blocks and
+these jumps. Left for later steps: handler slots (step 3), `yield*`,
+tail-merging duplicated loop bodies, and a source `try` with no yield inside
+one arm (the trace flattens it today; not yet detected).
 
 ## 4. Rejected alternatives
 
@@ -277,7 +342,7 @@ Left for later steps: forks (rebuild the source `if` from `conds`), loops
 | R-GL5 | `delegate-shape` | S10 only partially matched |
 | R-GL6 | `frame-escape` | `this`/`arguments` use not mappable (C7) |
 | R-GL7 | `finally-mismatch` | C3 fails |
-| R-GL8 | `loop-shape` | `restructureSegments` cannot close a back edge (as R-YL2) |
+| R-GL8 | `loop-shape` | a back edge to the start state, or a user loop inside one arm that returns/throws/leaves to an outer label (section 3.3 (c)) |
 
 A refusal keeps the §1 floor, which is correct by construction.
 

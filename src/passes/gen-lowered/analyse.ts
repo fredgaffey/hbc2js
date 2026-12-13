@@ -46,11 +46,28 @@ export type Exit =
   | { readonly k: "complete"; readonly value: Expr }
   /** `sent`: the thrown value is the sent value (abstractly, through any
    *  catch/rethrow of the emitted trys), i.e. an S5 throw branch. */
-  | { readonly k: "throw"; readonly arg: Expr; readonly sent: boolean }
+  | { readonly k: "throw"; readonly arg: Expr; readonly sent: boolean; readonly origin: ThrowOrigin | null }
   /** Back to the dispatch through the landing (S8): `to` is the index
    *  written; `handler` is the handler-slot value the path assumed or wrote
    *  (`"other"`: none of the values the landing compares against). */
   | { readonly k: "redispatch"; readonly to: number; readonly handler: number | "other" | null };
+
+/** The first `throw` of an exception that a path ends by throwing (through
+ *  any catch/rethrow of the emitted trys): its operand as written and the
+ *  index in the full trace (`pre` then `trace`) at which it ran. */
+export interface ThrowOrigin {
+  readonly arg: Expr;
+  readonly at: number;
+}
+/** A non-protocol fork the path took: `at` is the index in the full trace
+ *  (`pre` then `trace`) at which the test ran; `multi` marks a switch
+ *  dispatch (a fork with more than two sides). */
+export interface Cond {
+  readonly test: Expr;
+  readonly taken: boolean;
+  readonly at: number;
+  readonly multi?: true;
+}
 
 export interface ArmPath {
   /** Statements executed after the dispatch read of the index slot, in
@@ -60,7 +77,7 @@ export interface ArmPath {
   /** The statements before the dispatch read of the index slot (S2-S4
    *  entry: register constants, status mirrors, the action/value reads). */
   readonly pre: readonly Stmt[];
-  readonly conds: readonly { readonly test: Expr; readonly taken: boolean }[];
+  readonly conds: readonly Cond[];
   readonly events: readonly { readonly slot: string; readonly value: number | null }[];
   readonly exit: Exit;
 }
@@ -186,7 +203,8 @@ class St {
   regs = new Map<string, AV>();
   slots = new Map<string, AV>();
   trace: Stmt[] = [];
-  conds: { test: Expr; taken: boolean }[] = [];
+  conds: Cond[] = [];
+  excOrigin: ThrowOrigin | null = null;
   events: { slot: string; value: number | null }[] = [];
   armStart = 0;
   handlerNot: number[] = [];
@@ -198,6 +216,7 @@ class St {
     c.conds = [...this.conds];
     c.events = [...this.events];
     c.armStart = this.armStart;
+    c.excOrigin = this.excOrigin;
     c.handlerNot = [...this.handlerNot];
     return c;
   }
@@ -398,8 +417,16 @@ export function findSlots(body: Func): Found {
       const b = evalE(s.test.right, st, cx0);
       const pair = a.t === "slot" && b.t === "num" ? ([a, b] as const) : b.t === "slot" && a.t === "num" ? ([b, a] as const) : null;
       if (status === null && pair && pair[1].v === 2) {
+        // The message is a literal argument, or a register the trap block
+        // loads with it first (905 guard at v99: `r10 = "..."; throwTypeError(r10)`).
+        const lits = new Map<string, string>();
+        for (const x of s.then) {
+          const t = assignTarget(x);
+          if (t && t.value.k === "lit") lits.set(t.name, t.value.text);
+        }
+        const msg = (a: Expr | undefined): string => (a?.k === "lit" ? a.text : a?.k === "ident" ? (lits.get(a.name) ?? "") : "");
         const trap = someStmt(s.then, (x) =>
-          stmtExprs(x).some((e) => someExpr(e, (y) => y.k === "call" && y.callee.k === "ident" && y.callee.name === "__hbc_b_throwTypeError" && y.args[0]?.k === "lit" && y.args[0].text.includes(TRAP_MSG))),
+          stmtExprs(x).some((e) => someExpr(e, (y) => y.k === "call" && y.callee.k === "ident" && y.callee.name === "__hbc_b_throwTypeError" && msg(y.args[0]).includes(TRAP_MSG))),
         );
         if (!trap) refuse("protocol-shape", "S2: the status === 2 test does not throw the emitter's re-entrancy TypeError");
         status = pair[0].name;
@@ -500,7 +527,7 @@ type Flow =
   | { readonly k: "break"; readonly label: string | null }
   | { readonly k: "continue"; readonly label: string | null }
   | { readonly k: "return"; readonly av: AV; readonly arg: Expr | null }
-  | { readonly k: "throw"; readonly av: AV; readonly arg: Expr }
+  | { readonly k: "throw"; readonly av: AV; readonly arg: Expr; readonly origin: ThrowOrigin | null }
   | { readonly k: "redispatch" };
 interface Path {
   readonly st: St;
@@ -576,7 +603,7 @@ function scenario(body: Func, found: Found, k: number, action: number, entryHand
         if (j?.t !== "num" || s?.t !== "num" || s.v !== 1) refuse("protocol-shape", `state ${k}: suspension without a constant index / status 1 (C5)`);
         out.push({ ...base, exit: { k: "suspend", to: (j as { v: number }).v, value: o.value, source: sourceOf(o.value, p.st.trace) } });
       }
-    } else if (f.k === "throw") out.push({ ...base, exit: { k: "throw", arg: f.arg, sent: isSentAV(f.av) } });
+    } else if (f.k === "throw") out.push({ ...base, exit: { k: "throw", arg: f.arg, sent: isSentAV(f.av), origin: f.origin } });
     else if (f.k === "redispatch") {
       const j = p.st.slots.get(found.slots.index);
       if (j?.t !== "num") refuse("protocol-shape", `state ${k}: re-dispatch to a non-constant index`);
@@ -653,10 +680,10 @@ function execStmt(s: Stmt, st: St, cx: Ctx): Path[] {
       const t = evalTest(s.test, st, cx);
       if (t !== null) return execList(t ? s.then : s.else, st, cx);
       const a = st.clone();
-      a.conds.push({ test: s.test, taken: true });
+      a.conds.push({ test: s.test, taken: true, at: st.trace.length });
       refine(s.test, a, cx, true);
       const b = st;
-      b.conds.push({ test: s.test, taken: false });
+      b.conds.push({ test: s.test, taken: false, at: st.trace.length });
       refine(s.test, b, cx, false);
       return [...execList(s.then, a, cx), ...execList(s.else, b, cx)];
     }
@@ -667,6 +694,7 @@ function execStmt(s: Stmt, st: St, cx: Ctx): Path[] {
       for (const p of execList(s.block, st, cx)) {
         if (p.flow.k === "throw" && s.hasCatch !== false) {
           if (s.param !== null) p.st.regs.set(s.param, { t: "exc", of: p.flow.av });
+          p.st.excOrigin = p.flow.origin;
           out.push(...execList(s.handler, p.st, cx));
         } else out.push(p);
       }
@@ -699,7 +727,7 @@ function execStmt(s: Stmt, st: St, cx: Ctx): Path[] {
       const out: Path[] = [];
       starts.forEach((start, n) => {
         const st2 = n === starts.length - 1 ? st : st.clone();
-        if (d.t !== "num") st2.conds.push({ test: s.disc, taken: true });
+        if (d.t !== "num") st2.conds.push({ test: s.disc, taken: true, at: st2.trace.length, multi: true });
         const rest = start < 0 ? [] : s.cases.slice(start).flatMap((c) => c.body);
         for (const p of execList(rest, st2, cx)) out.push(p.flow.k === "break" && p.flow.label === null ? { st: p.st, flow: NORMAL } : p);
       });
@@ -711,7 +739,12 @@ function execStmt(s: Stmt, st: St, cx: Ctx): Path[] {
     }
     case "throw":
       if (s.arg.k === "new" && s.arg.args[0]?.k === "lit" && s.arg.args[0].text.includes("hbc2js: unreachable")) return [];
-      return [{ st, flow: { k: "throw", av: evalE(s.arg, st, cx), arg: s.arg } }];
+    {
+      // A rethrow (of a caught exception) keeps the first throw's origin.
+      const av = evalE(s.arg, st, cx);
+      const origin = av.t === "exc" ? st.excOrigin : { arg: s.arg, at: st.trace.length };
+      return [{ st, flow: { k: "throw", av, arg: s.arg, origin } }];
+    }
     case "break":
       return [{ st, flow: { k: "break", label: s.label } }];
     case "continue":
