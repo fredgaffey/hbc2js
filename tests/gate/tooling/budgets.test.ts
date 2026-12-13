@@ -1,0 +1,175 @@
+// spec-test-speed §3.6.2 / §3.6.6 (L2): calibration ŝ, ŝ_mem, calibQuiet store, per-test baselines,
+// load-aware per-test and child timeouts, the budget helper, and per-test RSS recording
+// (T-budget-1/2/3/5, T-mem-3/4). Pure except the last two tests, which run a small node --test
+// fixture under tools/test/preload.mjs (no VM, no hermesc).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { repoRoot } from "../../support/paths.ts";
+import { addCalibSamples, calibSample, isQuietSample, maxSlowdownBetween, percentile, quietOf, slowdown, slowdownMem } from "../../../tools/test/calib.mjs";
+import { childTimeoutMs, peakRss, runQualifies, testKey, testTimeoutMs, updateBaselines } from "../../../tools/test/budgets.mjs";
+import { BudgetError, budgetRatio, startBudget } from "../../support/budget.ts";
+
+test("ŝ = max(1, calibMs/calibQuiet, ŝ_mem), capped; unseeded drops the CPU term", () => {
+  assert.equal(slowdown({ calibMs: 400, calibQuiet: 100 }), 4);
+  assert.equal(slowdown({ calibMs: 80, calibQuiet: 100 }), 1, "faster than quiet is never < 1");
+  assert.equal(slowdown({ calibMs: 300, calibQuiet: 100, mem: 5 }), 5);
+  assert.equal(slowdown({ calibMs: 5000, calibQuiet: 100 }), 12, "default cap 12");
+  assert.equal(slowdown({ calibMs: 5000, calibQuiet: 100, cap: 20 }), 20);
+  assert.equal(slowdown({ calibMs: 400, calibQuiet: null, mem: 1.5 }), 1.5, "unseeded: memory term only");
+  assert.equal(slowdown({ calibMs: 100, calibQuiet: 100, mem: Infinity }), 12, "PSI 100% hits the cap");
+});
+
+test("T-mem-3: ŝ_mem from the swap rate (macOS / no PSI) and from PSI some10 (Linux)", () => {
+  assert.equal(slowdownMem({ swapInMBs: 20, swapOutMBs: 7, pressure: "normal" }).toFixed(1), "3.7");
+  assert.equal(slowdownMem({ swapInMBs: 20, swapOutMBs: 7, pressure: "warn" }).toFixed(1), "7.4");
+  assert.equal(slowdownMem({ swapInMBs: 0, swapOutMBs: 0, pressure: "critical" }), 4);
+  assert.equal(slowdownMem({ psiSome10: 50, swapInMBs: 99 }), 2, "PSI wins over the swap rate");
+  assert.equal(slowdownMem({ swapInMBs: null, swapOutMBs: null, pressure: null }), 1);
+  assert.equal(slowdownMem(null), 1);
+  assert.equal(slowdown({ calibMs: 200, calibQuiet: 100, mem: slowdownMem({ swapInMBs: 20, swapOutMBs: 7, pressure: "warn" }) }).toFixed(1), "7.4");
+});
+
+test("calibQuiet is the 10th percentile of the last 200 samples per host; only quiet samples count", () => {
+  let store = { hosts: {} };
+  store = addCalibSamples(store, "mac", Array.from({ length: 10 }, (_, i) => ({ t: i, ms: 100 + i * 10 })));
+  assert.equal(quietOf(store, "mac"), 100);
+  store = addCalibSamples(store, "mac", Array.from({ length: 250 }, (_, i) => ({ t: 100 + i, ms: 300 + i })));
+  assert.equal(store.hosts.mac.samples.length, 200, "keeps the last 200");
+  assert.equal(quietOf(store, "mac"), percentile(store.hosts.mac.samples.map((s: { ms: number }) => s.ms), 10));
+  assert.equal(quietOf(store, "deb"), null, "per host");
+  assert.equal(isQuietSample({ busyCores: 3, swapPagesS: 10, pressure: "normal" }), true);
+  assert.equal(isQuietSample({ busyCores: 9, swapPagesS: 10, pressure: "normal" }), false, "busy above target 8");
+  assert.equal(isQuietSample({ busyCores: 9, swapPagesS: 10, pressure: "normal" }, { target: 10 }), true);
+  assert.equal(isQuietSample({ busyCores: 1, swapPagesS: 1500, pressure: "normal" }), false, "swapping");
+  assert.equal(isQuietSample({ busyCores: 1, swapPagesS: 0, pressure: "warn" }), false, "pressure");
+  assert.equal(isQuietSample({ busyCores: null }), false);
+});
+
+test("the calibration kernel returns a positive median of 3 runs", () => {
+  let n = 0;
+  assert.equal(calibSample(3, () => [30, 10, 20][n++]!), 20);
+  const real = calibSample(1);
+  assert.ok(real > 0 && Number.isFinite(real), `calibMs ${real}`);
+});
+
+test("T-budget-2 (formula): T = clamp(3 × p95u × calibQuiet × ŝ, 60 s, ceil); no baseline: 600 s × ŝ", () => {
+  assert.equal(testTimeoutMs({ p95u: 1000, calibQuiet: 100, s: 2 }), 600_000);
+  assert.equal(testTimeoutMs({ p95u: 1, calibQuiet: 100, s: 1 }), 60_000, "floor");
+  assert.equal(testTimeoutMs({ p95u: 100_000, calibQuiet: 100, s: 4 }), 1_800_000, "ceiling");
+  assert.equal(testTimeoutMs({ p95u: 100_000, calibQuiet: 100, s: 4, ceilMs: 900_000 }), 900_000);
+  assert.equal(testTimeoutMs({ p95u: null, calibQuiet: 100, s: 1.5 }), 900_000, "no baseline");
+  assert.equal(testTimeoutMs({ p95u: null, calibQuiet: 100, s: 10 }), 1_800_000, "no baseline, capped");
+  assert.equal(testTimeoutMs({ p95u: 5, calibQuiet: null, s: 1 }), 600_000, "unseeded host: no-baseline rule");
+});
+
+test("T-budget-5: the child default is min(180 s × ŝ, 900 s)", () => {
+  assert.equal(childTimeoutMs(1), 180_000);
+  assert.equal(childTimeoutMs(null), 180_000);
+  assert.equal(childTimeoutMs(2.5), 450_000);
+  assert.equal(childTimeoutMs(10), 900_000);
+});
+
+test("T-budget-3: baselines update only from runs with max ŝ ≤ 2.0, never reruns or acceptance runs; p95 of the last 10", () => {
+  assert.equal(runQualifies({ maxS: 2.4 }), false);
+  assert.equal(runQualifies({ maxS: 1.6 }), true);
+  assert.equal(runQualifies({ maxS: 1.6, rerun: true }), false);
+  assert.equal(runQualifies({ maxS: 1.6, acceptance: true }), false);
+  assert.equal(runQualifies({ maxS: null }), false, "no samples: unknown, refused");
+  let b = { tests: {}, files: {} };
+  const k = testKey("tests/a.test.ts", "t1");
+  b = updateBaselines(b, { tests: [{ file: "tests/a.test.ts", title: "t1", durationMs: 5000 }], calibMs: 100, qualifies: false, rss: [{ file: "tests/a.test.ts", peakRssMB: 700 }] });
+  assert.equal(b.tests[k], undefined, "refused run leaves durations alone");
+  assert.equal(b.files["tests/a.test.ts"].p95RssMB, 700, "RSS is recorded whatever ŝ");
+  for (let i = 1; i <= 12; i++) b = updateBaselines(b, { tests: [{ file: "tests/a.test.ts", title: "t1", durationMs: i * 100 }], calibMs: 100, qualifies: true });
+  assert.deepEqual(b.tests[k].obs, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "last 10, in units of calibMs");
+  assert.equal(b.tests[k].p95u, 12);
+  assert.equal(b.tests[k].n, 12);
+  assert.equal(b.files["tests/a.test.ts"].medianU, 7.5);
+});
+
+test("RSS aggregation: peak = own high-water + largest child; rise attributes the high-water jump", () => {
+  const rows = peakRss([
+    { kind: "test", file: "f", path: ["a"], startMaxRssMB: 50, maxRssMB: 360, rssEndMB: 340 },
+    { kind: "child", file: "f", path: ["b", "sub"], maxRssMB: 120 },
+    { kind: "child", file: "f", path: ["b"], maxRssMB: 230 },
+    { kind: "test", file: "f", path: ["b"], startMaxRssMB: 360, maxRssMB: 362, rssEndMB: 330 },
+    { kind: "test", file: "f", path: ["b", "sub"], startMaxRssMB: 360, maxRssMB: 362 },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.title, r.peakRssMB, r.riseMB, r.childMaxRssMB]), [["b", 592, 2, 230], ["a", 360, 310, 0]]);
+});
+
+test("T-budget-1: startBudget = units × calibQuiet × max ŝ over [start, end] (+ the sample before); BudgetError fields", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-budget-"));
+  try {
+    const file = join(dir, "slowdown.jsonl");
+    const write = (rows: Array<[number, number]>) => writeFileSync(file, rows.map(([t, s]) => JSON.stringify({ t, calibMs: 100 * s, "ŝ": s })).join("\n") + "\n");
+    const env = { HBC2JS_SLOWDOWN_FILE: file, HBC2JS_CALIB_QUIET: "100" };
+    const budgets = { x: { units: 1, why: "test" }, r: { units: 12, why: "ratio" } };
+    const run = (elapsed: number) => { let now = 1000; const b = startBudget("x", { env, budgets, now: () => now }); now += elapsed; return b.end(); };
+    write([[900, 4], [1100, 4]]);
+    assert.equal(run(390).budgetMs, 400);
+    let err: unknown;
+    try { run(410); } catch (e) { err = e; }
+    assert.ok(err instanceof BudgetError);
+    assert.equal(err.code, "ERR_HBC2JS_BUDGET");
+    assert.deepEqual([err.id, err.elapsedMs, err.budgetMs, err.slowdown, err.calibQuiet], ["x", 410, 400, 4, 100]);
+    write([[900, 1], [1200, 4]]);
+    assert.equal(run(390).budgetMs, 400, "a spike inside the interval raises the budget");
+    write([[900, 1], [2000, 4]]);
+    assert.throws(() => run(390), (e: BudgetError) => e.budgetMs === 100, "a spike after end() does not");
+    write([[900, 2]]);
+    assert.equal(run(150).budgetMs, 200, "the sample just before start counts");
+    assert.doesNotThrow(() => budgetRatio("r", 1200, 100, { budgets }));
+    assert.throws(() => budgetRatio("r", 1300, 100, { budgets }), (e: BudgetError) => e.code === "ERR_HBC2JS_BUDGET" && e.id === "r");
+    assert.throws(() => startBudget("missing", { env, budgets }), /not in tests\/perf\/budgets.json/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+function runFixture(name: string, extraEnv: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-l2-"));
+  const slow = join(dir, "slowdown.jsonl");
+  writeFileSync(slow, JSON.stringify({ t: Date.now(), calibMs: 200, "ŝ": 2 }) + "\n");
+  const fixture = join("tests", "gate", "tooling", "fixtures", "budgets", name);
+  const baselines = join(dir, "baselines.json");
+  writeFileSync(baselines, JSON.stringify({ tests: { [testKey(fixture, "has a baseline")]: { p95u: 1000 } } }));
+  const preload = join(repoRoot(), "tools", "test", "preload.mjs");
+  const r = spawnSync(process.execPath, ["--import", preload, "--test", "--test-reporter=tap", fixture], {
+    cwd: repoRoot(), encoding: "utf8", timeout: 120_000,
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined, NODE_OPTIONS: `--import ${preload}`, HBC2JS_RUN_DIR: dir, HBC2JS_SLOWDOWN_FILE: slow, HBC2JS_CALIB_QUIET: "100",
+      HBC2JS_BASELINES_FILE: baselines, ...extraEnv },
+  });
+  const rss = readFileSync(join(dir, "rss.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  rmSync(dir, { recursive: true, force: true });
+  return { r, rss };
+}
+
+test("T-budget-2 (wrapper): every test() shape is preserved and gets a load-aware timeout unless it sets its own", () => {
+  const { r, rss } = runFixture("shapes.mjs");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /# fail 0/);
+  const top = new Map(rss.filter((x) => x.kind === "test" && x.path.length === 1).map((x) => [x.path[0], x.timeoutMs]));
+  assert.equal(top.get("has a baseline"), 600_000, "3 × 1000 u × 100 ms × ŝ 2");
+  assert.equal(top.get("name opts fn"), 1_200_000, "no baseline: 600 s × ŝ 2");
+  assert.equal(top.get("optsThenNamedFn"), 1_200_000);
+  assert.equal(top.get("onlyNamedFn"), 1_200_000);
+  assert.equal(top.get("explicit timeout"), 12345, "explicit timeout passes through");
+  assert.equal(top.get("a suite"), 1_200_000, "top-level suites too");
+  assert.equal(top.get("done callback"), 1_200_000);
+  const off = runFixture("shapes.mjs", { HBC2JS_TEST_BUDGETS: "off" });
+  assert.equal(off.r.status, 0);
+  assert.ok(off.rss.filter((x) => x.kind === "test" && x.path[0] !== "explicit timeout").every((x) => x.timeoutMs == null), "HBC2JS_TEST_BUDGETS=off injects nothing");
+});
+
+test("T-mem-4: per-test RSS attributes in-process growth, a node child's peak, and nothing to an idle test", () => {
+  const { r, rss } = runFixture("rss.mjs");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rows = new Map(peakRss(rss).map((x) => [x.title, x]));
+  const a = rows.get("allocates 300 MB in-process")!, b = rows.get("spawns a node child that touches 200 MB")!, c = rows.get("idle")!;
+  assert.ok(a.riseMB >= 280 && a.ownMaxRssMB >= 300, `in-process: ${JSON.stringify(a)}`);
+  assert.ok(b.childMaxRssMB >= 200 && b.children === 1, `child: ${JSON.stringify(b)}`);
+  assert.ok(c.riseMB < 100 && c.children === 0, `idle: ${JSON.stringify(c)}`);
+});
