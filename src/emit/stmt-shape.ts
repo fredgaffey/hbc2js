@@ -6,8 +6,9 @@
 // `satisfies` over `Stmt["k"]`: adding a statement kind is a typecheck error
 // in this file, never a silent `default: return []` in a rung's private copy.
 //
-// Frame rule (matches the framework's `stmtLists` / `mapStmts` /
-// `spliceList`, which every rung's site enumeration already uses):
+// Frame rule (matches the framework's `stmtLists` / `spliceList`, and
+// `walk` / `mapStmts`, whose hand-written switches the conformance test locks
+// to this table):
 //   - a `func` statement has no parts here: its body is a different pass site
 //     (walkers that cross into nested functions, like `walk`, do so
 //     explicitly);
@@ -157,7 +158,9 @@ const SHAPE = {
 const shapeOf = (s: Stmt): Shape<Stmt> => (SHAPE as unknown as Record<Stmt["k"], Shape<Stmt>>)[s.k];
 
 /** Visit `s`'s heads (`fe`) and child lists (`fl`) in walk order without
- *  allocating. Framework-internal: `src/passes/ast.ts` builds `walk` on it. */
+ *  allocating. Framework-internal: no `src/` caller
+ *  (`walk` keeps its own switch, locked to this by the conformance test); the
+ *  specification the tests read. */
 export function eachPart(s: Stmt, fe: (e: Expr) => void, fl: (list: readonly Stmt[]) => void): void {
   shapeOf(s).each(s, fe, fl);
 }

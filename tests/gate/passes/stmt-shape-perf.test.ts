@@ -1,16 +1,13 @@
 // critique-stmtshape-1213 item 6: `walk` and `mapStmts` run on every pass
-// site, and since the stmt-shape module they reach child lists through a
-// per-kind table instead of an inline `switch`. This pins their per-statement
-// cost on the unchanged path against a hand-written inline-switch reference
-// walker over the same synthetic tree (CPU time, best of 5, load-gated and
-// skipped -- never failed -- on a busy box, as pipeline-speed P-1).
-//
-// Measured 2026-12-14 (Mac, 5.76M statements, load ~12): main's switch walk
-// 157 ms, the table walk 209 ms (`eachPart`: no per-statement allocation,
-// 3 B/stmt heap growth vs main's 6); `mapStmts` 186 ms on main vs 260 ms
-// (closure allocation in `mapParts`). The bound below is a regression
+// site. They keep main's hand-written per-kind switches (locked to the
+// stmt-shape table by stmt-shape-conformance.test.ts) because dispatching
+// through the table cost about 1.3x/1.4x on this tree. This pins their
+// per-statement cost against an inline-switch reference walker over the same
+// synthetic tree (CPU time, best of 5, load-gated and skipped -- never failed
+// -- on a busy box, as pipeline-speed P-1). The bounds are a regression
 // tripwire for a gross slowdown (an allocating or quadratic walk), not a
-// claim of parity.
+// claim of parity. Historical table-dispatch numbers (Mac, 5.76M statements):
+// walk 157 ms (switch) vs 209 ms (table); mapStmts 186 vs 260 ms.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Stmt } from "../../../src/emit/ast.ts";
