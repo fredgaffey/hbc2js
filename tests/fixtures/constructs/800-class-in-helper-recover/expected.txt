@@ -1,0 +1,4 @@
+param: 4 5 param:5 base:4 true
+local: 5 10 local:10 base:5 true
+module: 6 5 module:5 base:6 tagged true
+bare: 7 7 base:7 true
