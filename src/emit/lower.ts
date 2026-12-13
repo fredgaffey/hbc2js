@@ -13,7 +13,7 @@ import { resolveBuiltin } from "./builtins.ts";
 import { arrayFromBuffer, bigIntLiteral, objectFromBuffers, objectKeys, regExpExpr, stringLiteral } from "./literals.ts";
 import { EXC_VALUE, envSlot, envViewHandle, fnName, GEN_DONE, GEN_IS_RETURN, GEN_SENT, GEN_STATE, isSafePropertyName, quote, reg, SCRATCH } from "./names.ts";
 import type { FunctionEmitter } from "./function.ts";
-import { typeOfIsExpr, typeOfIsTableFor } from "./typeofis.ts";
+import { typeOfIsExpr } from "./typeofis.ts";
 
 const R = (n: number): Expr => id(reg(n));
 
@@ -506,18 +506,9 @@ export function closureFunctionId(insn: Instruction): number | undefined {
  *  last write earlier in the block is `GetGlobalObject`, or (no write in the
  *  block) every write of it function-wide is. */
 function readsGlobalObject(f: FunctionEmitter, plan: BlockPlan, index: number, reg: number): boolean {
-  for (let i = index - 1; i >= 0; i--) {
-    const c = plan.instructions[i]!;
-    if (writtenRegisters(c).includes(reg)) return c.name === "GetGlobalObject";
-  }
-  let seen = false;
-  for (const c of f.fn.instructions) {
-    if (!writtenRegisters(c).includes(reg)) continue;
-    if (c.name !== "GetGlobalObject") return false;
-    seen = true;
-  }
-  return seen;
+  return regWrittenOnlyBy(f, plan, index, reg, isGetGlobalObject);
 }
+const isGetGlobalObject = (ins: Instruction): boolean => ins.name === "GetGlobalObject";
 
 const STORE_ENV_VALUE: ReadonlySet<string> = new Set(["StoreToEnvironment", "StoreToEnvironmentL", "StoreNPToEnvironment", "StoreNPToEnvironmentL"]);
 const envHandleMovedCache = new WeakMap<readonly Instruction[], ReadonlySet<number>>();
@@ -544,6 +535,27 @@ function envHandleMovedAsValue(ins: readonly Instruction[]): ReadonlySet<number>
   }
   envHandleMovedCache.set(ins, (s = moved));
   return s;
+}
+
+// Per-instruction helpers of `lowerInstruction`, hoisted to module level so
+// lowering allocates no closures per instruction.
+function failAt(f: FunctionEmitter, insn: Instruction, msg: string): never {
+  throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, msg, { functionIndex: f.fn.index, offset: insn.offset, section: "emit/lower" });
+}
+function setReg(out: Stmt[], dst: number, value: Expr): void {
+  out.push(assign(R(dst), value));
+}
+/** S6: a copy's remap target that is read through a runtime view. */
+function viewReadExpr(f: FunctionEmitter, env: number): Expr | undefined {
+  const v = f.envViewRead(env);
+  if (v === undefined) return undefined;
+  if (v.levels === 0) return id(envViewHandle(v.handle));
+  f.useHelper("__hbc_env_up");
+  return call(id("__hbc_env_up"), [id(envViewHandle(v.handle)), num(v.levels)]);
+}
+function unresolvedEnvMarker(f: FunctionEmitter, insn: Instruction, kind: "load" | "store", slot: number): Expr {
+  f.useHelper("__hbc_unresolved_env");
+  return call(id("__hbc_unresolved_env"), [lit(JSON.stringify(kind)), num(f.fn.index), num(insn.offset), num(slot)]);
 }
 
 export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: number, plan: BlockPlan, out: Stmt[]): void {
@@ -588,36 +600,30 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     return;
   }
 
-  const fail = (msg: string): never => {
-    throw new Hbc2jsError(ErrorCode.E_EMIT_UNSUPPORTED, msg, { functionIndex: f.fn.index, offset: insn.offset, section: "emit/lower" });
-  };
-  const set = (dst: number, value: Expr): void => {
-    out.push(assign(R(dst), value));
-  };
 
   // --- constants -----------------------------------------------------------
   switch (name) {
     case "LoadConstUndefined":
-      return set(V(insn, 0), UNDEF);
+      return setReg(out, V(insn, 0), UNDEF);
     case "LoadConstNull":
-      return set(V(insn, 0), lit("null"));
+      return setReg(out, V(insn, 0), lit("null"));
     case "LoadConstTrue":
-      return set(V(insn, 0), lit("true"));
+      return setReg(out, V(insn, 0), lit("true"));
     case "LoadConstFalse":
-      return set(V(insn, 0), lit("false"));
+      return setReg(out, V(insn, 0), lit("false"));
     case "LoadConstZero":
-      return set(V(insn, 0), num(0));
+      return setReg(out, V(insn, 0), num(0));
     case "LoadConstUInt8":
     case "LoadConstInt":
-      return set(V(insn, 0), num(V(insn, 1)));
+      return setReg(out, V(insn, 0), num(V(insn, 1)));
     case "LoadConstDouble":
-      return set(V(insn, 0), num(V(insn, 1)));
+      return setReg(out, V(insn, 0), num(V(insn, 1)));
     case "LoadConstString":
     case "LoadConstStringLongIndex":
-      return set(V(insn, 0), stringLiteral(f.mod, V(insn, 1)));
+      return setReg(out, V(insn, 0), stringLiteral(f.mod, V(insn, 1)));
     case "LoadConstBigInt":
     case "LoadConstBigIntLongIndex":
-      return set(V(insn, 0), bigIntLiteral(f.mod, V(insn, 1), f.fn.index, insn.offset));
+      return setReg(out, V(insn, 0), bigIntLiteral(f.mod, V(insn, 1), f.fn.index, insn.offset));
     case "LoadConstEmpty":
       // The VM's "empty" sentinel, the value a TDZ binding holds before its
       // initialiser runs. It is only ever compared by `ThrowIfEmpty`; giving it
@@ -625,20 +631,20 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       // instead of collapsing into `undefined` (§8: emit no TDZ that the
       // bytecode does not have, but do not erase one it does).
       f.useHelper("__hbc_empty");
-      return set(V(insn, 0), id("__hbc_empty"));
+      return setReg(out, V(insn, 0), id("__hbc_empty"));
     case "Mov":
     case "MovLong": {
       const at = plan.thisSlotMovs.get(index);
       if (at !== undefined && !slotLiveAfter(f, plan.blockId, at + 1, V(insn, 0))) return;
-      return set(V(insn, 0), RG(insn, 1));
+      return setReg(out, V(insn, 0), RG(insn, 1));
     }
   }
 
   // --- arithmetic, comparison, logic ---------------------------------------
   const binOp = BINARY[name];
-  if (binOp !== undefined) return set(V(insn, 0), bin(binOp, RG(insn, 1), RG(insn, 2)));
+  if (binOp !== undefined) return setReg(out, V(insn, 0), bin(binOp, RG(insn, 1), RG(insn, 2)));
   const unOp = UNARY[name];
-  if (unOp !== undefined) return set(V(insn, 0), un(unOp, RG(insn, 1)));
+  if (unOp !== undefined) return setReg(out, V(insn, 0), un(unOp, RG(insn, 1)));
 
   switch (name) {
     case "Inc":
@@ -652,29 +658,29 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const s = RG(insn, 1);
       const op = name === "Inc" ? "+" : "-";
       const isBig = bin("===", un("typeof ", s), lit('"bigint"'));
-      return set(V(insn, 0), { k: "cond", test: isBig, then: bin(op, s, lit("1n")), else: bin(op, un("+", s), num(1)), incdec: name === "Inc" ? "++" : "--" });
+      return setReg(out, V(insn, 0), { k: "cond", test: isBig, then: bin(op, s, lit("1n")), else: bin(op, un("+", s), num(1)), incdec: name === "Inc" ? "++" : "--" });
     }
     case "ToNumber":
-      return set(V(insn, 0), un("+", RG(insn, 1)));
+      return setReg(out, V(insn, 0), un("+", RG(insn, 1)));
     case "ToNumeric": {
       const s = RG(insn, 1);
-      return set(V(insn, 0), { k: "cond", test: bin("===", un("typeof ", s), lit('"bigint"')), then: s, else: un("+", s) });
+      return setReg(out, V(insn, 0), { k: "cond", test: bin("===", un("typeof ", s), lit('"bigint"')), then: s, else: un("+", s) });
     }
     case "ToInt32":
-      return set(V(insn, 0), bin("|", RG(insn, 1), num(0)));
+      return setReg(out, V(insn, 0), bin("|", RG(insn, 1), num(0)));
     case "ToUint32":
-      return set(V(insn, 0), bin(">>>", RG(insn, 1), num(0)));
+      return setReg(out, V(insn, 0), bin(">>>", RG(insn, 1), num(0)));
     case "AddEmptyString":
-      return set(V(insn, 0), bin("+", lit('""'), RG(insn, 1)));
+      return setReg(out, V(insn, 0), bin("+", lit('""'), RG(insn, 1)));
     case "ToPropertyKey": {
       const s = RG(insn, 1);
-      return set(V(insn, 0), { k: "cond", test: bin("===", un("typeof ", s), lit('"symbol"')), then: s, else: call(id("String"), [s]) });
+      return setReg(out, V(insn, 0), { k: "cond", test: bin("===", un("typeof ", s), lit('"symbol"')), then: s, else: call(id("String"), [s]) });
     }
     case "TypeOfIs":
       // The mask is a `TypeOfIsTypes` bitset; `Typeof.h` is vendored per pin, so
       // every bit decodes (review M4-H2). A pin without the header still
       // refuses.
-      return set(V(insn, 0), typeOfIsExpr(RG(insn, 1), V(insn, 2), typeOfIsTableFor(f.mod), { opcode: insn.name, functionIndex: f.fn.index, offset: insn.offset, section: "emit/lower" }));
+      return setReg(out, V(insn, 0), typeOfIsExpr(RG(insn, 1), V(insn, 2), f.typeOfIsTable, { opcode: insn.name, functionIndex: f.fn.index, offset: insn.offset, section: "emit/lower" }));
   }
 
   // --- properties ----------------------------------------------------------
@@ -696,7 +702,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       // Expensify: `RN_GLOBAL_OBJ.HermesInternal.enablePromiseRejectionTracker`
       // read the shim, which has none; construct 450).
       f.useHelper("__hbc_HermesInternal");
-      return set(dst, id("__hbc_HermesInternal"));
+      return setReg(out, dst, id("__hbc_HermesInternal"));
     }
     if (name.startsWith("Try")) {
       // "Get an object property by string table index, **or throw if not
@@ -709,21 +715,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         else: [],
       });
     }
-    return set(dst, prop(obj, text));
+    return setReg(out, dst, prop(obj, text));
   }
   if (PUTBYID.test(name)) {
     out.push(assign(prop(RG(insn, 0), f.mod.strings.get(V(insn, 3))), RG(insn, 1)));
     return;
   }
   if (DELBYID.test(name)) {
-    return set(V(insn, 0), un("delete ", prop(RG(insn, 1), f.mod.strings.get(V(insn, 2)))));
+    return setReg(out, V(insn, 0), un("delete ", prop(RG(insn, 1), f.mod.strings.get(V(insn, 2)))));
   }
 
   switch (name) {
     case "GetByVal":
-      return set(V(insn, 0), member(RG(insn, 1), RG(insn, 2), true));
+      return setReg(out, V(insn, 0), member(RG(insn, 1), RG(insn, 2), true));
     case "GetByIndex":
-      return set(V(insn, 0), member(RG(insn, 1), num(V(insn, 2)), true));
+      return setReg(out, V(insn, 0), member(RG(insn, 1), num(V(insn, 2)), true));
     case "PutByVal":
     case "PutByValLoose":
     case "PutByValStrict":
@@ -732,11 +738,11 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "DelByVal":
     case "DelByValLoose":
     case "DelByValStrict":
-      return set(V(insn, 0), un("delete ", member(RG(insn, 1), RG(insn, 2), true)));
+      return setReg(out, V(insn, 0), un("delete ", member(RG(insn, 1), RG(insn, 2), true)));
     case "GetByIdWithReceiverLong":
-      return set(V(insn, 0), call(prop(id("Reflect"), "get"), [RG(insn, 1), lit(quote(f.mod.strings.get(V(insn, 4)))), RG(insn, 3)]));
+      return setReg(out, V(insn, 0), call(prop(id("Reflect"), "get"), [RG(insn, 1), lit(quote(f.mod.strings.get(V(insn, 4)))), RG(insn, 3)]));
     case "GetByValWithReceiver":
-      return set(V(insn, 0), call(prop(id("Reflect"), "get"), [RG(insn, 1), RG(insn, 2), RG(insn, 3)]));
+      return setReg(out, V(insn, 0), call(prop(id("Reflect"), "get"), [RG(insn, 1), RG(insn, 2), RG(insn, 3)]));
     case "PutByValWithReceiver":
       out.push({ k: "expr", expr: call(prop(id("Reflect"), "set"), [RG(insn, 0), RG(insn, 1), RG(insn, 2), RG(insn, 3)]) });
       return;
@@ -815,10 +821,10 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     }
     case "GetOwnBySlotIdx":
     case "GetOwnBySlotIdxLong":
-      return set(V(insn, 0), prop(RG(insn, 1), f.shapeKeyFor(V(insn, 1), V(insn, 2), insn.offset)));
+      return setReg(out, V(insn, 0), prop(RG(insn, 1), f.shapeKeyFor(V(insn, 1), V(insn, 2), insn.offset)));
     case "LoadParentNoTraps":
     case "TypedLoadParent":
-      return set(V(insn, 0), call(prop(id("Object"), "getPrototypeOf"), [RG(insn, 1)]));
+      return setReg(out, V(insn, 0), call(prop(id("Object"), "getPrototypeOf"), [RG(insn, 1)]));
     case "TypedStoreParent":
       out.push({ k: "expr", expr: call(prop(id("Object"), "setPrototypeOf"), [RG(insn, 1), RG(insn, 0)]) });
       return;
@@ -834,7 +840,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     // to `#x` syntax wherever it can.
     case "CreatePrivateName":
       f.useHelper("__hbc_privName");
-      return set(V(insn, 0), call(id("__hbc_privName"), [stringLiteral(f.mod, V(insn, 1))]));
+      return setReg(out, V(insn, 0), call(id("__hbc_privName"), [stringLiteral(f.mod, V(insn, 1))]));
     case "AddOwnPrivateBySym":
       // The vendored doc comment reads "Arg1[Arg2] = Arg3", but the bytecode
       // says otherwise: 35-class-private-fields v99 function #1 emits
@@ -854,35 +860,35 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       // "Arg1 = Arg2[Arg4]" (Arg3 is a cache index). Throws when absent or
       // on a primitive base (review-1110, fixture 342).
       f.useHelper("__hbc_privGet");
-      return set(V(insn, 0), call(id("__hbc_privGet"), [RG(insn, 1), RG(insn, 3)]));
+      return setReg(out, V(insn, 0), call(id("__hbc_privGet"), [RG(insn, 1), RG(insn, 3)]));
     case "PrivateIsIn":
       // A non-object right operand throws a TypeError ("right operand of
       // 'in' is not an object", Hermes `Interpreter::casePrivateIsIn`;
       // review-1109-2, fixture 201); otherwise a plain brand test.
       f.useHelper("__hbc_privIn");
-      return set(V(insn, 0), call(id("__hbc_privIn"), [RG(insn, 2), RG(insn, 1)]));
+      return setReg(out, V(insn, 0), call(id("__hbc_privIn"), [RG(insn, 2), RG(insn, 1)]));
   }
 
   // --- objects and arrays ---------------------------------------------------
   switch (name) {
     case "NewObject":
-      return set(V(insn, 0), { k: "object", props: [] });
+      return setReg(out, V(insn, 0), { k: "object", props: [] });
     case "NewObjectWithParent": {
       const p = RG(insn, 1);
       const parent: Expr = { k: "cond", test: bin("===", p, lit("null")), then: lit("null"), else: { k: "cond", test: bin("===", un("typeof ", p), lit('"object"')), then: p, else: prop(id("Object"), "prototype") } };
-      return set(V(insn, 0), call(prop(id("Object"), "create"), [parent]));
+      return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [parent]));
     }
     case "NewArray":
     case "NewFastArray":
       // `fromNewArray`: an intrinsic allocation, not a construct call on
       // `globalThis.Array` (docs/specs/passes/27-iife-reconstruct.md 9.1 F1).
-      return set(V(insn, 0), { k: "new", callee: id("Array"), args: [num(V(insn, 1))], fromNewArray: true });
+      return setReg(out, V(insn, 0), { k: "new", callee: id("Array"), args: [num(V(insn, 1))], fromNewArray: true });
     case "NewArrayWithBuffer":
     case "NewArrayWithBufferLong": {
       const sizeHint = V(insn, 1);
       const count = V(insn, 2);
       const array = arrayFromBuffer(f.mod, V(insn, 3), count);
-      set(V(insn, 0), array);
+      setReg(out, V(insn, 0), array);
       if (sizeHint > count) out.push(assign(prop(R(V(insn, 0)), "length"), num(sizeHint)));
       return;
     }
@@ -891,29 +897,29 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       if (insn.operands.length === 5) {
         // v<=96: (dest, sizeHint, numProps, keyBufferIdx, valueBufferIdx)
         const keys = objectKeys(f.mod, V(insn, 3), V(insn, 2), f.fn.index, insn.offset);
-        return set(V(insn, 0), objectFromBuffers(f.mod, keys, V(insn, 4), f.fn.index, insn.offset));
+        return setReg(out, V(insn, 0), objectFromBuffers(f.mod, keys, V(insn, 4), f.fn.index, insn.offset));
       }
       // v>=97: (dest, shapeTableIdx, valueBufferOffset)
       const shape = f.mod.shapes[V(insn, 1)];
-      if (shape === undefined) return fail(`shape index ${V(insn, 1)} out of range`);
+      if (shape === undefined) return failAt(f, insn, `shape index ${V(insn, 1)} out of range`);
       const keys = objectKeys(f.mod, shape.keyBufferOffset, shape.numProps, f.fn.index, insn.offset);
-      return set(V(insn, 0), objectFromBuffers(f.mod, keys, V(insn, 2), f.fn.index, insn.offset));
+      return setReg(out, V(insn, 0), objectFromBuffers(f.mod, keys, V(insn, 2), f.fn.index, insn.offset));
     }
     case "NewObjectWithBufferAndParent": {
       const shape = f.mod.shapes[V(insn, 2)];
-      if (shape === undefined) return fail(`shape index ${V(insn, 2)} out of range`);
+      if (shape === undefined) return failAt(f, insn, `shape index ${V(insn, 2)} out of range`);
       const keys = objectKeys(f.mod, shape.keyBufferOffset, shape.numProps, f.fn.index, insn.offset);
       const literalObj = objectFromBuffers(f.mod, keys, V(insn, 3), f.fn.index, insn.offset);
       // Object.assign is a [[Set]] per key: an own "__proto__" key would run
       // the inherited setter. Then print the literal with the parent as a
       // plain `__proto__:` entry instead (adversarial-1110, constructs/351).
       if (keys.includes("__proto__") && literalObj.k === "object") {
-        return set(V(insn, 0), { k: "object", props: [{ key: "__proto__", computed: false, value: RG(insn, 1) }, ...literalObj.props] });
+        return setReg(out, V(insn, 0), { k: "object", props: [{ key: "__proto__", computed: false, value: RG(insn, 1) }, ...literalObj.props] });
       }
-      return set(V(insn, 0), call(prop(id("Object"), "assign"), [call(prop(id("Object"), "create"), [RG(insn, 1)]), literalObj]));
+      return setReg(out, V(insn, 0), call(prop(id("Object"), "assign"), [call(prop(id("Object"), "create"), [RG(insn, 1)]), literalObj]));
     }
     case "CreateRegExp":
-      return set(V(insn, 0), regExpExpr(f.mod, V(insn, 1), V(insn, 2)));
+      return setReg(out, V(insn, 0), regExpExpr(f.mod, V(insn, 1), V(insn, 2)));
   }
 
   // --- environment ----------------------------------------------------------
@@ -921,32 +927,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
   // default is still spec 03 §6.4's R3 refusal. The marker throws when reached,
   // so an unknown environment can never be read as `undefined`.
   /** S6: a copy's remap target that is read through a runtime view. */
-  const viewReadExpr = (env: number): Expr | undefined => {
-    const v = f.envViewRead(env);
-    if (v === undefined) return undefined;
-    if (v.levels === 0) return id(envViewHandle(v.handle));
-    f.useHelper("__hbc_env_up");
-    return call(id("__hbc_env_up"), [id(envViewHandle(v.handle)), num(v.levels)]);
-  };
-  const unresolvedEnvMarker = (kind: "load" | "store", slot: number): Expr => {
-    f.useHelper("__hbc_unresolved_env");
-    return call(id("__hbc_unresolved_env"), [lit(JSON.stringify(kind)), num(f.fn.index), num(insn.offset), num(slot)]);
-  };
   switch (name) {
     case "LoadFromEnvironment":
     case "LoadFromEnvironmentL": {
       const view = f.envViewOp(insn);
       if (view !== undefined) {
         f.useHelper("__hbc_env_load");
-        return set(V(insn, 0), call(id("__hbc_env_load"), [RG(insn, 1), num(V(insn, 2))]));
+        return setReg(out, V(insn, 0), call(id("__hbc_env_load"), [RG(insn, 1), num(V(insn, 2))]));
       }
       const env = f.resolveEnv(insn);
-      const through = env === null ? undefined : viewReadExpr(env);
+      const through = env === null ? undefined : viewReadExpr(f, env);
       if (through !== undefined) {
         f.useHelper("__hbc_env_load");
-        return set(V(insn, 0), call(id("__hbc_env_load"), [through, num(V(insn, 2))]));
+        return setReg(out, V(insn, 0), call(id("__hbc_env_load"), [through, num(V(insn, 2))]));
       }
-      return set(V(insn, 0), env === null ? unresolvedEnvMarker("load", V(insn, 2)) : envId(envSlot(env, V(insn, 2))));
+      return setReg(out, V(insn, 0), env === null ? unresolvedEnvMarker(f, insn, "load", V(insn, 2)) : envId(envSlot(env, V(insn, 2))));
     }
     case "StoreToEnvironment":
     case "StoreToEnvironmentL":
@@ -961,13 +956,13 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         return;
       }
       const env = f.resolveEnv(insn);
-      const through = env === null ? undefined : viewReadExpr(env);
+      const through = env === null ? undefined : viewReadExpr(f, env);
       if (through !== undefined) {
         f.useHelper("__hbc_env_store");
         out.push({ k: "expr", expr: call(id("__hbc_env_store"), [through, num(V(insn, 1)), RG(insn, 2)]) });
         return;
       }
-      if (env === null) out.push({ k: "expr", expr: unresolvedEnvMarker("store", V(insn, 1)) });
+      if (env === null) out.push({ k: "expr", expr: unresolvedEnvMarker(f, insn, "store", V(insn, 1)) });
       else out.push(assign(envId(envSlot(env, V(insn, 1))), RG(insn, 2)));
       return;
     }
@@ -976,19 +971,19 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "GetClosureEnvironment": {
       // §6.2 closure environment views: the handle is a runtime object.
       const view = f.envViewOp(insn);
-      if (view?.k === "self-env") return set(V(insn, 0), id(`_c${f.fn.index}`));
+      if (view?.k === "self-env") return setReg(out, V(insn, 0), id(`_c${f.fn.index}`));
       if (view?.k === "closure-env") {
         f.useHelper("__hbc_closure_env");
-        return set(V(insn, 0), call(id("__hbc_closure_env"), [RG(insn, 1)]));
+        return setReg(out, V(insn, 0), call(id("__hbc_closure_env"), [RG(insn, 1)]));
       }
       if (view?.k === "up") {
         f.useHelper("__hbc_env_up");
-        return set(V(insn, 0), call(id("__hbc_env_up"), [RG(insn, 1), num(view.levels)]));
+        return setReg(out, V(insn, 0), call(id("__hbc_env_up"), [RG(insn, 1), num(view.levels)]));
       }
       // An environment handle has no runtime representation: every access
       // through it was resolved statically by spec 03 §6. The register is still
       // written so nothing reads an undeclared name.
-      return set(V(insn, 0), UNDEF);
+      return setReg(out, V(insn, 0), UNDEF);
     }
   }
 
@@ -1010,29 +1005,29 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         const fnExpr: Expr = { k: "func", name: inline.name, params: inline.params, body: inline.body };
         const boundInline = f.closureEnvView(V(insn, 2), insn.offset);
         // G2 closure factory created at its site: call the factory expression.
-        if (f.closureFactory(V(insn, 2))) return set(V(insn, 0), call(fnExpr, [boundInline ?? lit("null")]));
-        if (boundInline === undefined) return set(V(insn, 0), fnExpr);
+        if (f.closureFactory(V(insn, 2))) return setReg(out, V(insn, 0), call(fnExpr, [boundInline ?? lit("null")]));
+        if (boundInline === undefined) return setReg(out, V(insn, 0), fnExpr);
         f.useHelper("__hbc_bind_env");
-        return set(V(insn, 0), call(id("__hbc_bind_env"), [fnExpr, boundInline]));
+        return setReg(out, V(insn, 0), call(id("__hbc_bind_env"), [fnExpr, boundInline]));
       }
       const bound = f.closureEnvView(V(insn, 2), insn.offset);
       // G2 closure factory: a fresh function over a view of this site's environment.
-      if (f.closureFactory(V(insn, 2))) return set(V(insn, 0), call(id(`_mk${V(insn, 2)}`), [bound ?? lit("null")]));
+      if (f.closureFactory(V(insn, 2))) return setReg(out, V(insn, 0), call(id(`_mk${V(insn, 2)}`), [bound ?? lit("null")]));
       if (bound !== undefined) {
         f.useHelper("__hbc_bind_env");
-        return set(V(insn, 0), call(id("__hbc_bind_env"), [id(f.closureName(V(insn, 2), insn.offset)), bound]));
+        return setReg(out, V(insn, 0), call(id("__hbc_bind_env"), [id(f.closureName(V(insn, 2), insn.offset)), bound]));
       }
-      return set(V(insn, 0), id(f.closureName(V(insn, 2), insn.offset)));
+      return setReg(out, V(insn, 0), id(f.closureName(V(insn, 2), insn.offset)));
     }
     case "CreateGenerator":
     case "CreateGeneratorLongIndex": {
       const inner = V(insn, 2);
       if (f.version >= 97) {
         f.useHelper("__hbc_makeGeneratorLowered");
-        return set(V(insn, 0), call(id("__hbc_makeGeneratorLowered"), [id(f.closureName(inner, insn.offset))]));
+        return setReg(out, V(insn, 0), call(id("__hbc_makeGeneratorLowered"), [id(f.closureName(inner, insn.offset))]));
       }
       f.useHelper("__hbc_makeGenerator");
-      return set(V(insn, 0), call(id("__hbc_makeGenerator"), [id(f.closureName(inner, insn.offset)), f.thisExpr, f.argsExpr]));
+      return setReg(out, V(insn, 0), call(id("__hbc_makeGenerator"), [id(f.closureName(inner, insn.offset)), f.thisExpr, f.argsExpr]));
     }
     case "CreateBaseClass":
     case "CreateBaseClassLongIndex": {
@@ -1050,8 +1045,8 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const fnId = V(insn, 3);
       const ctorReg = V(insn, 0);
       const protoReg = V(insn, 1);
-      set(ctorReg, id(f.closureName(fnId, insn.offset)));
-      if (protoReg !== ctorReg) set(protoReg, prop(R(ctorReg), "prototype"));
+      setReg(out, ctorReg, id(f.closureName(fnId, insn.offset)));
+      if (protoReg !== ctorReg) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
       return;
     }
     case "CreateDerivedClass":
@@ -1082,13 +1077,13 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
           k: "expr",
           expr: call(prop(id("Object"), "setPrototypeOf"), [prop(closure, "prototype"), { k: "cond", test: bin("===", superReg, lit("null")), then: lit("null"), else: prop(superReg, "prototype") }]),
         });
-        set(ctorReg, closure);
-        if (!aliased) set(protoReg, prop(R(ctorReg), "prototype"));
+        setReg(out, ctorReg, closure);
+        if (!aliased) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
         return;
       }
-      set(ctorReg, closure);
+      setReg(out, ctorReg, closure);
       out.push({ k: "expr", expr: call(prop(id("Object"), "setPrototypeOf"), [R(ctorReg), superReg]) });
-      if (!aliased) set(protoReg, prop(R(ctorReg), "prototype"));
+      if (!aliased) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
       const protoTarget = aliased ? prop(R(ctorReg), "prototype") : R(protoReg);
       out.push({
         k: "expr",
@@ -1106,21 +1101,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     const fast = plan.methodCalls.get(index);
     if (fast !== undefined) {
       const method = f.mod.strings.get(Number(fast.name));
-      return set(dst, call(prop(R(fast.objReg), method), args.slice(1)));
+      return setReg(out, dst, call(prop(R(fast.objReg), method), args.slice(1)));
     }
     const general = applyCall(RG(insn, 1), args);
-    return set(dst, plan.unfusedReads.has(index) && general.k === "call" ? { ...general, methodRead: true } : general);
+    return setReg(out, dst, plan.unfusedReads.has(index) && general.k === "call" ? { ...general, methodRead: true } : general);
   }
   switch (name) {
     case "Call":
     case "CallLong": {
       const args = frameArgs(f, V(insn, 2));
-      return set(V(insn, 0), applyCall(RG(insn, 1), args));
+      return setReg(out, V(insn, 0), applyCall(RG(insn, 1), args));
     }
     case "CallDirect":
     case "CallDirectLongIndex": {
       const args = frameArgs(f, V(insn, 1));
-      return set(V(insn, 0), applyCall(id(fnName(V(insn, 2))), args));
+      return setReg(out, V(insn, 0), applyCall(id(fnName(V(insn, 2))), args));
     }
     case "Construct":
     case "ConstructLong": {
@@ -1144,13 +1139,13 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         if (!prebuilt.includes(V(insn, 0))) out.push(assign(R(V(insn, 0)), UNDEF));
         return;
       }
-      return set(V(insn, 0), call(prop(id("Reflect"), "construct"), [RG(insn, 1), { k: "array", elements: args }]));
+      return setReg(out, V(insn, 0), call(prop(id("Reflect"), "construct"), [RG(insn, 1), { k: "array", elements: args }]));
     }
     case "CallWithNewTarget":
     case "CallWithNewTargetLong": {
       const argCount = V(insn, 3);
       const args = frameArgs(f, argCount).slice(1);
-      return set(V(insn, 0), call(prop(id("Reflect"), "construct"), [RG(insn, 1), { k: "array", elements: args }, RG(insn, 2)]));
+      return setReg(out, V(insn, 0), call(prop(id("Reflect"), "construct"), [RG(insn, 1), { k: "array", elements: args }, RG(insn, 2)]));
     }
     case "CallBuiltin":
     case "CallBuiltinLong": {
@@ -1160,36 +1155,36 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       // arg[0] is the `this` slot, which the VM overwrites with `undefined`
       // before entering a builtin, so the real arguments start at arg[1].
       const args = frameArgs(f, argCount).slice(1);
-      if (def?.name === "exponentiationOperator") return set(V(insn, 0), bin("**", args[0]!, args[1]!));
+      if (def?.name === "exponentiationOperator") return setReg(out, V(insn, 0), bin("**", args[0]!, args[1]!));
       const target = resolveBuiltin(def, number, f.fn.index, insn.offset);
       if (target.helper !== null) f.useHelper(target.helper);
       // Two intrinsics operate on the *caller's* arguments, which a helper
       // cannot reach on its own, so the emitter passes them explicitly.
-      if (def?.name === "copyRestArgs" || def?.name === "applyArguments") return set(V(insn, 0), call(target.callee, [f.argsExpr, ...args]));
-      return set(V(insn, 0), call(target.callee, args));
+      if (def?.name === "copyRestArgs" || def?.name === "applyArguments") return setReg(out, V(insn, 0), call(target.callee, [f.argsExpr, ...args]));
+      return setReg(out, V(insn, 0), call(target.callee, args));
     }
     case "GetBuiltinClosure": {
       const number = V(insn, 1);
       const def = f.builtins.builtins[number];
       const target = resolveBuiltin(def, number, f.fn.index, insn.offset);
       if (target.helper !== null) f.useHelper(target.helper);
-      return set(V(insn, 0), target.callee);
+      return setReg(out, V(insn, 0), target.callee);
     }
     case "DirectEval":
-      return set(V(insn, 0), call(id("eval"), [RG(insn, 1)]));
+      return setReg(out, V(insn, 0), call(id("eval"), [RG(insn, 1)]));
   }
 
   // --- the `new` triple -----------------------------------------------------
   if (name === "SelectObject") {
     const resultReg = plan.selectObjects.get(index);
-    if (resultReg !== undefined) return set(V(insn, 0), R(resultReg));
+    if (resultReg !== undefined) return setReg(out, V(insn, 0), R(resultReg));
     // Unpaired (a `Construct` whose triple straddles a boundary this pass could
     // not close). §7.5 makes this loud; it is lowered rather than skipped,
     // because `SelectObject` has an exact JS form —
     // "Arg1 = Arg3 instanceof Object ? Arg3 : Arg2".
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `SelectObject at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     const result = RG(insn, 2);
-    return set(V(insn, 0), { k: "cond", test: bin("instanceof", result, id("Object")), then: result, else: RG(insn, 1) });
+    return setReg(out, V(insn, 0), { k: "cond", test: bin("instanceof", result, id("Object")), then: result, else: RG(insn, 1) });
   }
   if (name === "CreateThisForSuper") {
     // "Some closures are responsible for making their own `this`, so in these
@@ -1198,14 +1193,14 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     // triple that is exactly the case — measured on 33-class-inheritance-super
     // v99 function #7 (`class Puppy extends Dog {}`'s implicit constructor,
     // which forwards through `applyArguments`).
-    return set(V(insn, 0), UNDEF);
+    return setReg(out, V(insn, 0), UNDEF);
   }
   if (name === "CreateThis" || name === "CreateThisForNew") {
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `${name} at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     // OrdinaryCreateFromConstructor: allocate from the constructor's prototype,
     // falling back to Object.prototype when it is not an object.
     const proto = name === "CreateThis" ? RG(insn, 1) : prop(RG(insn, 1), "prototype");
-    return set(V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test: bin("instanceof", proto, id("Object")), then: proto, else: prop(id("Object"), "prototype") }]));
+    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test: bin("instanceof", proto, id("Object")), then: proto, else: prop(id("Object"), "prototype") }]));
   }
 
   // --- iteration ------------------------------------------------------------
@@ -1214,16 +1209,16 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       f.useHelper("__hbc_iterBegin");
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterBegin"), [RG(insn, 1)])));
-      set(V(insn, 0), member(id(SCRATCH), num(0), true));
-      set(V(insn, 1), member(id(SCRATCH), num(1), true));
+      setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
+      setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
     case "IteratorNext": {
       f.useHelper("__hbc_iterNext");
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterNext"), [RG(insn, 1), RG(insn, 2)])));
-      set(V(insn, 0), member(id(SCRATCH), num(0), true));
-      set(V(insn, 1), member(id(SCRATCH), num(1), true));
+      setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
+      setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
     case "IteratorClose":
@@ -1232,17 +1227,17 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       return;
     case "GetPNameList": {
       f.useHelper("__hbc_pnames");
-      set(V(insn, 0), call(id("__hbc_pnames"), [RG(insn, 1)]));
-      set(V(insn, 2), num(0));
-      set(V(insn, 3), { k: "cond", test: bin("===", R(V(insn, 0)), UNDEF), then: num(0), else: prop(R(V(insn, 0)), "length") });
+      setReg(out, V(insn, 0), call(id("__hbc_pnames"), [RG(insn, 1)]));
+      setReg(out, V(insn, 2), num(0));
+      setReg(out, V(insn, 3), { k: "cond", test: bin("===", R(V(insn, 0)), UNDEF), then: num(0), else: prop(R(V(insn, 0)), "length") });
       return;
     }
     case "GetNextPName": {
       f.useHelper("__hbc_nextPName");
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_nextPName"), [RG(insn, 1), RG(insn, 2), RG(insn, 3)])));
-      set(V(insn, 0), member(id(SCRATCH), num(0), true));
-      set(V(insn, 3), member(id(SCRATCH), num(1), true));
+      setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
+      setReg(out, V(insn, 3), member(id(SCRATCH), num(1), true));
       return;
     }
   }
@@ -1253,20 +1248,20 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "ReifyArgumentsLoose":
     case "ReifyArgumentsStrict":
       f.useHelper("__hbc_arguments");
-      return set(V(insn, 0), call(id("__hbc_arguments"), [f.argsExpr]));
+      return setReg(out, V(insn, 0), call(id("__hbc_arguments"), [f.argsExpr]));
     case "GetArgumentsLength":
-      return set(V(insn, 0), prop(argsSource(f, insn, 1), "length"));
+      return setReg(out, V(insn, 0), prop(argsSource(f, insn, 1), "length"));
     case "GetArgumentsPropByVal":
     case "GetArgumentsPropByValLoose":
     case "GetArgumentsPropByValStrict":
-      return set(V(insn, 0), member(argsSource(f, insn, 2), RG(insn, 1), true));
+      return setReg(out, V(insn, 0), member(argsSource(f, insn, 2), RG(insn, 1), true));
   }
 
   // --- this, globals, misc --------------------------------------------------
   switch (name) {
     case "LoadParam":
     case "LoadParamLong":
-      return set(V(insn, 0), f.paramExpr(V(insn, 1)));
+      return setReg(out, V(insn, 0), f.paramExpr(V(insn, 1)));
     case "LoadThisNS":
       // `hermesc` compiles a bare `this` in a NON-strict function to exactly
       // this opcode, because the sloppy-mode call protocol has already done the
@@ -1279,14 +1274,14 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       // where the call protocol leaves `this` uncoerced, and an opcode-era
       // generator body, whose `thisExpr` is the captured `__this` variable
       // rather than the body's own receiver.
-      if (!f.fn.header.flags.strictMode && f.thisExpr.k === "this") return set(V(insn, 0), f.thisExpr);
-      return set(V(insn, 0), coerceThis(f.thisExpr));
+      if (!f.fn.header.flags.strictMode && f.thisExpr.k === "this") return setReg(out, V(insn, 0), f.thisExpr);
+      return setReg(out, V(insn, 0), coerceThis(f.thisExpr));
     case "CoerceThisNS":
-      return set(V(insn, 0), coerceThis(RG(insn, 1)));
+      return setReg(out, V(insn, 0), coerceThis(RG(insn, 1)));
     case "GetGlobalObject":
-      return set(V(insn, 0), id("globalThis"));
+      return setReg(out, V(insn, 0), id("globalThis"));
     case "GetNewTarget":
-      return set(V(insn, 0), f.newTargetExpr);
+      return setReg(out, V(insn, 0), f.newTargetExpr);
     case "DeclareGlobalVar": {
       const text = f.mod.strings.get(V(insn, 0));
       // `var` semantics: create the binding if it is not already there, rather
@@ -1312,7 +1307,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "Catch":
       // The exception value travels through the emitter's per-function `__exc`,
       // so a handler shared by several regions still sees the right value.
-      return set(V(insn, 0), id(EXC_VALUE));
+      return setReg(out, V(insn, 0), id(EXC_VALUE));
     case "ThrowIfEmpty": {
       f.useHelper("__hbc_empty");
       out.push({
@@ -1321,7 +1316,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         then: [{ k: "throw", arg: { k: "new", callee: id("ReferenceError"), args: [lit('"accessing an uninitialized variable"')] } }],
         else: [],
       });
-      return set(V(insn, 0), RG(insn, 1));
+      return setReg(out, V(insn, 0), RG(insn, 1));
     }
     case "ThrowIfUndefined": {
       out.push({
@@ -1330,7 +1325,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         then: [{ k: "throw", arg: { k: "new", callee: id("ReferenceError"), args: [lit('"accessing an uninitialized variable"')] } }],
         else: [],
       });
-      return set(V(insn, 0), RG(insn, 1));
+      return setReg(out, V(insn, 0), RG(insn, 1));
     }
     case "ThrowIfThisInitialized": {
       f.useHelper("__hbc_empty");
@@ -1353,8 +1348,8 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       return;
     }
     case "ResumeGenerator": {
-      set(V(insn, 0), id(GEN_SENT));
-      set(V(insn, 1), id(GEN_IS_RETURN));
+      setReg(out, V(insn, 0), id(GEN_SENT));
+      setReg(out, V(insn, 1), id(GEN_IS_RETURN));
       // The VM implements `.throw()` by raising at the saved pc; reproducing
       // that here is what makes the exception unwind through the body's own
       // handlers (§7.2.1).
@@ -1366,7 +1361,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       return;
   }
 
-  return fail(`no lowering for opcode ${name}`);
+  return failAt(f, insn, `no lowering for opcode ${name}`);
 }
 
 /** `Object.prototype.hasOwnProperty.call(o, k)` — never `o.hasOwnProperty(k)`. */
@@ -1380,17 +1375,49 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
  * descriptor half is then emitted); never a guess.
  */
 function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
-  for (let i = index - 1; i >= 0; i--) {
-    const prev = plan.instructions[i]!;
-    if (writtenRegisters(prev).includes(r)) return prev.name === "LoadConstUndefined";
+  return regWrittenOnlyBy(f, plan, index, r, isLoadConstUndefined);
+}
+const isLoadConstUndefined = (ins: Instruction): boolean => ins.name === "LoadConstUndefined";
+
+/** Per-function register-writer index: for each register, the instructions
+ *  that write it and their positions, in function order, plus each
+ *  instruction's position (so a query neither rescans the function nor the
+ *  block, and allocates nothing). */
+export interface RegWriterIndex {
+  readonly instructions: readonly Instruction[];
+  readonly writersOf: ReadonlyMap<number, readonly Instruction[]>;
+  readonly writerPosOf: ReadonlyMap<number, readonly number[]>;
+  readonly posOf: ReadonlyMap<Instruction, number>;
+}
+export function buildRegWriterIndex(ins: readonly Instruction[]): RegWriterIndex {
+  const writersOf = new Map<number, Instruction[]>();
+  const writerPosOf = new Map<number, number[]>();
+  const posOf = new Map<Instruction, number>();
+  for (let p = 0; p < ins.length; p++) {
+    const c = ins[p]!;
+    posOf.set(c, p);
+    for (const r of writtenRegisters(c)) {
+      const list = writersOf.get(r);
+      if (list === undefined) {
+        writersOf.set(r, [c]);
+        writerPosOf.set(r, [p]);
+      } else {
+        list.push(c);
+        writerPosOf.get(r)!.push(p);
+      }
+    }
   }
-  let writes = 0;
-  for (const ins of f.fn.instructions) {
-    if (!writtenRegisters(ins).includes(r)) continue;
-    if (ins.name !== "LoadConstUndefined") return false;
-    writes++;
-  }
-  return writes > 0;
+  return { instructions: ins, writersOf, writerPosOf, posOf };
+}
+// Keyed by the emitter (one per emitted function) rather than by the
+// instruction array: an identity-keyed cache on `fn.instructions` would
+// silently stop hitting if a decoder ever handed out a fresh array per access,
+// while `f` is the object every `lowerInstruction` call of a function shares.
+const regWriterCache = new WeakMap<FunctionEmitter, RegWriterIndex>();
+function regWriterIndex(f: FunctionEmitter): RegWriterIndex {
+  let ix = regWriterCache.get(f);
+  if (ix === undefined) regWriterCache.set(f, (ix = buildRegWriterIndex(f.fn.instructions)));
+  return ix;
 }
 
 /**
@@ -1399,17 +1426,38 @@ function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: numbe
  * in-block write, or (no in-block write) every write in the function.
  */
 function regWrittenOnlyBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
-  for (let i = index - 1; i >= 0; i--) {
-    const prev = plan.instructions[i]!;
-    if (writtenRegisters(prev).includes(r)) return pred(prev);
+  return regWrittenOnlyByIndexed(regWriterIndex(f), plan.instructions, index, r, pred);
+}
+/** `regWrittenOnlyBy` over an explicit index and block (exported for tests).
+ *  A CFG block is a contiguous run of the function's instructions, so the
+ *  nearest in-block write is the last writer of `r` positioned in
+ *  `[blockStart, blockStart + index)`; a block that is not such a run (never
+ *  expected) falls back to the plain backward scan. */
+export function regWrittenOnlyByIndexed(ix: RegWriterIndex, block: readonly Instruction[], index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
+  const start = index > 0 ? ix.posOf.get(block[0]!) : undefined;
+  if (index > 0 && (start === undefined || ix.instructions[start + index - 1] !== block[index - 1])) {
+    for (let i = index - 1; i >= 0; i--) {
+      const prev = block[i]!;
+      if (writtenRegisters(prev).includes(r)) return pred(prev);
+    }
+  } else if (start !== undefined) {
+    const pos = ix.writerPosOf.get(r);
+    if (pos !== undefined) {
+      // last writer position < start + index
+      let lo = 0;
+      let hi = pos.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (pos[mid]! < start + index) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo > 0 && pos[lo - 1]! >= start) return pred(ix.writersOf.get(r)![lo - 1]!);
+    }
   }
-  let writes = 0;
-  for (const ins of f.fn.instructions) {
-    if (!writtenRegisters(ins).includes(r)) continue;
-    if (!pred(ins)) return false;
-    writes++;
-  }
-  return writes > 0;
+  const writers = ix.writersOf.get(r);
+  if (writers === undefined) return false;
+  for (const w of writers) if (!pred(w)) return false;
+  return true;
 }
 
 const NUMERIC_CONST = new Set(["LoadConstZero", "LoadConstUInt8", "LoadConstInt", "LoadConstDouble"]);
