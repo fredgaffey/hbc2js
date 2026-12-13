@@ -1,0 +1,13 @@
+mask 2 0 a
+mask 7 8 b
+mask 7 0 c
+mask 11 9 d8
+mask 12 17 e16
+mask 14 0 f
+mask 5 0 z5
+fall 2 12 16
+fall 7 3 24
+fall 9 0 16
+fall 30 0 s
+fall 4 1 -2
+platform 1 2 3 0 2

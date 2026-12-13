@@ -337,6 +337,51 @@ between (and no loop encloses the site). Lazy stores are off when the site is
 under a `try` (a throwing atom would let the handler see the moved store);
 the checker then sees the store as an atom and refuses the move.
 
+**Dead carried copies (switch2-1213, fixture 820).** Carry mode copies a
+literal store (a live case-constant temp, or a hoisted constant hermesc loads
+between links) into every later arm and the default, where most arms never
+read it (`r0 = 1;` ahead of `return "list" + (r1 & 4)`). Every accepted site
+(C1, C2, C3, C4) now drops, from the arms of its `switch (d)`, a literal
+store when, walking the rest of that arm, the register is overwritten
+at top level by a store that does not read it, or a top-level `return` /
+`throw` is reached, before any statement reads it or contains a `break` /
+`continue`; an arm that runs off its end (into the next arm or past the
+switch) keeps the copy. The drop runs on every site's output, not only C1's,
+because a C1 arm often still ends in `break Lk` and becomes `return`-ended
+only when C2 joins the tail into it. Only literal stores to uncaptured registers (not the
+discriminant) qualify, and never under a `try`: exactly the checker's lazy
+stores, so the drop is proven by the same execution of `before`/`after`.
+Copies of non-literal carried statements (`r1 = a2;`) stay; the checker sees
+those as atoms.
+
+**Live temps under a `try` (switch2-1213, fixture 821).** The checker's lazy
+stores were off under any `try`. They are now on for a register that
+`siteLocal` clears: no read outside the site sees it before a plain store in
+its own list, and no loop encloses the site. A throwing atom then reaches a
+handler, finaliser and continuation that all overwrite the register before
+reading it, so a store the raise moved cannot be observed. A handler (or
+anything after the try) that reads the temp still refuses. The matcher-side
+dead-copy pruning stays off under a `try`. hermesc's split try regions put a
+`__pc = n` marker between links; because inner lists are raised first, the
+tail of such a spine is already `__pc = n; switch (d) {...}` when the outer
+links are matched, so C1's join of a run of abrupt links onto a following
+`switch (d)` now also takes an else-spine whose last `else` is `S; switch (d)`
+(S expression statements not writing `d`), carrying S into every inner arm
+and adding `default: S` when the inner switch has none (counted against the
+copy cap).
+
+**Subject re-read per link: refused permanently (switch2-1213).** A chain
+`if (X.OS === "ios") ... else if (X.OS === "android") ...` compiles to a
+fresh property get before every compare (`r = X.OS` or the get inlined into
+the test). A `switch` evaluates its discriminant once; the chain evaluates it
+once per link reached. The two agree only if every get returns the same value
+without side effects, which no local analysis can prove for a property
+(accessor, proxy, a call in between mutating `X`; a frozen object still allows
+an accessor). `localDisc` already demands an uncaptured local that nothing
+writes between tests, so these chains stay `if` chains. Fixture 820's
+`platform` pins it with a getter whose second read differs (the oracle sees
+2 from the chain, 3 from a raised switch). Not a bug: d14-legit, wontfix.
+
 **Measured 2026-11-30 (rn-template-0.72, v94 bundle, switch-chain off -> on):**
 `switch` statements 15 -> 72; literal compare chains (runs of >= 2
 `if (x ===/!== K)` links on one subject in one block, `K` a literal or a

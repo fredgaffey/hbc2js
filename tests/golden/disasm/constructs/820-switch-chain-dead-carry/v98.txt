@@ -1,0 +1,285 @@
+; hbc2js disassembly of 820-switch-chain-dead-carry/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=5 strings=19 globalCodeIndex=0
+function #0 "global"  params=1 frame=27 env=0 flags=exc,dbg,overflowed  @0x000001d8 size=616
+  .try T1..T2 -> L5 ; handler 0
+  .try T3..T4 -> L11 ; handler 1
+  0000  CreateFunctionEnvironment r2, 1
+  0003  DeclareGlobalVar     s17 "mask"
+  0008  DeclareGlobalVar     s14 "fall"
+  000d  DeclareGlobalVar     s16 "platform"
+  0012  LoadConstUndefined   r7
+  0014  StoreNPToEnvironment r2, 0, r7
+  0018  GetGlobalObject      r0
+  001a  CreateClosure        r1, r7, f1 "mask"
+  001f  PutByIdLoose         r0, r1, #c0, s17 "mask"
+  0025  CreateClosure        r1, r7, f2 "fall"
+  002a  PutByIdLoose         r0, r1, #c1, s14 "fall"
+  0030  CreateClosure        r1, r7, f3 "platform"
+  0035  PutByIdLoose         r0, r1, #c2, s16 "platform"
+  003b  LoadConstUndefined   r6
+  003d  LoadConstUndefined   r5
+  003f  NewArray             r1, 7
+  0043  NewArrayWithBuffer   r3, 2, 2, lit@0x0000
+  004b  DefineOwnInDenseArray r1, r3, 0
+  004f  NewArrayWithBuffer   r3, 2, 2, lit@0x0009
+  0057  DefineOwnInDenseArray r1, r3, 1
+  005b  NewArrayWithBuffer   r3, 2, 2, lit@0x0012
+  0063  DefineOwnInDenseArray r1, r3, 2
+  0067  NewArrayWithBuffer   r3, 2, 2, lit@0x001b
+  006f  DefineOwnInDenseArray r1, r3, 3
+  0073  NewArrayWithBuffer   r3, 2, 2, lit@0x0024
+  007b  DefineOwnInDenseArray r1, r3, 4
+  007f  NewArrayWithBuffer   r3, 2, 2, lit@0x002d
+  0087  DefineOwnInDenseArray r1, r3, 5
+  008b  NewArrayWithBuffer   r3, 2, 2, lit@0x0036
+  0093  DefineOwnInDenseArray r1, r3, 6
+  0097  Mov                  r4, r1
+  009a  IteratorBegin        r3, r4
+  009d  LoadConstString      r1, s17 "mask"
+L1:
+  00a1  Mov                  r8, r4
+  00a4  IteratorNext         r9, r3, r8
+  00a8  Mov                  r8, r3
+  00ab  JStrictEqual         L6, r8, r7
+T1:
+  00af  Mov                  r11, r9
+  00b2  IteratorBegin        r8, r11
+  00b5  Mov                  r9, r11
+  00b8  IteratorNext         r12, r8, r9
+  00bc  Mov                  r9, r8
+  00bf  StrictEq             r9, r9, r7
+  00c3  LoadConstUndefined   r10
+  00c5  JmpTrue              L2, r9
+  00c8  Mov                  r10, r12
+L2:
+  00cb  Mov                  r6, r10
+  00ce  LoadConstUndefined   r10
+  00d0  JmpTrue              L3, r9
+  00d3  IteratorNext         r12, r8, r11
+  00d7  Mov                  r11, r8
+  00da  StrictEq             r11, r11, r7
+  00de  LoadConstUndefined   r10
+  00e0  Mov                  r9, r11
+  00e3  JmpTrue              L3, r11
+  00e6  Mov                  r10, r12
+  00e9  Mov                  r9, r11
+L3:
+  00ec  Mov                  r5, r10
+  00ef  JmpTrue              L4, r9
+  00f2  IteratorClose        r8, 0
+L4:
+  00f5  TryGetById           r11, r0, #c0, s18 "print"
+  00fb  Mov                  r10, r6
+  00fe  Mov                  r9, r5
+  0101  GetByIdShort         r8, r0, #c1, s17 "mask"
+  0106  Call3                r15, r8, r7, r10, r9
+  010c  LoadConstUndefined   r19
+  010e  Mov                  r18, r1
+  0111  Mov                  r17, r10
+  0114  Mov                  r16, r9
+  0117  Call                 r8, r11, 5
+  011b  Jmp                  L1
+T2:
+L5:
+  011d  Catch                r1
+  011f  IteratorClose        r3, 1
+  0122  Throw                r1
+L6:
+  0124  LoadConstUndefined   r6
+  0126  LoadConstUndefined   r5
+  0128  NewArray             r1, 5
+  012c  NewArrayWithBuffer   r3, 2, 2, lit@0x003f
+  0134  DefineOwnInDenseArray r1, r3, 0
+  0138  NewArrayWithBuffer   r3, 2, 2, lit@0x0048
+  0140  DefineOwnInDenseArray r1, r3, 1
+  0144  NewArrayWithBuffer   r3, 2, 2, lit@0x0051
+  014c  DefineOwnInDenseArray r1, r3, 2
+  0150  NewArrayWithBuffer   r3, 2, 2, lit@0x005a
+  0158  DefineOwnInDenseArray r1, r3, 3
+  015c  NewArrayWithBuffer   r3, 2, 2, lit@0x0063
+  0164  DefineOwnInDenseArray r1, r3, 4
+  0168  Mov                  r4, r1
+  016b  IteratorBegin        r3, r4
+  016e  LoadConstString      r1, s14 "fall"
+L7:
+  0172  Mov                  r8, r4
+  0175  IteratorNext         r9, r3, r8
+  0179  Mov                  r8, r3
+  017c  JStrictEqual         L12, r8, r7
+T3:
+  0180  Mov                  r11, r9
+  0183  IteratorBegin        r8, r11
+  0186  Mov                  r9, r11
+  0189  IteratorNext         r12, r8, r9
+  018d  Mov                  r9, r8
+  0190  StrictEq             r9, r9, r7
+  0194  LoadConstUndefined   r10
+  0196  JmpTrue              L8, r9
+  0199  Mov                  r10, r12
+L8:
+  019c  Mov                  r6, r10
+  019f  LoadConstUndefined   r10
+  01a1  JmpTrue              L9, r9
+  01a4  IteratorNext         r12, r8, r11
+  01a8  Mov                  r11, r8
+  01ab  StrictEq             r11, r11, r7
+  01af  LoadConstUndefined   r10
+  01b1  Mov                  r9, r11
+  01b4  JmpTrue              L9, r11
+  01b7  Mov                  r10, r12
+  01ba  Mov                  r9, r11
+L9:
+  01bd  Mov                  r5, r10
+  01c0  JmpTrue              L10, r9
+  01c3  IteratorClose        r8, 0
+L10:
+  01c6  TryGetById           r11, r0, #c0, s18 "print"
+  01cc  Mov                  r10, r6
+  01cf  Mov                  r9, r5
+  01d2  GetByIdShort         r8, r0, #c2, s14 "fall"
+  01d7  Call3                r15, r8, r7, r10, r9
+  01dd  LoadConstUndefined   r19
+  01df  Mov                  r18, r1
+  01e2  Mov                  r17, r10
+  01e5  Mov                  r16, r9
+  01e8  Call                 r8, r11, 5
+  01ec  Jmp                  L7
+T4:
+L11:
+  01ee  Catch                r1
+  01f0  IteratorClose        r3, 1
+  01f3  Throw                r1
+L12:
+  01f5  LoadConstZero        r1
+  01f7  StoreNPToEnvironment r2, 0, r1
+  01fb  NewObject            r1
+  01fd  LoadConstString      r3, s15 "OS"
+  0201  CreateClosure        r2, r2, f4 "get OS"
+  0206  DefineOwnGetterSetterByVal r1, r3, r2, r7, 1
+  020c  TryGetById           r6, r0, #c0, s18 "print"
+  0212  GetByIdShort         r3, r0, #c3, s16 "platform"
+  0217  NewObjectWithBuffer  r2, sh0(numProps=1), lit@0x006c
+  021d  Call2                r17, r3, r7, r2
+  0222  GetByIdShort         r3, r0, #c3, s16 "platform"
+  0227  NewObjectWithBuffer  r2, sh0(numProps=1), lit@0x006f
+  022d  Call2                r16, r3, r7, r2
+  0232  GetByIdShort         r3, r0, #c3, s16 "platform"
+  0237  NewObjectWithBuffer  r2, sh0(numProps=1), lit@0x0072
+  023d  Call2                r15, r3, r7, r2
+  0242  GetByIdShort         r8, r0, #c3, s16 "platform"
+  0247  NewObjectWithBuffer  r2, sh0(numProps=1), lit@0x0075
+  024d  Call2                r14, r8, r7, r2
+  0252  GetByIdShort         r0, r0, #c3, s16 "platform"
+  0257  Call2                r13, r0, r7, r1
+  025c  LoadConstString      r18, s16 "platform"
+  0260  LoadConstUndefined   r19
+  0262  Call                 r0, r6, 7
+  0266  Ret                  r0
+
+function #1 "mask"  params=3 frame=4 env=0 flags=dbg,overflowed  @0x00000440 size=119
+  0000  LoadParam            r3, 1
+  0003  LoadConstUInt8       r0, 2
+  0006  JStrictEqual         L6, r0, r3
+  000a  LoadParam            r1, 2
+  000d  LoadConstUInt8       r0, 7
+  0010  JStrictEqual         L4, r0, r3
+  0014  LoadConstUInt8       r0, 11
+  0017  JStrictEqual         L3, r0, r3
+  001b  LoadConstUInt8       r0, 12
+  001e  JStrictEqual         L2, r0, r3
+  0022  LoadConstUInt8       r0, 14
+  0025  JStrictEqual         L1, r0, r3
+  0029  LoadConstString      r2, s13 "z"
+  002d  Add                  r2, r2, r3
+  0031  Ret                  r2
+L1:
+  0033  LoadConstString      r2, s7 "f"
+  0037  Ret                  r2
+L2:
+  0039  LoadConstUInt8       r0, 16
+  003c  BitAnd               r0, r1, r0
+  0040  LoadConstString      r2, s4 "e"
+  0044  Add                  r2, r2, r0
+  0048  Ret                  r2
+L3:
+  004a  LoadConstUInt8       r0, 8
+  004d  BitAnd               r0, r1, r0
+  0051  LoadConstString      r2, s2 "d"
+  0055  Add                  r2, r2, r0
+  0059  Ret                  r2
+L4:
+  005b  LoadConstUInt8       r0, 8
+  005e  BitAnd               r0, r1, r0
+  0062  JmpTrue              L5, r0
+  0065  LoadConstString      r1, s6 "c"
+  0069  Ret                  r1
+L5:
+  006b  LoadConstString      r1, s5 "b"
+  006f  Ret                  r1
+L6:
+  0071  LoadConstString      r1, s0 "a"
+  0075  Ret                  r1
+
+function #2 "fall"  params=3 frame=6 env=0 flags=dbg,overflowed  @0x000004b7 size=77
+  0000  LoadParam            r5, 1
+  0003  LoadParam            r3, 2
+  0006  LoadConstUInt8       r2, 2
+  0009  JStrictEqual         L3, r2, r5
+  000d  LoadConstUInt8       r0, 7
+  0010  JStrictEqual         L1, r0, r5
+  0014  LoadConstUInt8       r0, 9
+  0017  LoadConstZero        r4
+  0019  JStrictEqual         L2, r0, r5
+  001d  LoadConstInt         r0, -1
+  0023  LoadConstUInt8       r1, 30
+  0026  JStrictNotEqual      L4, r1, r5
+  002a  LoadConstString      r5, s11 "s"
+  002e  Ret                  r5
+L1:
+  0030  LoadConstUInt8       r1, 1
+  0033  Add                  r4, r3, r1
+L2:
+  0037  LoadConstUInt8       r1, 8
+  003a  BitOr                r0, r4, r1
+  003e  Jmp                  L4
+L3:
+  0040  LoadConstUInt8       r1, 8
+  0043  BitAnd               r0, r3, r1
+L4:
+  0047  MulN                 r0, r0, r2
+  004b  Ret                  r0
+
+function #3 "platform"  params=2 frame=4 env=0 flags=dbg,overflowed  @0x00000504 size=61
+  0000  LoadParam            r1, 1
+  0003  GetByIdShort         r3, r1, #c0, s15 "OS"
+  0008  LoadConstString      r2, s10 "ios"
+  000c  JStrictEqual         L3, r3, r2
+  0010  GetByIdShort         r3, r1, #c0, s15 "OS"
+  0015  LoadConstString      r2, s1 "android"
+  0019  JStrictEqual         L2, r3, r2
+  001d  GetByIdShort         r2, r1, #c0, s15 "OS"
+  0022  LoadConstString      r1, s3 "web"
+  0026  JStrictEqual         L1, r2, r1
+  002a  LoadConstZero        r0
+  002c  Ret                  r0
+L1:
+  002e  LoadConstUInt8       r0, 3
+  0031  Ret                  r0
+L2:
+  0033  LoadConstUInt8       r0, 2
+  0036  Ret                  r0
+L3:
+  0038  LoadConstUInt8       r0, 1
+  003b  Ret                  r0
+
+function #4 "get OS"  params=1 frame=5 env=0 flags=none  @0x00000541 size=31
+  0000  GetParentEnvironment r3, 0
+  0003  LoadFromEnvironment  r2, r3, 0
+  0007  Inc                  r0, r2
+  000a  StoreNPToEnvironment r3, 0, r0
+  000e  LoadConstUInt8       r1, 2
+  0011  LoadConstString      r3, s3 "web"
+  0015  JStrictNotEqual      L1, r0, r1
+  0019  LoadConstString      r3, s1 "android"
+L1:
+  001d  Ret                  r3
