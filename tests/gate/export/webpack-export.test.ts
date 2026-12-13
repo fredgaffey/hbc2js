@@ -178,3 +178,44 @@ test("#37607: an inlined entry closure is exported as its own entry and runs las
   });
 });
 
+
+// #37733: a factory that keeps `__webpack_require__` in a closure and calls
+// it later (rspack's guarded startup helpers do) has no deps the split can
+// see, so the module it requires was in no file's require list: Metro left
+// it out and the registry threw `module 15 is not registered`. A webpack
+// export registers every factory up front.
+const RUNTIME_HIDDEN_DEP = RUNTIME.replace("    12: function (module)", `    14: function (module, exports, __webpack_require__) {
+      var req = __webpack_require__;
+      module.exports = function later() { return req(arguments.length + 15); };
+    },
+    15: function (module) { module.exports = "fifteen"; print("fifteen"); },
+    12: function (module)`).replace('      print("ten:"', '      print(__webpack_require__(14)());\n      print("ten:"');
+
+test("#37733: a module only reached through a stashed require is still registered in the export", { skip: skipReason ?? false }, async (t) => {
+  const vm = findHermesVm(VERSION);
+  if (vm === null) return t.skip("no Hermes VM (tools/hermes-vm)");
+  await withDir(async (dir) => {
+    const hbc = compile(dir, RUNTIME_HIDDEN_DEP);
+    const expected = execFileSync(vm.path, [join(dir, "wp.js")], { encoding: "utf8" });
+    assert.match(expected, /\nfifteen\nfifteen\nten:/);
+    for (const tier of ["flat", "passes"] as const) {
+      const r = await exportProject(hbc, { substitute: "none", workers: 1, tier });
+      // Only what `index.js` reaches through static requires is in the app.
+      const reached = new Set<string>();
+      const walk = (path: string): void => {
+        if (reached.has(path)) return;
+        reached.add(path);
+        for (const m of (r.files.get(path) ?? "").matchAll(/require\("(\.[^"]+)"\)/g)) {
+          const out = path.split("/").slice(0, -1);
+          for (const seg of m[1]!.split("/")) if (seg === "..") out.pop(); else if (seg !== ".") out.push(seg);
+          walk(out.join("/"));
+        }
+      };
+      walk("index.js");
+      const files = new Map([...r.files].filter(([p]) => reached.has(p) || !p.startsWith("src/")));
+      const js = join(dir, `run-${tier}.js`);
+      writeFileSync(js, linkTree(files));
+      assert.equal(execFileSync(vm.path, [js], { encoding: "utf8" }), expected, `tier ${tier}`);
+    }
+  });
+});
