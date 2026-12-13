@@ -912,8 +912,14 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
       const handler = t.handler;
       const r = readsOf(handler);
       if (t.hasCatch === false || handlerEndsAbruptly(handler)) return r;
+      // Only a store no earlier handler statement can `break`/`continue`
+      // past kills for the continuation (liveness-review-1213, fixture 980:
+      // `catch { if (c) break L; r = 0; }` reaches after `L` without it).
       const defined = new Set<string>();
-      for (const h of handler) if (h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident") defined.add(h.expr.target.name);
+      for (const h of handler) {
+        if (h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident") defined.add(h.expr.target.name);
+        else if (leavesEarly(h)) break;
+      }
       for (const [name, u] of registerUses(continuationAfter(fnBody, handler))) if (u.reads > 0 && !defined.has(name)) r.add(name);
       return r;
     };
@@ -966,10 +972,12 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
   }
   return m.get(list) ?? NO_REGS;
 }
-/** Last top-level statement of `handler` leaves the frame (return/throw). */
+/** Last top-level statement of `handler` leaves the frame (return/throw) and
+ *  no statement in it can `break`/`continue` out first (liveness-review-1213:
+ *  `catch { if (c) continue L; throw e; }` still reaches the continuation). */
 export function handlerEndsAbruptly(handler: readonly Stmt[]): boolean {
   const last = handler[handler.length - 1];
-  return last !== undefined && ((last.k === "return" && sameFrameBody(last) === null) || last.k === "throw");
+  return last !== undefined && ((last.k === "return" && sameFrameBody(last) === null) || last.k === "throw") && !handler.some(leavesEarly);
 }
 const NO_REGS: ReadonlySet<string> = new Set();
 const exceptionLiveMemo = new WeakMap<readonly Stmt[], Map<readonly Stmt[], ReadonlySet<string>>>();
@@ -2124,7 +2132,7 @@ export function droppedExceptionLiveWrite(fnBody: readonly Stmt[], before: reado
 /** A `break`/`continue` inside `s` to a label `s` does not declare (or an
  *  unlabeled one: conservatively an exit). Nested functions are their own
  *  label space and are skipped. */
-function leavesEarly(s: Stmt): boolean {
+export function leavesEarly(s: Stmt): boolean {
   const declared = new Set<string>();
   let out = false;
   // `loops`/`breakables`: enclosing loops / loops+switches inside `s`, the
