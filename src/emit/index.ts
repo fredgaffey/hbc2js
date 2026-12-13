@@ -846,15 +846,7 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
         here.some((s) => resumes.some((r) => r === s.block || reaches(cfg, r, s.block))) ||
         here.some((s) => inCycle(cfg, s.block)) ||
         here.some((a, i) => here.some((b, j) => i !== j && (a.block === b.block ? a.offset < b.offset : reaches(cfg, a.block, b.block))));
-      // clospos-1213 (ROUNDTRIP-RESIDUAL-1213 cause E): a closure created at
-      // most once per activation but outside the entry block (after a try, in
-      // a branch, `return (f = function () {...})()`) is also emitted at its
-      // site. Hoisting it is safe (see above), but it is not the original
-      // form: recompiling the declaration creates it in the prologue, so the
-      // round trip moves its `CreateClosure`. A site in the entry block keeps
-      // the declaration, which is what hermesc compiled declarations from.
-      const midBody = here.some((s) => s.block !== cfg.entry);
-      if (!repeats && !midBody) continue;
+      if (!repeats) continue;
       inlineFunctions.add(child);
     }
   }
