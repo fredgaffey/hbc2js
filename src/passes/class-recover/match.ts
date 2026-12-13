@@ -142,11 +142,22 @@ export function match(list: readonly Stmt[], ctx: PassContext): Match<readonly S
   if (ctx.cfg === undefined) return null;
   for (const path of labelledPaths(list, [])) {
     const view = viewOf(list, path);
+    // Spec 24 section 11: the class-creation instruction writes two registers,
+    // so two stores carry its origin -- the constructor binding (`rN = _fnK`,
+    // the head) and the `rM = rN.prototype` store after it. Only the FIRST
+    // store stamped with a site is its head. Read as a head, the prototype
+    // store is a phantom: once the real head is `class`, the next fixed-point
+    // round met it and refused `group-interrupted` (derived: no link pair
+    // left) or `no-members` (base) for a class already recovered.
+    const sitesSeen = new Set<number>();
     for (let i = view.nDecls; i < view.list.length; i++) {
       const head = simpleStore(view.list[i]!);
-      if (head === null || head.value.k === "class") continue; // PL-08 fixed point: already recovered
+      if (head === null) continue;
       const origin = originOf(view.list[i]!);
       if (origin === undefined || origin.fn !== ctx.functionIndex) continue;
+      if (sitesSeen.has(origin.start)) continue; // not the site's head: R-C0, silent
+      sitesSeen.add(origin.start);
+      if (head.value.k === "class") continue; // PL-08 fixed point: already recovered
       const site = classSiteAt(ctx.cfg, origin.start);
       if (site === null) continue;
       const m = buildGroup(view.list, i, head.name, site, ctx, list, path);
