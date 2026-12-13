@@ -70,11 +70,12 @@ test("an environment stored into another environment's slot is declared where th
   // to `sequence` (both function-table entries #1 and #3 carry the same
   // Hermes-inferred name "sequence"; #3, processed first as the innermost
   // site, wins it — #1's own candidacy then refuses `already-declared`,
-  // `declaredNames` walking into #1's already-renamed nested body) — the
-  // wrapper `_fn1` itself stays unrenamed, so the regex below still anchors
-  // on it, just looking for `function sequence` instead of `function _fn3`.
+  // `declaredNames` walking into #1's already-renamed nested body). Since
+  // fix-closure-identity-2 (refused names) that refusal is scope-exact, so the
+  // wrapper is renamed `sequence` too (its own `.name` at run time): the
+  // regex anchors on the outer `function sequence` and finds the inner one.
   // Since BUGS export-boot L1 the v>=97 wrapper is a `function*` shell.
-  const wrapper = /function\*? _fn1\([^)]*\) \{([\s\S]*?)function sequence/.exec(text);
+  const wrapper = /function\*? sequence\([^)]*\) \{([\s\S]*?)function sequence/.exec(text);
   assert.ok(wrapper !== null, "the emitted nesting changed shape");
   assert.match(wrapper[1]!, /let _e1_0[^;]*_e3_0;/);
 });

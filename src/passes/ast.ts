@@ -393,6 +393,11 @@ function mapPatternElement(el: PatternElement, fx: (e: Expr) => Expr): PatternEl
 export interface Visitor {
   readonly stmt?: (s: Stmt) => void;
   readonly expr?: (e: Expr) => void;
+  /** Called after a function scope's whole subtree (a `func` expression or
+   *  statement's params and body, an `iife`'s body) has been walked, with the
+   *  node `stmt`/`expr` was called with on entry, so a consumer can keep a
+   *  scope stack (fn-naming's scope-exact hygiene). */
+  readonly leave?: (node: Stmt | Expr) => void;
 }
 
 /** Read-only pre-order traversal of every statement and expression reachable
@@ -475,6 +480,7 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
       case "func":
         for (const param of e.params) if (param.init !== undefined) walkExpr(param.init);
         walkStmts(e.body);
+        visit.leave?.(e);
         return;
       default:
         return; // ident, lit, this, argumentsObject
@@ -542,9 +548,11 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         case "func":
           for (const param of s.params) if (param.init !== undefined) walkExpr(param.init);
           walkStmts(s.body);
+          visit.leave?.(s);
           break;
         case "iife":
           walkStmts(s.body);
+          visit.leave?.(s);
           break;
         default:
           break; // decl, break, continue, directive, comment, raw
