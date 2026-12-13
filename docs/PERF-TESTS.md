@@ -235,6 +235,27 @@ statement was rejected: `let` redeclarations, label targets and directive
 strictness are not local to one statement, and an exact-text verdict cache
 was not pursued because a fired pass changes the text.
 
+## Nested-list `registerUses` carry and `HBC2JS_PERF_SHADOW=1` (P-1 F1, 2026-12-14)
+
+`expr-rebuild/check.ts` already carried the whole-function `registerUses` map
+across a fold that edits `fnBody` itself (`noteRegisterUsesSplice`). A fold
+inside an `if`/loop/`try`/`switch`/`labeled` body made `spliceList` build a new
+`fnBody` that no memo knew, so the next driver iteration paid a cold
+whole-function walk: one per nested fold. `noteRegisterUsesSplice` now also
+records the proven window on the rewritten list, and `applyAstPasses` calls
+`carryFnBodyFacts` right after `spliceList`, applying the same `- beforeMid +
+afterMid` delta to the old `fnBody`'s map. It does this only when `spliceList`
+replaced exactly one occurrence of the edited list. Every other case stays
+cold. The pin is `tests/gate/passes/register-uses-nested-carry.test.ts`. It is
+counted and load-immune: 400 nested folds must cost at most 2 cold
+whole-function walks (400 before the fix), and every carried map must
+deep-equal a cold recomputation over if/else/while/try/finally/switch/labeled
+sites. Set `HBC2JS_PERF_SHADOW=1` (off by default) to re-walk every carried
+map once with a cold `countUses` and throw `E_PASS_CRASH` on any difference
+(entries are compared, not key order). The per-list stmt-index needs no
+nested carry because it holds positions within one list. The
+`exceptionLiveRegisters` half of F1 is not carried yet.
+
 ## Running a subset: `npm test -- <paths>`
 
 `npm test` runs `tools/run-tests.mjs`. With no arguments it is the full gate
