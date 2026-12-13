@@ -26,6 +26,7 @@
 // (`opaqueReason`: return, this, arguments, yield, await, break/continue out
 // of the range). A top-level declaration in the range that is read after it is
 // hoisted in front of the wrapper (`let x = v` becomes `x = v` inside).
+import { childSlots } from "./stmt-shape.ts";
 import type { Stmt } from "./ast.ts";
 import { opaqueReason } from "./iife-reconstruct.ts";
 
@@ -43,40 +44,12 @@ interface Loc {
 }
 
 
-/** Child statement lists of a statement, with the field name that holds each. */
+/** Child statement lists of a statement (stmt-shape), with the field name
+ *  that holds each (`case<i>` for a switch case) and whether it is a loop
+ *  body. An `iife` body is one more block (corpus a03 `getPathFromState`:
+ *  not descending into it left a loop-local `let` stranded). */
 function childLists(s: Stmt): { field: string; list: readonly Stmt[]; loop: boolean }[] {
-  switch (s.k) {
-    case "if":
-      return [
-        { field: "then", list: s.then, loop: false },
-        { field: "else", list: s.else, loop: false },
-      ];
-    case "while":
-    case "do-while":
-    case "for":
-    case "for-in":
-    case "for-of":
-      return [{ field: "body", list: s.body, loop: true }];
-    case "labeled":
-      return [{ field: "body", list: s.body, loop: false }];
-    // An inlined callee's reconstructed IIFE (corpus a03 `getPathFromState`):
-    // its body runs once per execution of the statement, so for placing a
-    // loop-local declaration it is one more block; not descending into it
-    // left a loop inside it unsettled (`let` stranded in a labeled block,
-    // E_UNBOUND_IDENT for the sibling blocks' reads).
-    case "iife":
-      return [{ field: "body", list: s.body, loop: false }];
-    case "try":
-      return [
-        { field: "block", list: s.block, loop: false },
-        { field: "handler", list: s.handler, loop: false },
-        ...(s.finalizer !== undefined ? [{ field: "finalizer", list: s.finalizer, loop: false }] : []),
-      ];
-    case "switch":
-      return s.cases.map((c, i) => ({ field: `case${i}`, list: c.body, loop: false }));
-    default:
-      return [];
-  }
+  return childSlots(s).map((sl) => ({ field: sl.field === "case" ? `case${sl.index}` : sl.field, list: sl.list, loop: sl.continues }));
 }
 
 /** Does `node` (anything but the child statement lists listed in `skip`) name one of `names`? */
