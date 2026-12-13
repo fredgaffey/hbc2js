@@ -71,7 +71,10 @@ are `segLists`/`mapSegLists` (they keep `for-in`/`for-of`/`iife` opaque, also a
 migration shim), named apart from the module's `childLists`/`mapChildLists`.
 `tests/gate/passes/stmt-shape.test.ts` holds the sentinel
 (every walker reaches every list and head of every kind) and a ratchet on the
-remaining private child-list copies, which may only shrink.
+remaining private child-list copies, which may only shrink. The ratchet knows
+three spellings of a copy (case bodies projected or visited one by one, an
+`[s.then, s.else]` literal, a `[s.block, s.handler, ...]` literal), each pinned
+by positive and negative samples in the same test.
 ## 2. F2 — PL-06 readability rows
 
 `catalogue: []` fails the gate, and the readability rungs recognise no Hermes

@@ -158,14 +158,29 @@ test("stmt-shape: childLists / mapChildLists have no namesakes (critique-stmtsha
   }
 });
 
-// Ratchet: files outside stmt-shape.ts that still enumerate a switch's case
-// bodies by hand (the signature line of a private child-list copy). The list
-// may only shrink: migrate a file, then delete its entry.
-const COPY = /cases\.map\(\(c(, ?\w+)?\) => (\(?\{[^\n]*list: )?c\.body|for \(const c of \w+\.cases\) \w+\(c\.body/;
+// Ratchet: files outside stmt-shape.ts that still enumerate child statement
+// lists by hand. Three signatures, any one marks a private copy:
+//   1. case bodies projected or visited one by one (`cases.map(c => c.body)`,
+//      with or without parens / a second param / a `{ list: c.body }` wrapper;
+//      `for (const c of s.cases) f(c.body)` / `kids.push(c.body)`);
+//   2. an array literal of an `if`'s lists (`[s.then, s.else]`);
+//   3. an array literal of a `try`'s lists (`[s.block, s.handler, ...]`).
+// The list may only shrink: migrate a file, then delete its entry.
+const COPY = new RegExp(
+  [
+    String.raw`\.cases\.(?:map|flatMap)\(\s*\(?(\w+)(?:,\s*\w+)?\)?\s*=>\s*(?:\(?\{[^\n]*list:\s*)?\1\.body\s*[),}]`,
+    String.raw`for \(const (\w+) of [\w.]+\.cases\)\s*[\w.]+\((?:\.\.\.)?\2\.body\s*[,)]`,
+    String.raw`\[\s*(?:\.\.\.)?(\w+)\.then\s*,\s*(?:\.\.\.)?\3\.else\s*\]`,
+    String.raw`\[\s*(?:\.\.\.)?(\w+)\.block\s*,\s*(?:\.\.\.)?\4\.handler\b`,
+  ].join("|"),
+);
 const ALLOW = new Set<string>([
   "src/emit/function.ts",
   "src/emit/index.ts",
   "src/passes/destructure/check.ts",
+  "src/passes/expr-rebuild/check.ts", // found by the item-5 signatures (critique-stmtshape-1213)
+  "src/passes/label-clean-late/check.ts", // ditto
+  "src/passes/switch-chain/check.ts", // ditto: flow analysis keeps its own per-kind lists
   "src/passes/destructure/match.ts",
   "src/passes/global-access/match.ts",
   "src/passes/inline-new/match.ts",
@@ -180,6 +195,28 @@ const ALLOW = new Set<string>([
   "src/structure/ir.ts",
   "src/passes/ast.ts", // walkFrame and other expression-aware walkers, not yet on the table
 ]);
+
+// critique-stmtshape-1213 item 5: other spellings of a private copy are caught
+// too, and switch-specific case logic is not.
+test("stmt-shape ratchet: the copy signatures (critique-stmtshape-1213)", () => {
+  const copies = [
+    "return s.cases.map(c => c.body);",
+    "return s.cases.map((c) => c.body);",
+    "case \"switch\": for (const c of s.cases) kids.push(c.body); break;",
+    "for (const c of s.cases) visit(c.body);",
+    "for (const c of x.cases) go(c.body, loops, breakables + 1);",
+    "case \"if\": return [s.then, s.else];",
+    "case \"try\": return [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])];",
+    "return s.cases.flatMap((x, i) => ({ seg: i, list: x.body }));",
+  ];
+  for (const c of copies) assert.ok(COPY.test(c), `not caught: ${c}`);
+  const benign = [
+    "if (!sw.cases.some((c) => c.test === null)) return list;",
+    "return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: [] })) };",
+    "const cs = nx.cases.map((c) => ({ test: c.test, body: [...pre, ...c.body] }));",
+  ];
+  for (const b of benign) assert.ok(!COPY.test(b), `false positive: ${b}`);
+});
 
 test("stmt-shape ratchet: private child-list copies can only shrink", () => {
   const root = join(import.meta.dirname, "../../..");
