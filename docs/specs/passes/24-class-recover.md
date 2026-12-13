@@ -1197,3 +1197,31 @@ the proof (`tests/gate/decompile/regressions.test.ts`). Two gaps remain, and
 both are about readability, not correctness. `Plain` stays a
 function-plus-`setPrototypeOf` group because class-recover does not raise it.
 `Priv`'s `#x` stays a `Symbol("#x")` because private-fields does not fold it.
+
+## 11. Helper-scoped and constructor-only classes (2026-12-13)
+
+A derived class built inside a helper (`function make(S) { class B extends S
+{ constructor(a) { super(a); ... } } return B; }`) already recovered when it
+had a method; the superclass source (parameter, helper local, module
+binding) never mattered, because the group is read from the helper's own body
+and `extends` takes whatever expression fed the `setPrototypeOf` pair. What
+kept such classes as `function B` + the prototype-link pair was `no-members`:
+a constructor-only class has no install after the head, and the rung refused
+any group with zero members. That refusal is lifted for **derived** sites. The
+class site's provenance (F24-2) and the constructor's `ctor` role (R-C2) are
+what separate a class from an ES5 look-alike; the member count adds no
+soundness, and the checker's effect obligation (section 3.4) still pins every
+statement the group does not own. A constructor-only **base** class still
+refuses `no-members`, for readability rather than soundness: `private-fields`
+folds a frame only when it holds exactly one recovered class (its
+`findClass`), and fixture 81's bare `class A` beside the private-field class
+cost the `#x` fold when it was lifted for both (the private-fields gate test
+caught it). Lift it once `findClass` picks the class that owns the symbol. In
+the same change an `Object.defineProperty` whose target is `<ctor>.prototype`
+written in place (no alias register) counts as a prototype install, which
+closes item (d) of section 9.5 (fixtures 91/92). Over the v98/v99 construct
+builds: `= class` heads 108 -> 118, of them `extends` 42 -> 52; `no-members`
+refusals 32 -> 22, `group-interrupted` stays 36; all 74 builds that print a
+class still match expected.txt under the v99 VM. rn-template is v94 (section 1.8): 0 before and after. Fixture
+800-class-in-helper-recover, `tests/gate/passes/class-recover-helper.test.ts`
+(shape at v98/v99, T2 under the Hermes VM with passes none and on).

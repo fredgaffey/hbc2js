@@ -336,7 +336,9 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
     if (args === null || args.length !== 3) break;
     const targetName = identName(args[0]!);
     const isStatic = targetName !== null && ctorAliases.has(targetName);
-    const onProto = targetName !== null && protoAliases.has(targetName);
+    // `<ctor>.prototype` written in place (no alias register): the prototype
+    // the class-creation instruction produced, same as an alias (section 10).
+    const onProto = (targetName !== null && protoAliases.has(targetName)) || isAliasedPrototype(args[0]!, ctorAliases);
     if (!isStatic && !onProto) break; // R-C1 no-provenance: not our object at all
     const descriptor = readDescriptor(args[2]!);
     if (descriptor === null) return refuse(ctx, off, "private-members"); // R-C6: an instance/`writable` install
@@ -360,7 +362,15 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
   }
 
   if (site.derived && !(sawCtorLink && sawProtoLink)) return refuse(ctx, off, "group-interrupted");
-  if (members.length === 0) return refuse(ctx, off, "no-members");
+  // Spec 24 section 10: a class with a constructor and nothing else (a
+  // derived class built in a helper, `class B extends S { constructor() {
+  // super(); ... } }`) is still a class: the site's provenance, not a member
+  // count, is what separates it from an ES5 look-alike. `no-members` is lifted
+  // for derived classes only: a constructor-only BASE class still refuses, because
+  // `private-fields` folds a frame only when it holds exactly one recovered
+  // class (its `findClass`), and fixture 81's bare `class A` beside the
+  // private-field class would then cost the `#x` fold (section 10).
+  if (members.length === 0 && !site.derived) return refuse(ctx, off, "no-members");
 
   // The constructor's own body must be reachable in this statement list, or
   // the class would silently lose it (F24-5).
