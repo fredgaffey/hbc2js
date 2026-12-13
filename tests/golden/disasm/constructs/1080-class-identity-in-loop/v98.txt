@@ -1,0 +1,321 @@
+; hbc2js disassembly of 1080-class-identity-in-loop/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=18 strings=29 globalCodeIndex=0
+function #0 "global"  params=1 frame=26 env=0 flags=strict,dbg,overflowed  @0x00000298 size=406
+  0000  DeclareGlobalVar     s20 "methods"
+  0005  DeclareGlobalVar     s21 "statics"
+  000a  DeclareGlobalVar     s11 "derived"
+  000f  DeclareGlobalVar     s17 "twoSites"
+  0014  DeclareGlobalVar     s10 "aliased"
+  0019  DeclareGlobalVar     s22 "cs"
+  001e  GetGlobalObject      r5
+  0020  LoadConstUndefined   r2
+  0022  CreateClosure        r6, r2, f1 "methods"
+  0027  PutByIdStrict        r5, r6, #c0, s20 "methods"
+  002d  CreateClosure        r6, r2, f2 "statics"
+  0032  PutByIdStrict        r5, r6, #c1, s21 "statics"
+  0038  CreateClosure        r6, r2, f3 "derived"
+  003d  PutByIdStrict        r5, r6, #c2, s11 "derived"
+  0043  CreateClosure        r6, r2, f4 "twoSites"
+  0048  PutByIdStrict        r5, r6, #c3, s17 "twoSites"
+  004e  CreateClosure        r6, r2, f5 "aliased"
+  0053  PutByIdStrict        r5, r6, #c4, s10 "aliased"
+  0059  GetByIdShort         r6, r5, #c0, s10 "aliased"
+  005e  LoadConstUInt8       r0, 3
+  0061  Call2                r6, r6, r2, r0
+  0066  PutByIdStrict        r5, r6, #c5, s22 "cs"
+  006c  TryGetById           r9, r5, #c1, s13 "print"
+  0072  GetByIdShort         r6, r5, #c2, s22 "cs"
+  0077  GetByIndex           r7, r6, 0
+  007b  GetByIdShort         r6, r5, #c2, s22 "cs"
+  0080  GetByIndex           r6, r6, 1
+  0084  GetByIdShort         r8, r5, #c2, s22 "cs"
+  0089  GetByIndex           r8, r8, 2
+  008d  CreateThisForNew     r10, r8, 3
+  0091  LoadConstUInt8       r17, 4
+  0094  Mov                  r18, r10
+  0097  Construct            r8, r8, 2
+  009b  SelectObject         r10, r10, r8
+  009f  GetByIdShort         r8, r10, #c4, s19 "call"
+  00a4  JmpBuiltinIs         L1, 56, r8
+  00a8  Call1                r8, r8, r10
+  00ac  Jmp                  L2
+L1:
+  00ae  Call1                r8, r10, r2
+L2:
+  00b2  StrictEq             r16, r7, r6
+  00b6  GetByIdShort         r6, r5, #c2, s22 "cs"
+  00bb  GetByIndex           r6, r6, 0
+  00bf  CreateThisForNew     r7, r6, 3
+  00c3  LoadConstUInt8       r17, 1
+  00c6  Mov                  r18, r7
+  00c9  Construct            r6, r6, 2
+  00cd  SelectObject         r7, r7, r6
+  00d1  GetByIdShort         r6, r7, #c5, s9 "who"
+  00d6  Call1                r14, r6, r7
+  00da  TryGetById           r11, r5, #c6, s15 "Object"
+  00e0  GetByIdShort         r10, r11, #c7, s23 "getPrototypeOf"
+  00e5  GetByIdShort         r6, r5, #c2, s22 "cs"
+  00ea  GetByIndex           r6, r6, 0
+  00ee  Call2                r11, r10, r11, r6
+  00f3  TryGetById           r12, r5, #c6, s15 "Object"
+  00f9  GetByIdShort         r10, r12, #c7, s23 "getPrototypeOf"
+  00fe  GetByIdShort         r6, r5, #c2, s22 "cs"
+  0103  GetByIndex           r6, r6, 1
+  0107  Call2                r10, r10, r12, r6
+  010c  LoadConstString      r17, s10 "aliased"
+  0110  StrictEq             r13, r11, r10
+  0114  LoadConstUndefined   r18
+  0116  Mov                  r15, r8
+  0119  Call                 r6, r9, 6
+  011d  TryGetById           r8, r5, #c1, s13 "print"
+  0123  GetByIdShort         r6, r5, #c8, s20 "methods"
+  0128  Call2                r7, r6, r2, r0
+  012d  LoadConstString      r6, s20 "methods"
+  0131  Call3                r6, r8, r2, r6, r7
+  0137  TryGetById           r8, r5, #c1, s13 "print"
+  013d  GetByIdShort         r6, r5, #c9, s21 "statics"
+  0142  Call2                r7, r6, r2, r0
+  0147  LoadConstString      r6, s21 "statics"
+  014b  Call3                r6, r8, r2, r6, r7
+  0151  TryGetById           r8, r5, #c1, s13 "print"
+  0157  GetByIdShort         r6, r5, #c10, s11 "derived"
+  015c  Call2                r7, r6, r2, r0
+  0161  LoadConstString      r6, s11 "derived"
+  0165  Call3                r6, r8, r2, r6, r7
+  016b  TryGetById           r8, r5, #c1, s13 "print"
+  0171  GetByIdShort         r6, r5, #c11, s17 "twoSites"
+  0176  LoadConstTrue        r3
+  0178  Call2                r7, r6, r2, r3
+  017d  GetByIdShort         r5, r5, #c11, s17 "twoSites"
+  0182  LoadConstFalse       r3
+  0184  Call2                r6, r5, r2, r3
+  0189  LoadConstString      r5, s17 "twoSites"
+  018d  Call4                r5, r8, r2, r5, r7, r6
+  0194  Ret                  r5
+
+function #1 "methods"  params=2 frame=21 env=0 flags=strict,dbg,overflowed  @0x0000042e size=76
+  0000  LoadParam            r7, 1
+  0003  NewArray             r5, 0
+  0007  LoadConstZero        r0
+  0009  Less                 r4, r0, r7
+  000d  LoadConstUndefined   r3
+  000f  LoadConstString      r6, s7 "m"
+  0013  LoadConstUInt8       r1, 1
+  0016  JmpFalse             L2, r4
+L1:
+  0019  GetByIdShort         r9, r5, #c0, s24 "push"
+  001e  CreateBaseClass      r8, r10, r3, 6
+  0024  Mov                  r11, r10
+  0027  CreateClosure        r10, r3, f7 "m"
+  002c  DefineOwnByVal       r11, r10, r6, 0
+  0031  Call2                r8, r9, r5, r8
+  0036  AddN                 r0, r0, r1
+  003a  JLess                L1, r0, r7
+L2:
+  003e  GetByIndex           r6, r5, 0
+  0042  GetByIndex           r5, r5, 1
+  0046  StrictEq             r3, r6, r5
+  004a  Ret                  r3
+
+function #2 "statics"  params=2 frame=19 env=0 flags=strict,dbg,overflowed  @0x0000047a size=106
+  0000  LoadParam            r6, 1
+  0003  NewArray             r7, 0
+  0007  LoadConstZero        r0
+  0009  Less                 r5, r0, r6
+  000d  LoadConstUndefined   r4
+  000f  LoadConstUInt8       r2, 1
+  0012  LoadConstZero        r1
+  0014  JmpFalse             L2, r5
+L1:
+  0017  CreateBaseClass      r9, r8, r4, 8
+  001d  DefineOwnById        r9, r1, #c0, 27
+  0023  GetByIdShort         r8, r7, #c0, s24 "push"
+  0028  Call2                r8, r8, r7, r9
+  002d  AddN                 r1, r0, r2
+  0031  Mov                  r0, r1
+  0034  JLess                L1, r0, r6
+L2:
+  0038  GetByIdShort         r8, r7, #c1, s12 "map"
+  003d  CreateClosure        r6, r4, f9 ""
+  0042  Call2                r8, r8, r7, r6
+  0047  GetByIdShort         r6, r8, #c2, s26 "join"
+  004c  Call1                r8, r6, r8
+  0050  LoadConstString      r6, s1 " "
+  0054  Add                  r6, r8, r6
+  0058  GetByIndex           r8, r7, 0
+  005c  GetByIndex           r7, r7, 2
+  0060  StrictEq             r4, r8, r7
+  0064  Add                  r6, r6, r4
+  0068  Ret                  r6
+
+function #3 "derived"  params=2 frame=18 env=0 flags=strict,dbg,overflowed  @0x000004e4 size=105
+  0000  CreateFunctionEnvironment r6, 1
+  0003  NewArray             r2, 0
+  0007  LoadParam            r3, 1
+  000a  ToNumeric            r3, r3
+  000d  Dec                  r5, r3
+  0010  GetGlobalObject      r4
+  0012  JmpFalse             L2, r3
+L1:
+  0015  GetByIdShort         r7, r2, #c0, s24 "push"
+  001a  TryGetById           r8, r4, #c1, s14 "Array"
+  0020  CreateDerivedClass   r3, r3, r6, r8, 10
+  0027  StoreToEnvironment   r6, 0, r3
+  002b  Call2                r3, r7, r2, r3
+  0030  ToNumeric            r3, r5
+  0033  Dec                  r5, r3
+  0036  JmpTrue              L1, r3
+L2:
+  0039  GetByIndex           r4, r2, 0
+  003d  GetByIndex           r3, r2, 1
+  0041  GetByIndex           r5, r2, 0
+  0045  GetByIdShort         r5, r5, #c2, s28 "prototype"
+  004a  GetByIndex           r2, r2, 1
+  004e  GetByIdShort         r2, r2, #c2, s28 "prototype"
+  0053  StrictEq             r1, r5, r2
+  0057  LoadConstString      r2, s1 " "
+  005b  StrictEq             r0, r4, r3
+  005f  Add                  r2, r0, r2
+  0063  Add                  r2, r2, r1
+  0067  Ret                  r2
+
+function #4 "twoSites"  params=2 frame=4 env=0 flags=strict,dbg,overflowed  @0x0000054d size=52
+  0000  LoadParam            r2, 1
+  0003  JmpTrue              L1, r2
+  0006  LoadConstUndefined   r1
+  0008  CreateBaseClass      r2, r2, r1, 12
+  000e  LoadConstUInt8       r0, 2
+  0011  DefineOwnById        r2, r0, #c0, 16
+  0017  Jmp                  L2
+L1:
+  0019  LoadConstUndefined   r1
+  001b  CreateBaseClass      r3, r3, r1, 11
+  0021  LoadConstUInt8       r0, 1
+  0024  DefineOwnById        r3, r0, #c0, 16
+  002a  Mov                  r2, r3
+L2:
+  002d  GetByIdShort         r2, r2, #c0, s16 "t"
+  0032  Ret                  r2
+
+function #5 "aliased"  params=2 frame=22 env=0 flags=strict,dbg,overflowed  @0x00000581 size=95
+  0000  CreateFunctionEnvironment r9, 1
+  0003  LoadParam            r8, 1
+  0006  NewArray             r5, 0
+  000a  LoadConstZero        r0
+  000c  Less                 r4, r0, r8
+  0010  LoadConstUndefined   r3
+  0012  LoadConstString      r7, s9 "who"
+  0016  LoadConstString      r6, s19 "call"
+  001a  LoadConstUInt8       r1, 1
+  001d  JmpFalse             L2, r4
+L1:
+  0020  CreateBaseClass      r11, r10, r3, 13
+  0026  Mov                  r12, r10
+  0029  CreateClosure        r10, r3, f14 "who"
+  002e  DefineOwnByVal       r12, r10, r7, 0
+  0033  CreateDerivedClass   r11, r10, r9, r11, 15
+  003a  Mov                  r12, r10
+  003d  CreateClosure        r10, r3, f16 "call"
+  0042  DefineOwnByVal       r12, r10, r6, 0
+  0047  StoreToEnvironment   r9, 0, r11
+  004b  GetByIdShort         r10, r5, #c0, s24 "push"
+  0050  Call2                r10, r10, r5, r11
+  0055  AddN                 r0, r0, r1
+  0059  JLess                L1, r0, r8
+L2:
+  005d  Ret                  r5
+
+function #6 ""  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000005e0 size=12
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s28 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  Ret                  r0
+
+function #7 "m"  params=1 frame=1 env=0 flags=strict,nc  @0x000005ec size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #8 "K"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000005e0 size=12
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s28 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  Ret                  r0
+
+function #9 ""  params=2 frame=1 env=0 flags=strict,dbg,overflowed  @0x000005f1 size=10
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c0, s27 "n"
+  0008  Ret                  r0
+
+function #10 ""  params=1 frame=14 env=0 flags=strict,dbg,overflowed,ctor  @0x000005fb size=29
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  LoadParentNoTraps    r2, r0
+  000a  GetNewTarget         r1
+  000c  CreateThisForSuper   r4, r2, r1, 0
+  0011  Mov                  r5, r2
+  0014  Mov                  r3, r1
+  0017  CallBuiltin          r0, b50 "applyArguments", 4
+  001b  Ret                  r0
+
+function #11 "C"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000005e0 size=12
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s28 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  Ret                  r0
+
+function #12 "C"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000005e0 size=12
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s28 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  Ret                  r0
+
+function #13 "A"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x00000618 size=21
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s28 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  LoadParam            r1, 1
+  000d  PutByIdStrict        r0, r1, #c0, s18 "base"
+  0013  Ret                  r0
+
+function #14 "who"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x0000062d size=18
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r1, r0, #c0, s18 "base"
+  0008  LoadConstString      r0, s2 "A"
+  000c  Add                  r0, r0, r1
+  0010  Ret                  r0
+
+function #15 "Arrow"  params=2 frame=13 env=0 flags=strict,dbg,overflowed,ctor  @0x0000063f size=68
+  0000  LoadParam            r1, 1
+  0003  GetNewTarget         r3
+  0005  GetParentEnvironment r0, 0
+  0008  LoadFromEnvironment  r0, r0, 0
+  000c  LoadParentNoTraps    r0, r0
+  000f  CreateThisForSuper   r2, r0, r3, 0
+  0014  Mov                  r5, r2
+  0017  Mov                  r4, r1
+  001a  CallWithNewTarget    r0, r0, r3, 2
+  001f  SelectObject         r0, r2, r0
+  0023  LoadConstEmpty       r2
+  0025  ThrowIfThisInitialized r2
+  0027  CreateTopLevelEnvironment r2, 1
+  002d  StoreToEnvironment   r2, 0, r0
+  0031  CreateClosure        r2, r2, f17 "handle"
+  0036  DefineOwnById        r0, r2, #c0, 25
+  003c  PutByIdStrict        r0, r1, #c1, s8 "w"
+  0042  Ret                  r0
+
+function #16 "call"  params=1 frame=10 env=0 flags=strict,dbg,overflowed,nc  @0x00000683 size=23
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r1, r0, #c0, s25 "handle"
+  0008  Call1                r1, r1, r0
+  000c  GetByIdShort         r0, r0, #c1, s8 "w"
+  0011  Add                  r0, r1, r0
+  0015  Ret                  r0
+
+function #17 "handle"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x0000069a size=21
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r1, r1, 0
+  0007  GetByIdShort         r1, r1, #c0, s18 "base"
+  000c  LoadConstUInt8       r0, 1
+  000f  Add                  r1, r1, r0
+  0013  Ret                  r1

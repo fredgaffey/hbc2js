@@ -183,6 +183,21 @@ rather than emit two class members with the same key from one descriptor.
 (`// fn#7 "get width"`, `// fn#8 "set width"`), which F24-4 exposes as a
 cross-check on the descriptor.
 
+The emitter leaves a half out of the descriptor only when it can show the
+operand register holds `undefined` there, which is the VM's rule (it sets only
+the halves that are not `undefined`). Writer-only evidence ("every write of
+this register is `LoadConstUndefined`") is not enough: hermesc loads the
+`undefined` register once and reuses it after its last use, so since
+gen2-1214 the emitter also walks the reaching definitions backwards from the
+instruction (exception edges count every write in the throwing block) and
+accepts when each one is a `LoadConstUndefined` or the function entry.
+Before that, `get a0` + `set a0` in a function that later reused the register
+emitted `{get: fn, set: r1}` then `{get: r1, set: fn}`, and the second define
+wiped the getter (fixture `1132-class-accessor-undefined-reg-reused`). The
+only other output change measured over the 39 accessor fixtures is a
+getter-only object-literal property in fixture 320 losing its `set: r2`,
+which is the same descriptor for a fresh property.
+
 ### 1.4 Statics (sub-form **C4**) — blocked on a real emitter bug
 
 `34-class-static-members` v99 is a class with *only* static members. Its
@@ -1407,3 +1422,16 @@ builds, comparing before and after: `no-members` refusals 30 -> 0, which
 includes fixtures 791, 792 and 890 added after the count of 22 above; `= class`
 heads 154 -> 184; folded `#name` member declarations 48 -> 68; and
 `__hbc_privName("` calls left 61 -> 41.
+
+**hunt8-1214: a nameless class keeps the name "".** class-recover leaves the
+class name `null` when the constructor's Hermes name is empty (or not an
+identifier), and writes the group head as `rN = class ... {}`. An anonymous
+class expression assigned to, or initialising, a plain identifier takes that
+identifier as its `.name` (JS NamedEvaluation), so `(class extends B {}).name`
+printed the register name (`r0_2`) instead of "". The printer
+(`anonClassGuard`, src/emit/print.ts) writes such a value as
+`(0, class ... {})`, which is not an anonymous function definition. Output is
+byte-identical on the 106 v98/v99 class fixture outputs (none binds a nameless
+class to an identifier). Test:
+`tests/gate/decompile/hunt8-1214-anon-class-name.test.ts` (fixture
+`1081-anon-class-name`, v98/v99; failed before with `derived "r0_2"`).

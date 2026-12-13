@@ -17,7 +17,7 @@
 import type { Instruction } from "../tree.ts";
 import type { IterForm, Stmt, StructuredFunction } from "../../structure/ir.ts";
 import type { Match, PassContext } from "../types.ts";
-import { blocksOf, instructionsOf, items, registerLiveAfter, usesOf, writtenRegisters } from "../tree.ts";
+import { blocksOf, blocksPrintedOutside, instructionsOf, items, registerLiveAfter, usesOf, writtenRegisters } from "../tree.ts";
 
 export type LoopNode = Stmt & { readonly k: "loop" };
 export type IfNode = Stmt & { readonly k: "if" };
@@ -131,7 +131,7 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   // to `bH` after a yield in the body, so the structurer prints the head a
   // second time outside the loop; that copy reads `idx` on from where the
   // entry copy left it, which a hidden `for…in` enumerator never writes.
-  if (countBlock(fn.root, bH) !== countBlock(node, bH)) return no("P6-head-printed-elsewhere");
+  if (blocksPrintedOutside(fn.root, [node]).includes(bH)) return no("P6-head-printed-elsewhere");
 
   const form: IterForm = { kind: "for-in", cond: bH, at: "head", negate, iter: bH, setup: setup.block, close: [], binding: k, source: obj };
   const start = fn.graph.blocks[bH]?.block?.start ?? 0;
@@ -164,11 +164,6 @@ function findSetup(node: Stmt, ctx: PassContext): { readonly block: number; read
     return exitLabel === null ? null : { block: parent.cfgBlock, exitLabel };
   }
   return null;
-}
-
-/** How many statements of `s`'s tree print CFG block `b`. */
-function countBlock(s: Stmt, b: number): number {
-  return blocksOf(s).filter((x) => x === b).length;
 }
 
 function regOperand(insn: Instruction, i: number): number | undefined {

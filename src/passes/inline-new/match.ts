@@ -10,7 +10,7 @@
 // refused with an R-IN code (section 9.3) and left exactly as it was.
 import type { Expr, Stmt } from "../ast.ts";
 import { stmtLists, walk } from "../ast.ts";
-import { isNewObjectParentOf } from "../../emit/ast.ts";
+import { isNewObjectParentOf } from "../ast.ts";
 
 type ClassExpr = Extract<Expr, { k: "class" }>;
 /** The class's own `constructor` member, exactly as `class-recover` installs it. */

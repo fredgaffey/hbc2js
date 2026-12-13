@@ -1,0 +1,191 @@
+; hbc2js disassembly of 1110-catch-exc-read-after-nested-try/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=5 strings=12 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=strict,exc,dbg,overflowed  @0x00000150 size=234
+  .try T1..T2 -> L2 ; handler 0
+  0000  DeclareGlobalVar     s4 "id"
+  0005  DeclareGlobalVar     s10 "seq"
+  000a  DeclareGlobalVar     s11 "seq3"
+  000f  DeclareGlobalVar     s3 "assigned"
+  0014  DeclareGlobalVar     s7 "out"
+  0019  DeclareGlobalVar     s6 "o"
+  001e  GetGlobalObject      r0
+  0020  LoadConstUndefined   r2
+  0022  CreateClosure        r1, r2, f1 "id"
+  0027  PutByIdStrict        r0, r1, #c0, s4 "id"
+  002d  CreateClosure        r1, r2, f2 "seq"
+  0032  PutByIdStrict        r0, r1, #c1, s10 "seq"
+  0038  CreateClosure        r1, r2, f3 "seq3"
+  003d  PutByIdStrict        r0, r1, #c2, s11 "seq3"
+  0043  CreateClosure        r1, r2, f4 "assigned"
+  0048  PutByIdStrict        r0, r1, #c3, s3 "assigned"
+  004e  NewArray             r1, 0
+  0052  PutByIdStrict        r0, r1, #c4, s7 "out"
+  0058  NewArrayWithBuffer   r6, 3, 3, lit@0x0000
+  0060  IteratorBegin        r3, r6
+  0063  LoadConstUInt8       r5, 7
+  0066  LoadConstUInt8       r4, 10
+  0069  LoadConstUInt8       r1, 3
+L1:
+  006c  Mov                  r7, r6
+  006f  IteratorNext         r7, r3, r7
+  0073  Mov                  r8, r3
+  0076  JStrictEqual         L3, r8, r2
+T1:
+  007a  PutByIdStrict        r0, r7, #c5, s6 "o"
+  0080  GetByIdShort         r11, r0, #c0, s7 "out"
+  0085  GetByIdShort         r10, r11, #c1, s9 "push"
+  008a  GetByIdShort         r8, r0, #c2, s10 "seq"
+  008f  GetByIdShort         r7, r0, #c3, s6 "o"
+  0094  Call3                r9, r8, r2, r5, r7
+  009a  GetByIdShort         r8, r0, #c4, s11 "seq3"
+  009f  GetByIdShort         r7, r0, #c3, s6 "o"
+  00a4  Call3                r8, r8, r2, r4, r7
+  00aa  GetByIdShort         r12, r0, #c5, s3 "assigned"
+  00af  GetByIdShort         r7, r0, #c3, s6 "o"
+  00b4  Call3                r7, r12, r2, r1, r7
+  00ba  Call4                r7, r10, r11, r9, r8, r7
+  00c1  Jmp                  L1
+T2:
+L2:
+  00c3  Catch                r1
+  00c5  IteratorClose        r3, 1
+  00c8  Throw                r1
+L3:
+  00ca  TryGetById           r1, r0, #c6, s8 "print"
+  00d0  GetByIdShort         r4, r0, #c0, s7 "out"
+  00d5  GetByIdShort         r3, r4, #c7, s5 "join"
+  00da  LoadConstString      r0, s2 "|"
+  00de  Call2                r0, r3, r4, r0
+  00e3  Call2                r0, r1, r2, r0
+  00e8  Ret                  r0
+
+function #1 "id"  params=2 frame=1 env=0 flags=strict  @0x0000023a size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #2 "seq"  params=3 frame=13 env=0 flags=strict,exc,dbg,overflowed  @0x0000023f size=74
+  .try T1..T2 -> L1 ; handler 0
+  .try T3..T4 -> L3 ; handler 1
+T1:
+  0000  LoadParam            r0, 1
+  0003  Throw                r0
+T2:
+L1:
+  0005  Catch                r2
+  0007  NewArray             r1, 0
+  000b  GetByIdShort         r0, r1, #c0, s9 "push"
+  0010  Call2                r0, r0, r1, r2
+T3:
+  0015  LoadParam            r0, 2
+  0018  JmpTrue              L2, r0
+  001b  Jmp                  L4
+L2:
+  001d  GetGlobalObject      r0
+  001f  GetByIdShort         r3, r0, #c1, s4 "id"
+  0024  LoadConstInt         r2, -1
+  002a  LoadConstUndefined   r0
+  002c  Call2                r0, r3, r0, r2
+  0031  Throw                r0
+T4:
+L3:
+  0033  Catch                r2
+  0035  GetByIdShort         r0, r1, #c0, s9 "push"
+  003a  Call2                r0, r0, r1, r2
+L4:
+  003f  GetByIdShort         r0, r1, #c2, s5 "join"
+  0044  Call1                r0, r0, r1
+  0048  Ret                  r0
+
+function #3 "seq3"  params=3 frame=15 env=0 flags=strict,exc,dbg,overflowed  @0x00000289 size=119
+  .try T1..T2 -> L1 ; handler 0
+  .try T3..T4 -> L3 ; handler 1
+  .try T5..T6 -> L6 ; handler 2
+  0000  LoadParam            r2, 1
+T1:
+  0003  Throw                r2
+T2:
+L1:
+  0005  Catch                r4
+  0007  LoadParam            r3, 2
+  000a  NewArray             r1, 0
+  000e  GetByIdShort         r0, r1, #c0, s9 "push"
+  0013  Call2                r0, r0, r1, r4
+T3:
+  0018  JmpTrue              L2, r3
+  001b  Jmp                  L4
+L2:
+  001d  GetGlobalObject      r0
+  001f  GetByIdShort         r5, r0, #c1, s4 "id"
+  0024  LoadConstUInt8       r0, 1
+  0027  Add                  r4, r2, r0
+  002b  LoadConstUndefined   r0
+  002d  Call2                r0, r5, r0, r4
+  0032  Throw                r0
+T4:
+L3:
+  0034  Catch                r4
+  0036  GetByIdShort         r0, r1, #c0, s9 "push"
+  003b  Call2                r0, r0, r1, r4
+T5:
+L4:
+  0040  LoadConstUInt8       r0, 1
+  0043  JGreater             L5, r3, r0
+  0047  Jmp                  L7
+L5:
+  0049  GetGlobalObject      r0
+  004b  GetByIdShort         r3, r0, #c1, s4 "id"
+  0050  LoadConstUInt8       r0, 2
+  0053  Add                  r2, r2, r0
+  0057  LoadConstUndefined   r0
+  0059  Call2                r0, r3, r0, r2
+  005e  Throw                r0
+T6:
+L6:
+  0060  Catch                r2
+  0062  GetByIdShort         r0, r1, #c0, s9 "push"
+  0067  Call2                r0, r0, r1, r2
+L7:
+  006c  GetByIdShort         r0, r1, #c2, s5 "join"
+  0071  Call1                r0, r0, r1
+  0075  Ret                  r0
+
+function #4 "assigned"  params=3 frame=15 env=0 flags=strict,exc,dbg,overflowed  @0x00000300 size=101
+  .try T1..T2 -> L1 ; handler 0
+  .try T3..T4 -> L3 ; handler 1
+  0000  LoadConstZero        r0
+T1:
+  0002  LoadParam            r1, 1
+  0005  Throw                r1
+T2:
+L1:
+  0007  Catch                r3
+  0009  NewArray             r2, 0
+  000d  GetByIdShort         r1, r2, #c0, s9 "push"
+  0012  Call2                r1, r1, r2, r3
+  0017  LoadConstUInt8       r0, 1
+T3:
+  001a  LoadParam            r1, 2
+  001d  LoadConstUInt8       r0, 2
+  0020  JmpTrue              L2, r1
+  0023  Jmp                  L4
+L2:
+  0025  GetGlobalObject      r1
+  0027  GetByIdShort         r4, r1, #c1, s4 "id"
+  002c  LoadConstInt         r3, -5
+  0032  LoadConstUndefined   r1
+  0034  Call2                r1, r4, r1, r3
+  0039  Mov                  r0, r1
+  003c  Throw                r1
+T4:
+L3:
+  003e  Catch                r4
+  0040  GetByIdShort         r3, r2, #c0, s9 "push"
+  0045  Mov                  r1, r0
+  0048  Call3                r1, r3, r2, r4, r1
+L4:
+  004e  GetByIdShort         r1, r2, #c2, s5 "join"
+  0053  Call1                r2, r1, r2
+  0057  LoadConstString      r1, s0 ";"
+  005b  Add                  r1, r2, r1
+  005f  Add                  r0, r1, r0
+  0063  Ret                  r0

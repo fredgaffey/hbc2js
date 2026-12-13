@@ -207,8 +207,18 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
   // v<=96 counts the rest element in `paramCount`, v>=97 does not (measured on
   // 44-tagged-templates: `html(strings, ...values)` is `params=3` at v94 and
   // `params=2` at v99, and JS reports `length === 1` for both).
-  const hasRestParam = version <= 96 && fn.instructions.some((i) => (i.name === "CallBuiltin" || i.name === "CallBuiltinLong") && builtins.builtins[i.operands[1]!.value]?.name === "copyRestArgs");
-  const namedParams = Math.max(0, paramCount - (hasRestParam ? 2 : 1));
+  // But v<=96 counts header parameters only up to the first default (or
+  // destructuring default): in `function f(a, b = 1, ...c)` neither `b` nor the
+  // rest element is in `paramCount` (2), so subtracting a rest slot would drop
+  // `a`. `copyRestArgs`'s argument is the rest element's index, i.e. the number
+  // of parameters before it, loaded by the constant just before the call; the
+  // JS `length` is the smaller of that and the header count
+  // (1130-fn-length-default-before-rest).
+  const restCallAt = version <= 96 ? fn.instructions.findIndex((i) => (i.name === "CallBuiltin" || i.name === "CallBuiltinLong") && builtins.builtins[i.operands[1]!.value]?.name === "copyRestArgs") : -1;
+  const hasRestParam = restCallAt >= 0;
+  const restIndexInsn = hasRestParam ? fn.instructions[restCallAt - 1] : undefined;
+  const restIndex = restIndexInsn === undefined ? undefined : restIndexInsn.name === "LoadConstZero" ? 0 : restIndexInsn.name === "LoadConstUInt8" || restIndexInsn.name === "LoadConstInt" ? restIndexInsn.operands[1]!.value : undefined;
+  const namedParams = Math.max(0, restIndex !== undefined ? Math.min(paramCount - 1, restIndex) : paramCount - (hasRestParam ? 2 : 1));
   // Spec 27 section 13 (roundtrip-paramenv, `diff:StoreToEnvironment/LoadParam`):
   // a captured parameter IS its environment slot -- hermesc stores it there at
   // entry, right after its LoadParam. When that entry store is the slot's only
@@ -734,6 +744,22 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     return true;
   };
 
+  /** `s` reduced to its one statement (a one-item `seq` unwrapped), else `undefined`. */
+  const soleOf = (s: IrStmt): IrStmt | undefined => {
+    const it = s.k === "seq" ? s.body : [s];
+    return it.length === 1 ? it[0] : undefined;
+  };
+  /** The for-in loop an `if` guard holds as one whole arm, when the guard is that loop's setup block. */
+  const nestedForInOf = (node: IrStmt): (IrStmt & { k: "loop" }) | undefined => {
+    if (node.k !== "if") return undefined;
+    for (const arm of [node.then, node.else]) {
+      const sole = soleOf(arm);
+      if (sole?.k === "loop" && sole.form?.kind === "for-in" && sole.form.setup === node.cfgBlock) return sole;
+    }
+    return undefined;
+  };
+  /** Nested for-in guards whose structurer leaf `block bS` `lowerItems` skipped (fixture 1150). */
+  const setupLeafSkipped = new Set<IrStmt>();
   /** A statement list; a block followed by a `for`-form loop hands its init slice to the loop. */
   const lowerItems = (list: readonly IrStmt[], out: Stmt[]): void => {
     // spec 21 §3 item 3: `form.setup`'s trailing `GetPNameList`/`IteratorBegin`
@@ -761,6 +787,19 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
             skip.add(i - 1);
           }
         }
+      }
+    }
+    // The nested for-in shape (gen4-1214, fixture 1150): `block bS; if bS
+    // { break } else { loop }` — the structurer's leaf `block bS` precedes the
+    // guard that holds the loop, and the `if` case below prints the trimmed
+    // setup itself. Printing the leaf too ran the setup (object literal and
+    // its calls) twice. The leaf is skipped here; the `if` case prints the
+    // whole block if the loop then fails to lower as a `for…in`.
+    for (const [i, it] of list.entries()) {
+      const prev = list[i - 1];
+      if (it.k === "if" && prev?.k === "block" && prev.cfgBlock === it.cfgBlock && nestedForInOf(it) !== undefined) {
+        skip.add(i - 1);
+        setupLeafSkipped.add(it);
       }
     }
     for (const [i, c] of list.entries()) {
@@ -904,28 +943,22 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
         // trimmed setup block, the for-in statement itself, and then the
         // other arm (the outer exit, `break L0` in every measured shape) —
         // never the `if` around it.
-        const soleItem = (s: IrStmt): IrStmt | undefined => {
-          const it = s.k === "seq" ? s.body : [s];
-          return it.length === 1 ? it[0] : undefined;
-        };
-        const thenSole = soleItem(node.then);
-        const elseSole = soleItem(node.else);
-        const iterLoop =
-          thenSole?.k === "loop" && thenSole.form?.kind === "for-in" && thenSole.form.setup === node.cfgBlock
-            ? thenSole
-            : elseSole?.k === "loop" && elseSole.form?.kind === "for-in" && elseSole.form.setup === node.cfgBlock
-              ? elseSole
-              : undefined;
+        const iterLoop = nestedForInOf(node);
+        const leafSkipped = setupLeafSkipped.has(node);
         if (iterLoop !== undefined) {
           const to = setupTrimPoint(node.cfgBlock, "for-in");
           if (to !== null) {
-            out.push(...lowerBlock(node.cfgBlock, { to }));
-            if (lowerIterLoop(iterLoop as IrStmt & { k: "loop" }, iterLoop.form as IterForm, out)) {
-              lowerTree(iterLoop === thenSole ? node.else : node.then, out);
+            const pre = lowerBlock(node.cfgBlock, { to });
+            const loopOut: Stmt[] = [];
+            if (lowerIterLoop(iterLoop as IrStmt & { k: "loop" }, iterLoop.form as IterForm, loopOut)) {
+              out.push(...pre, ...loopOut);
+              lowerTree(iterLoop === soleOf(node.then) ? node.else : node.then, out);
               return;
             }
+            if (!leafSkipped) out.push(...pre);
           }
         }
+        if (leafSkipped) out.push(...lowerBlock(node.cfgBlock));
         const then: Stmt[] = [];
         const els: Stmt[] = [];
         lowerTree(node.then, then);

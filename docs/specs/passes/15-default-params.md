@@ -371,3 +371,12 @@ across `ast.ts`/`print.ts`/`function.ts`/`scope-check.ts`, ~250 lines of tests.
    pattern. This rung should produce `function makeUser(r1 = {})` and stop;
    spec 16 §4 rule D-P picks it up from there. Confirm the two rungs compose
    on `39` at v94 and v99 before either is called done.
+
+**IIFE temps must be dead and frame-free (hunt6-1214, fixtures 1050/1051).**
+`collapseToIife` declares every register the default writes as an IIFE-local
+`let`. That is only sound when none of those temps is live on entry to the
+rest of the function body (`f(a, b = (a = 3))` at v99 writes `a`'s own
+register from inside the default; the shadow dropped the write), and when the
+default reads neither `this` nor `arguments` (a `function` IIFE has its own:
+`f(a = arguments.length)` saw 0). Either condition leaves the default in its
+labeled-block form instead.

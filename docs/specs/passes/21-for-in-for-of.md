@@ -501,6 +501,16 @@ when the head block is printed anywhere in the function outside the loop it
 is matching; the loop stays a `__hbc_nextPName` `while (true)`. Other
 fixtures decompile byte-identically.
 
+**Setup printed twice in the nested shape (gen4-1214, fixture 1150).** The
+structurer emits every branch block as `block bS; if bS {...}`. When the
+for-in sits whole in one arm of its setup guard (seen in v84-v96 generator
+state machines), the emitter's `if` case prints the trimmed setup and the
+loop, but `lowerItems` still printed the leaf `block bS` in full first, so
+the object literal and its calls ran twice. `lowerItems` now skips that leaf
+when the following `if` is the nested for-in's setup guard; if the loop then
+fails to lower as a `for…in`, the `if` case prints the whole block instead.
+The other 41 for-in/generator construct fixtures decompile byte-identically.
+
 ## 8. How the acceptance tests are gated
 
 `tests/gate/passes/for-in.test.ts` and `tests/gate/passes/for-of.test.ts`

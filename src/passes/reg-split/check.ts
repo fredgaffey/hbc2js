@@ -7,7 +7,7 @@
 // §4.2 analysis itself, exactly the precedent `var-naming/check.ts` sets by
 // importing its own match's `declaredNames`.
 import type { Stmt } from "../ast.ts";
-import { defUse, freeNames, identicalTree, identUses, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
+import { defUse, freeNames, identicalTree, identUsesMany, isRegisterName, isSafeIdentifier, printProgram } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { declaredNames, indexStatements, transformFrame } from "./match.ts";
 import type { OccKind } from "./match.ts";
@@ -354,14 +354,14 @@ function isStrongDefOf(s: Stmt, reg: string): boolean {
 
 /** All def positions (statement idx) of `reg` in `before`, from `defUse`
  *  (framework) plus the virtual `d0` at idx `-1`. */
-function defIdxs(fnBody: readonly Stmt[], reg: string): number[] {
-  const du = defUse(fnBody).get(reg);
+function defIdxs(fnDefUse: ReturnType<typeof defUse>, reg: string): number[] {
+  const du = fnDefUse.get(reg);
   const idxs = du === undefined ? [] : [...du.defs];
   idxs.push(-1); // d0
   return idxs;
 }
-function useIdxs(fnBody: readonly Stmt[], reg: string): number[] {
-  const du = defUse(fnBody).get(reg);
+function useIdxs(fnDefUse: ReturnType<typeof defUse>, reg: string): number[] {
+  const du = fnDefUse.get(reg);
   return du === undefined ? [] : [...du.reads];
 }
 
@@ -912,9 +912,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
     }
     if (a.reg !== b.reg) suffixedNames.add(a.reg);
   }
+  for (const name of suffixedNames) if (!SUFFIXED_RE.test(name)) return { ok: false, reason: "coarse-reach-crosses-split" };
+  // One walk for every split name (was one whole-body walk per name).
+  const splitUses = identUsesMany(after, suffixedNames);
   for (const name of suffixedNames) {
-    if (!SUFFIXED_RE.test(name)) return { ok: false, reason: "coarse-reach-crosses-split" };
-    if (identUses(after, name).nested > 0) return { ok: false, reason: "the split name is referenced from a nested function" };
+    if (splitUses.get(name)!.nested > 0) return { ok: false, reason: "the split name is referenced from a nested function" };
   }
 
   // Obligation 4: name hygiene.
@@ -938,9 +940,10 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
   // name it was given in `after` — the ground truth for "same name" below.
   const nameAt: string[] = afterOccs.map((o) => o.reg);
 
+  const beforeDefUse = defUse(before); // one walk, not two per split register
   for (const reg of splitRegs) {
-    const defPositions = defIdxs(before, reg); // includes d0 at -1
-    const uses = useIdxs(before, reg);
+    const defPositions = defIdxs(beforeDefUse, reg); // includes d0 at -1
+    const uses = useIdxs(beforeDefUse, reg);
     // Occurrence-list positions of each def/use, in `before`'s occurrence
     // order, so we can read off `nameAt` for the pair.
     const occIndexOfDef = new Map<number, number[]>(); // stmtIdx -> occurrence positions

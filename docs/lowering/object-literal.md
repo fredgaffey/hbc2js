@@ -150,3 +150,8 @@ keeps the `Object.assign(Object.create(...), {...})` shape ctor-this rewrites.
 A numeric key in the key buffer is its property name, `String(n)`: hermesc
 stores `{[-0]: v}` as the number -0, whose key is `"0"`, not `-0` as a
 literal would print.
+The same two emitter bugs were found independently by emit-hunt-1214; its
+regressions (`constructs/1070-proto-literal-define`,
+`adversarial/86-proto-shorthand-own-key`,
+`tests/gate/decompile/emit-hunt-1214.test.ts`) run against this
+implementation.
