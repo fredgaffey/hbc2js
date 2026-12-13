@@ -13,7 +13,7 @@ import { deriveNativeManifest, overrideFor } from "./native-manifest.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireBootSource, bootTrace } from "./boot-equiv.ts";
+import { acquireBootSource, bootTrace, manifestIsWebpack } from "./boot-equiv.ts";
 import type { BootTraceResult } from "./boot-equiv.ts";
 import { findAllHermesVms, findHermesVm } from "./hermes-vm.ts";
 import { progress } from "../util/progress.ts";
@@ -236,16 +236,9 @@ function manifestVersion(exportDir: string): number | undefined {
   }
 }
 
-/** Spec 36 (#37603): EXPORT.json's \`source.bundleKind\` is "webpack" for a
- *  webpack/Re.Pack export; the original side then probes the runtime's
- *  factory calls (it has no \`__d\`). */
-export function manifestIsWebpack(exportDir: string): boolean {
-  try {
-    return (JSON.parse(readFileSync(join(exportDir, "EXPORT.json"), "utf8")) as { source?: { bundleKind?: string } }).source?.bundleKind === "webpack";
-  } catch {
-    return false;
-  }
-}
+// manifestIsWebpack lives in boot-equiv.ts (equiv --boot needs it without
+// loading this module); re-exported here for existing callers.
+export { manifestIsWebpack } from "./boot-equiv.ts";
 
 function defaultRepoRoot(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "..");

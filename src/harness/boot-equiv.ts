@@ -14,9 +14,9 @@
 // NDJSON-shaped stream back into `TraceRecord`s — the same one-record-per-line
 // contract `runner.ts` already uses for the Node sandbox's child process.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { decompile } from "../decompile.ts";
 import { NO_VM_HELP, findAllHermesVms, runHermes } from "./hermes-vm.ts";
@@ -94,6 +94,11 @@ export interface BootTraceOptions {
   /** Where to resolve Babel from when the source needs class-syntax
    *  lowering (an export tree's directory); hbc2js's own install otherwise. */
   readonly lowerFrom?: string;
+  /** Debug aid: a factory throw's record carries the error's stack.
+   *  Absent: \`HBC2JS_BOOT_STACK=1\`, read here by \`bootTrace\` (the caller),
+   *  never by the prelude builder, which stays a pure function of its
+   *  arguments (boothost reviews). */
+  readonly throwStack?: boolean;
 }
 
 export interface BootRunOptions {
@@ -175,7 +180,7 @@ function excerpt(s: string): string {
  *  cannot collide with a top-level `var` the bundle itself declares; only the
  *  specific global names spec §4.1 lists, plus the two boot-orchestration
  *  hooks `__hbcBootEnd`/`__hbcBootErr`, are left on `globalThis`. */
-function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false): string {
+export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
   return `
 (function () {
   "use strict";
@@ -241,7 +246,7 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
   // Debug aid (HBC2JS_BOOT_STACK=1): a factory throw's record carries the
   // error's stack too, to locate the throwing source line. Off by default so
   // traces stay byte-identical across runs.
-  var __hbcThrowStack = ${JSON.stringify(process.env.HBC2JS_BOOT_STACK === "1")};
+  var __hbcThrowStack = ${JSON.stringify(throwStack)};
 
   function emit(rec) {
     var line;
@@ -1023,9 +1028,9 @@ function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean,
 `;
 }
 
-function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false): string {
+function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
   const drive = run !== null ? "__hbcRunApp();\n" : "";
-  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
 }
 
 // --- #37611: Unicode property escapes the executing VM lacks ----------
@@ -1237,7 +1242,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
   let timeoutUsed = timeout;
   try {
     const file = join(dir, "boot.js");
-    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null, opts.webpack ?? false));
+    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"));
     if (opts.hermesc !== undefined) {
       const hbc = join(dir, "boot.hbc");
       const c = spawnSync(opts.hermesc, ["-w", "-emit-binary", `-out=${hbc}`, file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: Math.max(timeout, 120000) });
@@ -1369,4 +1374,38 @@ export function noTraceReason(raw: { readonly timedOut: boolean; readonly status
   const out = raw.stderr !== "" ? raw.stderr : raw.stdout;
   parts.push(out.trim() === "" ? "no output" : `output tail: ${out.trim().slice(-400)}`);
   return parts.join("; ");
+}
+
+/** \`equiv --boot\`'s per-side trace options (boothost reviews: the CLI never
+ *  set webpack mode, so a webpack/Re.Pack original recorded no factory
+ *  enters). Same rule as exportBootProof: when side B sits in an export tree
+ *  (the nearest EXPORT.json at or above its directory) whose original was a
+ *  webpack bundle, side A (the original) probes webpack factory calls; side
+ *  B keeps its \`__d\` registry. \`lowerFrom\` is B's directory for BOTH
+ *  sides on purpose: one Babel lowers both, so a class-syntax lowering
+ *  difference can never show up as a divergence. */
+export function equivBootTraceOptions<T extends object>(a: string, b: string, base: T): { a: T & { lowerFrom: string; webpack?: true }; b: T & { lowerFrom: string } } {
+  void a;
+  const lowerFrom = dirname(resolve(b));
+  const exportDir = nearestExportDir(lowerFrom);
+  const webpack = exportDir !== null && manifestIsWebpack(exportDir);
+  return { a: { ...base, lowerFrom, ...(webpack ? { webpack: true as const } : {}) }, b: { ...base, lowerFrom } };
+}
+
+function nearestExportDir(from: string): string | null {
+  for (let d = from; ; d = dirname(d)) {
+    if (existsSync(join(d, "EXPORT.json"))) return d;
+    if (dirname(d) === d) return null;
+  }
+}
+
+/** Spec 36 (#37603): EXPORT.json's \`source.bundleKind\` is "webpack" for a
+ *  webpack/Re.Pack export; the original side then probes the runtime's
+ *  factory calls (it has no \`__d\`). */
+export function manifestIsWebpack(exportDir: string): boolean {
+  try {
+    return (JSON.parse(readFileSync(join(exportDir, "EXPORT.json"), "utf8")) as { source?: { bundleKind?: string } }).source?.bundleKind === "webpack";
+  } catch {
+    return false;
+  }
 }
