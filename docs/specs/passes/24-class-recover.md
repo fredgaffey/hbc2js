@@ -1180,3 +1180,20 @@ whose only prototype member is installed through `C.prototype` directly
 (fixture 91's `Base`, 92's `Point` with one method) is refused `no-members`
 by class-recover; (e) fixture 89's env-IIFE class is not reached (the class
 sits in the spec-27 IIFE's body, a different function body).
+
+## 10. Derived class defined in a helper function (2026-12-13)
+
+docs/BUGS.md row 2026-09-08 reported that a derived class defined inside a
+helper function, which returns the class instead of constructing it,
+decompiled as `class B extends r1` with `let r1;` never assigned. Fixture
+`82-derived-class-in-helper` pins the shape twice. `makePrivate` defines a
+derived class with a private field whose superclass is a module-level class.
+`makePlain` defines a derived class whose superclass is the helper's
+parameter. On 0.1.3 both decompile at v98/v99 with the superclass assigned
+before the class: `let r1 = _e0_0; let r1_2 = class Priv extends r1 {...}`.
+This holds with and without `skip: ["private-fields"]`, and the program prints
+expected.txt. So the row was closed as not reproducing, with the fixture as
+the proof (`tests/gate/decompile/regressions.test.ts`). Two gaps remain, and
+both are about readability, not correctness. `Plain` stays a
+function-plus-`setPrototypeOf` group because class-recover does not raise it.
+`Priv`'s `#x` stays a `Symbol("#x")` because private-fields does not fold it.
