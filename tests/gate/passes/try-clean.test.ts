@@ -172,7 +172,7 @@ test("try-clean: an outer-handler __exc read only BEFORE a nested try still lets
 
 test("try-clean: a nested try inside a loop in a handler that reads __exc keeps its copy", async () => {
   const inner = tryStmt([set(id("r1"), num(1))], "_exc1", [excCopy("_exc1")]);
-  const loop: Stmt = { k: "while", test: id("r9"), body: [set(id("r0"), id("__exc")), inner] } as Stmt;
+  const loop: Stmt = { k: "while", label: null, test: id("r9"), body: [set(id("r0"), id("__exc")), inner] };
   const body: Stmt[] = [excFrame, tryStmt([set(id("r0"), num(1))], "_exc0", [excCopy("_exc0"), loop])];
   const after = await clean(body);
   if (after === null) return;
