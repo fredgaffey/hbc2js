@@ -157,6 +157,7 @@ sides), never a golden-output compare against a shared fixture (CLAUDE.md).
 | L7 | Known-lib native shortcut; merge native dep channel with `deps` | L2, L4 | merged dependency list (two channels) |
 | L8 | Rebuildable-project emit incl. native (custom-module TODO stubs) | L6, L7 | project emit hook |
 | L9 | Documented futures: iOS Mach-O, DEX method-body reader, resynth custom native — **Landed 2026-09-05** | — | — | docs only |
+| L10 | DEX method-body reader (standalone; §L9.2 made concrete, not yet wired into ingestion) | L1 | `src/native/dex-code.ts` API only |
 
 ---
 
@@ -715,6 +716,7 @@ the three deferred capabilities with their evidence bars and refusals:
    `<clinit>` values, and simple constant flows without the baksmali oracle,
    closing the §1.2 gap for the core path. Scoped as its own spec when a need
    arises for a value that only lives in a method body and no oracle is available.
+   *Now scoped as §L10* (standalone module, not yet wired).
 3. **Resynthesis of custom native behaviour.** Turning a recovered smali method
    body into target-platform source (Kotlin->Swift) is code translation, not
    ingestion — the only true entropy gap. L8 ships the *interface* skeleton + evidence; automated body
@@ -741,6 +743,53 @@ a third-party module, and env values) plus a `hermesc`-compiled
 APK; the committed fixture is never modified. **(B) Documented futures:**
 this section's three refusals are cross-referenced from `docs/DECISIONS.md`
 D32.
+
+
+### L10 — DEX method-body reader (standalone, not yet wired)
+
+**Problem.** Three facts the native side wants live only in instruction
+streams: a `getName()` that returns a constant module name through anything
+other than the exact 6-byte shape `decodeTrivialStringReturn` matches (e.g.
+`const-string/jumbo`, a `move-object`, a `nop`), `BuildConfig` fields that are
+not `static final` constants and are therefore assigned in `<clinit>` rather
+than stored in `static_values`, and simple constant flows between registers.
+Without a body reader they stay unresolved unless the baksmali oracle runs
+(§1.2 gap).
+
+**Choice.** `src/native/dex-code.ts`, built on `dex.ts` (which now reports each
+method's `codeOff`): (1) `readCodeItem` reads the `code_item` header and its
+`insns`; (2) `decodeInsns` is a full-width linear decoder for every Dalvik
+instruction format (10x..51l, 35c/3rc, 45cc/4rcc) with the opcode->format table
+written from the public AOSP *Dalvik bytecode* / *instruction formats*
+documentation, and it walks over the three payload pseudo-instructions
+(packed-switch, sparse-switch, fill-array-data) by their declared sizes;
+(3) a deliberately tiny constant-flow evaluator with exactly two entry points:
+`evalConstStringReturn` (a straight-line body of `const-string[/jumbo]`,
+`move-object[/from16|/16]`, `nop` ending in `return-object` of a register that
+holds a string) and `evalClinitStatics` (a straight-line `<clinit>` of
+`const/4|/16|/high16|const`, `const-wide*`, `const-string[/jumbo]`, `move*`,
+`nop`, `sput*`, ending in `return-void`; values are typed by the `sput`
+variant and the field's descriptor: `Z` -> boolean, `I/S/B` -> number, `C` ->
+one-char string, `F/D` -> IEEE value of the bits, `J` -> bigint, objects ->
+string or `null` for `const/4 0`). Anything else — any branch, switch, invoke,
+`new-instance`, `const-class`, array op, try block, an unknown/unused opcode, a
+register read before it is written, a truncated stream — is a refusal:
+`{ ok: false, value: null, reason }`, never a guess (§1.4). Whole-method
+refusal is intentional: a partially evaluated `<clinit>` could report a value
+a later (refused) instruction overwrites.
+
+**Rejected alternative.** A general abstract interpreter (CFG + dataflow
+over all ~230 opcodes, as smali/jadx-style tools do) — it would resolve more
+values, but every additional rule is a place to fabricate a fact, and the two
+consumers need only straight-line constants. Also rejected: extending the
+6-byte pattern match in `dex.ts` shape by shape, which does not scale and
+cannot skip payloads or check widths.
+
+**Scope / not yet.** Not called from `ingestNative`; `constStringReturn`
+and `env.jsonl` are unchanged. Wiring (L2 `getName()` fallback, L6 `BuildConfig`
+`<clinit>` values with a `source: "dex-clinit"` provenance) is a separate
+landing with its own acceptance tests. Tests: `tests/gate/native/dex-code.test.ts`
+(synthetic DEX bytes assembled by `tests/support/dex-builder.ts`; no APKs).
 
 ---
 
