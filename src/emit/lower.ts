@@ -1245,15 +1245,13 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     f.diagnostic({ severity: "warn", code: "W_UNPAIRED_NEW", message: `${name} at offset ${insn.offset} is not part of a recognised \`new\` triple; lowering it directly`, context: { functionIndex: f.fn.index, offset: insn.offset } });
     // OrdinaryCreateFromConstructor: allocate from the constructor's prototype,
     // falling back to Object.prototype when it is not an object.
-    // The prototype is read ONCE (a getter or Proxy observes every read) into
-    // the scratch slot, then tested with the Type-is-Object test (fixture 1200).
-    let proto = RG(insn, 1);
-    if (name === "CreateThisForNew") {
-      f.needScratch();
-      out.push(assign(id(SCRATCH), prop(proto, "prototype")));
-      proto = id(SCRATCH);
-    }
-    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test: isObjectTest(proto), then: proto, else: prop(id("Object"), "prototype") }]));
+    // The object test is Type-is-Object, never `instanceof Object` (fixture
+    // 1200). CreateThis's operand is a register (`isObjectTest`); for
+    // CreateThisForNew's `<closure>.prototype` the test is `Object(p) === p`,
+    // which reads the property no more often than the select itself does.
+    const proto = name === "CreateThis" ? RG(insn, 1) : prop(RG(insn, 1), "prototype");
+    const test = name === "CreateThis" ? isObjectTest(proto) : bin("===", call(id("Object"), [proto]), proto);
+    return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test, then: proto, else: prop(id("Object"), "prototype") }]));
   }
 
   // --- iteration ------------------------------------------------------------

@@ -564,8 +564,9 @@ is ECMAScript's Type-is-Object, printed as `typeof x === "object" && x !== null
 || typeof x === "function"` (`isObjectTest` in `src/emit/ast.ts`), never
 `x instanceof Object`, which is false for an `Object.create(null)` object or a
 `class extends null` instance and so made `new` drop the object the constructor
-returned. `CreateThisForNew` reads `<closure>.prototype` once, into the scratch
-slot, before testing it.
+returned. `CreateThisForNew`'s operand `<closure>.prototype` is a property
+read, so its test is spelled `Object(p) === p` (same meaning, `p` read twice as
+before rather than three times).
 
 Measured on `tests/fixtures/constructs/13-try-finally-no-catch` (`new Error('propagated')`):
 
