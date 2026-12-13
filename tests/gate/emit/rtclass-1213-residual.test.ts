@@ -41,8 +41,13 @@ test("rtclass-1213 cause A: Inc/Dec print as `++`/`--`, not a typeof-bigint cond
   assertRoundTrip("920-inc-bigint-guard", ["bump", "pre", "down"], [94, 96, 98, 99], (w) => t.skip(w));
 });
 
-test("rtclass-1213 cause B: a call with an impure callee and undefined `this` is a plain call (fixture 921)", { todo: "fix not implemented: call-shape R3a impure-callee refusal" }, (t) => {
-  assertRoundTrip("921-apply-impure-callee", ["run", "viaArg"], ALL, (w) => t.skip(w));
+test("rtclass-1213 cause B: a call with an impure callee and undefined `this` is a plain call (fixture 921)", (t) => {
+  assertRoundTrip("921-apply-impure-callee", ["viaArg"], ALL, (w) => t.skip(w));
+  assertRoundTrip("921-apply-impure-callee", ["run"], [94, 96, 98, 99], (w) => t.skip(w));
+});
+
+test("rtclass-1213 fixture 921 v84 `run`: the parameter copy `let r3 = a2;` recompiles with a ThrowIfEmpty", { todo: "separate cause: v84 hermesc TDZ-checks the kept `let` copy of a parameter; the call itself fuses (cause B)" }, (t) => {
+  assertRoundTrip("921-apply-impure-callee", ["run"], [84], (w) => t.skip(w));
 });
 
 test("rtclass-1213 cause E: a closure rebinding the function's own name is created at its original position (fixture 922)", { todo: "fix not implemented: nested-closure declaration hoisting" }, (t) => {

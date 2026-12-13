@@ -69,6 +69,24 @@ write in `ctx.fnBody` whose value is the literal `undefined` and
 `F` is a `member` (that would silently change the receiver from `undefined` to
 the member's object): a `member` callee only goes through R3b.
 
+**R3a any-callee (rtclass-1213 cause B, fixture 921).** R3a alone is exempt
+from the §4 `ident`/member-chain callee precondition: once `T` is proven
+undefined, any callee that is not a `member` (R3b/R3f own those), not an
+optional chain (`f?.()`, `a?.b`, `a?.b()`: appending `(a…)` would extend the
+chain, so a nullish base would short-circuit to `undefined` where
+`Reflect.apply` throws) and not a bare `eval` identifier (`eval(s)` would be a
+*direct* eval) fuses to `F(a…)`, e.g. `g(a)(b)` or Metro's `r(d[1])(x)`. The
+evaluation order is unchanged: `Reflect.apply(F, T, [a…])` reads `Reflect`
+and `.apply`, then evaluates `F`, then `T` (a literal or register, no
+effect), then the args, then calls; `F(a…)` evaluates `F`, then the args, then
+calls. The only effects removed are the `Reflect`/`.apply` reads every R3a
+rewrite already removes, and `F` is the same node, evaluated once. The printer
+parenthesises the callee by precedence (`(0, f)(b)`, `(c ? f : g)(b)`, `(r1 =
+f)(b)`, `(function () {}(b))` at statement start; `new G()(b)` needs none, since
+`new` always prints its argument list). R3j/R3l keep the `ident` requirement.
+Before this, 95 rn-template-0.72 functions kept a `Reflect.apply` whose
+recompile read the global, built an array and called `apply`.
+
 **R3b — method call.** `Reflect.apply(member(O, P, c), R, [a…])` where `O` and
 `R` are *the same identifier node* (`ident` name equality; `O` must be an
 `ident`, not a nested member) → `O.P(a…)` / `O[P](a…)` per `c`. Requiring an
