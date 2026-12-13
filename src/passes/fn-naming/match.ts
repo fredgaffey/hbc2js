@@ -364,9 +364,13 @@ function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaratio
   const evidence = evidenceName(facts, module, n);
   if ("reason" in evidence) return { raw: null, reason: evidence.reason };
   const raw = evidence.raw;
-  if (!IDENT_RE.test(raw)) return { raw: null, reason: "unsafe-identifier" };
-  if (!isSafeIdentifier(raw)) return { raw: null, reason: "reserved-word" };
-  if (EMITTER_NAME_CLASS_RE.test(raw)) return { raw: null, reason: "emitter-name-class" };
+  // Both keep `raw`: the name-only class (section 4a) gives `.name` through
+  // a property key, which may be a reserved word or a quoted string.
+  if (!IDENT_RE.test(raw)) return { raw, reason: "unsafe-identifier" };
+  if (!isSafeIdentifier(raw)) return { raw, reason: "reserved-word" };
+  // Keeps `raw` too (hunto-1214): the name-only class quotes an emitter-class
+  // key (`{"r0": f}["r0"]`); `nameOnlyKeyOk` still refuses `_fnN`.
+  if (EMITTER_NAME_CLASS_RE.test(raw)) return { raw, reason: "emitter-name-class" };
   if (LITERAL_GLOBAL_NAMES.has(raw)) return { raw, reason: "captures-free-name" };
   const hygiene = renameHygiene(facts.scopes(), `_fn${n}`, raw, declaration);
   // `captures-free-name` keeps `raw`: the name-only class (section 4a) may
@@ -379,7 +383,8 @@ interface CandidateResult {
   readonly stmtIndex: number;
   readonly n: number;
   readonly result: ClassifyResult;
-  /** Set when the refusal is `captures-free-name` and the name-only class
+  /** Set when the refusal is `captures-free-name`, `unsafe-identifier`,
+   *  `reserved-word` (huntm-1214) or `emitter-name-class` (hunto-1214) and the name-only class
    *  (spec 05 section 4a) accepts the candidate instead. */
   readonly nameOnly?: NameOnlySite;
 }
@@ -434,7 +439,7 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
       const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
       return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: "duplicate-name" }, ...(nameOnlyRefusal(list, site) === null ? { nameOnly: site } : {}) };
     }
-    if (c.reason === "captures-free-name" && c.raw !== null) {
+    if ((c.reason === "captures-free-name" || c.reason === "unsafe-identifier" || c.reason === "reserved-word" || c.reason === "emitter-name-class") && c.raw !== null) {
       // Section 4a: route to the name-only class when it accepts the site.
       const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
       if (nameOnlyRefusal(list, site) === null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason }, nameOnly: site };

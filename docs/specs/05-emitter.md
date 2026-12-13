@@ -572,8 +572,13 @@ is ECMAScript's Type-is-Object, printed as `typeof x === "object" && x !== null
 `x instanceof Object`, which is false for an `Object.create(null)` object or a
 `class extends null` instance and so made `new` drop the object the constructor
 returned. `CreateThisForNew`'s operand `<closure>.prototype` is a property
-read, so its test is spelled `Object(p) === p` (same meaning, `p` read twice as
-before rather than three times).
+read, and the VM reads it once, so the lowering reads it once into the scratch
+`__t`: `Object.create(Object(__t = r.prototype) === __t ? __t : Object.prototype)`
+(`Object(p) === p` is the same Type-is-Object test). The previous spelling read
+`.prototype` three times; hermesc emits this form only for an inlined `new` of a
+closure whose `prototype` is a non-configurable data property, so the difference
+was not observable on the VM, and the read count is pinned on the decompiled text
+(`tests/gate/passes/unpaired-new-proto-read.test.ts`).
 
 Measured on `tests/fixtures/constructs/13-try-finally-no-catch` (`new Error('propagated')`):
 
@@ -669,6 +674,16 @@ HBC-89 VM, so it is not a v84 quirk.
 | per-iteration `let` in a `for` head (`18-closure-loop-let`) | closures capture `0,1,2` | `3,3,3` | **Emit one binding.** The bytecode contains *one* environment slot for `i`; emit `let` **outside** the loop (or `var`). Never re-introduce a per-iteration binding just because the loop header looks like `for(let …)` — there is no such thing in the bytecode |
 | TDZ with shadowing (`20-let-const-tdz`) | inner-block `let` read before init → `ReferenceError` | no TDZ; the inner `let` writes through to the outer binding | **Emit no TDZ.** Only emit a TDZ throw where the bytecode has an explicit `ThrowIfEmpty`/`ThrowIfHasRestrictedGlobalProperty`-style check |
 | non-strict `arguments` aliasing (`42-rest-params`, `49-arguments-object`) | writing `arguments[0]` mutates the parameter | no aliasing — parameter keeps its original value | `__hbc_arguments` builds an **unmapped** object at every version we target |
+
+**One arguments object per frame.** `ReifyArguments*` writes the lazy-arguments
+register only while it still holds `undefined`; every later reify in the same
+call is a no-op. hermesc emits several (a loop body, a later branch, a closure
+v98/v99 inlined over an `_arguments = arguments` alias), so `__hbc_arguments`
+caches its copy per incoming `arguments` object (a `WeakMap` captured before
+user code) and hands the same copy back: a write through the first copy stays
+visible after the next reify, with passes on or off (fixture
+1270-arguments-reify-twice; before, `a[i+1] = ...` in a loop was lost at every
+version).
 
 **Two corollaries the implementer must internalise:**
 

@@ -29,7 +29,7 @@ export interface ExprRebuildSite {
 
 export type ExprRebuildMatch = Match<readonly Stmt[], ExprRebuildSite>;
 
-export type RefuseReason = "not-dead" | "impure-move" | "input-clobbered" | "use-under-control-flow" | "two-reads" | "protocol-name" | "generator-frame" | "loop-variant-input" | "env-slot-order" | "private-install";
+export type RefuseReason = "not-dead" | "impure-move" | "input-clobbered" | "use-under-control-flow" | "two-reads" | "protocol-name" | "generator-frame" | "loop-variant-input" | "env-slot-order" | "env-slot-before-impure" | "private-install";
 
 export type ClassifyResult = { readonly ok: true; readonly rule: ExprRebuildRule; readonly j: number } | { readonly ok: false; readonly reason: RefuseReason };
 
@@ -812,7 +812,10 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
       if (tl === null || firstReadOrder(tl, reg, names) !== "found") return { ok: false, reason: "impure-move" };
       if (names.length > 0) {
         const own = [{ k: "expr", expr: value } as Stmt];
-        if (names.some((n) => envIdOf(n) !== null || identUses(own, n).writes !== 0)) return { ok: false, reason: "impure-move" };
+        if (names.some((n) => identUses(own, n).writes !== 0)) return { ok: false, reason: "impure-move" };
+        // its own reason so the cost of this (broad, sound) refusal shows in
+        // pass stats; narrowing it to slots another frame writes is open
+        if (names.some((n) => envIdOf(n) !== null)) return { ok: false, reason: "env-slot-before-impure" };
       }
     }
     // If `L[j]` is itself a plain store to `reg` (self-referential, e.g. a
@@ -908,6 +911,9 @@ export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch
       continue;
     }
     const verdict = classifySite(list, fnBody, i, reg, value);
+    // surfaced as W_PASS_REFUSED so its corpus cost is countable (review
+    // land14 C); the other classifySite reasons stay silent as before
+    if (!verdict.ok && verdict.reason === "env-slot-before-impure") ctx.refuse?.(s, verdict.reason);
     if (verdict.ok) {
       const site: ExprRebuildMatch = { root: list, nodes: [list], data: { rule: verdict.rule, i, j: verdict.j, reg, value }, at: { functionIndex: ctx.functionIndex, offset: i } };
       // Skip-rejected (spec 02 section 10): the stage-B driver refuses the

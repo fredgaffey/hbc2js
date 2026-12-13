@@ -198,15 +198,19 @@ function climb(path: Path, m: readonly Stmt[], q: number, t: string): Stmt[] | "
  *  every other read of `t` in the function is reached only by stores of a
  *  non-literal, so dropping the chain's `t = K` stores is sound. */
 /** `compareOnlyTemp` is a whole-function walk, asked once per chain link;
- *  pure in (body, name, store), so memoised per body identity. */
-const compareOnlyMemo = new WeakMap<readonly Stmt[], Map<string, Map<Stmt | undefined, boolean>>>();
+ *  pure in (body, name, store, link), so memoised per body identity. The link
+ *  is part of the key: only the link's own compare is consumed, so one store
+ *  paired with two links can have two answers. */
+const compareOnlyMemo = new WeakMap<readonly Stmt[], Map<string, Map<Stmt, Map<Stmt, boolean>>>>();
 export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, d: string, store: Stmt, link: Stmt): boolean {
   let byName = compareOnlyMemo.get(fnBody);
   if (byName === undefined) compareOnlyMemo.set(fnBody, (byName = new Map()));
   let byStore = byName.get(`${t}\0${d}`);
   if (byStore === undefined) byName.set(`${t}\0${d}`, (byStore = new Map()));
-  let v = byStore.get(store);
-  if (v === undefined) byStore.set(store, (v = compareOnlyTempUncached(fnBody, t, d, store, link)));
+  let byLink = byStore.get(store);
+  if (byLink === undefined) byStore.set(store, (byLink = new Map()));
+  let v = byLink.get(link);
+  if (v === undefined) byLink.set(link, (v = compareOnlyTempUncached(fnBody, t, d, store, link)));
   return v;
 }
 
