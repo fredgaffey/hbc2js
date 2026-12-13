@@ -435,6 +435,16 @@ export const assign = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: {
  *  constructs/1043-1044); null is a null prototype, any other primitive
  *  Object.prototype. ctor-this and inline-new recognise this exact shape
  *  through `isNewObjectParentOf`, so the three never drift apart. */
+/** ECMAScript's "Type(p) is Object" as an expression over `p` (read three
+ *  times, so `p` must be a register/identifier): `typeof p === "object" &&
+ *  p !== null || typeof p === "function"`. NOT `p instanceof Object`, which is
+ *  false for an object whose prototype chain does not reach Object.prototype
+ *  (Object.create(null), a `class extends null` instance) and consults a
+ *  user-definable Object[Symbol.hasInstance] (fixture 1200). */
+export function isObjectTest(p: Expr): Expr {
+  const isObj: Expr = { k: "logical", op: "&&", left: bin("===", un("typeof ", p), lit('"object"')), right: bin("!==", p, lit("null")) };
+  return { k: "logical", op: "||", left: isObj, right: bin("===", un("typeof ", p), lit('"function"')) };
+}
 export function newObjectParent(p: Expr): Expr {
   const isObj = { k: "logical", op: "||", left: bin("===", un("typeof ", p), lit('"object"')), right: bin("===", un("typeof ", p), lit('"function"')) } as const;
   return { k: "cond", test: bin("===", p, lit("null")), then: lit("null"), else: { k: "cond", test: isObj, then: p, else: member(id("Object"), lit("prototype"), false) } };
