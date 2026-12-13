@@ -75,8 +75,17 @@ export function mapChildLists(s: Stmt, f: (list: readonly Stmt[], seg: string) =
 /** The label a statement binds for a `break`/`continue`, if any. */
 function binds(s: Stmt): string | null {
   if (s.k === "labeled") return s.label;
-  if (s.k === "while" || s.k === "do-while" || s.k === "for") return s.label;
+  if (s.k === "while" || s.k === "do-while" || s.k === "for" || s.k === "for-in" || s.k === "for-of") return s.label;
   return null;
+}
+
+/** liveness-review-1214: the edge scan also enters for-in/for-of bodies,
+ *  which `childLists` keeps opaque for the generator threader's path keys. A
+ *  `break L` in there is an edge like any other: unseen, it would dangle, or
+ *  be silently rebound to the `L: while (true)` a sibling edge introduces. */
+function edgeLists(s: Stmt): readonly (readonly Stmt[])[] {
+  if (s.k === "for-in" || s.k === "for-of") return [s.body];
+  return childLists(s).map((c) => c.list);
 }
 
 /** Labels that a `break`/`continue` inside `stmts` names but that `stmts` does
@@ -90,7 +99,7 @@ function escaping(stmts: readonly Stmt[], bound: readonly string[], out: Map<str
     }
     const b = binds(s);
     const inner = b === null ? bound : [...bound, b];
-    for (const c of childLists(s)) escaping(c.list, inner, out);
+    for (const c of edgeLists(s)) escaping(c, inner, out);
   }
 }
 
@@ -100,6 +109,7 @@ function toContinue(stmts: readonly Stmt[], label: string, bound: readonly strin
     if (s.k === "break" && s.label === label && !bound.includes(label)) return { k: "continue", label } as Stmt;
     const b = binds(s);
     const inner = b === null ? bound : [...bound, b];
+    if (s.k === "for-in" || s.k === "for-of") return { ...s, body: toContinue(s.body, label, inner) };
     return mapChildLists(s, (list) => toContinue(list, label, inner));
   });
 }

@@ -480,6 +480,16 @@ react-navigation bundles, before/after.
 
 ---
 
+**Exhaustion-only exit code (liveness-review-1214, fixture 981).** In the
+wrapped header shape (a source `break` shares the exit with exhaustion) the
+printer emits only what follows the wrapper after the loop. At v84/v94/v96 a
+generator loop body whose inner for-of leaves by `continue outer` puts the
+code that runs after the for-of only on exhaustion inside the guard's exit
+arm; printing the for-of dropped it. The for-of matcher now requires that arm
+to be nothing but the jump to the wrapper's end (a `break` to it, or blocks of
+bare jumps) and otherwise leaves the loop as `while (true)`; other fixtures
+decompile byte-identically.
+
 ## 8. How the acceptance tests are gated
 
 `tests/gate/passes/for-in.test.ts` and `tests/gate/passes/for-of.test.ts`
