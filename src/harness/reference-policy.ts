@@ -134,6 +134,11 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // Measured with the fixture's v96 .hbc under tools/hermes-vm/v96 (v84/v94
   // share the lowering; the gate identity tier reports the same three).
   "840-destructure-default-throw-open": { 84: "diverges", 94: "diverges", 96: "diverges" },
+  // hunt5-1214: hermesc 84 compiles shorthand `{__proto__}` and a method named
+  // `__proto__` as a prototype set (NewObjectWithParent), so the v84 bytecode
+  // itself differs from Node's expected.txt; the decompile is faithful to it.
+  // 94-99 match Node (checked against tools/hermes-vm/v94..v99, land8-1214).
+  "1041-literal-proto-own-key": { 84: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {
