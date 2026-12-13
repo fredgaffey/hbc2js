@@ -486,6 +486,13 @@ only, accepting that a handful of fixtures test the decompiler against the wrong
 reference. `docs/TEST-CORPUS.md`'s per-fixture metadata is the right place for
 that flag.
 
+The table (`src/harness/reference-policy.ts` `KNOWN_DIVERGENT_FIXTURES`) also
+holds per-version rows: `840-destructure-default-throw-open` diverges from Node
+only at 84/94/96, where hermesc lowers an array-pattern default without the
+abrupt-close `try` (spec 16 section 8.10), and must match Node at 98/99;
+`tests/gate/harness/reference-policy.test.ts` checks both directions against
+the VMs (land-1213).
+
 ---
 
 ## 6. Static / normalised-AST comparison — evaluated, not recommended

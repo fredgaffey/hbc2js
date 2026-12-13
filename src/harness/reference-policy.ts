@@ -125,6 +125,15 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // fixture's source.js explicitly as CommonJS, where Node still throws the
   // ReferenceError Hermes does not.
   "30-tdz-shadowing": MEASURED_AT_94_96_99,
+  // destr2-1213 (spec 16 section 8.10): hermesc 84-96 lower an array-pattern
+  // default without the abrupt-close try, so a default that throws while the
+  // iterator is open never calls `return()`; 98/99 (and Node) do. The fixture
+  // exists to pin exactly that per-version behaviour (its own test compares
+  // each version's decompiled output with that version's bytecode), so the
+  // single Node expected.txt is the spec answer and 84/94/96 diverge from it.
+  // Measured with the fixture's v96 .hbc under tools/hermes-vm/v96 (v84/v94
+  // share the lowering; the gate identity tier reports the same three).
+  "840-destructure-default-throw-open": { 84: "diverges", 94: "diverges", 96: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {
