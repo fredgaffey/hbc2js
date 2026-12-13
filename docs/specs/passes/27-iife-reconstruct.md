@@ -519,6 +519,22 @@ the rename keeps spec 05's conditions 4-5 over the whole function: no
 reference inside can resolve to another binding of that name. A refused name
 keeps `_fnN` (docs/BUGS.md, open row).
 
+**gen2-1214: a class is a closure too.** `CreateBaseClass`/`CreateDerivedClass`
+make a fresh constructor every time they run, but the repeat test above only
+looked at `Create*Closure` sites, so a class declaration in a loop body kept
+one hoisted constructor per activation and every iteration shared one class
+object and its static fields (fixture `1131-class-created-in-loop`, failed at
+v98/v99 with `4,4,4,true` instead of `0,2,4,false`). Class sites now count as
+plain sites, and `lower.ts` emits an inlined constructor as a function
+expression at the site (bound to its environment like `CreateClosure`). When
+the superclass register is also a destination there is no binding to link
+before the write, so the two `setPrototypeOf` links are made in one
+expression whose value is the constructor again (`setPrototypeOf` returns its
+first argument; a fresh function's `prototype.constructor` is itself). Home
+objects for `super` still live in the creator's own environment, so a class
+reassigned in a loop that extends its previous self recurses forever in the
+Hermes VM as well; the decompiled output now matches that.
+
 ## 13. A captured parameter is its environment slot
 
 **Problem.** Round-trip bucket `diff:StoreToEnvironment/LoadParam` (#1 on the

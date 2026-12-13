@@ -987,6 +987,20 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     }
   }
 
+/** The constructor a `Create*Class` produces: the hoisted declaration's name,
+ *  or, when the layout inlined it (a class created in a loop gets a fresh
+ *  constructor every iteration, 1131-class-created-in-loop), a function
+ *  expression at the site, bound to its environment like `CreateClosure`. */
+function classCtorExpr(f: FunctionEmitter, fnId: number, offset: number): Expr {
+  const inline = f.inlineClosure(fnId);
+  if (inline === undefined || inline.k !== "func") return id(f.closureName(fnId, offset));
+  const fnExpr: Expr = { k: "func", name: inline.name, params: inline.params, body: inline.body };
+  const bound = f.closureEnvView(fnId, offset);
+  if (bound === undefined) return fnExpr;
+  f.useHelper("__hbc_bind_env");
+  return call(id("__hbc_bind_env"), [fnExpr, bound]);
+}
+
 // --- closures and generators ---------------------------------------------
   switch (name) {
     case "CreateClosure":
@@ -1045,7 +1059,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const fnId = V(insn, 3);
       const ctorReg = V(insn, 0);
       const protoReg = V(insn, 1);
-      setReg(out, ctorReg, id(f.closureName(fnId, insn.offset)));
+      setReg(out, ctorReg, classCtorExpr(f, fnId, insn.offset));
       if (protoReg !== ctorReg) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
       return;
     }
@@ -1063,8 +1077,24 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       const ctorReg = V(insn, 0);
       const protoReg = V(insn, 1);
       const aliased = protoReg === ctorReg;
+      // A constructor inlined at its site (created in a loop) is evaluated
+      // once into the constructor register; the pre-head pair below needs a
+      // stable reference, so that case keeps the hoisted name.
+      const inlineCtor = f.inlineClosure(fnId)?.k === "func";
       const closure = id(f.closureName(fnId, insn.offset));
       const superClobbered = V(insn, 3) === ctorReg || V(insn, 3) === protoReg;
+      if (superClobbered && inlineCtor) {
+        // Inlined (loop-created) constructor with a clobbered superclass
+        // register: there is no binding to link before the write, so link in
+        // one expression whose value is the constructor again --
+        // `setPrototypeOf` returns its first argument and a fresh function's
+        // `prototype.constructor` is the function itself.
+        const parentProto: Expr = { k: "cond", test: bin("===", superReg, lit("null")), then: lit("null"), else: prop(superReg, "prototype") };
+        const linkedCtor = call(prop(id("Object"), "setPrototypeOf"), [classCtorExpr(f, fnId, insn.offset), superReg]);
+        setReg(out, ctorReg, prop(call(prop(id("Object"), "setPrototypeOf"), [prop(linkedCtor, "prototype"), parentProto]), "constructor"));
+        if (!aliased) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
+        return;
+      }
       if (superClobbered) {
         // The superclass operand is also a destination
         // (`CreateDerivedClass r4, r3, r2, r4, 3`, fixture 89): the VM reads
@@ -1081,7 +1111,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         if (!aliased) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
         return;
       }
-      setReg(out, ctorReg, closure);
+      setReg(out, ctorReg, inlineCtor ? classCtorExpr(f, fnId, insn.offset) : closure);
       out.push({ k: "expr", expr: call(prop(id("Object"), "setPrototypeOf"), [R(ctorReg), superReg]) });
       if (!aliased) setReg(out, protoReg, prop(R(ctorReg), "prototype"));
       const protoTarget = aliased ? prop(R(ctorReg), "prototype") : R(protoReg);

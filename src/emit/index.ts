@@ -247,6 +247,13 @@ const CREATE_CLOSURE_OPS: ReadonlySet<string> = new Set([
   "CreateGeneratorClosure", "CreateGeneratorClosureLongIndex",
   "CreateAsyncClosure", "CreateAsyncClosureLongIndex",
 ]);
+/** Class creation makes a fresh constructor each time it runs, like a
+ *  closure (1131-class-created-in-loop); `lower.ts` emits an inlined
+ *  constructor as a function expression at the site. */
+const CREATE_CLASS_OPS: ReadonlySet<string> = new Set([
+  "CreateBaseClass", "CreateBaseClassLongIndex",
+  "CreateDerivedClass", "CreateDerivedClassLongIndex",
+]);
 
 /** The layout's helper functions, over its final `parentOf` (they only
  *  read it), so a layout rebuilt from transferred data (`presetEmitLayout`)
@@ -825,7 +832,7 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
       for (const insn of b.instructions) {
         const child = closureFunctionId(insn);
         if (child === undefined) continue;
-        const entry = { block: b.id, offset: insn.offset, plain: CREATE_CLOSURE_OPS.has(insn.name) };
+        const entry = { block: b.id, offset: insn.offset, plain: CREATE_CLOSURE_OPS.has(insn.name) || CREATE_CLASS_OPS.has(insn.name) };
         const list = localSites.get(child);
         if (list === undefined) localSites.set(child, [entry]);
         else list.push(entry);
