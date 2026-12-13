@@ -307,6 +307,25 @@ inline map is keyed by function index; otherwise the hoisted form is kept, since
 a wrong-scope binding that the unbound check reports is better than a silent
 binding to the wrong body.
 
+**A closure created mid-body is an expression at its creation site**
+(clospos-1213, ROUNDTRIP-RESIDUAL-1213 cause E). A nested function created at
+most once per activation is safe to hoist: closure creation runs no user code,
+captured slots are read when the closure runs, not when it is made, and the
+synthetic name is read only at the creation site. Closures that can be created
+more than once per activation (a cycle, a generator resume, two sites in
+sequence) are already expressions (spec 27 §12), since a declaration is one
+object per activation. Hoisting is still not the original *form* when the only
+site is outside the host's entry block (after a `try`, in a branch, Babel's
+`return (_isNativeReflectConstruct = function () {...})()`): hermesc creates a
+declaration in the prologue, so the round trip moved the `CreateClosure`. Such
+a closure is emitted through the same `inlineFunctions` route, as a function
+expression at its site; entry-block closures keep the declaration, which is
+what hermesc compiles declarations to. `fn-naming` renames the expression's own
+name as it does for the loop case. Not covered: an entry-block site that follows
+other statements (it stays hoisted; equal semantics, different position).
+Tests: `tests/gate/emit/clospos-1213-closure-position.test.ts`, the cause-E
+test in `tests/gate/emit/rtclass-1213-residual.test.ts` (fixture 922).
+
 **A loop-local environment's binding is a function boundary, not a block
 `let`** (2026-11-24, `src/emit/loop-env-scope.ts`). The create block need only
 *dominate* every access, not contain it; the declaration is then settled up to
