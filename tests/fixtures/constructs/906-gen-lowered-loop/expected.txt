@@ -1,0 +1,8 @@
+counterLoop next={"value":0,"done":false} next={"value":1,"done":false} next={"value":2,"done":false} next={"value":"x.y","done":true} next={"done":true}
+counterLoop-0 next={"value":"","done":true} next={"done":true}
+counterLoop-throw next={"value":0,"done":false} throw!value:e next={"done":true}
+whileTrue next={"value":0,"done":false} next={"value":1,"done":false} next={"value":6,"done":false} next={"value":"stopped at 6","done":true} next={"done":true}
+whileTrue-return next={"value":0,"done":false} return={"value":"r","done":true} next={"done":true}
+["0:0","0:1","row0","1:0","1:1","row1"] []
+afterLoop next={"value":0,"done":false} next={"value":1,"done":false} next={"value":"after","done":false} next={"value":"Z","done":true} next={"done":true}
+afterLoop-0 next={"value":"after","done":false} next={"value":"W","done":true}

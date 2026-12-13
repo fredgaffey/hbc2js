@@ -1,0 +1,612 @@
+function* g(_e1_0) {
+  // fn#1 "g"
+  let _e1_1, _e1_2, _e1_3, _e1_4, _e1_5, _e1_6, _e1_7, _e1_8, _e1_9, _e1_10, _e3_0, _e3_1;
+  function g(a1) {
+    // fn#4 "g"
+    let r6, r24, r25;
+    let __exc;
+    let __pc = -1;
+    let r0 = _e1_10;
+    let r2 = r0;
+    let r4 = 2;
+    if (r0 === r4) {
+      r0 = 3;
+      r2 = r0;
+      _e1_10 = r0;
+      r0 = __hbc_b_throwTypeError("Generator functions may not be called on executing generators");
+      throw new Error("hbc2js: unreachable");
+    }
+    r0 = arguments[1];
+    let r3 = a1;
+    let r23 = r2;
+    let r7 = 3;
+    let r5 = 1;
+    let r22 = 4;
+    let r21 = 7;
+    let r20 = 0;
+    let r19 = "t0";
+    let r18 = "outer finally";
+    let r17 = 5;
+    let r16 = 9;
+    let r15 = "inner finally";
+    let r14 = 12;
+    let r13 = 13;
+    let r12 = "inner catch ";
+    let r11 = 8;
+    let r10 = 11;
+    let r9 = 6;
+    let r8 = 10;
+    if (r23 === r7) {
+      if (r3 === r5) {
+        throw r0;
+      }
+      if (r3 === r4) {
+        r3 = {value: r0, done: true};
+        return r3;
+      }
+      r3 = {value: undefined, done: true};
+      return r3;
+    }
+    while (true) {
+      L1: {
+        try {
+          try {
+            try {
+              try {
+                try {
+                  try {
+                    try {
+                      try {
+                        try {
+                          try {
+                            try {
+                              L2: {
+                                __pc = 2;
+                                _e1_10 = r4;
+                                r23 = _e1_9;
+                                __pc = 2;
+                                r2 = r4;
+                                _e1_10 = r4;
+                                r23 = _e1_9;
+                                switch (r23) {
+                                  case 0:
+                                    try {
+                                      __pc = 69;
+                                      if (r3 === r5) {
+                                        __pc = 75;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                        throw r0;
+                                      }
+                                      __pc = 70;
+                                      if (r3 === r4) {
+                                        try {
+                                          __pc = 73;
+                                          r2 = r7;
+                                          _e1_10 = r7;
+                                        } catch (_exc19) {
+                                          __exc = _exc19;
+                                          break L1;
+                                        }
+                                        __pc = 74;
+                                        r23 = {value: r0, done: true};
+                                        return r23;
+                                      } else {
+                                        __pc = 71;
+                                        r23 = undefined;
+                                        _e1_5 = r23;
+                                        r24 = _e1_0;
+                                        _e3_0 = r24;
+                                        _e1_7 = r5;
+                                        r23 = r24.push(r19);
+                                        _e1_9 = r7;
+                                        r2 = r5;
+                                        _e1_10 = r5;
+                                        __pc = 72;
+                                        r23 = {value: 1, done: false};
+                                        return r23;
+                                      }
+                                    } catch (_exc18) {
+                                      if (!(__pc >= 69 && __pc <= 71)) {
+                                        throw _exc18;
+                                      }
+                                      __exc = _exc18;
+                                      break L1;
+                                    }
+                                    break;
+                                  case 1:
+                                    __pc = 67;
+                                    r23 = _e1_5;
+                                    r24 = _e1_8;
+                                    r6 = r24;
+                                    _e1_6 = r24;
+                                    _e1_7 = r20;
+                                    r24 = _e3_0;
+                                    r23 = r24.push(r18);
+                                    _e1_9 = r4;
+                                    r2 = r5;
+                                    _e1_10 = r5;
+                                    __pc = 68;
+                                    r23 = {value: 5, done: false};
+                                    return r23;
+                                    break;
+                                  case 2:
+                                    __pc = 61;
+                                    if (r3 === r5) {
+                                      __pc = 66;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 62;
+                                    if (r3 === r4) {
+                                      __pc = 64;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      __pc = 65;
+                                      r23 = {value: r0, done: true};
+                                      return r23;
+                                    }
+                                    __pc = 63;
+                                    r23 = _e1_6;
+                                    throw r23;
+                                    break;
+                                  case 3:
+                                    __pc = 54;
+                                    if (r3 === r5) {
+                                      __pc = 60;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 55;
+                                    _e1_4 = r0;
+                                    if (r3 === r4) {
+                                      try {
+                                        __pc = 58;
+                                        _e1_7 = r20;
+                                        r23 = _e1_5;
+                                        r24 = _e3_0;
+                                        r23 = r24.push(r18);
+                                        _e1_9 = r17;
+                                        r2 = r5;
+                                        _e1_10 = r5;
+                                      } catch (_exc15) {
+                                        __exc = _exc15;
+                                        break L1;
+                                      }
+                                      __pc = 59;
+                                      r23 = {value: 5, done: false};
+                                      return r23;
+                                    } else {
+                                      __pc = 56;
+                                      _e1_7 = r7;
+                                      _e1_9 = r16;
+                                      r2 = r5;
+                                      _e1_10 = r5;
+                                      __pc = 57;
+                                      r23 = {value: 2, done: false};
+                                      return r23;
+                                    }
+                                    break;
+                                  case 4:
+                                    __pc = 53;
+                                    r24 = _e1_5;
+                                    r23 = _e1_8;
+                                    r6 = r23;
+                                    _e1_7 = r5;
+                                    r25 = _e3_0;
+                                    r24 = r25.push(r15);
+                                    throw r23;
+                                    break;
+                                  case 5:
+                                    __pc = 46;
+                                    if (r3 === r5) {
+                                      __pc = 52;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 47;
+                                    if (r3 === r4) {
+                                      try {
+                                        __pc = 50;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                      } catch (_exc13) {
+                                        __exc = _exc13;
+                                        break L1;
+                                      }
+                                      __pc = 51;
+                                      r23 = {value: r0, done: true};
+                                      return r23;
+                                    } else {
+                                      __pc = 48;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      __pc = 49;
+                                      r24 = _e1_4;
+                                      r23 = {value: r24, done: true};
+                                      return r23;
+                                    }
+                                    break;
+                                  case 6:
+                                    try {
+                                      __pc = 39;
+                                      if (r3 === r5) {
+                                        __pc = 45;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                        throw r0;
+                                      }
+                                      __pc = 40;
+                                      _e1_1 = r0;
+                                      if (r3 === r4) {
+                                        try {
+                                          __pc = 43;
+                                          _e1_7 = r20;
+                                          r23 = _e1_5;
+                                          r24 = _e3_0;
+                                          r23 = r24.push(r18);
+                                          _e1_9 = r14;
+                                          r2 = r5;
+                                          _e1_10 = r5;
+                                        } catch (_exc11) {
+                                          __exc = _exc11;
+                                          break L1;
+                                        }
+                                        __pc = 44;
+                                        r23 = {value: 5, done: false};
+                                        return r23;
+                                      } else {
+                                        __pc = 41;
+                                        _e1_7 = r20;
+                                        r23 = _e1_5;
+                                        r24 = _e3_0;
+                                        r23 = r24.push(r18);
+                                        _e1_9 = r13;
+                                        r2 = r5;
+                                        _e1_10 = r5;
+                                        __pc = 42;
+                                        r23 = {value: 5, done: false};
+                                        return r23;
+                                      }
+                                    } catch (_exc10) {
+                                      if (!(__pc >= 39 && __pc <= 41)) {
+                                        throw _exc10;
+                                      }
+                                      __exc = _exc10;
+                                      break L1;
+                                    }
+                                    break;
+                                  case 7:
+                                    __pc = 37;
+                                    r23 = _e1_5;
+                                    r24 = _e1_8;
+                                    r6 = r24;
+                                    _e1_7 = r4;
+                                    _e3_1 = r24;
+                                    r25 = _e3_0;
+                                    r24 = r25.push;
+                                    r23 = _e3_1;
+                                    r23 = r12 + r23;
+                                    r23 = Reflect.apply(r24, r25, [r23]);
+                                    _e1_9 = r11;
+                                    r2 = r5;
+                                    _e1_10 = r5;
+                                    __pc = 38;
+                                    r23 = {value: 3, done: false};
+                                    return r23;
+                                    break;
+                                  case 8:
+                                    __pc = 30;
+                                    if (r3 === r5) {
+                                      __pc = 36;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 31;
+                                    _e1_2 = r0;
+                                    if (r3 === r4) {
+                                      try {
+                                        __pc = 34;
+                                        _e1_7 = r5;
+                                        r23 = _e1_5;
+                                        r24 = _e3_0;
+                                        r23 = r24.push(r15);
+                                        _e1_7 = r20;
+                                        r23 = _e1_5;
+                                        r24 = _e3_0;
+                                        r23 = r24.push(r18);
+                                        _e1_9 = r10;
+                                        r2 = r5;
+                                        _e1_10 = r5;
+                                      } catch (_exc8) {
+                                        __exc = _exc8;
+                                        break L1;
+                                      }
+                                      __pc = 35;
+                                      r23 = {value: 5, done: false};
+                                      return r23;
+                                    } else {
+                                      break L2;
+                                    }
+                                    break;
+                                  case 9:
+                                    __pc = 24;
+                                    if (r3 === r5) {
+                                      __pc = 29;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 25;
+                                    _e1_3 = r0;
+                                    if (r3 === r4) {
+                                      __pc = 27;
+                                      _e1_7 = r5;
+                                      r23 = _e1_5;
+                                      r24 = _e3_0;
+                                      r23 = r24.push(r15);
+                                      _e1_7 = r20;
+                                      r23 = _e1_5;
+                                      r24 = _e3_0;
+                                      r23 = r24.push(r18);
+                                      _e1_9 = r8;
+                                      r2 = r5;
+                                      _e1_10 = r5;
+                                      __pc = 28;
+                                      r23 = {value: 5, done: false};
+                                      return r23;
+                                    }
+                                    __pc = 26;
+                                    _e1_7 = r4;
+                                    break L2;
+                                    break;
+                                  case 10:
+                                    __pc = 17;
+                                    if (r3 === r5) {
+                                      __pc = 23;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 18;
+                                    if (r3 === r4) {
+                                      try {
+                                        __pc = 21;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                      } catch (_exc5) {
+                                        __exc = _exc5;
+                                        break L1;
+                                      }
+                                      __pc = 22;
+                                      r23 = {value: r0, done: true};
+                                      return r23;
+                                    } else {
+                                      __pc = 19;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      __pc = 20;
+                                      r24 = _e1_3;
+                                      r23 = {value: r24, done: true};
+                                      return r23;
+                                    }
+                                    break;
+                                  case 11:
+                                    __pc = 10;
+                                    if (r3 === r5) {
+                                      __pc = 16;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 11;
+                                    if (r3 === r4) {
+                                      try {
+                                        __pc = 14;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                      } catch (_exc3) {
+                                        __exc = _exc3;
+                                        break L1;
+                                      }
+                                      __pc = 15;
+                                      r23 = {value: r0, done: true};
+                                      return r23;
+                                    } else {
+                                      __pc = 12;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      __pc = 13;
+                                      r24 = _e1_2;
+                                      r23 = {value: r24, done: true};
+                                      return r23;
+                                    }
+                                    break;
+                                  case 12:
+                                    __pc = 3;
+                                    if (r3 === r5) {
+                                      __pc = 9;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      throw r0;
+                                    }
+                                    __pc = 4;
+                                    if (r3 === r4) {
+                                      try {
+                                        __pc = 7;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                      } catch (_exc1) {
+                                        __exc = _exc1;
+                                        break L1;
+                                      }
+                                      __pc = 8;
+                                      r23 = {value: r0, done: true};
+                                      return r23;
+                                    } else {
+                                      __pc = 5;
+                                      r2 = r7;
+                                      _e1_10 = r7;
+                                      __pc = 6;
+                                      r24 = _e1_1;
+                                      r23 = {value: r24, done: true};
+                                      return r23;
+                                    }
+                                    break;
+                                  default:
+                                    __pc = 76;
+                                    if (r3 === r5) {
+                                      try {
+                                        __pc = 82;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                        throw r0;
+                                      } catch (_exc22) {
+                                        __exc = _exc22;
+                                        break L1;
+                                      }
+                                    } else {
+                                      __pc = 77;
+                                      if (r3 === r4) {
+                                        try {
+                                          __pc = 80;
+                                          r2 = r7;
+                                          _e1_10 = r7;
+                                        } catch (_exc21) {
+                                          __exc = _exc21;
+                                          break L1;
+                                        }
+                                        __pc = 81;
+                                        r23 = {value: r0, done: true};
+                                        return r23;
+                                      } else {
+                                        __pc = 78;
+                                        r2 = r7;
+                                        _e1_10 = r7;
+                                        __pc = 79;
+                                        r23 = {value: 6, done: true};
+                                        return r23;
+                                      }
+                                    }
+                                    break;
+                                }
+                              }
+                            } catch (_exc20) {
+                              if (!(__pc >= 75 && __pc <= 78)) {
+                                throw _exc20;
+                              }
+                              __exc = _exc20;
+                              break L1;
+                            }
+                          } catch (_exc17) {
+                            if (!(__pc >= 66 && __pc <= 67)) {
+                              throw _exc17;
+                            }
+                            __exc = _exc17;
+                            break L1;
+                          }
+                        } catch (_exc16) {
+                          if (!(__pc >= 60 && __pc <= 64)) {
+                            throw _exc16;
+                          }
+                          __exc = _exc16;
+                          break L1;
+                        }
+                      } catch (_exc14) {
+                        if (!(__pc >= 52 && __pc <= 56)) {
+                          throw _exc14;
+                        }
+                        __exc = _exc14;
+                        break L1;
+                      }
+                    } catch (_exc12) {
+                      if (!(__pc >= 45 && __pc <= 48)) {
+                        throw _exc12;
+                      }
+                      __exc = _exc12;
+                      break L1;
+                    }
+                  } catch (_exc9) {
+                    if (!(__pc >= 36 && __pc <= 37)) {
+                      throw _exc9;
+                    }
+                    __exc = _exc9;
+                    break L1;
+                  }
+                  __pc = 32;
+                  _e1_7 = r5;
+                  r23 = _e1_5;
+                  r24 = _e3_0;
+                  r23 = r24.push(r15);
+                  _e1_9 = r9;
+                  r2 = r5;
+                  _e1_10 = r5;
+                } catch (_exc7) {
+                  if (!(__pc >= 29 && __pc <= 32)) {
+                    throw _exc7;
+                  }
+                  __exc = _exc7;
+                  break L1;
+                }
+              } catch (_exc6) {
+                if (!(__pc >= 23 && __pc <= 27)) {
+                  throw _exc6;
+                }
+                __exc = _exc6;
+                break L1;
+              }
+            } catch (_exc4) {
+              if (!(__pc >= 16 && __pc <= 19)) {
+                throw _exc4;
+              }
+              __exc = _exc4;
+              break L1;
+            }
+          } catch (_exc2) {
+            if (!(__pc >= 9 && __pc <= 12)) {
+              throw _exc2;
+            }
+            __exc = _exc2;
+            break L1;
+          }
+        } catch (_exc0) {
+          if (!(__pc >= 2 && __pc <= 5)) {
+            throw _exc0;
+          }
+          __exc = _exc0;
+          break L1;
+        }
+        r23 = {value: 4, done: false};
+        return r23;
+      }
+      r23 = __exc;
+      r6 = r23;
+      _e1_8 = r23;
+      r23 = _e1_7;
+      if (r20 === r23) {
+        r2 = r7;
+        _e1_10 = r7;
+        throw r6;
+      }
+      if (r5 === r23) {
+        _e1_9 = r5;
+        continue;
+      }
+      if (r4 === r23) {
+        _e1_9 = r22;
+        continue;
+      }
+      _e1_9 = r21;
+      continue;
+    }
+  }
+  let r0 = 0;
+  _e1_9 = r0;
+  _e1_10 = r0;
+  _e1_7 = r0;
+  return yield* __hbc_makeGeneratorLowered(g);
+}

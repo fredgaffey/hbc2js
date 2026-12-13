@@ -1,7 +1,10 @@
 # 37 — `gen-lowered`: the v>=97 lowered generator back to `function*`
 
-Catalogue row 18, ladder §5.2 (hard). Status 2026-12-13: **spec + fixtures +
-acceptance tests only; no implementation.** Fixtures 900-903,
+Catalogue row 18, ladder §5.2 (hard). Status 2026-12-13: spec + fixtures +
+acceptance tests; steps 1-2 (slots, arm graph) built as a pure analysis
+(section 3.1) and step 4 for generators without a source `try` around a
+yield (sections 3.2-3.3: straight line, forks, user throws, loops), not yet
+a registered rung. Fixtures 900-906,
 `tests/gate/passes/gen-lowered.test.ts` (A1-A3 and the evidence case `todo`).
 
 ## 1. Problem, and what already exists
@@ -154,6 +157,138 @@ Algorithm (one pure analysis, then one replacement of the stub):
    closure captures stays a slot shared with that closure's env (`_eX_k`),
    unchanged.
 
+### 3.1 Steps 1-2 as built (2026-12-13, `src/passes/gen-lowered/analyse.ts`)
+
+`analyseLowered(stub)` is pure and implements C1 (the `return yield*
+__hbc_makeGeneratorLowered(f)` shell with `f` declared in the stub), step 1
+and step 2; unit tests in `tests/gate/passes/gen-lowered-analyse.test.ts` run
+it on v99 decompiles of 900-903 (`gen-lowered-inputs/`, parsed back with
+`tests/support/js-to-stmts.ts`). What the real output taught:
+
+* **Templates do not match token for token.** hermesc hoists every constant
+  into a register (`let r4 = 2; ... if (r0 === r4)`), mirrors `status` in a
+  register (`r2 = r6; _e1_3 = r6`), and the decompile repeats the dispatch
+  prologue in 901. Step 2 is therefore a **symbolic execution**, once per
+  (state k, action next/throw/return): registers and role slots carry small
+  abstract values (numbers, action, sent value, caught exception), so `k ===
+  idx`, `action === 1`, the `__pc` range guards of the emitted `try`s and a
+  raised `switch (idx)` all fold to constants and the === chain and the switch
+  are one code path; a non-protocol test forks and is recorded as a condition.
+* **S8 is a chain, not `index = handler`.** The landing maps handler values to
+  dispatch states (`if (0 === h) throw; if (1 === h) index = 1; if (2 === h)
+  index = 4; index = 7`), and `thrown` may be absent with a handler present
+  (901 `override`: a `finally` that overrides never reads the exception).
+* **The handler value is a forward dataflow** from the stub's initial write
+  (0) along suspension and re-dispatch edges, done during state exploration;
+  a state reached with two values refuses `handler-ambiguous` (R-GL4). With
+  it, each resume state's throw branch is a single exit: 901 `g` throws at
+  yield 2 -> state 7 (inner catch), at yield 3 -> 4 (inner finally), at yield 1
+  -> 1 (outer finally).
+* **Handler states have no S5 prologue**: their three actions take the same
+  path (`Arm.prologue === false`), which is how states 1/4/7 of 901 `g` are
+  told from resume states without a separate pattern.
+* The look-alike 903 `makeIter` fails C1 and, analysed without provenance,
+  S2 (its trap throws `new TypeError`, not `__hbc_b_throwTypeError`).
+* The S2 trap's message may reach `__hbc_b_throwTypeError` through a
+  register the trap block loads first (905 `guard` at v99: `r10 = "...";
+  __hbc_b_throwTypeError(r10)`); both forms are accepted.
+* Each recorded condition carries `at`, its index in the full trace (`pre`
+  then `trace`; the statement objects are shared between the paths of one
+  arm), and `multi` for a `switch` dispatch; a `throw` exit carries `origin`,
+  the operand and trace index of the first `throw` of the exception (kept
+  through the emitted catch/rethrows via the caught-exception value).
+* A source loop with no yield inside one arm is traced whole; one that
+  returns/throws/leaves to an outer label refuses `loop-shape` for now.
+
+### 3.2 Step 4 for straight-line generators, as built (`rebuild.ts`)
+
+`rebuildStraightLine(graph)` is pure and returns the `function*` body or a
+refusal; it covers generators with no handler slot (no source `try` around a
+yield, so no step 3), no fork inside a resume arm, no back edge and no
+`yield*`. Each arm's next path (`ArmPath.pre`, the entry/dispatch prologue,
+then `trace`) is split by forward copy propagation: a register assigned a
+pure operand (literal, identifier, `arguments[1]`/value parameter, the
+action) is dropped and substituted into later reads; before a write to a
+name the operand reads, or before any impure statement when it reads a slot
+or global, it is materialised (`r = operand;`) only if still live on the
+path; effect-free dead register writes (the `{value, done}` result objects)
+go; a register computed by the last kept statement folds into the exit. The
+**proof obligation** that dropped code is invisible: dropped writes target
+only registers (dead at every return of the body, i.e. at each suspension)
+or role slots/`__pc` (a kept statement reading a role slot refuses R-GL3;
+`this`/`arguments` R-GL6), and every use was replaced by an operand that
+denotes the same value there. S5 is checked, not assumed: per arm the throw
+branch must drop to a throw of the sent value (`Exit.throw.sent`, followed
+through the emitted catch-alls) and the return branch to `return {value:
+<sent>, done: true}`, with no user statement (R-GL2) — exactly what a native
+generator does at a yield outside any try. A suspension `yield v` threads
+into arm j: if arm j's first kept statement is `X = <sent>` and that is its
+only sent read, the pair becomes `X = yield v` (900: `_e5_0 = yield _e1_0`);
+no sent read gives `yield v;`; otherwise `__sentJ = yield v`. `complete`
+becomes `return v`. A handler slot refuses `not-straight-line` (901, 902). Tested in `tests/gate/passes/gen-lowered-rebuild.test.ts`: the
+rebuilt 900 `steps`, wrapped with its stub's parameters and non-role slots,
+reproduces the fixture's next/throw/return interleavings under `node:vm`.
+
+### 3.3 Forks, user throws and back edges, as built (`rebuild.ts`)
+
+`rebuildLowered(graph)` (`rebuildStraightLine` is kept as an alias) extends
+3.2 to every generator without a handler slot or `yield*`. Tests in
+`gen-lowered-rebuild.test.ts` rebuild every generator of fixtures 904-906
+from their v99 decompiles and run them with the fixture's own driver under
+`node:vm` against the whole `expected.txt` (no Hermes).
+
+* **(a) Forks.** An arm's next paths become a decision tree: they share
+  their trace (by statement identity, checked) up to the `at` of their first
+  differing condition, where the source `if` is rebuilt as `if (test)`, the
+  taken side first; paths that fork at different points or on a `switch`
+  refuse `not-straight-line`. Copy propagation (3.2) runs over the tree: the
+  map flows from a node into both children, liveness is the union over the
+  continuations, an impure test first materialises what it could change.
+  Two copies of an arm's tail (a source `?:` with no yield in it) are
+  hoisted back after the `if` when structurally equal: the same text runs in
+  the same order either way. When the leaves suspend to two or more states
+  (or several leaves to one state), the **join** is the first state, breadth
+  first from one target, that every target reaches; the tree is emitted with
+  a `fall` stop at the join, then the join state once after it (904
+  `branchy`: `yield "neg1"; yield "neg2"` on one side, `yield "pos"` on the
+  other, `yield "join:" + x` after). Continuations that never meet are
+  emitted inside their branch and end on their own (904 `forkEnd`).
+* **(b) User throws.** A next path ending in a throw is rebuilt as `throw
+  <origin>`, the first throw's operand, with the path truncated there; the
+  statements after it (the emitted catch and landing up to its rethrow) must
+  be register copies, else `protocol-shape`. Proof: the landing only sets
+  status 3 (completed) and rethrows the same value, which is what a native
+  generator does when its body throws outside any try; later calls then see
+  `{done: true}` (905).
+* **(c) Back edges.** A state that reaches itself along suspension edges
+  without passing a stop is a loop **header**: its loop states are those it
+  reaches that reach it back; it is emitted as `while (true) { X = yield
+  __yK; ... }` with a `continue` stop at itself and a `break` stop at the
+  join of the loop's exits (other exits are emitted inline and end, or break
+  to it); the state after the loop follows the `while`. A transfer to a stop
+  assigns the pending yield operand to the stop's temp, then
+  `continue`/`break`/falls off the tree (labelled only from a deeper loop; a
+  `fall` from inside a loop is `break` to a label on the tree). Proof that
+  the temps are exact: every assignment of a temp is followed by its `yield`
+  with nothing evaluated in between, so a temp whose assignments all carry
+  the same operand is replaced by it (906 `counterLoop`: `_e5_3 = yield
+  _e5_2` at the loop head). `yield-loop`'s `restructureSegments` is not
+  reused: it restructures flat segments of one function's control flow,
+  while here the cycles are between arms of the state graph and are closed
+  directly with the stops. A source loop with no yield at its head is
+  entered at two yields (906 `nested`, a zero-trip inner loop goes straight
+  to `row`), so its state cycle has two entries and one inner loop is
+  emitted twice: correct, not minimal. Emission duplicates are capped (8
+  per arm, `path-limit`); a back edge to the start state refuses
+  `loop-shape`.
+
+Every transfer lands on the code of its target state with the pending yield
+operand, so the rebuilt body is the unfolding of the arm graph: the
+emission adds structure only by `if`, `while (true)`, labelled blocks and
+these jumps. Left for later steps: handler slots (step 3), `yield*`,
+tail-merging duplicated loop bodies, and a source `try` with no yield inside
+one arm (the trace flattens it today; not yet detected).
+
 ## 4. Rejected alternatives
 
 * **Rewrite the body in place and keep the helper** (`__hbc_makeGeneratorLowered`
@@ -207,7 +342,7 @@ Algorithm (one pure analysis, then one replacement of the stub):
 | R-GL5 | `delegate-shape` | S10 only partially matched |
 | R-GL6 | `frame-escape` | `this`/`arguments` use not mappable (C7) |
 | R-GL7 | `finally-mismatch` | C3 fails |
-| R-GL8 | `loop-shape` | `restructureSegments` cannot close a back edge (as R-YL2) |
+| R-GL8 | `loop-shape` | a back edge to the start state, or a user loop inside one arm that returns/throws/leaves to an outer label (section 3.3 (c)) |
 
 A refusal keeps the §1 floor, which is correct by construction.
 

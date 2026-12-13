@@ -1,0 +1,7 @@
+guard-missing next={"value":"ask","done":false} next!Error:no value for g next={"done":true}
+guard-value next={"value":"ask","done":false} next={"value":8,"done":false} next!value:done-h next={"done":true}
+guard-throw next={"value":"ask","done":false} throw!value:x next={"done":true}
+thrower bad
+thrower next={"value":1,"done":false} next!TypeError:bad next={"done":true}
+thrower ok
+thrower-return next={"value":1,"done":false} return={"value":"r","done":true} next={"done":true}
