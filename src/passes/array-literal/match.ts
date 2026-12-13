@@ -4,7 +4,7 @@
 // marked `fromNewArray` — `src/emit/lower.ts`) followed by a contiguous run
 // of own-index defines into `rN` at indices exactly `0..k-1`, and folds the
 // run back into one array literal at the definition.
-import { exceptionLiveRegisters, firstReadOrder, identUses, isPure, isRegisterName, mapExpr, mapPattern, opcodeAt, originOf, registerUses } from "../ast.ts";
+import { exceptionLiveRegisters, firstReadOrder, hoistCrossesLiveThrow, identUses, isPure, isRegisterName, mapExpr, mapPattern, opcodeAt, originOf, registerUses } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -562,7 +562,9 @@ export function match(list: readonly Stmt[], ctx: PassContext): ArrayLiteralMatc
       // a read, across a statement whose reordering is not proven safe, so
       // the run ends there instead.
       const fresh = freshRegisterDef(list[j]!);
-      if (fresh !== null && canHoist(list, j, def.reg, consumed, fresh, i)) {
+      // hunt2-1214: hoisting above an element that can throw changes what an
+      // enclosing handler reads (`hoistCrossesLiveThrow`, fixture 1010).
+      if (fresh !== null && canHoist(list, j, def.reg, consumed, fresh, i) && !hoistCrossesLiveThrow(ctx.fnBody, list, consumed.slice(1), fresh.reg, ctx.cfg?.regions)) {
         hoisted.push(list[j]!);
         continue;
       }
