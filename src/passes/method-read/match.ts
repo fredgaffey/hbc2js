@@ -10,7 +10,7 @@
 // work, arguments -- then folds trailing `rX = E` work items into the slot
 // that reads `rX` (expr-rebuild's R1a on the sequence): an item moves only
 // past earlier slots that are literals or register reads E does not write.
-import { exceptionLiveRegisters, identUses, isRegisterName } from "../ast.ts";
+import { exceptionLiveRegisters, identUses, isRegisterName, regThrowLive } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -54,7 +54,8 @@ export function deadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], k: num
   // liveaudit2-1130: even when statement `j` overwrites `reg`, the call it
   // makes (or a later argument) may throw first, and a handler/finalizer
   // would read the work's value of `reg` the fold no longer writes.
-  if (exceptionLiveRegisters(fnBody, list).has(reg)) return false;
+  // Exception edge only; the normal path is the overwrite / identUses / rewritten-later scan below.
+  if (regThrowLive(fnBody, list, reg)) return false;
   if (assigned === reg) return true;
   const fu = identUses(fnBody, reg);
   if (fu.nested !== 0) return false;
