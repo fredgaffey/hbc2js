@@ -57,11 +57,7 @@ const TABLE: readonly { readonly name: string; readonly body: () => Stmt[]; read
   { name: "labeled break past a kill", body: () => jsToStmts("L: { r1 = 777; if (r2) break L; r1 = 2; } return r1;"), dead: false },
   { name: "finalizer read", body: () => jsToStmts("try { r1 = 777; } finally { g(r1); }"), dead: false },
   { name: "handler continuation (fixture 690)", body: () => jsToStmts("try { f(); } catch (e) { r1 = 777; } return r1;"), dead: false },
-  { name: "catch breaks out before its store (fixture 980)", body: () => jsToStmts("while (r2) { try { r1 = 777; f(); r1 = 2; } catch (e) { if (r3) break; r1 = 3; } } return r1;"), dead: false,
-    // Fixed on main by livebugs-1213 (ec61b706, handlerLiveIn stops at a
-    // handler statement that may break/continue out); this prototype's base
-    // (deepen-stmtshape-1213) predates it. Drop the todo at integration.
-    todo: "needs livebugs-1213 (ec61b706) from main" },
+  { name: "catch breaks out before its store (fixture 980)", body: () => jsToStmts("while (r2) { try { r1 = 777; f(); r1 = 2; } catch (e) { if (r3) break; r1 = 3; } } return r1;"), dead: false },
   { name: "nested function's r1 is another frame", body: () => jsToStmts("r1 = 777; r4 = function () { return r1; }; r1 = 2; return r1;"), dead: true },
 ];
 
