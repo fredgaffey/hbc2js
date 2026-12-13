@@ -11,7 +11,7 @@ import { emitModule } from "../../../src/emit/index.ts";
 import type { LoweringContext } from "../../../src/emit/lower.ts";
 import { originOf } from "../../../src/emit/origin.ts";
 import { printProgram } from "../../../src/emit/print.ts";
-import { lowerAsm, lowerInstructions, NotFakedError } from "../../support/lower-asm.ts";
+import { lowerAsm, lowerInstructions } from "../../support/lower-asm.ts";
 import { repoRoot } from "../../support/paths.ts";
 
 const CONSTRUCTS = join(repoRoot(), "tests", "fixtures", "constructs");
@@ -71,59 +71,95 @@ test("lowerAsm: an env read with no resolveEnv answer names the missing member",
 
 // --- sentinel: the fake against production ---------------------------------
 
-/** Every env-graph answer the fake defaults is made to throw here, so an
- *  instruction whose production lowering depends on the env graph is skipped
- *  rather than compared against a default production would not give. */
-const unfaked = (m: string) => (): never => {
-  throw new NotFakedError(m);
-};
-const ENV_UNFAKED: Partial<LoweringContext> = {
-  envViewOp: unfaked("envViewOp"),
-  envViewRead: unfaked("envViewRead"),
-  closureEnvView: unfaked("closureEnvView"),
-  closureFactory: unfaked("closureFactory"),
-  closureName: unfaked("closureName"),
-  loopLocalSlotsAt: unfaked("loopLocalSlotsAt"),
-  inlineClosure: unfaked("inlineClosure"),
-};
+/** The members whose answer is production naming or the env graph, with no
+ *  neutral fake value: the sentinel takes them from production's own
+ *  `LoweringContext` (emitModule's `onLoweringContext` test seam). Every
+ *  other member (fn, cfg, tables, argBase, argumentsReified, newTargetExpr,
+ *  and thisExpr/argsExpr outside opcode generator bodies) is the fake's own
+ *  rule, so this compares the fake's rules and real per-block planning. */
+const FROM_PRODUCTION = ["resolveEnv", "envViewOp", "envViewRead", "closureEnvView", "closureFactory", "closureName", "loopLocalSlotsAt", "inlineClosure", "shapeKeyFor", "suspendStateFor", "paramExpr", "paramSlotStores"] as const;
 
-test("lowerAsm sentinel: the fake context lowers every construct fixture's v99 entry block exactly as production does", (t) => {
+/** Lower every block of every function of every v99 construct fixture through
+ *  the fake and through production; returns mismatches, the count compared
+ *  and the opcode coverage. */
+function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared: number; seen: Set<string>; reached: Set<string> } {
+  let compared = 0;
+  const mismatches: string[] = [];
+  const seen = new Set<string>();
+  const reached = new Set<string>();
+  const strip = (s: Stmt): Stmt => { const { origin: _o, ...rest } = s as Stmt & { origin?: unknown }; return rest as Stmt; };
+  for (const d of dirs) {
+    const { module, analysis } = prepareModule(new Uint8Array(readFileSync(join(CONSTRUCTS, d, "v99.hbc"))), { resolveV98Ambiguity: true });
+    // Production: every function's emitted body, its statements grouped by
+    // the instruction that produced them (spec 05 §16 origins).
+    const ctxs = new Map<number, LoweringContext[]>();
+    const prod = new Map<string, Stmt[]>();
+    const walk = (n: unknown): void => {
+      if (n === null || typeof n !== "object") return;
+      if (Array.isArray(n)) { for (const x of n) walk(x); return; }
+      const o = typeof (n as { k?: unknown }).k === "string" ? originOf(n as Stmt) : undefined;
+      if (o !== undefined) { const key = `${o.fn}@${o.start}`; prod.set(key, [...(prod.get(key) ?? []), n as Stmt]); }
+      for (const v of Object.values(n)) walk(v);
+    };
+    let program: Stmt | undefined;
+    emitModule(analysis, {
+      provenanceComments: false,
+      strictEnv: true,
+      onLoweringContext: (fi, f) => { ctxs.set(fi, [...(ctxs.get(fi) ?? []), f]); },
+      astPasses: (s, c) => { if (c.functionIndex === 0) program = s; return { fn: s, diagnostics: [] }; },
+    });
+    walk(program);
+    for (let fi = 0; fi < module.header.functionCount; fi++) {
+      const pc = ctxs.get(fi);
+      // not emitted, or emitted twice (an inlined/remapped copy): no single production answer
+      if (pc === undefined || pc.length !== 1) continue;
+      const p = pc[0]!;
+      const cfg = analysis.cfg(fi);
+      const fn = analysis.decoded(fi);
+      const gen = p.thisExpr.k !== "this";
+      const ctx: Partial<LoweringContext> = { cfg, ...Object.fromEntries(FROM_PRODUCTION.map((k) => [k, p[k]])), ...(gen ? { thisExpr: p.thisExpr, argsExpr: p.argsExpr } : {}) };
+      for (const block of cfg.blocks) {
+        for (const insn of block.instructions) if (insn.kind === "normal") seen.add(insn.name);
+        let r;
+        try {
+          r = lowerInstructions({ block: block.instructions, basicBlock: block, functionInstructions: fn.instructions, fnIndex: fi, table: module.layout.opcodeTable!, version: module.header.version, strict: fn.header.flags.strictMode, frameSize: fn.header.frameSize, mod: module, ctx, skipUnfaked: true });
+        } catch (e) {
+          mismatches.push(`${d} fn${fi} block ${block.id}: lowerAsm threw ${(e as Error).message}`);
+          continue;
+        }
+        for (const [i, insn] of block.instructions.entries()) {
+          const mine = r.perInsn[i];
+          if (insn.kind !== "normal" || mine === null || mine === undefined) continue;
+          const theirs = prod.get(`${fi}@${insn.offset}`);
+          // the instruction left no statement in the final tree (unreachable,
+          // or folded by structuring into a condition): nothing to compare
+          if (theirs === undefined) continue;
+          compared++;
+          reached.add(insn.name);
+          const a = printProgram(mine).trim();
+          const b = printProgram(theirs.map(strip)).trim();
+          // structuring may duplicate a block (irreducible regions, try
+          // retries, generator dispatch): n identical copies are a match
+          const n = theirs.length / Math.max(1, mine.length);
+          if (a !== b && !(Number.isInteger(n) && n > 1 && b === Array<string>(n).fill(a).join("\n"))) mismatches.push(`${d} fn${fi} @${insn.offset} ${insn.name}: lowerAsm ${JSON.stringify(a)} vs production ${JSON.stringify(b)}`);
+        }
+      }
+    }
+  }
+  return { mismatches, compared, seen, reached };
+}
+
+test("lowerAsm sentinel: the fake context lowers every block of every function of every v99 construct fixture exactly as production does", (t) => {
   const dirs = readdirSync(CONSTRUCTS).filter((d) => existsSync(join(CONSTRUCTS, d, "v99.hbc"))).sort();
   if (dirs.length === 0) {
     t.skip("construct fixtures not built (INCONCLUSIVE, not a failure)");
     return;
   }
-  let compared = 0;
-  const mismatches: string[] = [];
-  for (const d of dirs) {
-    const { module, analysis } = prepareModule(new Uint8Array(readFileSync(join(CONSTRUCTS, d, "v99.hbc"))), { resolveV98Ambiguity: true });
-    const cfg = analysis.cfg(0);
-    const fn = analysis.decoded(0);
-    const block = cfg.blocks[cfg.entry]!;
-    // Production: the statements function 0's emitted body carries, grouped
-    // by the instruction that produced them (spec 05 §16 origins).
-    let body: Stmt | undefined;
-    emitModule(analysis, { provenanceComments: false, strictEnv: true, astPasses: (s, c) => { if (c.functionIndex === 0) body = s; return { fn: s, diagnostics: [] }; } });
-    const prod = new Map<number, Stmt[]>();
-    const walk = (n: unknown): void => {
-      if (n === null || typeof n !== "object") return;
-      if (Array.isArray(n)) { for (const x of n) walk(x); return; }
-      const o = typeof (n as { k?: unknown }).k === "string" ? originOf(n as Stmt) : undefined;
-      if (o !== undefined && o.fn === 0) prod.set(o.start, [...(prod.get(o.start) ?? []), n as Stmt]);
-      for (const v of Object.values(n)) walk(v);
-    };
-    walk(body);
-    const r = lowerInstructions({ block: block.instructions, basicBlock: block, functionInstructions: fn.instructions, table: module.layout.opcodeTable!, version: module.header.version, strict: fn.header.flags.strictMode, frameSize: fn.header.frameSize, mod: module, ctx: { cfg, ...ENV_UNFAKED }, skipUnfaked: true });
-    const strip = (s: Stmt): Stmt => { const { origin: _o, ...rest } = s as Stmt & { origin?: unknown }; return rest as Stmt; };
-    for (const [i, insn] of block.instructions.entries()) {
-      const mine = r.perInsn[i];
-      if (insn.kind !== "normal" || mine === null || mine === undefined) continue;
-      compared++;
-      const a = printProgram(mine).trim();
-      const b = printProgram((prod.get(insn.offset) ?? []).map(strip)).trim();
-      if (a !== b) mismatches.push(`${d} @${insn.offset} ${insn.name}: lowerAsm ${JSON.stringify(a)} vs production ${JSON.stringify(b)}`);
-    }
+  const { mismatches, compared, seen, reached } = runSentinel(dirs);
+  if (process.env.LOWERASM_SENTINEL_STATS === "1") {
+    console.error(`sentinel: ${mismatches.length} mismatches; compared ${compared} instructions; reached ${reached.size} of ${seen.size} non-terminator opcodes; never reached: ${[...seen].filter((n) => !reached.has(n)).sort().join(" ")}`);
   }
-  assert.deepEqual(mismatches, []);
-  assert.ok(compared > 5000, `premise: the sentinel compared ${compared} instructions`);
+  assert.deepEqual(mismatches.slice(0, 40), []);
+  assert.ok(compared > 40000, `premise: the sentinel compared ${compared} instructions`);
+  assert.ok(reached.size >= 110, `premise: the sentinel reached ${reached.size} opcodes`);
 });

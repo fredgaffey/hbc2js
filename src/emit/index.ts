@@ -9,7 +9,7 @@ import { helperPrelude } from "../runtime/helpers.ts";
 import type { Expr, Param, Stmt } from "./ast.ts";
 import { id, lit, p } from "./ast.ts";
 import { emitFunction, envDeclaringFunction } from "./function.ts";
-import { closureFunctionId } from "./lower.ts";
+import { closureFunctionId, type LoweringContext } from "./lower.ts";
 import { resolveOrphanHosts, withExtraDeclarations } from "./placement.ts";
 import { settleLoopLocalDecls } from "./loop-env-scope.ts";
 import { envSlot, envViewHandle, fnName, quote } from "./names.ts";
@@ -48,6 +48,9 @@ export interface EmitOptions {
    * `src/passes/index.ts`'s `astPassHook` builds it; absent, nothing runs.
    */
   readonly astPasses?: (fn: Stmt, cfg: FunctionCfg) => { readonly fn: Stmt; readonly diagnostics: readonly Diagnostic[] };
+  /** Test seam: each emitted function's production `LoweringContext`
+   *  (spec 05 §4 sentinel, tests/gate/emit/lower-asm.test.ts). */
+  readonly onLoweringContext?: (functionIndex: number, f: LoweringContext) => void;
   readonly onlyFunction?: number;
   readonly returnAnnotations?: boolean;
   /** Function-granularity parallel rendering of one scoped module (spec 29
@@ -1254,6 +1257,7 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
         ...(ctx.name !== undefined ? { emitName: ctx.name } : {}),
         ...(ctx.remap !== undefined ? { envRemap: ctx.remap } : {}),
         closureNameAt,
+        ...(opts.onLoweringContext !== undefined ? { onLoweringContext: (f: LoweringContext) => opts.onLoweringContext!(index, f) } : {}),
       });
       const loopGroups = [...(loopLocal.get(index)?.values() ?? [])];
       if (loopGroups.length > 0 && out.k === "func") {

@@ -33,6 +33,9 @@ export interface FunctionEmitter extends LoweringContext {
 }
 
 export interface EmitFunctionInput {
+  /** Test seam (tests/gate/emit/lower-asm.test.ts sentinel): receives the
+   *  production `LoweringContext` once it is built. Never set in production. */
+  readonly onLoweringContext?: (f: LoweringContext) => void;
   readonly analysis: ModuleAnalysis;
   readonly envGraph: EnvGraph;
   readonly structured: StructuredFunction;
@@ -384,6 +387,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
       return { k: "member", obj: argsExpr, prop: num(index - 1), computed: true };
     },
   };
+  input.onLoweringContext?.(f);
 
   // --- block lowering -------------------------------------------------------
   /**

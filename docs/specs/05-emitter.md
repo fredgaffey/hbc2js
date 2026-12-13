@@ -202,10 +202,21 @@ strings, and env-graph answers with no neutral value (`resolveEnv`,
 `shapeKeyFor`, `suspendStateFor`) throw "not faked" until the test supplies
 them in `ctx`. A change to one opcode's lowering is pinned by a three-line
 `lowerAsm` test; a decompilation-semantics bug still needs its construct
-fixture. The sentinel in `tests/gate/emit/lower-asm.test.ts` lowers every
-construct fixture's v99 entry block through the fake and compares each
-instruction's statements with the ones production emitted for it (by §16
-origin), skipping only instructions whose lowering asks the env graph.
+fixture. The harness restates no production rule: instruction kinds come from
+the decoder's `classify` (a terminator is rejected, structuring owns it),
+`argumentsReified` is `argumentsReifiedIn`, the frame default is
+`outgoingCallSlots`, and a bare version means the parser's
+`preferredOpcodeTable`. The sentinel in `tests/gate/emit/lower-asm.test.ts`
+lowers every block of every function of every v99 construct fixture through the
+fake and compares each instruction's statements with the ones production
+emitted for it (by §16 origin; n identical copies of a block structuring
+duplicated count as a match). Production-naming and env-graph members
+(`paramExpr`, `paramSlotStores`, `resolveEnv`, the env-view, closure and
+suspend answers, and `thisExpr`/`argsExpr` in opcode generator bodies) are
+taken from production's own context through `emitModule`'s
+`onLoweringContext` test seam; everything else is the fake's rule. At landing
+it compares about 46,500 instructions and reaches all 120 non-terminator
+opcodes the v99 corpus contains, in about 2 s.
 
 ---
 
