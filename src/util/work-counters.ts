@@ -11,12 +11,16 @@ export interface WorkCounters {
   bStmtVisitsMaxFn: number;
   bMatchCalls: number;
   bBudgetStops: number;
+  /** registerUsesMemo misses: per statement LIST (not per function), summed over every cold list. */
   coldRegisterUses: number;
+  /** Summed length of those cold lists (the F1 signal for whole-list rescans). */
   coldRegisterUsesLen: number;
   coldExceptionLive: number;
   coldContinuation: number;
   parseCalls: number;
   parseBytes: number;
+  /** plainLineMemo misses inside a memoised print. printProgram clears its memo, so statements printed
+   *  only through it are not counted, and a parent miss also counts each nested child miss. */
   printStmtMisses: number;
 }
 
@@ -43,17 +47,21 @@ function zero(): WorkCounters {
 export const workCounters: WorkCounters = zero();
 
 export interface PassWork {
+  /** Which driver owns the pass: A = tree driver (driver.ts), B = AST driver (ast.ts). */
+  readonly stage: "A" | "B";
   rounds: number;
   matches: number;
+  /** Stage B only: statements charged to the pass's W_PASS_BUDGET (list size per round). Stays 0 for stage A. */
+  visits: number;
 }
 
-/** Per-pass (name -> rounds, matches), summed over both stages. */
+/** Per-pass work by name; a pass belongs to exactly one stage. */
 export const workByPass: Map<string, PassWork> = new Map();
 
 /** The entry for `name`, created on first use. */
-export function passWork(name: string): PassWork {
+export function passWork(name: string, stage: "A" | "B"): PassWork {
   let e = workByPass.get(name);
-  if (e === undefined) workByPass.set(name, (e = { rounds: 0, matches: 0 }));
+  if (e === undefined) workByPass.set(name, (e = { stage, rounds: 0, matches: 0, visits: 0 }));
   return e;
 }
 

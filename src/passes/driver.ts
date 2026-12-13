@@ -55,7 +55,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
       },
     };
     let firedHere = false;
-    const work = passWork(pass.name);
+    const work = passWork(pass.name, "A");
     for (let guard = 0; guard < MAX_SITES_PER_PASS; guard++) {
       workCounters.aSiteRounds++;
       work.rounds++;

@@ -22,172 +22,256 @@
   },
   "byPass": {
     "arguments-form": {
+      "stage": "B",
       "rounds": 4231,
-      "matches": 32453
+      "matches": 32453,
+      "visits": 122695
     },
     "array-literal": {
+      "stage": "B",
       "rounds": 4942,
-      "matches": 113410
+      "matches": 113410,
+      "visits": 330315
     },
     "async-recovery": {
+      "stage": "B",
       "rounds": 4199,
-      "matches": 32871
+      "matches": 32871,
+      "visits": 123090
     },
     "babel-async": {
+      "stage": "B",
       "rounds": 4205,
-      "matches": 32883
+      "matches": 32883,
+      "visits": 123315
     },
     "call-shape": {
+      "stage": "B",
       "rounds": 14457,
-      "matches": 158806
+      "matches": 158806,
+      "visits": 1146756
     },
     "call-shape-late": {
+      "stage": "B",
       "rounds": 4863,
-      "matches": 452504
+      "matches": 452504,
+      "visits": 970463
     },
     "closure-inline": {
+      "stage": "B",
       "rounds": 4892,
-      "matches": 36161
+      "matches": 36161,
+      "visits": 143816
     },
     "closure-naming": {
+      "stage": "B",
       "rounds": 4297,
-      "matches": 32615
+      "matches": 32615,
+      "visits": 120844
     },
     "default-params": {
+      "stage": "B",
       "rounds": 4199,
-      "matches": 33018
+      "matches": 33018,
+      "visits": 129830
     },
     "destructure": {
+      "stage": "B",
       "rounds": 4199,
-      "matches": 33018
+      "matches": 33018,
+      "visits": 129830
     },
     "expr-rebuild": {
+      "stage": "B",
       "rounds": 47623,
-      "matches": 2663009
+      "matches": 2663009,
+      "visits": 14043206
     },
     "finally-dedup": {
+      "stage": "A",
       "rounds": 4202,
-      "matches": 77422
+      "matches": 77422,
+      "visits": 0
     },
     "fn-naming": {
+      "stage": "B",
       "rounds": 4718,
-      "matches": 34637
+      "matches": 34637,
+      "visits": 137691
     },
     "for-header": {
+      "stage": "A",
       "rounds": 4201,
-      "matches": 77874
+      "matches": 77874,
+      "visits": 0
     },
     "for-in": {
+      "stage": "A",
       "rounds": 4380,
-      "matches": 85753
+      "matches": 85753,
+      "visits": 0
     },
     "for-of": {
+      "stage": "A",
       "rounds": 4225,
-      "matches": 78657
+      "matches": 78657,
+      "visits": 0
     },
     "global-access": {
+      "stage": "B",
       "rounds": 6380,
-      "matches": 61650
+      "matches": 61650,
+      "visits": 322555
     },
     "globalthis-dead-store": {
+      "stage": "B",
       "rounds": 5257,
-      "matches": 46440
+      "matches": 46440,
+      "visits": 186195
     },
     "hermes-internal-dead-store": {
+      "stage": "B",
       "rounds": 4222,
-      "matches": 33403
+      "matches": 33403,
+      "visits": 131344
     },
     "if-chain": {
+      "stage": "A",
       "rounds": 14169,
-      "matches": 701754
+      "matches": 701754,
+      "visits": 0
     },
     "label-clean": {
+      "stage": "A",
       "rounds": 4908,
-      "matches": 128455
+      "matches": 128455,
+      "visits": 0
     },
     "label-clean-late": {
+      "stage": "B",
       "rounds": 4295,
-      "matches": 36600
+      "matches": 36600,
+      "visits": 138291
     },
     "literal-forms": {
+      "stage": "B",
       "rounds": 4250,
-      "matches": 32871
+      "matches": 32871,
+      "visits": 125127
     },
     "loop-cond": {
+      "stage": "A",
       "rounds": 4453,
-      "matches": 91523
+      "matches": 91523,
+      "visits": 0
     },
     "method-read": {
+      "stage": "B",
       "rounds": 4539,
-      "matches": 35107
+      "matches": 35107,
+      "visits": 141571
     },
     "object-literal": {
+      "stage": "B",
       "rounds": 6156,
-      "matches": 48711
+      "matches": 48711,
+      "visits": 366379
     },
     "object-literal-arg": {
+      "stage": "B",
       "rounds": 5064,
-      "matches": 35613
+      "matches": 35613,
+      "visits": 159448
     },
     "optional-chain": {
+      "stage": "B",
       "rounds": 4199,
-      "matches": 33018
+      "matches": 33018,
+      "visits": 129803
     },
     "reg-split": {
+      "stage": "B",
       "rounds": 6777,
-      "matches": 61222
+      "matches": 61222,
+      "visits": 221845
     },
     "spread-rest": {
+      "stage": "B",
       "rounds": 4199,
-      "matches": 33018
+      "matches": 33018,
+      "visits": 129830
     },
     "spread-rest-class": {
+      "stage": "B",
       "rounds": 4199,
-      "matches": 32314
+      "matches": 32314,
+      "visits": 121581
     },
     "switch-chain": {
+      "stage": "B",
       "rounds": 4441,
-      "matches": 45265
+      "matches": 45265,
+      "visits": 167178
     },
     "switch-raise": {
+      "stage": "A",
       "rounds": 4199,
-      "matches": 77860
+      "matches": 77860,
+      "visits": 0
     },
     "template-literal": {
+      "stage": "B",
       "rounds": 4266,
-      "matches": 33680
+      "matches": 33680,
+      "visits": 133943
     },
     "try-clean": {
+      "stage": "B",
       "rounds": 4314,
-      "matches": 34273
+      "matches": 34273,
+      "visits": 129530
     },
     "try-shape": {
+      "stage": "A",
       "rounds": 4383,
-      "matches": 84194
+      "matches": 84194,
+      "visits": 0
     },
     "try-tail": {
+      "stage": "A",
       "rounds": 4239,
-      "matches": 81660
+      "matches": 81660,
+      "visits": 0
     },
     "value-join": {
+      "stage": "B",
       "rounds": 4248,
-      "matches": 34406
+      "matches": 34406,
+      "visits": 132200
     },
     "var-naming": {
+      "stage": "B",
       "rounds": 7460,
-      "matches": 71111
+      "matches": 71111,
+      "visits": 249485
     },
     "web-dead-store": {
+      "stage": "B",
       "rounds": 5725,
-      "matches": 59066
+      "matches": 59066,
+      "visits": 204454
     },
     "yield-loop": {
+      "stage": "B",
       "rounds": 4204,
-      "matches": 32879
+      "matches": 32879,
+      "visits": 123237
     },
     "yield-recovery": {
+      "stage": "B",
       "rounds": 4201,
-      "matches": 32880
+      "matches": 32880,
+      "visits": 123148
     }
   },
   "history": [
@@ -981,6 +1065,342 @@
       "key": "byPass.yield-recovery.matches",
       "old": null,
       "new": 32880,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.arguments-form.visits",
+      "old": null,
+      "new": 122695,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.array-literal.visits",
+      "old": null,
+      "new": 330315,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.async-recovery.visits",
+      "old": null,
+      "new": 123090,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.babel-async.visits",
+      "old": null,
+      "new": 123315,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.call-shape.visits",
+      "old": null,
+      "new": 1146756,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.call-shape-late.visits",
+      "old": null,
+      "new": 970463,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.closure-inline.visits",
+      "old": null,
+      "new": 143816,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.closure-naming.visits",
+      "old": null,
+      "new": 120844,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.default-params.visits",
+      "old": null,
+      "new": 129830,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.destructure.visits",
+      "old": null,
+      "new": 129830,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.expr-rebuild.visits",
+      "old": null,
+      "new": 14043206,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.finally-dedup.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.fn-naming.visits",
+      "old": null,
+      "new": 137691,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.for-header.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.for-in.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.for-of.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.global-access.visits",
+      "old": null,
+      "new": 322555,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.globalthis-dead-store.visits",
+      "old": null,
+      "new": 186195,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.hermes-internal-dead-store.visits",
+      "old": null,
+      "new": 131344,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.if-chain.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.label-clean.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.label-clean-late.visits",
+      "old": null,
+      "new": 138291,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.literal-forms.visits",
+      "old": null,
+      "new": 125127,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.loop-cond.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.method-read.visits",
+      "old": null,
+      "new": 141571,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.object-literal.visits",
+      "old": null,
+      "new": 366379,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.object-literal-arg.visits",
+      "old": null,
+      "new": 159448,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.optional-chain.visits",
+      "old": null,
+      "new": 129803,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.reg-split.visits",
+      "old": null,
+      "new": 221845,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.spread-rest.visits",
+      "old": null,
+      "new": 129830,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.spread-rest-class.visits",
+      "old": null,
+      "new": 121581,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.switch-chain.visits",
+      "old": null,
+      "new": 167178,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.switch-raise.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.template-literal.visits",
+      "old": null,
+      "new": 133943,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.try-clean.visits",
+      "old": null,
+      "new": 129530,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.try-shape.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.try-tail.visits",
+      "old": null,
+      "new": 0,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.value-join.visits",
+      "old": null,
+      "new": 132200,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.var-naming.visits",
+      "old": null,
+      "new": 249485,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.web-dead-store.visits",
+      "old": null,
+      "new": 204454,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.yield-loop.visits",
+      "old": null,
+      "new": 123237,
+      "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "8c1516c4",
+      "key": "byPass.yield-recovery.visits",
+      "old": null,
+      "new": 123148,
       "kind": "add"
     }
   ]

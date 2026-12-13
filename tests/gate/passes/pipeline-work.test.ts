@@ -12,15 +12,18 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { rnTemplateRun, countedRun, RN_TEMPLATE_FIXTURE, RN_TEMPLATE_OPTIONS } from "../../support/rn-template-run.ts";
-import { compareToBaseline, planRepin, flatten } from "../../support/work-baseline.ts";
+import { compareToBaseline, planRepin, flatten, TOLERANCE } from "../../support/work-baseline.ts";
 import type { RunCounts, WorkBaseline } from "../../support/work-baseline.ts";
 import { enabledPasses } from "../../../src/passes/registry.ts";
 import { decompile } from "../../../src/decompile.ts";
-import { resetWorkCounters, snapshotWorkCounters } from "../../../src/util/work-counters.ts";
+import { resetWorkCounters } from "../../../src/util/work-counters.ts";
 
 const BASELINE = join(repoRoot(), "tests", "golden", "pass-work-baseline.json");
 const readBaseline = (): WorkBaseline | null => (existsSync(BASELINE) ? (JSON.parse(readFileSync(BASELINE, "utf8")) as WorkBaseline) : null);
 const treeHashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
+/** Registered passes the rn-template (hbc94) run never visits: version-gated rungs (fcall-diamond v98+,
+ *  the class-* rungs need a class construct). A pinned pass missing from the run fails unless listed. */
+const EXPECTED_ABSENT_ON_HBC94: ReadonlySet<string> = new Set(["fcall-diamond", "class-recover", "super-call", "ctor-this", "inline-new", "private-fields"]);
 const REGEN = process.env["HBC2JS_UPDATE_WORK_BASELINE"] === "1";
 
 test("T1: the counters exist and count the rn-template run", () => {
@@ -31,19 +34,21 @@ test("T1: the counters exist and count the rn-template run", () => {
   assert.ok(c["bMatchCalls"]! >= c["bSiteRounds"]!);
   assert.ok(c["parseCalls"]! > 0);
   assert.ok(c["parseBytes"]! > code.length / 4);
-  // Every pass the pipeline runs on hbc94 has an entry (version-gated rungs such
-  // as fcall-diamond, v98+, are never visited on this fixture).
+  // Every registered pass has an entry, except the explicit version-gated list.
   const registered = new Set(enabledPasses({}).map((p) => p.name));
-  const seen = Object.keys(counts.byPass);
-  assert.ok(seen.length >= registered.size - 8, `byPass has ${seen.length} of ${registered.size} passes`);
+  const seen = new Set(Object.keys(counts.byPass));
   for (const n of seen) assert.ok(registered.has(n), `byPass entry ${n} is not a registered pass`);
+  assert.deepEqual([...registered].filter((n) => !seen.has(n)).sort(), [...EXPECTED_ABSENT_ON_HBC94].sort());
+  for (const [n, w] of Object.entries(counts.byPass)) assert.ok(w.stage === "A" || w.stage === "B", `${n} has a stage`);
+  assert.ok(counts.byPass["expr-rebuild"]!.visits > 0 && counts.byPass["expr-rebuild"]!.stage === "B");
+  assert.equal(counts.byPass["if-chain"]!.visits, 0, "stage-A passes charge no visits");
   assert.ok(counts.byPass["expr-rebuild"]!.matches > 0);
 });
 
-test("T2: two uncached runs in one process give identical counters", () => {
-  const a = countedRun().counts;
-  const b = countedRun().counts;
-  assert.deepEqual(b, a);
+test("T2: a fresh run gives the same counters as the pinned first run", () => {
+  // Compared with run 1 (the one T3 pins), not run 2 vs 3: a lazy init or a shared
+  // memo hit that only the first decompile in the process pays for shows up here.
+  assert.deepEqual(countedRun().counts, rnTemplateRun().counts);
 });
 
 test("T3: counted work is within tolerance of the pinned baseline (one-way ratchet)", (t) => {
@@ -63,7 +68,9 @@ test("T3: counted work is within tolerance of the pinned baseline (one-way ratch
   }
   const base = readBaseline();
   assert.ok(base !== null, "tests/golden/pass-work-baseline.json missing: run the regen (see file header)");
-  const cmp = compareToBaseline(base, counts);
+  assert.equal(base.tolerance, TOLERANCE, "the tolerance is a constant in code; the pinned copy must match");
+  const cmp = compareToBaseline(base, counts, EXPECTED_ABSENT_ON_HBC94);
+  assert.deepEqual(cmp.vanished, [], "pinned key(s) the run no longer produces (a pass stopped running?): run the regen with a reason");
   for (const f of cmp.falls) t.diagnostic(`ratchet down available: ${f.key} ${f.old} -> ${f.now}`);
   assert.deepEqual(cmp.unpinned, [], "unpinned counter(s): run the regen (additions need no reason)");
   const movers = cmp.over
@@ -134,26 +141,59 @@ test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts
 // T5: the regen writer's policy.
 const META = { date: "2026-12-14", sha: "abc1234", treeHash: "h", fixture: "f", options: "o" };
 const mk = (counters: Record<string, number>, byPass: RunCounts["byPass"] = {}): RunCounts => ({ counters, byPass });
+const pw = (stage: "A" | "B", rounds: number, matches: number, visits = 0): RunCounts["byPass"][string] => ({ stage, rounds, matches, visits });
 const asBase = (r: RunCounts): WorkBaseline => ({ ...META, tolerance: 1.1, counters: r.counters, byPass: r.byPass, history: [] });
 
 test("T5: planRepin writes falls and additions freely, demands a reason for rises", () => {
-  const old = asBase(mk({ bMatchCalls: 100, bSiteRounds: 10 }, { x: { rounds: 5, matches: 50 } }));
-  const fall = planRepin(old, mk({ bMatchCalls: 60, bSiteRounds: 10 }, { x: { rounds: 5, matches: 30 } }), META);
+  const old = asBase(mk({ bMatchCalls: 100, bSiteRounds: 10 }, { x: pw("B", 5, 50) }));
+  const fall = planRepin(old, mk({ bMatchCalls: 60, bSiteRounds: 10 }, { x: pw("B", 5, 30) }), META);
   assert.equal(fall.counters["bMatchCalls"], 60);
   assert.equal(fall.byPass["x"]!.matches, 30);
   assert.equal(fall.history.length, 0);
-  const add = planRepin(old, mk({ bMatchCalls: 100, bSiteRounds: 10, newKey: 7 }, { x: { rounds: 5, matches: 50 } }), META);
+  const add = planRepin(old, mk({ bMatchCalls: 100, bSiteRounds: 10, newKey: 7 }, { x: pw("B", 5, 50) }), META);
   assert.deepEqual(add.history.map((h) => [h.key, h.kind, h.old]), [["newKey", "add", null]]);
-  assert.throws(() => planRepin(old, mk({ bMatchCalls: 101, bSiteRounds: 10 }, { x: { rounds: 5, matches: 50 } }), META), /rise needs HBC2JS_WORK_REPIN_REASON/);
-  const rise = planRepin(old, mk({ bMatchCalls: 101, bSiteRounds: 10 }, { x: { rounds: 5, matches: 50 } }), { ...META, reason: "x sees more lists" });
+  assert.throws(() => planRepin(old, mk({ bMatchCalls: 101, bSiteRounds: 10 }, { x: pw("B", 5, 50) }), META), /rise\/drop needs HBC2JS_WORK_REPIN_REASON/);
+  const rise = planRepin(old, mk({ bMatchCalls: 101, bSiteRounds: 10 }, { x: pw("B", 5, 50) }), { ...META, reason: "x sees more lists" });
   assert.deepEqual(rise.history.map((h) => [h.key, h.kind, h.reason]), [["bMatchCalls", "rise", "x sees more lists"]]);
 });
 
 test("T5: a total's rise covered by newly added passes x tolerance needs no reason", () => {
-  const old = asBase(mk({ bMatchCalls: 100 }, { x: { rounds: 5, matches: 100 } }));
-  const next = planRepin(old, mk({ bMatchCalls: 150 }, { x: { rounds: 5, matches: 100 }, y: { rounds: 2, matches: 50 } }), META);
+  const old = asBase(mk({ bMatchCalls: 100 }, { x: pw("B", 5, 100) }));
+  const next = planRepin(old, mk({ bMatchCalls: 150 }, { x: pw("B", 5, 100), y: pw("B", 2, 50) }), META);
   assert.equal(next.counters["bMatchCalls"], 150);
-  assert.throws(() => planRepin(old, mk({ bMatchCalls: 160 }, { x: { rounds: 5, matches: 100 }, y: { rounds: 2, matches: 50 } }), META), /rise needs/);
+  assert.throws(() => planRepin(old, mk({ bMatchCalls: 160 }, { x: pw("B", 5, 100), y: pw("B", 2, 50) }), META), /rise\/drop needs/);
+});
+
+test("T5: a total is explained only by new passes of the same stage, from its own budget", () => {
+  const old = asBase(mk({ aMatchCalls: 100, bMatchCalls: 100, bStmtVisits: 100 }, { x: pw("B", 5, 100, 100) }));
+  const x = pw("B", 5, 100, 100);
+  // A new stage-B pass does not explain a stage-A total's rise (the cross-stage leak).
+  assert.throws(() => planRepin(old, mk({ aMatchCalls: 150, bMatchCalls: 100, bStmtVisits: 100 }, { x, y: pw("B", 2, 500) }), META), /rise\/drop needs/);
+  // ... and a new stage-A pass does not explain a stage-B total's rise.
+  assert.throws(() => planRepin(old, mk({ aMatchCalls: 100, bMatchCalls: 150, bStmtVisits: 100 }, { x, y: pw("A", 2, 500) }), META), /rise\/drop needs/);
+  // The same-stage pass explains its own total ...
+  assert.equal(planRepin(old, mk({ aMatchCalls: 150, bMatchCalls: 100, bStmtVisits: 100 }, { x, y: pw("A", 2, 500) }), META).counters["aMatchCalls"], 150);
+  // ... and its visits explain bStmtVisits (a new stage-B pass's per-round size charge).
+  assert.equal(planRepin(old, mk({ aMatchCalls: 100, bMatchCalls: 100, bStmtVisits: 400 }, { x, y: pw("B", 2, 0, 300) }), META).counters["bStmtVisits"], 400);
+  // One pass's work is never counted for two totals: y's matches cover one stage-B total only.
+  assert.throws(() => planRepin(old, mk({ aMatchCalls: 100, bMatchCalls: 150, bStmtVisits: 400 }, { x, y: pw("B", 2, 50, 100) }), META), /rise\/drop needs/);
+});
+
+test("T5: a pinned key the run no longer has is a recorded drop that needs a reason", () => {
+  const old = asBase(mk({ a: 1 }, { x: pw("B", 5, 50), gone: pw("B", 1, 1) }));
+  const next = mk({ a: 1 }, { x: pw("B", 5, 50) });
+  assert.throws(() => planRepin(old, next, META), /rise\/drop needs/);
+  const done = planRepin(old, next, { ...META, reason: "gone is now version-gated" });
+  assert.deepEqual(done.history.map((h) => [h.key, h.kind, h.new]), [["byPass.gone.rounds", "drop", null], ["byPass.gone.matches", "drop", null], ["byPass.gone.visits", "drop", null]]);
+  assert.equal("gone" in done.byPass, false);
+});
+
+test("T5: compareToBaseline reports vanished pinned keys unless the pass is expected absent", () => {
+  const base = asBase(mk({ a: 1 }, { x: pw("B", 5, 50), gated: pw("B", 1, 1) }));
+  const run = mk({ a: 1 }, { x: pw("B", 5, 50) });
+  assert.equal(compareToBaseline(base, run).vanished.length, 3);
+  assert.deepEqual(compareToBaseline(base, run, new Set(["gated"])).vanished, []);
+  assert.deepEqual(compareToBaseline(base, mk({}, { x: pw("B", 5, 50), gated: pw("B", 1, 1) })).vanished, ["a"]);
 });
 
 test("T5: compareToBaseline flags >10% rises and unpinned keys, notes falls", () => {
@@ -164,14 +204,13 @@ test("T5: compareToBaseline flags >10% rises and unpinned keys, notes falls", ()
   assert.deepEqual(cmp.falls.map((f) => f.key), ["c"]);
 });
 
-test("T6: resetting the counters mid-decompile does not change the output; the counter module has no imports", () => {
+test("T6: a decompile after a counter reset gives the same output; the counter module has no imports", () => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", "01-if-else-chain", "v94.hbc")));
   const plain = decompile(bytes, {}).code;
   resetWorkCounters();
   const again = decompile(bytes, {}).code;
   resetWorkCounters();
   assert.equal(again, plain);
-  assert.ok(snapshotWorkCounters().parseCalls === 0);
   const src = readFileSync(join(repoRoot(), "src", "util", "work-counters.ts"), "utf8");
   assert.equal(/^\s*(import|export)[^;\n]*from\s/m.test(src), false, "work-counters.ts imports nothing");
   assert.equal(/\bimport\s*\(|process\.env/.test(src), false);

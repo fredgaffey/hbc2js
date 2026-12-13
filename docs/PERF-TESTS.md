@@ -118,17 +118,30 @@ fails beyond that; a counter present in the run but not in the pin also fails
 Regen: `HBC2JS_UPDATE_WORK_BASELINE=1 node --test tests/gate/passes/pipeline-work.test.ts`
 (separate from `HBC2JS_UPDATE_GOLDENS`). Falls and new keys are written
 freely; any rise needs `HBC2JS_WORK_REPIN_REASON="<pass and cause>"` and is
-recorded in the file's `history`, except a total's rise (`aMatchCalls`,
-`bMatchCalls`, `aSiteRounds`, `bSiteRounds`) covered by newly added passes'
-own work x 1.10. Review policy is the golden policy: additions/falls ride
+recorded in the file's `history`, except a total's rise covered by newly added
+passes' own work x 1.10. Each per-pass entry records its stage (`A` tree
+driver, `B` AST driver); a total is explained only by new passes of the same
+stage, on its own field and its own budget (`aMatchCalls`/`aSiteRounds` by
+stage-A matches/rounds, `bMatchCalls`/`bSiteRounds`/`bStmtVisits` by stage-B
+matches/rounds/visits), so a pass's work never covers two totals. A pinned key
+the run no longer produces fails ("vanished") unless its pass is in
+`EXPECTED_ABSENT_ON_HBC94` (version-gated rungs); a regen that drops a key
+needs the reason too and writes a `drop` history row. The 10% tolerance is the
+constant `TOLERANCE` in `tests/support/work-baseline.ts`; the test asserts the
+pinned copy equals it. Review policy is the golden policy: additions/falls ride
 along, a rise re-pin is reviewed (the reason must name the pass and cause).
 
 The counters are module state, test-read only, never consulted by a decision
 (precedent: `timing.ts`). Rung-internal scans are deliberately not counted
 (no rung imports the counter module, D12a). `bStmtVisits` is the
 `W_PASS_BUDGET` charge (list size per round), so it is quadratic in applied
-sites by definition; the T4 synthetic test (`pipeline-speed.test.ts`) asserts
-linear growth of `bMatchCalls` (and of `bStmtVisits` for fn-naming).
+sites by definition; each pass's share is `byPass.<name>.visits`.
+`coldRegisterUses`/`coldRegisterUsesLen` count `registerUsesMemo` misses per
+statement LIST (not per function) and the summed length of those lists.
+`printStmtMisses` counts misses inside a memoised print only: statements
+printed solely through `printProgram` (which clears its memo) are not counted,
+and a parent miss also counts each nested child miss. Both are fine for a
+ratchet.
 `decompileTree` is stage A only, so the counters come from `decompile`; the
 part-2 output-hash pin moved into the same file.
 

@@ -3270,12 +3270,13 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
     };
     let firedHere = false;
     const size = stmtCount(current);
-    const passEntry = passWork(pass.name);
+    const passEntry = passWork(pass.name, "B");
     for (let guard = 0; guard < MAX_SITES_PER_PASS; guard++) {
       work += size;
       workCounters.bSiteRounds++;
       workCounters.bStmtVisits += size;
       passEntry.rounds++;
+      passEntry.visits += size;
       if (work > budget) {
         overBudget = true;
         break;
