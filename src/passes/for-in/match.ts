@@ -33,7 +33,12 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   if (node.k !== "loop" || node.form !== undefined) return null; // P0
   const fn = ctx.structured;
   if (fn === undefined) return null; // P1
-  if (usesOf(node.body, node.label).continues !== 1) return null; // P2
+  // P2 (relaxed 1213, rtclass-1213 cause C): at least one back edge. Every
+  // `continue L` targets the loop head `bH` — the `GetNextPName` block — which
+  // is exactly what a source `continue` in a `for…in` body does, so extra
+  // back edges (a source `continue`, or the false arm of Babel's
+  // `for (k in o) if (…) {…}` guard) need no special handling in the writer.
+  if (usesOf(node.body, node.label).continues < 1) return null; // P2
 
   // P3: header block + guard.
   const body = items(node.body);
@@ -47,8 +52,18 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   const guard = body[1] as IfNode;
   if (guard.cfgBlock !== bH) return null;
   const insns = instructionsOf(fn, bH);
-  if (insns === null || insns.length !== 2) return null;
-  const [getNext, jmp] = insns as readonly [Instruction, Instruction];
+  if (insns === null || insns.length < 2) return null;
+  const getNext = insns[insns.length - 2]!;
+  const jmp = insns[insns.length - 1]!;
+  // Header prefix (rtclass-1213 cause C): Hermes may put phi copies
+  // (`Mov d, s` — a `var` that outlives the loop) ahead of `GetNextPName` in
+  // the head block. They run before every key fetch, the final failing one
+  // included; the emitter prints them first in the body and once more on the
+  // exhaustion path. Sound when every one is a side-effect-free `Mov` that
+  // touches none of the enumerator registers (checked below) and nothing
+  // `break`s straight out of the loop label (that exit would skip the copy).
+  const prefix = insns.slice(0, -2);
+  if (prefix.some((i) => i.name !== "Mov") || (prefix.length > 0 && usesOf(node.body, node.label).breaks !== 0)) return null;
   if (getNext.name !== "GetNextPName" || !jmp.name.startsWith("JmpUndefined")) return null;
   const k = regOperand(getNext, 0);
   const e = regOperand(getNext, 1);
@@ -58,6 +73,8 @@ export function match(node: Stmt, ctx: PassContext): ForInMatch | null {
   if (k === undefined || e === undefined || obj === undefined || idx === undefined || size === undefined) return null;
   const testReg = jmp.operands.find((o) => o.role === "reg")?.value;
   if (testReg !== k) return null; // the guard must test GetNextPName's own destination
+  const enumRegs = new Set([k, e, obj, idx, size]);
+  if (prefix.some((i) => i.operands.some((o) => o.role === "reg" && enumRegs.has(o.value)))) return null;
 
   // Which arm of the inner guard leaves the loop? Exactly one of then/else
   // must be a bare `break <label>`.

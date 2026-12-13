@@ -227,6 +227,25 @@ Both matchers run on a `loop` node in post-order, and both begin:
    is `false`. If it is live, the source wrote `for (k in o)` over an outer
    variable and the writer's `const` would be wrong; refuse in v1 (§7).
 
+**Relaxed 2026-12-13 (rtclass-1213 cause C, fixture `950-for-in-babel-helpers`).**
+Babel's runtime helpers (`_interopRequireWildcard`,
+`_objectWithoutPropertiesLoose`, `_extends`) write
+`for (k in o) if (…) {…}`, whose guard's false arm jumps straight back to
+the loop head: a second `continue L1`. For `for-in` alone, **P2** is now "at
+least one `continue`": every `continue L1` targets `bH`, the `GetNextPName`
+block, which is exactly what a source `continue` does in a `for...in` body,
+so the writer needs nothing new. **P3** now also accepts a *header prefix*:
+`Mov`s ahead of `GetNextPName` in `bH` (phi copies of a `var` that outlives
+the loop, seen at v84–v96 in `_extends`). They run before every key fetch,
+the final failing one included, so the emitter prints them first in the body
+and once more right after the `for` statement (the exhaustion path). Sound
+when (a) every prefix instruction is a `Mov`, (b) none reads or writes
+`k`/`e`/`obj`/`idx`/`size` (so its order relative to `GetNextPName` is
+unobservable), and (c) nothing `break`s to the loop label (such an exit
+would skip the trailing copy); otherwise refuse. `for-of` keeps the strict
+one-`continue` P2. Header phis that are not loop-invariant copies but
+loop-carried values (a counter) are still refused only if they fail (a)–(c).
+
 ### 4.2 `for-of` preconditions
 
 3. **Header.** `items(node.body)[0]` is `block bH`, `[1]` is `if` on `bH`.
@@ -423,7 +442,7 @@ structure-recovery block, far ahead of D23's renaming boundary.
 | Shape | Why refused in v1 | Ledger |
 |---|---|---|
 | a loop `loop-cond`/`for-header` already formed (P0) | the two annotations would fight; unmeasured | `docs/BUGS.md` `for-iter-preformed` |
-| a source `continue` in the body (a second back edge, P2) | the writer has not been measured against it | `docs/BUGS.md` `for-iter-continue` |
+| a source `continue` in a `for-of` body (a second back edge, P2; `for-in` accepts it since 2026-12-13, §4.1) | the writer has not been measured against it | `docs/BUGS.md` `for-iter-continue` |
 | binding live after the loop (`for (k in o)` over an outer `k`) | needs a `var`/bare-target decision D14 has not been made for | `docs/BUGS.md` `for-iter-outer-binding` |
 | merge-point wrapper with a `break <mergeLabel>` that is not a `try` handler (P4.3: a v98/v99 proven-noreturn call falling straight into the cleanup `Catch`) | the printer drops the wrapper label, so that break would dangle (invalid JS) | `docs/BUGS.md` `for-of-noreturn-handler-label` |
 | a user `try`/`catch` around a `for-of` body (§4.2 P5) | the handler is not the synthesized one; `try-shape` owns it | `docs/BUGS.md` `for-of-user-try` |

@@ -1,0 +1,6 @@
+wild: a,b,default,g 7 true
+esm: 1
+prim: 5
+rest: {"a":1,"c":3}
+extends: {"z":0,"a":1,"b":2}
+count: 2
