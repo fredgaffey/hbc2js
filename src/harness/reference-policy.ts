@@ -213,6 +213,24 @@ function isVmLimited(name: string, version: number): boolean {
  */
 const NO_TRACE_REFERENCE: ReadonlySet<string> = new Set(["hermes-dec-sample"]);
 
+/**
+ * Fixtures whose trace cannot be judged inside this harness's Node `vm`
+ * sandbox (land15-1214). `1230-global-var-named-proto` declares a global
+ * `var __proto__`; the decompile creates the own data property with
+ * `Object.defineProperty(globalThis, "__proto__", ...)`, which is correct
+ * under Node's plain global and under every Hermes VM (checked by
+ * `tests/gate/decompile/huntj-1214-literals.test.ts`, v84-v99). In a
+ * contextified global, though, V8's interceptor keeps that property on the
+ * sandbox object, so a later `globalThis.__proto__ = v` misses it and runs the
+ * inherited setter on the real global, changing its prototype; only a
+ * script-level `var` declaration (which the IIFE-wrapped output cannot use)
+ * avoids that. Neither Hermes nor Node diverges, so this is not a
+ * `KNOWN_DIVERGENT_FIXTURES` row: the comparison is reported PASS-with-caveat
+ * under this named reason at every version.
+ */
+const NODE_SANDBOX_ARTIFACT: ReadonlySet<string> = new Set(["1230-global-var-named-proto"]);
+const SANDBOX_REASON = "the harness's vm-context sandbox misplaces a defineProperty'd global `__proto__` (V8 interceptor), so its trace of a correct decompile differs; Hermes VM and plain Node agree with the candidate (huntj-1214-literals.test.ts)";
+
 export function chooseReference(fixture: FixtureRef, hbcVersion: number): ReferenceChoice {
   const divergent = isKnownDivergentFixture(fixture.name);
   if (isVmLimited(fixture.name, hbcVersion)) {
@@ -230,6 +248,11 @@ export function chooseReference(fixture: FixtureRef, hbcVersion: number): Refere
     };
   }
   const vm = findHermesVm(hbcVersion);
+  if (NODE_SANDBOX_ARTIFACT.has(fixture.name)) {
+    return vm !== null
+      ? { engine: "hermes-vm", reason: `Hermes VM v${hbcVersion} is the reference, but ${SANDBOX_REASON}`, vm, knownDivergences: [fixture.name] }
+      : { engine: "expected-txt", reason: `no Hermes VM for v${hbcVersion}; expected.txt is the reference, but ${SANDBOX_REASON}`, knownDivergences: [fixture.name] };
+  }
   if (vm !== null) {
     return {
       engine: "hermes-vm",

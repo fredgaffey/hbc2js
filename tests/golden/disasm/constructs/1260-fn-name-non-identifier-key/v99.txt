@@ -23,7 +23,7 @@ function #0 "global"  params=1 frame=30 env=0 flags=dbg,overflowed  @0x00000244 
   0059  DefineOwnByIndex     r4, r5, 5
   005d  CreateClosure        r5, r1, f7 "x y"
   0062  DefineOwnById        r4, r5, #c2, 10
-  0068  CreateClosure        r5, r1, f8 "�"
+  0068  CreateClosure        r5, r1, f8 "\ud800"
   006d  DefineOwnById        r4, r5, #c3, 23
   0073  CreateClosure        r5, r1, f9 "if"
   0078  DefineOwnById        r4, r5, #c4, 6
@@ -145,7 +145,7 @@ function #7 "x y"  params=2 frame=1 env=0 flags=none  @0x00000492 size=5
   0000  LoadParam            r0, 1
   0003  Ret                  r0
 
-function #8 "�"  params=1 frame=1 env=0 flags=none  @0x00000497 size=5
+function #8 "\ud800"  params=1 frame=1 env=0 flags=none  @0x00000497 size=5
   0000  LoadConstUInt8       r0, 5
   0003  Ret                  r0
 

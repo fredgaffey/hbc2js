@@ -124,3 +124,20 @@ test("840-destructure-default-throw-open diverges only where hermesc lowers defa
   for (const v of [84, 94, 96]) assert.equal(row[v], "diverges", `v${v}`);
   for (const v of [89, 98, 99]) assert.equal(row[v], undefined, `v${v} must not be listed`);
 });
+
+// land15-1214: fixture 1230 declares a global `var __proto__`. Its decompile
+// (an own data property via defineProperty) is right under Node's plain global
+// and the Hermes VMs (tests/gate/decompile/huntj-1214-literals.test.ts), but the
+// harness runs programs in a `vm` context, whose contextified global sends
+// `globalThis.__proto__ = v` to the inherited setter even after the own
+// property exists. That is the harness sandbox, not the decompile: the
+// fixture's trace comparison carries a named caveat at every version.
+test("node-sandbox artifact: 1230-global-var-named-proto is excused at every version, with the sandbox named in the reason", () => {
+  const fixture = { name: "1230-global-var-named-proto" };
+  for (const v of [84, 94, 96, 98, 99]) {
+    const choice = chooseReference(fixture, v);
+    assert.deepEqual(choice.knownDivergences, [fixture.name], `v${v}`);
+    assert.match(choice.reason, /vm-context sandbox/, `v${v}`);
+  }
+  assert.ok(!Object.hasOwn(KNOWN_DIVERGENT_FIXTURES, fixture.name), "not a Hermes-vs-Node divergence: Hermes and Node agree");
+});
