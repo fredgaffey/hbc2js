@@ -19,7 +19,7 @@ import { rewrite } from "./rewrite.ts";
 export const closureNaming: Pass<readonly Stmt[], ClosureNamingSite> = {
   name: "closure-naming",
   stage: "B",
-  targets: ["860-closure-naming-decl-alias", "22-nested-closures-counters", "910-closure-naming-escape-call", "911-closure-naming-escape-refusals", "912-closure-naming-try-block"],
+  targets: ["860-closure-naming-decl-alias", "22-nested-closures-counters", "910-closure-naming-escape-call", "911-closure-naming-escape-refusals", "912-closure-naming-try-block", "970-closure-naming-hoisted-neighbour"],
   catalogue: ["R5"],
   after: ["fn-naming", "web-dead-store"],
   before: ["var-naming"],

@@ -179,5 +179,18 @@ readability yields here. Pinned by "a rename never costs round-trip identity"
 in `tests/gate/passes/closure-naming.test.ts` (fixtures 860/910/912, every
 version: each function exact with closure-naming skipped is exact with it
 on). rn-template passes-on: 2849 IDENTICAL (2850 with closure-naming off; the
-one left is module 289 fn#2989, where an unrenamed hoisted `v` sits beside
-renamed `let`s and takes a different last slot).
+one left was module 289 fn#2989, fixed below).
+
+The inner name of the stored function is kept only when the function itself
+reads NAME as an identifier (`identIn`, exact over the tree). Module 289
+fn#2989 was first blamed on its unrenamed, twice-stored hoisted `v`; a
+bytecode diff of the recompile showed the real cause: its renamed closure is
+called `k`, and the old JSON text search for `"k"` matched every node's kind
+key, so `k = function k(...)` kept its name, the renamed slot reads inside it
+bound to the function-expression name, and hermesc gave that name a new
+environment slot (`StoreToEnvironment r1, 15`). A hoisted declaration that is
+not itself captured, like `v`, does not move. A function that reads both its
+own name and the slot refuses (`nested-occurrence`): keeping the name rebinds
+the slot reads, dropping it rebinds the own-name reads, and both change the
+recompile. Fixture 970 (cnhoist-1213) carries the shape and joins the
+round-trip test.

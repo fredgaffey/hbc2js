@@ -6,6 +6,7 @@ import type { Expr, Stmt } from "../ast.ts";
 import { mapStmts } from "../ast.ts";
 import type { PassContext } from "../types.ts";
 import type { ClosureNamingMatch, ClosureRename } from "./match.ts";
+import { identIn } from "./match.ts";
 
 export function applyRenames(body: readonly Stmt[], renames: readonly ClosureRename[]): readonly Stmt[] {
   const to = new Map(renames.map((r) => [r.slotName, r.name]));
@@ -21,7 +22,10 @@ export function applyRenames(body: readonly Stmt[], renames: readonly ClosureRen
   for (const r of renames) {
     if (r.expr === undefined) { drop.add(r.store); continue; }
     const f = r.expr.fn;
-    const self = JSON.stringify([f.params, f.body]).includes(JSON.stringify(r.name));
+    // Identifier-exact (fixture 970): a JSON text search kept the name of a
+    // closure called `k` (every node's kind key), so its renamed slot reads
+    // bound to the function-expression name and hermesc gave it a new slot.
+    const self = identIn(f, r.name);
     const st = r.store as Stmt & { k: "expr" };
     replace.set(r.store, { ...st, expr: { ...(st.expr as Expr & { k: "assign" }), value: self ? f : { ...f, name: null } } });
     if (r.expr.alias !== null) drop.add(r.expr.alias);
