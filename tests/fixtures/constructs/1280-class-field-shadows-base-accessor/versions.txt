@@ -1,0 +1,5 @@
+v84: FAILS - classes are unsupported in IRGen (see 32-class-basic/versions.txt).
+v94: FAILS - classes are unsupported (see 32-class-basic/versions.txt).
+v96: FAILS - classes are unsupported (see 32-class-basic/versions.txt).
+v98: OK
+v99: OK
