@@ -1,0 +1,6 @@
+v84: FAILS - "invalid numeric literal" on the `1n` BigInt literal (same
+     reason as 46-bigint-arithmetic: no ES2020 BigInt suffix in that lexer).
+v94: OK
+v96: OK
+v98: OK
+v99: OK

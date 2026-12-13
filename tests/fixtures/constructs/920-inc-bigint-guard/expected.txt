@@ -1,0 +1,3 @@
+num number:2 number:5 number:9
+big bigint:2 bigint:5 bigint:9
+nan number:NaN number:NaN
