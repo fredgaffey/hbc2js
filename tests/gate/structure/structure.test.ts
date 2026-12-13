@@ -58,8 +58,11 @@ test("T1: every function of every gate binary structures and round-trips isomorp
   // twelve in all (re-checked 2026-11-10, integrate-1110b). Plus, same cause:
   // `690-catch-reads-prior-store` fn5/fn6 (a try/catch in a loop body whose
   // catch is read after the loop; fuzz2-1130) at v84/v94/v96, non-min only --
-  // eighteen in all (re-checked 2026-11-30).
-  assert.ok(dispatched <= 18, `${dispatched} functions needed dispatch mode; the status notes lists the expected eighteen`);
+  // eighteen in all (re-checked 2026-11-30). Plus, same cause:
+  // `980-catch-break-before-store` fn5/fn7 (a catch that breaks out of a loop
+  // before its store; liveness-review-1213) at v84/v94/v96, non-min only --
+  // twenty-four in all (re-checked 2026-12-14).
+  assert.ok(dispatched <= 24, `${dispatched} functions needed dispatch mode; the expected list above has twenty-four`);
 });
 
 // ---------------------------------------------------------------------------
