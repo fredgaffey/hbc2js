@@ -150,10 +150,16 @@ class (wrapper to named function, `var` to declaration) to print as
 `Object.defineProperty(_fnN, "name", {value: raw})` -- exact too, but it
 reads the global `Object`, which an earlier rename in an enclosing function
 could have captured, needs a separate statement per function, and reads
-worse than the literal. Status: the class is pure AST functions with unit
-tests (`tests/gate/passes/fn-naming-name-only.test.ts`); wiring it into
-`match`/`check` for the `captures-free-name` candidates and the fixture
-`880-fn-name-reads-own-global` are the integration step.
+worse than the literal. Wiring (land3-1213): `classifyAll` routes a
+`captures-free-name` or `duplicate-name` candidate whose `nameOnlyRefusal` is
+`null` to the class (both refusals are about a *binding*, which the class never
+introduces; fixture 931 has two members both named `probe`). The match carries
+`renames` and `nameOnly` side by side; `rewrite` applies the name-only sites
+first, then the alpha-renames. `check` dispatches on the class: it recomputes
+the name-only sites from `before` (`nameOnlySites`, never read off the match),
+rebuilds that half and holds it to `nameOnlyCheck`, and requires the rest of
+the difference to `after` to pass the ordinary rename checker. Fixtures 880 and
+931 print every source `.name` at v84-v99 with passes on.
 
 **R4b — name from the assignment site.** When `raw` is empty (anonymous) and the
 root list contains exactly one statement of the form `X.key = _fnN` (a `member`

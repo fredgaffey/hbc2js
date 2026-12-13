@@ -11,10 +11,11 @@
 // several walks *per rename*, on the whole function body, per driver
 // iteration).
 import type { Stmt } from "../ast.ts";
-import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, renameHygiene, scopeIndex } from "./match.ts";
+import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, nameOnlySites, renameHygiene, scopeIndex } from "./match.ts";
 import { freeNames, identUsesMany, isSafeIdentifier, printProgram, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { renameIdents } from "./rewrite.ts";
+import { nameOnlyCheck, nameOnlyRewrite } from "./name-only.ts";
 
 /** Every `(from, to)` pair `rewrite` could have produced, recovered from a
  *  structural diff of `before`/`after` alone, in statement order. `null` when
@@ -54,7 +55,22 @@ function findRenames(before: readonly Stmt[], after: readonly Stmt[]): readonly 
   return out.length === 0 ? null : out;
 }
 
+/** Dispatch on the rewrite class (spec 05 section 4a). The name-only sites
+ *  are recomputed from `before` (never read off the match); their half of
+ *  the rewrite is rebuilt and held to `nameOnlyCheck`, and whatever differs
+ *  between that and `after` must be a pure alpha-rename (`checkRenames`). */
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+  const fnBody = ctx.fnBody ?? before;
+  const sites = ctx.module === undefined || fnBody !== before ? [] : nameOnlySites(before, fnBody, ctx.module);
+  if (sites.length === 0) return checkRenames(before, after, ctx);
+  const named = nameOnlyRewrite(before, sites);
+  const ok = nameOnlyCheck(before, named, sites);
+  if (!ok.ok) return ok;
+  if (printProgram(after) === printProgram(named)) return { ok: true };
+  return checkRenames(named, after, { ...ctx, fnBody: named });
+}
+
+function checkRenames(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const renames = findRenames(before, after);
   if (renames === null) {
     return { ok: false, reason: "unexpected shape: fn-naming only ever renames func statements and func expressions in place, never adds/removes/reorders a statement" };

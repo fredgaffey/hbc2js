@@ -65,7 +65,7 @@ test("positive: functionName evidence renames a top-level function, and every re
   const ctx = ctxFor(before, module);
   const m = match(before, ctx);
   assert.ok(m !== null);
-  assert.deepEqual(m.data, { renames: [{ stmtIndex: 0, n: 1, from: "_fn1", to: "demo" }] });
+  assert.deepEqual(m.data, { renames: [{ stmtIndex: 0, n: 1, from: "_fn1", to: "demo" }], nameOnly: [] });
   const after = rewrite(m);
   assert.deepEqual(after, [funcStmt("demo", [{ k: "return", arg: lit("1") }]), exprStmt(assignExpr(member(id("globalThis"), "demo"), id("demo")))]);
   assert.deepEqual(check(before, after, ctx), { ok: true });
@@ -160,7 +160,10 @@ test("emitter-name-class: functionName collides with a synthetic name shape", ()
 test("captures-free-name: functionName equals a name already free (exposed by global-access) in the function", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt({ k: "call", callee: { k: "ident", name: "print", global: true }, args: [] })];
   const module = fakeModule({ 1: "print" });
-  assert.equal(match(before, ctxFor(before, module)), null);
+  // Spec 05 section 4a (land3-1213): no alpha-rename; the refused candidates go to the name-only class instead.
+  const m = match(before, ctxFor(before, module));
+  assert.deepEqual(m?.data.renames, []);
+  assert.ok((m?.data.nameOnly.length ?? 0) > 0);
   assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "captures-free-name" });
 });
 
@@ -174,7 +177,10 @@ test("already-declared: functionName equals a name declared elsewhere in the fun
 test("duplicate-name: two _fnN entries in the same list would claim the same raw name — both refused", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), funcStmt("_fn2", [])];
   const module = fakeModule({ 1: "helper", 2: "helper" });
-  assert.equal(match(before, ctxFor(before, module)), null);
+  // Spec 05 section 4a (land3-1213): no alpha-rename; the refused candidates go to the name-only class instead.
+  const m = match(before, ctxFor(before, module));
+  assert.deepEqual(m?.data.renames, []);
+  assert.ok((m?.data.nameOnly.length ?? 0) > 0);
   assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "duplicate-name" });
   assert.deepEqual(classifySite(before, before, module, 1), { ok: false, reason: "duplicate-name" });
 });

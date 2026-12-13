@@ -3,8 +3,7 @@
 // 4a). Unit tests on hand-built ASTs: the rewrite, its refusals, and its
 // checker obligation; the printed result is run in node:vm to confirm
 // `.name` and the free reference. The construct-fixture test at the end
-// needs hermesc-built .hbc files and the rewrite wired into the pass, so it
-// is a todo until the integration window.
+// runs fixtures 880 and 931 through the wired pass (land3-1213).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -103,15 +102,20 @@ test("fix-closure-identity-2 name-only: the checker refuses what the class never
   assert.equal(nameOnlyCheck(before, renamed, sites).ok, false);
 });
 
-test("fix-closure-identity-2: a function named after a global its body reads keeps its name (880-fn-name-reads-own-global)", { todo: "needs the name-only class wired into fn-naming's match/check and the fixture's .hbc files (tests/fixtures/build.sh); integration window" }, () => {
-  const dir = join(repoRoot(), "tests", "fixtures", "constructs", "880-fn-name-reads-own-global");
-  const expected = readFileSync(join(dir, "expected.txt"), "utf8");
-  for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
-    const file = join(dir, `${version}.hbc`);
-    assert.ok(existsSync(file), `${file} missing; run tests/fixtures/build.sh`);
-    const code = decompile(new Uint8Array(readFileSync(file)), { resolveV98Ambiguity: true, passes: {} }).code;
-    const out: string[] = [];
-    runInNewContext(code, { print: (...a: unknown[]) => out.push(a.map(String).join(" ")) });
-    assert.equal(out.join("\n") + "\n", expected, version);
-  }
-});
+// 880 (fnfree-1213) and 931 (triage-1213 note 1, the BUGS.md
+// captures-free-name row): with the class wired into match/check, every
+// `.name` prints the source name and the output equals expected.txt.
+for (const fixture of ["880-fn-name-reads-own-global", "931-fn-name-captures-free-name"]) {
+  test(`fix-closure-identity-2 / bugs-triage-1213 note 1: a function named after a binding its body reads keeps its name (${fixture})`, () => {
+    const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);
+    const expected = readFileSync(join(dir, "expected.txt"), "utf8");
+    for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
+      const file = join(dir, `${version}.hbc`);
+      assert.ok(existsSync(file), `${file} missing; run tests/fixtures/build.sh`);
+      const code = decompile(new Uint8Array(readFileSync(file)), { resolveV98Ambiguity: true, passes: {} }).code;
+      const out: string[] = [];
+      runInNewContext(code, { print: (...a: unknown[]) => out.push(a.map(String).join(" ")) });
+      assert.equal(out.join("\n") + "\n", expected, version);
+    }
+  });
+}

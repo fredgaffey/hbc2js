@@ -10,7 +10,7 @@ import { repoRoot } from "../../support/paths.ts";
 
 const VERSIONS = [84, 94, 96, 98, 99];
 const FIXTURES = [
-  "tests/fixtures/pending/931-fn-name-captures-free-name",
+  "tests/fixtures/constructs/931-fn-name-captures-free-name",
   "tests/fixtures/constructs/930-g2-factory-child-over-view",
   "tests/fixtures/constructs/932-iife-fresh-array-proto-setter",
 ];
@@ -25,6 +25,7 @@ test("bugs-triage-1213: every triage fixture has source, expected output and all
   }
 });
 
-test.todo("bugs-triage-1213 note 1 (fn-naming captures-free-name): fixture 931, moved into constructs/, decompiles with `--passes on` so `o.probe.name`, `t.step.name` and the arrow's `.name` print the source names, T2 PASS at v84-v99");
+// Note 1 is no longer a todo: tests/gate/passes/fn-naming-name-only.test.ts
+// runs fixture 931 (moved into constructs/) with `--passes on` at v84-v99.
 test.todo("bugs-triage-1213 note 2 (G2 factory child hosted outside): a fixture minimised from react-navigation fn#11751 (view environment owned by a non-creator) decompiles with no STUB:E_UNBOUND_IDENT and T2 PASS; fixture 930 stays PASS");
 test.todo("bugs-triage-1213 note 3 (A-PROTO): with iife-escape restricted, fixture 79 still wraps both environments at v98/v99 and fixture 932 stays T2 PASS at v84-v99");
