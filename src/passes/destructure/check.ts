@@ -10,7 +10,7 @@
 // not with reality is still caught: `expand` shares no code with `match.ts`
 // or `rewrite.ts`).
 import type { Expr, Pattern, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, isRegisterName, liveOnEntry, parsesInContextOf, walk } from "../ast.ts";
+import { continuationAfter, defUse, effectSequence, exceptionLiveRegisters, isRegisterName, liveOnEntry, mapStmts, parsesInContextOf, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildPattern, match } from "./match.ts";
 import type { DestructureSite } from "./match.ts";
@@ -205,7 +205,69 @@ function writesAnywhere(fnBody: readonly Stmt[], name: string): number {
   return m.get(name) ?? 0;
 }
 
-export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+/** §8.11, re-derived without the matcher: when `before[p]` is a labelled
+ *  block `L0` followed by exactly `Lc: { if (f) break Lc; [r = s;]
+ *  __hbc_iterClose(i, true); break Lc; } throw e;`, `L0`'s body ends in a
+ *  return, throw or break out of `L0` (obligation d) and every reference to
+ *  `L0` is the last statement of a catch (e), the tail is reachable only
+ *  through those breaks: returns `before` with the tail inlined at each of
+ *  them, `L0` unwrapped and the tail dropped (the same program). */
+function inlineTail(before: readonly Stmt[], p: number): { readonly list: readonly Stmt[]; readonly labels: readonly string[] } | null {
+  const l0 = before[p];
+  const lc = before[p + 1];
+  const th = before[p + 2];
+  if (l0?.k !== "labeled" || lc?.k !== "labeled" || th?.k !== "throw" || th.arg.k !== "ident" || !isRegisterName(th.arg.name)) return null;
+  const b = lc.body;
+  const g = b[0];
+  if (b.length < 3 || g?.k !== "if" || g.test.k !== "ident" || g.else.length !== 0 || g.then.length !== 1 || g.then[0]!.k !== "break" || (g.then[0] as { label: string | null }).label !== lc.label) return null;
+  for (const c of b.slice(1, -2)) if (!(c.k === "expr" && c.expr.k === "assign" && c.expr.target.k === "ident" && isRegisterName(c.expr.target.name) && c.expr.value.k === "ident")) return null;
+  const cl = b[b.length - 2]!;
+  const bk = b[b.length - 1]!;
+  if (!(cl.k === "expr" && cl.expr.k === "call" && cl.expr.callee.k === "ident" && cl.expr.callee.name === "__hbc_iterClose" && cl.expr.args.length === 2 && cl.expr.args[1]!.k === "lit" && cl.expr.args[1]!.text === "true")) return null;
+  if (!(bk.k === "break" && bk.label === lc.label)) return null;
+  const last = l0.body[l0.body.length - 1];
+  if (!(last?.k === "return" || last?.k === "throw" || (last?.k === "break" && last.label !== null && last.label !== l0.label))) return null;
+  let refs = 0;
+  walk(l0.body, { stmt: (s) => {
+    if ((s.k === "break" || s.k === "continue") && s.label === l0.label) refs++;
+  } });
+  let done = 0;
+  const body = mapStmts(l0.body, (s) => {
+    if (s.k !== "try" || s.param === null) return s;
+    const hl = s.handler[s.handler.length - 1];
+    if (hl?.k !== "break" || hl.label !== l0.label) return s;
+    done++;
+    return { ...s, handler: [...s.handler.slice(0, -1), lc, th] };
+  });
+  if (done === 0 || done !== refs) return null;
+  return { list: [...before.slice(0, p), ...body, ...before.slice(p + 3)], labels: [l0.label, lc.label] };
+}
+
+export function check(before0: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+  const fnBody = ctx.fnBody ?? before0;
+  const cont = continuationAfter(fnBody, before0);
+  let before = before0;
+  let sharedLabels: readonly string[] = [];
+  // §8.11: a shared close tail inside the replaced region is first inlined
+  // (an exact rewrite, re-derived above); the rest checks the inlined list.
+  {
+    let h = 0;
+    while (h < before0.length && h < after.length && before0[h] === after[h]) h++;
+    let tb = before0.length;
+    let ta = after.length;
+    while (tb > h && ta > h && before0[tb - 1] === after[ta - 1]) {
+      tb--;
+      ta--;
+    }
+    for (let p = h; p < tb; p++) {
+      const sh = inlineTail(before0, p);
+      if (sh !== null) {
+        before = sh.list;
+        sharedLabels = sh.labels;
+        break;
+      }
+    }
+  }
   // §6 item 3: exactly one statement replaced a contiguous run.
   let head = 0;
   const minLen = Math.min(before.length, after.length);
@@ -220,8 +282,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // driver's captured match data) by re-running the real matcher anchored
   // at the same position — every §4 precondition is re-checked inline by
   // doing so, since `matchArray`/`matchObject` embed them.
-  const fnBody = ctx.fnBody ?? before;
-  const rescan = match(before.slice(head), { ...ctx, fnBody }, continuationAfter(fnBody, before));
+  const rescan = match(before.slice(head), { ...ctx, fnBody }, cont);
   // `match` scans forward for the *first* site in the sublist starting at
   // `head`; since `before[head]` is exactly where the real match began, a
   // sound recomputation must find a site starting at offset 0 of that
@@ -282,6 +343,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // unique: every function numbers its labels from L0).
   const labels = new Set<string>();
   for (const s of matchedRun) if (s.k === "labeled") labels.add(s.label);
+  for (const l of sharedLabels) labels.add(l);
   const free = freeLabelRefs(after);
   if ([...labels].some((l) => free.has(l))) return { ok: false, reason: "label-escape" };
 
@@ -315,7 +377,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
         if (at < 0 && u.k === "labeled" && u.body[0]?.k === "expr" && u.body[0].expr.k === "assign" && u.body[0].expr.target.k === "ident" && u.body[0].expr.target.name === c.from && u.body[0].expr.value.k === "ident" && u.body[0].expr.value.name === c.reg) at = i;
       });
       if (header !== 1 || at < 0 || (defUse(matchedRun.slice(at)).get(c.reg)?.defs.length ?? 0) > 0) return { ok: false, reason: `the run does not leave ${c.reg} equal to ${c.from}` };
-      if (exceptionLiveRegisters(fnBody, before).has(c.reg)) return { ok: false, reason: `the stage copy ${c.reg} is live into a handler` };
+      if (exceptionLiveRegisters(fnBody, before0).has(c.reg)) return { ok: false, reason: `the stage copy ${c.reg} is live into a handler` };
     }
   }
 
@@ -339,12 +401,12 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // #37732: only an unconditional redefinition kills (`liveOnEntry`): a
   // first def nested in an `if` arm (a throwing path's scratch reuse) does
   // not make the normal path's later read dead.
-  const afterRun = liveOnEntry([...before.slice(tailBefore), ...continuationAfter(fnBody, before)]);
+  const afterRun = liveOnEntry([...before.slice(tailBefore), ...cont]);
   for (const [name, du] of defUse(matchedRun)) {
     if (du.defs.length === 0 || kept.has(name)) continue;
     if (afterRun.has(name)) return { ok: false, reason: `destructure deleted a write of ${name} that is read after the run` };
   }
 
-  if (!parsesInContextOf(before, after)) return { ok: false, reason: "destructure produced unparseable output" };
+  if (!parsesInContextOf(before0, after)) return { ok: false, reason: "destructure produced unparseable output" };
   return { ok: true };
 }

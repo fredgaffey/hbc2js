@@ -42,7 +42,7 @@
 // implemented — a nested object/array target is refused,
 // `non-register-target`) and the 3-argument rest form.
 import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
-import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, liveOnEntry, walk } from "../ast.ts";
+import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, liveOnEntry, mapStmts, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
@@ -133,6 +133,10 @@ export interface ArrayPatternSite {
    *  (unrelated loads, TDZ checks) — peeled out of the label verbatim; the
    *  writer re-emits them, in order, before the pattern. */
   readonly lead?: readonly Stmt[];
+  /** §8.11: the run's tries share the close tail after the labelled block
+   *  at this index of the matched list; indices above are into
+   *  `inlineSharedTail(list, shared).list`, which the writer rewrites. */
+  readonly shared?: number;
 }
 
 /** Consumes the shared "iterNext -> value, new-iterator -> done" tail that
@@ -760,6 +764,23 @@ function isUndefinedSentinel(u: Expr, fnBody: readonly Stmt[]): boolean {
   return identUses(fnBody, u.name).nested === 0;
 }
 
+/** §8.11: a default that reads the undefined sentinel keeps it after the
+ *  rewrite, so the writer restores it (`u = undefined` before the pattern).
+ *  Sound only when every write of it in the run is `u = undefined`. */
+function withUReads(restore: readonly string[], uReads: readonly string[], run: readonly Stmt[]): readonly string[] | null {
+  const out = [...restore];
+  for (const u of uReads) {
+    if (out.includes(u)) continue;
+    let undef = 0;
+    walk(run, { expr: (e) => {
+      if (e.k === "assign" && e.target.k === "ident" && e.target.name === u && isUndefLit(e.value)) undef++;
+    } });
+    if (undef === 0 || (defUse(run).get(u)?.defs.length ?? 0) !== undef) return null;
+    out.push(u);
+  }
+  return out;
+}
+
 /** The sentinel registers the run writes and code outside the run reads
  *  (any read in the function beyond the run's own): deleting the run would
  *  leave those reads on a never-written register. */
@@ -963,6 +984,8 @@ function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNe
     rX = pre;
     hi++;
   }
+  const fc = rX !== null ? flagCopy(h[hi], rX, doneSet) : null;
+  if (fc !== null) hi++;
   const lc = h[hi];
   if (lc === undefined || lc.k !== "labeled" || hi + 2 !== h.length) return null;
   const cb = lc.body;
@@ -973,7 +996,7 @@ function parseRestBlock(body: readonly Stmt[], label: string, rIter: string, rNe
     ci = 1;
   }
   const g2 = asTailBreakGuard(cb[ci] ?? { k: "comment", text: "" }, lc.label);
-  if (g2 === null || !isIdent(g2) || !doneSet.has(g2.name)) return null;
+  if (g2 === null || !isIdent(g2) || (fc !== null ? g2.name !== fc : !doneSet.has(g2.name))) return null;
   ci++;
   const iterEquiv = new Set<string>([rIter]);
   ci = growEquivSet(cb, ci, iterEquiv);
@@ -1197,6 +1220,73 @@ function walkFlow(body: readonly Stmt[], state0: Flow, exits: Map<string, Flow[]
 }
 const tagsOf = (f: Flow | null, t: Tag): Set<string> => new Set([...(f ?? new Map<string, Tag>())].filter(([, x]) => x === t).map(([r]) => r));
 
+/** §8.11: the one register copy a shared-close handler may make before the
+ *  close test (`rF = rDk`): a done flag of this element into a fresh
+ *  register that is not the exception register. Returns `rF`. */
+function flagCopy(s: Stmt | undefined, rX: string, doneOk: ReadonlySet<string>): string | null {
+  const c = s === undefined ? null : asCopy(s);
+  if (c === null || !isRegisterName(c.to) || c.to === rX || c.from === rX || !doneOk.has(c.from)) return null;
+  return c.to;
+}
+
+/** §8.11 (destrmerge-1213): HBC 98+ share ONE abrupt-close block between
+ *  the tries of a pattern. `L0: { ...run...; continuation }` is followed by
+ *  the tail `Lc: { if (rF) break Lc; [rI = it;] __hbc_iterClose(rI, true);
+ *  break Lc; } throw rE;`, and every handler ends `break L0`. When `L0`'s
+ *  body never completes normally and every reference to `L0` is the last
+ *  statement of a catch, the tail runs only after those breaks, so
+ *  inlining it at each of them, unwrapping `L0` and dropping the tail is
+ *  an exact rewrite: each handler becomes the §8.9 one (plus the flag
+ *  copy). Returns the inlined list and the indices (into it) of the
+ *  top-level statements holding an inlined handler, or `null`. */
+export function inlineSharedTail(list: readonly Stmt[], p: number): { readonly list: readonly Stmt[]; readonly hits: readonly number[] } | null {
+  const l0 = list[p];
+  const lc = list[p + 1];
+  const th = list[p + 2];
+  if (l0 === undefined || l0.k !== "labeled" || lc === undefined || lc.k !== "labeled" || th === undefined || th.k !== "throw" || !isIdent(th.arg) || !isRegisterName(th.arg.name)) return null;
+  // The tail: close-if-not-done, then rethrow; nothing else.
+  const g = asTailBreakGuard(lc.body[0] ?? NO_STORE, lc.label);
+  if (g === null || !isIdent(g) || !isRegisterName(g.name)) return null;
+  const equiv = new Set<string>();
+  let ci = 1;
+  for (; ci < lc.body.length - 2; ci++) {
+    const c = asCopy(lc.body[ci]!);
+    if (c === null || !isRegisterName(c.to) || !isRegisterName(c.from)) return null;
+    equiv.add(c.to);
+  }
+  const cl = lc.body[ci];
+  const bk = lc.body[ci + 1];
+  if (cl === undefined || cl.k !== "expr" || cl.expr.k !== "call" || !isIdent(cl.expr.callee) || cl.expr.callee.name !== "__hbc_iterClose" || cl.expr.args.length !== 2 || !isLitText(cl.expr.args[1]!, "true")) return null;
+  if (bk === undefined || bk.k !== "break" || bk.label !== lc.label || ci + 2 !== lc.body.length) return null;
+  // L0's body never completes normally.
+  const last = l0.body[l0.body.length - 1];
+  if (last === undefined || !(last.k === "return" || last.k === "throw" || (last.k === "break" && last.label !== null && last.label !== l0.label))) return null;
+  let seen = 0;
+  let inlined = 0;
+  const hitTops = new Set<number>();
+  let top = -1;
+  const fs = (s: Stmt): Stmt => {
+    if ((s.k === "break" || s.k === "continue") && s.label === l0.label) seen++;
+    if (s.k === "func" || s.k === "classdecl") return s;
+    if (s.k === "try" && s.param !== null) {
+      const hl = s.handler[s.handler.length - 1];
+      if (hl !== undefined && hl.k === "break" && hl.label === l0.label) {
+        inlined++;
+        hitTops.add(top);
+        return { ...s, handler: [...s.handler.slice(0, -1), lc, th] };
+      }
+    }
+    return s;
+  };
+  const body: Stmt[] = [];
+  for (const [i, s] of l0.body.entries()) {
+    top = i;
+    body.push(mapStmts([s], fs)[0]!);
+  }
+  if (inlined === 0 || seen !== inlined) return null;
+  return { list: [...list.slice(0, p), ...body, ...list.slice(p + 3)], hits: [...hitTops].map((i) => p + i) };
+}
+
 /** The abrupt-close handler hermesc puts around a default (§8.9) and around
  *  the rest append (§8.1): `[guard;] __exc = e; [rX = __exc;] Lc: { [rX =
  *  __exc;] if (done) break Lc; [it copies] __hbc_iterClose(it, true); break
@@ -1223,6 +1313,8 @@ function closeHandlerOk(tr: Extract<Stmt, { k: "try" }>, k: string | null, doneO
   let hi = 2;
   let rX = asExcRead(h[hi]);
   if (rX !== null) hi++;
+  const fc = rX !== null ? flagCopy(h[hi], rX, doneOk) : null;
+  if (fc !== null) hi++;
   const lc = h[hi];
   if (lc === undefined || lc.k !== "labeled" || hi + 2 !== h.length) return false;
   const cb = lc.body;
@@ -1233,7 +1325,7 @@ function closeHandlerOk(tr: Extract<Stmt, { k: "try" }>, k: string | null, doneO
     ci = 1;
   }
   const g = asTailBreakGuard(cb[ci] ?? NO_STORE, lc.label);
-  if (g === null || !isIdent(g) || !doneOk.has(g.name)) return false;
+  if (g === null || !isIdent(g) || (fc !== null ? g.name !== fc : !doneOk.has(g.name))) return false;
   ci++;
   const iterEquiv = new Set<string>([rIter]);
   ci = growEquivSet(cb, ci, iterEquiv);
@@ -1254,6 +1346,11 @@ interface TriedResult {
   readonly rIterNew: string;
   readonly u: Expr;
   readonly init: Expr;
+  /** The default's statements write the next-method register: no later
+   *  element or rest step may follow. */
+  readonly writesNextFn: boolean;
+  /** The default reads the undefined-sentinel register `u` (§8.11). */
+  readonly readsU?: string;
   readonly source?: Expr;
   readonly rIter?: string;
   readonly rNextFn?: string;
@@ -1405,14 +1502,21 @@ function parseTriedUnit(lo: Extract<Stmt, { k: "labeled" }>, prev: { readonly rI
   // registers the run never wrote, and targets already committed.
   const defWrites = new Set<string>();
   for (const [r, du] of defUse(defStmts)) if (du.defs.length > 0) defWrites.add(r);
-  if (defWrites.has(rIter) || defWrites.has(rNextFn)) return null; // broken-threading
+  if (defWrites.has(rIter)) return null; // broken-threading
+  // §8.11: hermesc reuses the next-method register as a scratch once no
+  // step is left (`twoDefaults`' last default); the caller refuses a later step.
   const unitOther = new Set<string>(priorWrites);
   for (const [r, du] of defUse([ld])) if (du.defs.length > 0) unitOther.add(r);
   for (const r of headWrites) unitOther.delete(r);
   const seen = new Set<string>();
+  // §8.11: the undefined sentinel may be the call's `this` (`Reflect.apply(f,
+  // u, ..)`); the caller proves it holds `undefined` and restores it.
+  const uName = isIdent(tail.u) ? tail.u.name : null;
+  let readsU = false;
   for (const s of defStmts) {
     for (const [r, du] of defUse([s])) {
-      if (du.reads.length > 0 && !seen.has(r) && unitOther.has(r)) return null; // default-reads-body-state
+      if (du.reads.length > 0 && !seen.has(r) && r === uName) readsU = true;
+      else if (du.reads.length > 0 && !seen.has(r) && unitOther.has(r)) return null; // default-reads-body-state
     }
     for (const [r, du] of defUse([s])) if (du.defs.length > 0) seen.add(r);
   }
@@ -1420,7 +1524,7 @@ function parseTriedUnit(lo: Extract<Stmt, { k: "labeled" }>, prev: { readonly rI
   const loExit = joinFlows([...valExits, st]);
   const doneSet = tagsOf(loExit, "done");
   if (doneSet.size === 0) return null; // broken-threading
-  return { resolvedPrevTarget, rawTarget: rS, doneSet, rIterNew: tail.rIterNew, u: tail.u, init, ...(source !== undefined ? { source, rIter, rNextFn } : {}) };
+  return { resolvedPrevTarget, rawTarget: rS, doneSet, rIterNew: tail.rIterNew, u: tail.u, init, writesNextFn: defWrites.has(rNextFn), ...(readsU ? { readsU: uName! } : {}), ...(source !== undefined ? { source, rIter, rNextFn } : {}) };
 }
 
 function matchArray(rawList: readonly Stmt[], startIndex: number, fnBody: readonly Stmt[], cont: readonly Stmt[]): ArrayPatternSite | null {
@@ -1478,6 +1582,8 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   let pro = parsePrologueBlock(first.body, first.label);
   let proInit: Expr | undefined;
   let proTried = false;
+  let nextFnGone = false;
+  const uReads: string[] = [];
   const elements: ArrayElement[] = [];
   const sentinels: Expr[] = [];
   if (pro === null) {
@@ -1491,6 +1597,8 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
         pro = { source: tpro.source!, rIter: tpro.rIter!, rNextFn: tpro.rNextFn!, rawTarget: tpro.rawTarget, doneSet: tpro.doneSet, rIterNew: tpro.rIterNew, u: tpro.u };
         proInit = tpro.init;
         proTried = true;
+        nextFnGone = tpro.writesNextFn;
+        if (tpro.readsU !== undefined) uReads.push(tpro.readsU);
       }
     }
     if (pro === null) {
@@ -1520,6 +1628,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   for (;;) {
     const s = list[idx];
     if (s === undefined || s.k !== "labeled") break;
+    if (nextFnGone) break; // broken-threading: a later unit after the next method was reused
     let tried: TriedResult | null = null;
     if (!noPcOrTry(s.body)) {
       // §8.9: a default wrapped in its abrupt-close try.
@@ -1528,6 +1637,8 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
       for (const e of elements) if (e.target !== undefined) prior.delete(e.target);
       tried = parseTriedUnit(s, { rIter, rNextFn, prevDone, prevStage: prevStage ?? "" }, prior);
       if (tried === null) break;
+      nextFnGone = tried.writesNextFn;
+      if (tried.readsU !== undefined) uReads.push(tried.readsU);
     }
     let el: ElementResult | null = tried !== null ? tried : parseElementBlock(s.body, s.label, rIter, rNextFn, prevDone, prevStage ?? "");
     if (el === null) {
@@ -1573,7 +1684,8 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   const closeStmt = list[idx];
   if (closeStmt === undefined || closeStmt.k !== "labeled") return null; // close-shape
   const rest = parseRestBlock(closeStmt.body, closeStmt.label, rIter, rNextFn, prevDone, prevStage ?? "");
-  if (rest !== null) return finishRest(list, ext, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted, stages);
+  if (rest !== null && nextFnGone) return null; // broken-threading
+  if (rest !== null) return finishRest(list, ext, rawList, startIndex, idx, fnBody, pro.source, elements, rIter, rNextFn, prevStage, prevInit, sentinels, rest, hoisted, stages, uReads);
   if (hoisted.length > 0) return null; // broken-threading: a constant load the pattern does not own
   const closeParse = parseCloseBlock(closeStmt.body, closeStmt.label, prevDone, prevStage ?? "", rIter);
   if (closeParse === null) return null; // close-shape
@@ -1597,7 +1709,8 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
   for (const reg of [rIter, rNextFn, ...prevDone, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     if (afterLive.has(reg)) return null; // state-escapes
   }
-  const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
+  const restore = withUReads(liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody), uReads, list.slice(startIndex, endIndex));
+  if (restore === null) return null; // default-reads-body-state
   const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterLive, fnBody, rawList);
   if (copies === null) return null; // state-escapes
   if (runWriteEscapes(list.slice(startIndex, endIndex), afterLive, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
@@ -1606,7 +1719,7 @@ function matchArrayView(rawList: readonly Stmt[], startIndex: number, fnBody: re
 
 /** §8.1: completes an array site whose last unit is the rest block at
  *  `list[idx]` (no close block follows: the loop exhausts the iterator). */
-function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly StageCopy[]): ArrayPatternSite | null {
+function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readonly Stmt[], startIndex: number, idx: number, fnBody: readonly Stmt[], source: Expr, elems: readonly ArrayElement[], rIter: string, rNextFn: string, prevStage: string | null, prevInit: Expr | undefined, sentinels: readonly Expr[], rest: RestResult, hoisted: readonly string[], stages0: readonly StageCopy[], uReads: readonly string[] = []): ArrayPatternSite | null {
   if (hoisted.some((h) => h !== rest.oneOutside)) return null; // broken-threading
   if (!isUndefinedSentinel(rest.u, fnBody)) return null; // not-undefined-guard
   const elements = [...elems];
@@ -1636,7 +1749,8 @@ function finishRest(list: readonly Stmt[], ext: readonly Stmt[], rawList: readon
   for (const reg of [rIter, rNextFn, ...rest.scratch, ...nextFnAliases(list.slice(startIndex, endIndex), rNextFn)]) {
     if (afterLive.has(reg)) return null; // state-escapes
   }
-  const restore = liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody);
+  const restore = withUReads(liveSentinels(list.slice(startIndex, endIndex), sentinels, fnBody), uReads, list.slice(startIndex, endIndex));
+  if (restore === null) return null; // default-reads-body-state
   const copies = stageCopies(stages, elements, list.slice(startIndex, endIndex), afterLive, fnBody, rawList);
   if (copies === null) return null; // state-escapes
   if (runWriteEscapes(list.slice(startIndex, endIndex), afterLive, elements, [...restore, ...copies.map((c) => c.reg)])) return null; // state-escapes
@@ -1886,6 +2000,17 @@ export function match(list: readonly Stmt[], ctx: PassContext, cont?: readonly S
     const obj = matchObject(list, i, fnBody);
     if (obj !== null) return { root: list, nodes: [list], data: obj, at: { functionIndex: ctx.functionIndex, offset: i } };
   }
+  // §8.11: a run whose tries share one close tail, matched on the list with
+  // the tail inlined; every inlined handler must be one of the run's.
+  for (let p = 0; p < list.length; p++) {
+    const sh = inlineSharedTail(list, p);
+    if (sh === null) continue;
+    for (let i = 0; i <= p; i++) {
+      const arr = matchArray(sh.list, i, fnBody, tail);
+      if (arr === null || arr.startIndex > p || sh.hits.some((h) => h < arr.startIndex || h >= arr.endIndex)) continue;
+      return { root: list, nodes: [list], data: { ...arr, shared: p }, at: { functionIndex: ctx.functionIndex, offset: i } };
+    }
+  }
   return null;
 }
 
@@ -1900,6 +2025,12 @@ export function buildPattern(site: DestructureSite): Pattern {
 }
 
 export function rewriteList(list: readonly Stmt[], site: DestructureSite): readonly Stmt[] {
+  if (site.kind === "array" && site.shared !== undefined) {
+    const sh = inlineSharedTail(list, site.shared);
+    if (sh === null) throw new Error("destructure: shared close tail vanished between match and rewrite");
+    const { shared: _, ...inner } = site;
+    return rewriteList(sh.list, inner);
+  }
   const pattern = buildPattern(site);
   const stmt: Stmt = { k: "expr", expr: { k: "destructure", pattern, source: site.source } };
   const restores: Stmt[] = (site.kind === "array" ? site.restore : []).map((name) => ({ k: "expr", expr: { k: "assign", target: { k: "ident", name }, value: { k: "lit", text: "undefined" } } }) as Stmt);

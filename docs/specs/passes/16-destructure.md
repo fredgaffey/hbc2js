@@ -876,7 +876,8 @@ The checker expands each default with the handler effects (guard throw,
 `__exc` store, `__hbc_iterClose(_, true)`, rethrow), one per non-loop
 try of the run, re-derived from the run. Refused, unchanged: two or more
 defaults sharing one handler (hermesc merges them into one close block at
-the function's tail: `twoDefaults`), a default plus rest (same merge),
+the function's tail: `twoDefaults`), a default plus rest (same merge;
+both specced in §8.11),
 nested compound elements and top-level sites. Fixture
 `720-destructure-default-abrupt-close`; T2 in
 `tests/gate/decompile/destr-1213-default-abrupt-close.test.ts`.
@@ -916,6 +917,135 @@ counting 840. HBC 98+ output is unchanged.
 Fixture `840-destructure-default-throw-open`; T2 (decompiled under Node
 and the VM vs the VM run of the same version's bytecode) in
 `tests/gate/decompile/destr2-1213-default-throw-open.test.ts`.
+
+## 8.11 Defaults sharing one close block (destrspec-1213; landed destrmerge-1213)
+
+**Problem.** §8.9 refuses an array pattern whose abrupt-close tries share
+one handler: two or more defaults (`[a = f(), b = g()] = x`, also with a
+plain element between them or a later default reading an earlier target),
+or a default plus a rest element (`[a = f(), ...r] = x`). At HBC 98+ every
+such default still gets its own try, but hermesc emits ONE close block for
+the whole pattern. This is the next-largest refused group after §8.9.
+
+**Bytecode (v98 and v99 identical, from `twoDefaults` in fixture 720 and
+fixtures 841-843).** Try `k` covers default `k`'s evaluation (or, for rest,
+only the `PutByVal` append, as in §8.1). Every handler is `Catch rE` plus at
+most one `Mov rF, rDk`, then it enters the shared tail, which is emitted
+after the pattern's whole continuation (after the function's `Ret`, or at the
+end of an enclosing try body: 843 `guarded`):
+
+    Lh0: Catch rE ; Mov rF, rD0        <- one handler falls through
+    Lt:  JmpTrue Lx, rF
+         [Mov rI, rIt]                 <- iterator copy, sometimes (841 `three`)
+         IteratorClose rI, 1
+    Lx:  Throw rE
+    Lhk: Catch rE ; [Mov rF, rDk] ; Jmp Lt   <- every other handler
+
+`rE` and `rF` are one register for all handlers. The `Mov` is left out when
+`rF` already holds element `k`'s done flag at every pc of try `k` (the
+`twoDefaults` second default and the rest append, where `rF` holds the `===
+undefined` result of the step it guards). Which handler falls through
+depends on layout (the first in 720 and 842 `head`, the last in 841
+`three`). Do not key on it.
+
+**Structured form (what the matcher sees).** The pattern and its
+continuation sit in an outer label `L0: { ... }`. Each try is the §8.9 one,
+but its catch is `__exc = e; rE = __exc; [rF = rDk;] break L0;`. The rest
+append's try (inside the §8.1 loop) has the same catch. After `L0` comes the
+tail: `Lc: { if (rF) break Lc; [rI = it;] __hbc_iterClose(rI, true); break
+Lc; } throw rE;`.
+
+**Matcher.** Match the run as in §8.1/§8.9 up to each try. Then:
+
+1. Collect the run's catches. Every one must be `__exc = e; rE = __exc;`
+   plus at most one register copy `rF = rX`, ending `break L0`, with the
+   same `rE`, `rF` and `L0` across all of them.
+2. Find `L0`'s tail: the statements directly after the labelled block
+   `L0` in its parent list. They must be exactly the close block above,
+   testing `rF` and closing the threaded iterator (or a copy written in the
+   tail from it), then `throw rE`.
+3. Pair each try with its element by position. Try `k` is the try the
+   matcher reached while consuming element `k`. Never pair by handler
+   order or by the label of the `break`.
+4. Done flag per handler (the soundness core). At each statement of try
+   `k`, and on entry to its catch, the flag the tail tests must be the
+   flag of element `k`'s own step: `rF` itself (no copy), or `rDk` (copy
+   `rF = rDk`). Prove it with the §8.9 `walkFlow` path walk, not by
+   register names. For the rest append, the flag is the loop step's
+   `=== undefined` result (§8.1 R4).
+5. Rewrite: the recovered pattern replaces the run inside `L0`. Delete the
+   catches' `break L0`. Delete `L0`'s tail and unwrap `L0` only when no
+   other `break L0` remains and the tail is unreachable without one. The
+   continuation that ended in `L0` stays in place.
+
+**Checker obligations (re-derived from the run).** (a) Expand each default
+`k` with its own handler: guard throw if the pc guard is still printed, then
+`__exc` store, then `if (!doneK) __hbc_iterClose(it, true)`, then rethrow
+`rE`. `doneK` is element `k`'s flag, so a throw in default 2 after the
+iterator finished at element 2 does not close it. (b) The rest append gets
+the §8.1 expansion. (c) Each expanded close must be the one the shared tail
+performs on that path. Concretely: on the edge from catch `k` into the tail,
+the value of `rF` is `doneK`, and the tail's close argument is the threaded
+iterator. (d) `L0`'s body never completes normally (it ends in
+`return`/`throw`, or a `break` to a label outside `L0`). Otherwise the
+normal path would fall into the tail, close and rethrow, and the rewrite
+would drop that. (e) No statement outside the run's catches breaks `L0`.
+(f) `rE`/`rF` are not read after the tail other than by the `throw` (they
+are scratch). Acceptance test A2 checks the attribution by behaviour: every
+`d(tag)` default is made to throw in turn against iterables done after 0-4
+steps, and the decompiled program must print the same `next`/`return`
+trace as the source.
+
+**Refusals (stay raw).** Any catch that does more than the shape in step
+1, or a tail that does more than close and rethrow. A tail shared with a
+try that is not one of the run's elements (a user `try` around the pattern
+whose catch also `break`s `L0`). Two patterns whose catches break the same
+`L0`; until a fixture shows this, refuse instead of splitting. Nested
+compound elements and top-level sites, as in §8.9. All of v84-v96: no tries,
+and §8.10 applies. A pc-tracked try that is not entry store `k` plus a
+`[k, k]` guard (§8.9). Parameter patterns go through `default-params` first;
+if that rung leaves the prologue shape (§8 Q2), they are in scope only as
+the ordinary `] = a1` assignment.
+
+**As landed (destrmerge-1213).** The matcher does not special-case the
+shared form. `inlineSharedTail` rewrites it into the §8.9 form first:
+when `L0`'s body ends in `return`/`throw`/a break out of `L0` (d) and
+every reference to `L0` is the last statement of a catch (e), the tail
+runs only after those breaks, so inlining `Lc` + `throw rE` at each of
+them, unwrapping `L0` and dropping the tail is an exact rewrite. The
+ordinary matcher then runs on that list; the shared match is accepted
+only if every inlined catch lies inside the matched run (a user catch
+breaking `L0` refuses). The §8.9 handler (and the §8.1 rest handler)
+accept one flag copy `rF = rDk` before the close test, where `rDk` is
+proved by `walkFlow` to hold element `k`'s done flag at every statement of
+try `k` (c). The checker re-derives the inlining with its own code (tail
+shape, d, e), then runs the usual rescan, effect diff and liveness checks
+on the inlined list; the deleted `L0`/`Lc` labels must not be referenced
+in the output. Two relaxations the fixtures needed: a last default may
+reuse the next-method register as scratch (`twoDefaults`; any later step
+or rest then refuses), and a default may read the undefined sentinel as a
+call's `this` (`Reflect.apply(f, u, ..)`) when every write of `u` in the
+run is `u = undefined`; the writer then restores `u = undefined` before
+the pattern. Still raw (A1b, `todo`): patterns inside a user `try`
+(pc-tracked: 841 `throwsFirst`/`throwsSecond`, 842 `throwing`, 843
+`guarded`, the §8.9 pc rule) and 843 `captured`, whose staged head copies
+into a captured slot (`rS' = rS; _eN_k = rS'`), a §8.9 head shape not yet
+accepted. Leftover `= __hbc_iterBegin(` over the construct fixtures:
+41 -> 29 at v98 and at v99 (18 -> 16 fixtures), measured 2026-12-13 over every construct fixture.
+
+**Fixtures and tests.** `841-destructure-defaults-shared-close` (two
+defaults, a gap, three elements, a default reading earlier targets, a throw
+in the first or second default), `842-destructure-default-rest-shared-close`
+(default plus rest, at the head and after an element, two defaults plus
+rest), `843-destructure-shared-close-declarations` (`let`/`const`
+declarations, a parameter pattern, a captured target, a pattern inside a
+user `try`/`finally`). Their throwing defaults run only where the close is
+unobservable, so one `expected.txt` holds for every version. Tests are in
+`tests/gate/decompile/destrspec-1213-shared-close.test.ts`. A1 checks that
+every listed function is recovered at v98/v99 (A1b, `todo`, the
+pc-tracked and captured-head ones). A2 is the throw-attribution differential above. A3 checks
+that v84-v96 keep every call default raw (§8.10). A2 and A3 pass today on
+the raw output and must keep passing.
 
 ## 8. Open questions
 

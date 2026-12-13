@@ -380,9 +380,9 @@ for (const version of ["v84", "v94", "v96"]) {
   });
 }
 for (const version of ["v98", "v99"]) {
-  test(`destructure: 39-destructuring-params (${version}) — sumPair's try-wrapped default stays refused`, () => {
+  test(`destructure: 39-destructuring-params (${version}) — sumPair's shared-close defaults are recovered (spec 16 section 8.11)`, () => {
     const code = decompileFixture("39-destructuring-params", version);
-    assert.match(code, /= __hbc_iterBegin\(/);
+    assert.doesNotMatch(code, /= __hbc_iterBegin\(/);
   });
 }
 
