@@ -207,6 +207,21 @@ everything else is absent. `equiv --boot` and `exportBootProof` derive it
 from side A / the original and use it on both sides; `bootTrace` without
 `natives` keeps the open host.
 
+**Where the host's facts live (boot-host refactor, landing plan BH0-BH1).**
+The data and rules behind that derivation sit in `src/harness/boot-host/`:
+`facts.ts` (the closed, JSON-serialisable `HostFact` union: `module`, `absent`,
+`constants`, `sync`, `promise`, `global`, `installer`), `catalog.ts` (`KNOWN`
+facts every stub device has, and the ordered evidence `RULES`, each with
+mandatory examples the catalog test runs in Node), `evidence.ts` (the bundle
+scanners) and `fold.ts`. `deriveNativeManifest` is now the fold: KNOWN
+modules, then rule modules in rule order (first wins, absences filtered), then
+the override's present modules, then rule constants under the keys the
+override set; constants start from the KNOWN `constants` facts. A rule that
+throws, or yields a fact that does not survive JSON, raises `HostRuleError`
+instead of reading as "no evidence". `tests/gate/harness/stub-host-sentinel.test.ts`
+pins the derived manifest for 148 frozen inputs and the prelude bytes for 35
+option combinations; each refactor step must keep both identical.
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no
