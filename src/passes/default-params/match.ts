@@ -347,8 +347,11 @@ export function classifyFunc(F: FuncLike): ClassifyResult {
   // global. A name declared by the body's own top-level `decl`s (an
   // environment slot `_e<env>_<slot>` excepted: that binding is shared with
   // closures and must stay the body's) counts as a temporary like a register.
+  // `var` too: at HBC 84 the finaliser prints the register prologue as `var`
+  // (spec 05 section 3, tdzlet-1213), and a body `var` is just as invisible
+  // from a non-simple parameter list's scope (fixture 494 v84).
   const bodyLocals = new Set<string>();
-  for (const st of B) if (st.k === "decl" && st.kind === "let") for (const nm of st.names) if (!/^_e\d+_\d+$/.test(nm)) bodyLocals.add(nm);
+  for (const st of B) if (st.k === "decl" && (st.kind === "let" || st.kind === "var")) for (const nm of st.names) if (!/^_e\d+_\d+$/.test(nm)) bodyLocals.add(nm);
 
   for (let i = 0; i < B.length; i++) {
     const s = B[i]!;

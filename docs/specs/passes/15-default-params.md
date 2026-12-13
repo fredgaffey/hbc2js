@@ -212,6 +212,13 @@ Per-guard preconditions, all recomputed in `check`:
    the *enclosing* scope (env slots `_eD_S`, helpers, globals). A read of any
    other body register → refuse (`default-reads-body-state`). This is the
    precondition that makes "move it into the parameter list" sound.
+   A multi-statement default becomes an IIFE whose own `let` declares every
+   temporary it writes: a register, or any name the body's own top-level
+   `decl` declares (`let` or `var`; an environment slot `_eD_S` excepted),
+   since a body binding is invisible from a non-simple parameter list's scope.
+   `var` matters at HBC 84, where the finaliser prints the register prologue
+   as `var` (spec 05 section 3); missing it let fixture 494's default assign
+   implicit globals (land3-1213 gate).
 4. The `else` branch contains no `break`/`continue`/`return`/`throw`/`try`
    and no `func` whose body reads a body-local register; otherwise refuse
    (`non-expression-default`). It *may* be impure — `withSideEffectDefault`'s
