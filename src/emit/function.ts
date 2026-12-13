@@ -702,7 +702,14 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     // labeled header wrapper.
     let body: Stmt[] = [];
     const exit: IrStmt[] = [];
+    // for-in header prefix (spec 21 §4.1 P3): phi `Mov`s ahead of
+    // `GetNextPName` run before every key fetch, so they print first in the
+    // body and once more on the exhaustion path, right after the loop.
+    const headLen = structured.graph.blocks[form.cond]?.block?.instructions.length ?? 0;
+    const prefix = form.kind === "for-in" && headLen > 2 ? lowerBlock(form.cond, { to: headLen - 2 }) : [];
+    if (prefix.length > 0 && wrapperLabel !== null) return false; // no exhaustion-only spot to re-run it
     if (wrapperLabel === null) {
+      body.push(...prefix);
       lowerTree(form.negate ? guard.else : guard.then, body);
       exit.push(form.negate ? guard.then : guard.else, ...items.slice(2));
     } else {
@@ -714,6 +721,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     const decl = bindingDecl(form.binding);
     const stmt = { k: form.kind, label: labelOf(node.label), decl, left: id(reg(form.binding)), right: id(reg(form.source)), body } as Stmt;
     out.push(withOrigin(stmt, terminatorOrigin(form.cond, isConditionalJump)));
+    if (wrapperLabel === null) out.push(...prefix);
     lowerItems(exit, out);
     return true;
   };
