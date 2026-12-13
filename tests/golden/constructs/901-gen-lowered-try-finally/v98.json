@@ -1,0 +1,839 @@
+{
+  "bigInts": [],
+  "counts": {
+    "cjsModules": 0,
+    "functionSources": 2,
+    "regExps": 0
+  },
+  "diagnostics": [],
+  "functions": [
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": null,
+        "sourceLocations": 0,
+        "textifiedCallees": null
+      },
+      "exceptionHandlers": [],
+      "header": {
+        "bytecodeSizeInBytes": 705,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": false,
+          "kind": "Normal",
+          "kindKnown": true,
+          "overflowed": true,
+          "prohibitInvoke": "none",
+          "raw": 18,
+          "strictMode": false
+        },
+        "frameSize": 18,
+        "fromLargeHeader": true,
+        "functionNameStringId": 11,
+        "index": 0,
+        "infoOffset": 3288,
+        "loopDepth": 0,
+        "nonPtrRegCount": 1,
+        "numberRegCount": 0,
+        "offset": 804,
+        "paramCount": 1,
+        "privateNameCacheSize": 0,
+        "readCacheSize": 3,
+        "writeCacheSize": 3
+      },
+      "name": "global"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": null,
+      "exceptionHandlers": [],
+      "header": {
+        "bytecodeSizeInBytes": 31,
+        "flags": {
+          "hasDebugInfo": false,
+          "hasExceptionHandler": false,
+          "kind": "Generator",
+          "kindKnown": true,
+          "overflowed": false,
+          "prohibitInvoke": "construct",
+          "raw": 65,
+          "strictMode": false
+        },
+        "frameSize": 3,
+        "fromLargeHeader": false,
+        "functionNameStringId": 35,
+        "index": 1,
+        "loopDepth": 0,
+        "nonPtrRegCount": 0,
+        "numberRegCount": 1,
+        "offset": 1509,
+        "paramCount": 2,
+        "privateNameCacheSize": 0,
+        "readCacheSize": 0,
+        "writeCacheSize": 0
+      },
+      "name": "g"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": null,
+      "exceptionHandlers": [],
+      "header": {
+        "bytecodeSizeInBytes": 24,
+        "flags": {
+          "hasDebugInfo": false,
+          "hasExceptionHandler": false,
+          "kind": "Generator",
+          "kindKnown": true,
+          "overflowed": false,
+          "prohibitInvoke": "construct",
+          "raw": 65,
+          "strictMode": false
+        },
+        "frameSize": 2,
+        "fromLargeHeader": false,
+        "functionNameStringId": 37,
+        "index": 2,
+        "loopDepth": 0,
+        "nonPtrRegCount": 0,
+        "numberRegCount": 1,
+        "offset": 1540,
+        "paramCount": 1,
+        "privateNameCacheSize": 0,
+        "readCacheSize": 0,
+        "writeCacheSize": 0
+      },
+      "name": "override"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": null,
+        "sourceLocations": 132,
+        "textifiedCallees": null
+      },
+      "exceptionHandlers": [
+        {
+          "end": 112,
+          "start": 67,
+          "target": 112
+        }
+      ],
+      "header": {
+        "bytecodeSizeInBytes": 208,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": true,
+          "kind": "Normal",
+          "kindKnown": true,
+          "overflowed": true,
+          "prohibitInvoke": "none",
+          "raw": 26,
+          "strictMode": false
+        },
+        "frameSize": 30,
+        "fromLargeHeader": true,
+        "functionNameStringId": 42,
+        "index": 3,
+        "infoOffset": 3332,
+        "loopDepth": 1,
+        "nonPtrRegCount": 0,
+        "numberRegCount": 0,
+        "offset": 1564,
+        "paramCount": 4,
+        "privateNameCacheSize": 0,
+        "readCacheSize": 7,
+        "writeCacheSize": 0
+      },
+      "name": "run"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": null,
+        "sourceLocations": 234,
+        "textifiedCallees": null
+      },
+      "exceptionHandlers": [
+        {
+          "end": 134,
+          "start": 90,
+          "target": 1081
+        },
+        {
+          "end": 157,
+          "start": 150,
+          "target": 1081
+        },
+        {
+          "end": 193,
+          "start": 169,
+          "target": 1081
+        },
+        {
+          "end": 216,
+          "start": 209,
+          "target": 1081
+        },
+        {
+          "end": 252,
+          "start": 228,
+          "target": 1081
+        },
+        {
+          "end": 275,
+          "start": 268,
+          "target": 1081
+        },
+        {
+          "end": 369,
+          "start": 287,
+          "target": 1081
+        },
+        {
+          "end": 431,
+          "start": 377,
+          "target": 1081
+        },
+        {
+          "end": 494,
+          "start": 439,
+          "target": 1081
+        },
+        {
+          "end": 563,
+          "start": 502,
+          "target": 1081
+        },
+        {
+          "end": 616,
+          "start": 571,
+          "target": 1081
+        },
+        {
+          "end": 657,
+          "start": 624,
+          "target": 1081
+        },
+        {
+          "end": 689,
+          "start": 665,
+          "target": 1081
+        },
+        {
+          "end": 712,
+          "start": 705,
+          "target": 1081
+        },
+        {
+          "end": 791,
+          "start": 724,
+          "target": 1081
+        },
+        {
+          "end": 832,
+          "start": 799,
+          "target": 1081
+        },
+        {
+          "end": 870,
+          "start": 840,
+          "target": 1081
+        },
+        {
+          "end": 935,
+          "start": 882,
+          "target": 1081
+        },
+        {
+          "end": 994,
+          "start": 943,
+          "target": 1081
+        },
+        {
+          "end": 1009,
+          "start": 1002,
+          "target": 1081
+        },
+        {
+          "end": 1045,
+          "start": 1021,
+          "target": 1081
+        },
+        {
+          "end": 1060,
+          "start": 1053,
+          "target": 1081
+        },
+        {
+          "end": 1081,
+          "start": 1072,
+          "target": 1081
+        }
+      ],
+      "header": {
+        "bytecodeSizeInBytes": 1190,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": true,
+          "kind": "Normal",
+          "kindKnown": true,
+          "overflowed": true,
+          "prohibitInvoke": "none",
+          "raw": 26,
+          "strictMode": false
+        },
+        "frameSize": 35,
+        "fromLargeHeader": true,
+        "functionNameStringId": 35,
+        "index": 4,
+        "infoOffset": 3392,
+        "loopDepth": 1,
+        "nonPtrRegCount": 0,
+        "numberRegCount": 0,
+        "offset": 1772,
+        "paramCount": 2,
+        "privateNameCacheSize": 0,
+        "readCacheSize": 1,
+        "writeCacheSize": 0
+      },
+      "name": "g"
+    },
+    {
+      "bodyShared": false,
+      "debugOffsets": {
+        "lexicalData": null,
+        "scopeDescData": null,
+        "sourceLocations": 437,
+        "textifiedCallees": null
+      },
+      "exceptionHandlers": [
+        {
+          "end": 82,
+          "start": 44,
+          "target": 196
+        },
+        {
+          "end": 101,
+          "start": 90,
+          "target": 196
+        },
+        {
+          "end": 129,
+          "start": 109,
+          "target": 196
+        },
+        {
+          "end": 160,
+          "start": 137,
+          "target": 196
+        },
+        {
+          "end": 175,
+          "start": 168,
+          "target": 196
+        },
+        {
+          "end": 196,
+          "start": 187,
+          "target": 196
+        }
+      ],
+      "header": {
+        "bytecodeSizeInBytes": 272,
+        "flags": {
+          "hasDebugInfo": true,
+          "hasExceptionHandler": true,
+          "kind": "Normal",
+          "kindKnown": true,
+          "overflowed": true,
+          "prohibitInvoke": "none",
+          "raw": 26,
+          "strictMode": false
+        },
+        "frameSize": 19,
+        "fromLargeHeader": true,
+        "functionNameStringId": 37,
+        "index": 5,
+        "infoOffset": 3716,
+        "loopDepth": 1,
+        "nonPtrRegCount": 0,
+        "numberRegCount": 0,
+        "offset": 3016,
+        "paramCount": 1,
+        "privateNameCacheSize": 0,
+        "readCacheSize": 0,
+        "writeCacheSize": 0
+      },
+      "name": "override"
+    }
+  ],
+  "header": {
+    "bigIntCount": 0,
+    "bigIntStorageSize": 0,
+    "cjsModuleCount": 0,
+    "debugInfoOffset": 3836,
+    "fileLength": 4370,
+    "functionCount": 6,
+    "functionSourceCount": 2,
+    "globalCodeIndex": 0,
+    "identifierCount": 12,
+    "literalValueBufferSize": 66,
+    "magic": "2240826417119764422",
+    "numStringSwitchImms": 0,
+    "objKeyBufferSize": 5,
+    "objShapeTableCount": 1,
+    "objValueBufferSize": 0,
+    "options": {
+      "cjsModulesStaticallyResolved": false,
+      "hasAsync": false,
+      "raw": 0,
+      "staticBuiltins": false
+    },
+    "overflowStringCount": 0,
+    "regExpCount": 0,
+    "regExpStorageSize": 0,
+    "segmentID": 0,
+    "sourceHash": "9743145c3cdb3fe24ffab9bdb63e535fcf91ada1",
+    "stringCount": 44,
+    "stringKindCount": 2,
+    "stringStorageSize": 269,
+    "version": 98
+  },
+  "layout": {
+    "layoutClass": "E",
+    "opcodeTable": "hbc98-late",
+    "probe": {
+      "chosen": "E/hbc98-late",
+      "decidedBy": [
+        "D1",
+        "P3"
+      ],
+      "exhaustive": true,
+      "forced": false
+    },
+    "version": 98
+  },
+  "sections": [
+    {
+      "name": "header",
+      "offset": 0,
+      "size": 128
+    },
+    {
+      "name": "functionHeaders",
+      "offset": 128,
+      "size": 72
+    },
+    {
+      "name": "stringKinds",
+      "offset": 200,
+      "size": 8
+    },
+    {
+      "name": "identifierHashes",
+      "offset": 208,
+      "size": 48
+    },
+    {
+      "name": "smallStringTable",
+      "offset": 256,
+      "size": 176
+    },
+    {
+      "name": "overflowStringTable",
+      "offset": 432,
+      "size": 0
+    },
+    {
+      "name": "stringStorage",
+      "offset": 432,
+      "size": 269
+    },
+    {
+      "name": "literalValueBuffer",
+      "offset": 704,
+      "size": 66
+    },
+    {
+      "name": "objKeyBuffer",
+      "offset": 772,
+      "size": 5
+    },
+    {
+      "name": "objShapeTable",
+      "offset": 780,
+      "size": 8
+    },
+    {
+      "name": "bigIntTable",
+      "offset": 788,
+      "size": 0
+    },
+    {
+      "name": "bigIntStorage",
+      "offset": 788,
+      "size": 0
+    },
+    {
+      "name": "regExpTable",
+      "offset": 788,
+      "size": 0
+    },
+    {
+      "name": "regExpStorage",
+      "offset": 788,
+      "size": 0
+    },
+    {
+      "name": "cjsModuleTable",
+      "offset": 788,
+      "size": 0
+    },
+    {
+      "name": "functionSourceTable",
+      "offset": 788,
+      "size": 16
+    },
+    {
+      "name": "functionBodies",
+      "offset": 804,
+      "size": 3032
+    },
+    {
+      "name": "functionInfo",
+      "offset": 804,
+      "size": 3032
+    },
+    {
+      "name": "debugInfo",
+      "offset": 3836,
+      "size": 514
+    },
+    {
+      "name": "footer",
+      "offset": 4350,
+      "size": 20
+    }
+  ],
+  "shapes": [
+    {
+      "index": 0,
+      "keyBufferOffset": 0,
+      "numProps": 2
+    }
+  ],
+  "strings": [
+    {
+      "id": 0,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 0,
+      "text": ""
+    },
+    {
+      "id": 1,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 12,
+      "text": "inner catch "
+    },
+    {
+      "id": 2,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": " "
+    },
+    {
+      "id": 3,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "!"
+    },
+    {
+      "id": 4,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": ","
+    },
+    {
+      "id": 5,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "="
+    },
+    {
+      "id": 6,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 61,
+      "text": "Generator functions may not be called on executing generators"
+    },
+    {
+      "id": 7,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "R"
+    },
+    {
+      "id": 8,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "X"
+    },
+    {
+      "id": 9,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "Y"
+    },
+    {
+      "id": 10,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 12,
+      "text": "from finally"
+    },
+    {
+      "id": 11,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 6,
+      "text": "global"
+    },
+    {
+      "id": 12,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 7,
+      "text": "throw@3"
+    },
+    {
+      "id": 13,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 13,
+      "text": "inner finally"
+    },
+    {
+      "id": 14,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 13,
+      "text": "override-next"
+    },
+    {
+      "id": 15,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 4,
+      "text": "next"
+    },
+    {
+      "id": 16,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 12,
+      "text": "next-through"
+    },
+    {
+      "id": 17,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 2,
+      "text": "o1"
+    },
+    {
+      "id": 18,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 13,
+      "text": "outer finally"
+    },
+    {
+      "id": 19,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 15,
+      "text": "override-return"
+    },
+    {
+      "id": 20,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 6,
+      "text": "return"
+    },
+    {
+      "id": 21,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 8,
+      "text": "return@1"
+    },
+    {
+      "id": 22,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 14,
+      "text": "override-throw"
+    },
+    {
+      "id": 23,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 5,
+      "text": "throw"
+    },
+    {
+      "id": 24,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 7,
+      "text": "throw@2"
+    },
+    {
+      "id": 25,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 8,
+      "text": "return@2"
+    },
+    {
+      "id": 26,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 8,
+      "text": "return@3"
+    },
+    {
+      "id": 27,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 8,
+      "text": "return@5"
+    },
+    {
+      "id": 28,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 2,
+      "text": "t0"
+    },
+    {
+      "id": 29,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 7,
+      "text": "throw@4"
+    },
+    {
+      "id": 30,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 7,
+      "text": "throw@5"
+    },
+    {
+      "id": 31,
+      "isUTF16": false,
+      "kind": "String",
+      "length": 1,
+      "text": "|"
+    },
+    {
+      "id": 32,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 4,
+      "text": "join"
+    },
+    {
+      "id": 33,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 9,
+      "text": "stringify"
+    },
+    {
+      "id": 34,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 6,
+      "text": "String"
+    },
+    {
+      "id": 35,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 1,
+      "text": "g"
+    },
+    {
+      "id": 36,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 6,
+      "text": "length"
+    },
+    {
+      "id": 37,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 8,
+      "text": "override"
+    },
+    {
+      "id": 38,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 5,
+      "text": "print"
+    },
+    {
+      "id": 39,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 4,
+      "text": "JSON"
+    },
+    {
+      "id": 40,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 4,
+      "text": "done"
+    },
+    {
+      "id": 41,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 4,
+      "text": "push"
+    },
+    {
+      "id": 42,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 3,
+      "text": "run"
+    },
+    {
+      "id": 43,
+      "isUTF16": false,
+      "kind": "Identifier",
+      "length": 5,
+      "text": "value"
+    }
+  ]
+}
