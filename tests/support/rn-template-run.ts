@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "./paths.ts";
+import { cpuMs } from "./tiers.ts";
 import { decompile, decompileTree } from "../../src/decompile.ts";
 import { resetWorkCounters, snapshotWorkCounters } from "../../src/util/work-counters.ts";
 import type { RunCounts } from "./work-baseline.ts";
@@ -17,18 +18,23 @@ export interface RnTemplateRun {
   /** Emitted JS of the full pipeline. */
   readonly code: string;
   readonly counts: RunCounts;
+  /** CPU ms of the full-pipeline `decompile` (counters on; not the decompileTree). */
+  readonly cpuMs: number;
 }
 
 const bytesOf = (): Uint8Array => new Uint8Array(readFileSync(join(repoRoot(), RN_TEMPLATE_FIXTURE)));
 const OPTS = { passes: {}, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true } as const;
 
 /** One uncached full-pipeline (stage A + B) decompile, counters bracketed. */
-export function countedRun(): { readonly code: string; readonly counts: RunCounts } {
+export function countedRun(): { readonly code: string; readonly counts: RunCounts; readonly cpuMs: number } {
   const bytes = bytesOf();
   resetWorkCounters();
-  const { code } = decompile(bytes, OPTS);
+  let code = "";
+  const ms = cpuMs(() => {
+    code = decompile(bytes, OPTS).code;
+  });
   const { byPass, ...counters } = snapshotWorkCounters();
-  return { code, counts: { counters, byPass } };
+  return { code, counts: { counters, byPass }, cpuMs: ms };
 }
 
 let cached: RnTemplateRun | undefined;

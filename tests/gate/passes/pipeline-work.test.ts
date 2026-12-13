@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
+import { timeScale, loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
 import { rnTemplateRun, countedRun, RN_TEMPLATE_FIXTURE, RN_TEMPLATE_OPTIONS } from "../../support/rn-template-run.ts";
 import { compareToBaseline, planRepin, flatten, TOLERANCE } from "../../support/work-baseline.ts";
 import type { RunCounts, WorkBaseline } from "../../support/work-baseline.ts";
@@ -26,8 +27,9 @@ const treeHashOf = (text: string): string => createHash("sha256").update(text).d
 const EXPECTED_ABSENT_ON_HBC94: ReadonlySet<string> = new Set(["fcall-diamond", "class-recover", "super-call", "ctor-this", "inline-new", "private-fields"]);
 const REGEN = process.env["HBC2JS_UPDATE_WORK_BASELINE"] === "1";
 
-test("T1: the counters exist and count the rn-template run", () => {
-  const { code, counts } = rnTemplateRun();
+test("T1: the counters exist and count the rn-template run", (t) => {
+  // The first (pinned) run is also P-1's first timed `on` sample, so it takes the perf lock.
+  const { code, counts } = withPerfLock(() => rnTemplateRun(), t);
   const c = counts.counters;
   for (const [k, v] of Object.entries(c)) assert.ok(Number.isInteger(v) && v >= 0, `${k} = ${v}`);
   assert.ok(c["bSiteRounds"]! > 0);
@@ -45,10 +47,13 @@ test("T1: the counters exist and count the rn-template run", () => {
   assert.ok(counts.byPass["expr-rebuild"]!.matches > 0);
 });
 
-test("T2: a fresh run gives the same counters as the pinned first run", () => {
+let secondOnMs: number | undefined;
+test("T2: a fresh run gives the same counters as the pinned first run", (t) => {
   // Compared with run 1 (the one T3 pins), not run 2 vs 3: a lazy init or a shared
   // memo hit that only the first decompile in the process pays for shows up here.
-  assert.deepEqual(countedRun().counts, rnTemplateRun().counts);
+  const fresh = withPerfLock(() => countedRun(), t);
+  secondOnMs = fresh.cpuMs;
+  assert.deepEqual(fresh.counts, rnTemplateRun().counts);
 });
 
 test("T3: counted work is within tolerance of the pinned baseline (one-way ratchet)", (t) => {
@@ -136,6 +141,27 @@ test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts
   // Moved here from pipeline-speed.test.ts (same run as the counted gate). The
   // pin-move history lives with it.
   assert.equal(treeHashOf(rnTemplateRun().text), "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b");
+});
+
+// P-1: the absolute CPU budget (moved from pipeline-speed.test.ts so it shares the
+// decompiles above: the pinned run and T2's run are its two `on` samples; only the two
+// passes-off samples are extra, ~1.3 s). The passes-on/off ratio is printed, never asserted:
+// the superlinear-term claim is the counted gate above, which is load-immune. History of the
+// ratio flakes is in docs/PERF-TESTS.md.
+test("P-1: passes-on rn-template decompile finishes within an absolute CPU budget (ratio printed, counted gate above)", { skip: tooBusyForTiming() }, (t) => {
+  const bytes = new Uint8Array(readFileSync(join(repoRoot(), RN_TEMPLATE_FIXTURE)));
+  const off = withPerfLock(() => {
+    const time = (): number =>
+      cpuMs(() => {
+        const r = decompile(bytes, { passes: { none: true }, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
+        assert.equal(r.module.functions.length, 4199);
+      });
+    return Math.min(time(), time());
+  }, t);
+  const on = Math.min(rnTemplateRun().cpuMs, secondOnMs ?? Infinity);
+  t.diagnostic(`passes-on/passes-off CPU ratio ${(on / off).toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms, ${loadTag()}); informational`);
+  const absolute = 30_000 * timeScale();
+  assert.ok(on < absolute, `passes-on decompile took ${on.toFixed(0)} CPU ms (budget ${absolute} ms, ${loadTag()})`);
 });
 
 // T5: the regen writer's policy.

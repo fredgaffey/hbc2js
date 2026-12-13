@@ -9,11 +9,7 @@
 // checkers' `JSON.stringify` of every prefix statement per check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { repoRoot } from "../../support/paths.ts";
-import { timeScale, loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
-import { decompile } from "../../../src/decompile.ts";
+import { timeScale, loadTag, withPerfLock, cpuMs } from "../../support/tiers.ts";
 import type { Stmt } from "../../../src/emit/ast.ts";
 import { resetWorkCounters, snapshotWorkCounters } from "../../../src/util/work-counters.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
@@ -162,35 +158,8 @@ test("expr-rebuild on a module-root-shaped list of 5,000 fold candidates finishe
   assert.ok(on < budget, `expr-rebuild on 5,000 fold candidates took ${on.toFixed(0)} CPU ms (budget ${budget} ms, ${loadTag()})`);
 });
 
-// ---------------------------------------------------------------------------
-// The pipeline ratio on the committed bundle.
-// ---------------------------------------------------------------------------
-
-// Tier-gated and locked (docs/PERF-TESTS.md "in-run vs ambient contention"):
-// the absolute CPU budget stays timed; the 12x ratio was replaced by the counted
-// gate (pipeline-work.test.ts) and is now only printed. History of the ratio
-// flakes is in PERF-TESTS.md.
-test("P-1: passes-on rn-template decompile finishes within an absolute CPU budget (ratio printed, counted gate in pipeline-work.test.ts)", { skip: tooBusyForTiming() }, (t) => {
-  const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
-  const time = (passesOn: boolean): number =>
-    cpuMs(() => {
-      const r = decompile(bytes, { passes: passesOn ? {} : { none: true }, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
-      assert.equal(r.module.functions.length, 4199);
-    });
-  // off, on, off, on under the lock; min-of-2 on each arm. The ratio is only
-  // printed: the superlinear-term claim it used to carry is the counted gate
-  // (pipeline-work.test.ts), which is load-immune and names the counter.
-  const { off, on } = withPerfLock(() => {
-    const off1 = time(false);
-    const on1 = time(true);
-    const off2 = time(false);
-    const on2 = time(true);
-    return { off: Math.min(off1, off2), on: Math.min(on1, on2) };
-  }, t);
-  t.diagnostic(`passes-on/passes-off CPU ratio ${(on / off).toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms, ${loadTag()}); informational`);
-  const absolute = 30_000 * timeScale();
-  assert.ok(on < absolute, `passes-on decompile took ${on.toFixed(0)} CPU ms (budget ${absolute} ms, ${loadTag()})`);
-});
+// The P-1 absolute CPU budget (and the printed passes-on/off ratio) moved to
+// pipeline-work.test.ts, where it reuses that file's counted decompiles.
 
 // The part-2 output-hash pin (and its pin-move history) moved to
 // pipeline-work.test.ts, where it shares one decompile with the counted gate.
