@@ -25,7 +25,7 @@ export interface ClosureRename {
    *  site (clospos-1213), not a hoisted declaration. The store becomes
    *  `NAME = function [NAME](...) {...};` and `alias` (the
    *  `let fn = function NAME...` register copy, if any) is deleted. */
-  readonly expr?: { readonly fn: Expr & { readonly k: "func" }; readonly alias: Stmt | null; readonly aliasName: string | null };
+  readonly expr?: { readonly fn: Expr & { readonly k: "func" }; readonly alias: Stmt | null; readonly aliasName: string | null; readonly hoisted?: Stmt };
 }
 export interface ClosureNamingSite {
   readonly renames: readonly ClosureRename[];
@@ -317,7 +317,22 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
     // No nested body mentions the name at all: no inner binding can capture
     // the renamed reads, and no inner free read changes meaning.
     if (f.nested.some((n) => n.names.has(c.name) || n.names.has(RAW))) return fail("nested-occurrence");
-    return { ok: true as const, rename: { slotName: c.slotName, name: c.name, storeIndex, store } };
+    // Slot-order obligation (spec 38 section 7): hermesc gives a hoisted
+    // `function NAME` the LAST environment slot and creates it in the
+    // prologue, so folding the slot into the declaration reorders the
+    // recompiled environment. Move the declaration to the store instead:
+    // `let NAME` stays at the slot's place, `NAME = function ...` at its site.
+    const decl = body.find((s) => s.k === "func" && s.name === c.name)!;
+    let alias: Stmt | null = null;
+    if (stored !== c.name) {
+      alias = last.list.slice(0, last.index).find((s) =>
+        (s.k === "init" && s.name === stored && s.value.k === "ident" && s.value.name === c.name) ||
+        (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === stored && s.expr.value.k === "ident" && s.expr.value.name === c.name)) ?? null;
+      if (alias === null || mentions(body, stored, new Set<object>([alias, store]), stored)) return fail("alias-store");
+    }
+    if (mentions(body, c.name, new Set<object>([decl, store, ...(alias === null ? [] : [alias])]))) return fail("owner-binding");
+    const fn = decl as unknown as Expr & { k: "func" };
+    return { ok: true as const, rename: { slotName: c.slotName, name: c.name, storeIndex, store, expr: { fn, alias, aliasName: alias === null ? null : stored, hoisted: decl } } };
   });
 }
 

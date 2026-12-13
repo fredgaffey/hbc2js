@@ -47,7 +47,10 @@ const verdict = (body: readonly Stmt[]): string => {
 
 test("closure-naming v2: a require-style call before the store is fine (it cannot reach an uncreated closure)", () => {
   assert.equal(verdict(owner([assign("r0", call(id("require"), lit("1"))), expr(call(id("a0"), lit('"x"')))])), "ok");
-  assert.equal(verdict(owner([expr(call({ k: "member", obj: id("console"), prop: id("log"), computed: false } as Expr, id("helper")))])), "ok");
+  // Since the slot-order obligation (spec 38 section 7) the declaration moves
+  // to the store, so a direct use of the name before it would see `let`'s
+  // TDZ: refused (was "ok" while the hoisted declaration stayed).
+  assert.equal(verdict(owner([expr(call({ k: "member", obj: id("console"), prop: id("log"), computed: false } as Expr, id("helper")))])), "owner-binding");
 });
 
 test("closure-naming v2: a slot-reading closure created, passed, stored or called before the store refuses", () => {

@@ -158,3 +158,26 @@ narrowing clospos to hoist again when the slot is once-stored, which would
 put back the round-trip `CreateClosure` move that clospos removed. Pinned by
 the v3 unit tests in `tests/gate/passes/closure-naming.test.ts` and by
 fixtures 910/912 (`closure-naming-v2.test.ts`).
+
+## 7. The slot-order obligation (2026-12-13, land2-1213)
+
+A rename must not change the recompile. Probed with hermesc v94 and v99
+(`let x, y, z; ... function y2() {...}; y = y2;` against `let x, z; ...
+function y() {...}` against `let x, y, z; ... y = function () {...};`): a
+hoisted `function NAME` that a closure captures takes the LAST environment
+slot and is created in the prologue (v94; v99 inlines it), while the
+expression form keeps the original slot index and creation site exactly.
+v1/v2 folded the slot into the declaration, which cost rn-template 339
+round-trip-exact functions (`LoadFromEnvironment(imm)` buckets). So every
+rename now uses the section 6 form: `let NAME` stays at the slot's place in
+the `let` list, the hoisted declaration is removed, and the store becomes
+`NAME = function [NAME](...) {...};` at its site (any `V = NAME` register copy
+goes too). Because the closure no longer exists before the store, NAME must
+not occur anywhere in the owner body outside the declaration, the store and
+the copy (`owner-binding`). No declaration form preserves the order, so
+readability yields here. Pinned by "a rename never costs round-trip identity"
+in `tests/gate/passes/closure-naming.test.ts` (fixtures 860/910/912, every
+version: each function exact with closure-naming skipped is exact with it
+on). rn-template passes-on: 2849 IDENTICAL (2850 with closure-naming off; the
+one left is module 289 fn#2989, where an unrenamed hoisted `v` sits beside
+renamed `let`s and takes a different last slot).

@@ -1,7 +1,7 @@
 {
   "normalisation": 2,
   "rn-template-0.72|passes-off": { "functions": 4125, "identical": 1012, "identicalPct": 24.53 },
-  "rn-template-0.72|passes-on": { "functions": 4125, "identical": 2674, "identicalPct": 64.82 },
+  "rn-template-0.72|passes-on": { "functions": 4125, "identical": 2849, "identicalPct": 69.07 },
   "react-navigation-example-0.85.3|passes-off": { "functions": 14437, "identical": 5369, "identicalPct": 37.19 },
   "react-navigation-example-0.85.3|passes-on": { "functions": 14437, "identical": 8997, "identicalPct": 62.32 },
   "expensify-app-0.86.0|passes-on": { "functions": 98680, "identical": 45460, "identicalPct": 46.07 }

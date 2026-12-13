@@ -145,3 +145,38 @@ test("closure-naming v3: the expression shape refuses when the alias or the name
   assert.equal(verdict(exprOwner("alias", false, [read("helper")])), "nested-occurrence");
   assert.equal(verdict(exprOwner("direct", false, [fn("other", [read("helper")])])), "nested-occurrence");
 });
+
+// Slot-order obligation (spec 38 section 7, land2-1213): renaming a slot must
+// not change the recompile. hermesc gives a hoisted `function NAME` binding
+// the LAST environment slot and creates it in the prologue, so a slot folded
+// into the declaration reorders every LoadFromEnvironment index (rn-template
+// lost 339 round-trip-exact functions). Pinned as: every function that
+// round-trips exactly with closure-naming skipped still does with it on.
+import { compileWithHermesc, findHermesc, normaliseModule } from "../../../src/harness/roundtrip.ts";
+import { parseHbc } from "../../../src/parse/module.ts";
+
+function exactNames(fixture: string, v: number, skip: readonly string[]): Set<string> | null {
+  const hc = findHermesc(v);
+  if (hc === null) return null;
+  const orig = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", fixture, `v${v}.hbc`)));
+  const out = decompile(orig, { moduleName: fixture, resolveV98Ambiguity: true, passes: { skip: [...skip] } }).code;
+  const c = compileWithHermesc(hc, out, "m.js");
+  assert.ok(c.ok, c.ok ? "" : c.error);
+  const want = normaliseModule(parseHbc(orig), { strong: true });
+  const got = new Set(normaliseModule(parseHbc(c.bytes), { strong: true }));
+  const exact = new Set<string>();
+  for (const m of out.matchAll(/\/\/ fn#(\d+) "([^"]+)"/g)) if (got.has(want[Number(m[1])]!)) exact.add(`fn#${m[1]} ${m[2]}`);
+  return exact;
+}
+
+test("closure-naming: a rename never costs round-trip identity (env slot order kept; fixtures 860, 910, 912)", (t) => {
+  for (const fixture of ["860-closure-naming-decl-alias", "910-closure-naming-escape-call", "912-closure-naming-try-block"]) {
+    for (const v of [84, 94, 96, 98, 99]) {
+      const off = exactNames(fixture, v, ["closure-naming"]);
+      if (off === null) return void t.skip(`hermesc v${v} not available`);
+      const on = exactNames(fixture, v, [])!;
+      const lost = [...off].filter((n) => !on.has(n));
+      assert.deepEqual(lost, [], `${fixture} v${v}: closure-naming lost round-trip identity`);
+    }
+  }
+});

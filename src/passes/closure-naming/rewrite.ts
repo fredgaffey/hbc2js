@@ -25,13 +25,14 @@ export function applyRenames(body: readonly Stmt[], renames: readonly ClosureRen
     const st = r.store as Stmt & { k: "expr" };
     replace.set(r.store, { ...st, expr: { ...(st.expr as Expr & { k: "assign" }), value: self ? f : { ...f, name: null } } });
     if (r.expr.alias !== null) drop.add(r.expr.alias);
+    if (r.expr.hoisted !== undefined) drop.add(r.expr.hoisted);
     if (r.expr.aliasName !== null) dropDecl.add(r.expr.aliasName);
     keepDecl.add(r.slotName);
   }
   const kept: Stmt[] = [];
   body.forEach((s0) => {
+    if (drop.has(s0)) return;
     const s = replace.get(s0) ?? s0;
-    if (drop.has(s)) return;
     if (s.k === "labeled" || s.k === "try") return void kept.push(dropStores(s, drop, replace));
     if (s.k === "decl" && s.names.some((n) => (to.has(n) && !keepDecl.has(n)) || dropDecl.has(n))) {
       const names = s.names.filter((n) => !((to.has(n) && !keepDecl.has(n)) || dropDecl.has(n))).map((n) => (keepDecl.has(n) ? to.get(n)! : n));

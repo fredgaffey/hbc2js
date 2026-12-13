@@ -97,7 +97,10 @@ for (const version of VERSIONS) {
     // Whatever the version inlined, the decompiled source recompiles, and no
     // `left`/`right` body hosts a nested function declaration of its own.
     recompile(version, code);
-    if (/function wrap\(/.test(code)) return; // not inlined at this version: wrap hosts it, one creator
+    // not inlined at this version: wrap hosts it, one creator. Since closure-
+    // naming's slot-order rule (spec 38 section 7) wrap's env slot prints as
+    // `wrap = function (...)` at its store instead of a hoisted declaration.
+    if (/function wrap\(|\bwrap = function \(/.test(code)) return;
     const indent = (re: RegExp): number => {
       const line = code.split("\n").find((l) => re.test(l));
       assert.ok(line !== undefined, `v${version}: no line matching ${re}`);
