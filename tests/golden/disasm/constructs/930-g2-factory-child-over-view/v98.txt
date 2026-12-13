@@ -1,0 +1,204 @@
+; hbc2js disassembly of 930-g2-factory-child-over-view/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=10 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=26 env=0 flags=dbg,overflowed  @0x000001a8 size=330
+  0000  CreateFunctionEnvironment r5, 2
+  0003  NewArray             r7, 0
+  0007  StoreToEnvironment   r5, 0, r7
+  000b  CreateEnvironment    r4, r5, 4
+  0012  LoadConstUInt8       r0, 1
+  0015  StoreNPToEnvironment r4, 0, r0
+  0019  LoadConstString      r6, s8 "s"
+  001d  StoreToEnvironment   r4, 1, r6
+  0021  LoadConstZero        r1
+  0023  StoreNPToEnvironment r4, 2, r1
+  0027  StoreNPToEnvironment r5, 1, r0
+  002b  StoreNPToEnvironment r4, 3, r0
+  002f  NewObjectWithBuffer  r11, sh0(numProps=3), lit@0x0000
+  0035  CreateClosure        r6, r4, f7 "map"
+  003a  PutOwnBySlotIdx      r11, r6, 0
+  003e  CreateClosure        r6, r4, f8 "both"
+  0043  PutOwnBySlotIdx      r11, r6, 1
+  0047  CreateClosure        r4, r4, f9 "get"
+  004c  PutOwnBySlotIdx      r11, r4, 2
+  0050  GetByIdShort         r6, r11, #c0, s12 "map"
+  0055  LoadConstUndefined   r2
+  0057  CreateClosure        r4, r2, f1 ""
+  005c  Call2                r8, r6, r11, r4
+  0061  GetByIdShort         r6, r8, #c1, s10 "both"
+  0066  CreateClosure        r4, r2, f2 ""
+  006b  Call2                r10, r6, r8, r4
+  0070  GetByIdShort         r6, r10, #c0, s12 "map"
+  0075  CreateClosure        r4, r2, f3 ""
+  007a  Call2                r8, r6, r10, r4
+  007f  GetByIdShort         r6, r10, #c1, s10 "both"
+  0084  CreateClosure        r4, r2, f4 ""
+  0089  Call2                r4, r6, r10, r4
+  008e  GetByIdShort         r6, r8, #c0, s12 "map"
+  0093  CreateClosure        r4, r2, f5 ""
+  0098  Call2                r9, r6, r8, r4
+  009d  GetByIdShort         r6, r9, #c0, s12 "map"
+  00a2  CreateClosure        r4, r2, f6 ""
+  00a7  Call2                r6, r6, r9, r4
+  00ac  GetByIdShort         r13, r7, #c2, s17 "push"
+  00b1  GetByIdShort         r4, r11, #c3, s14 "get"
+  00b6  Call1                r17, r4, r11
+  00ba  GetByIdShort         r4, r10, #c3, s14 "get"
+  00bf  Call1                r16, r4, r10
+  00c3  GetByIdShort         r4, r8, #c3, s14 "get"
+  00c8  Call1                r15, r4, r8
+  00cc  GetByIdShort         r4, r6, #c3, s14 "get"
+  00d1  Call1                r14, r4, r6
+  00d5  Mov                  r18, r7
+  00d8  Call                 r4, r13, 5
+  00dc  GetByIdShort         r9, r7, #c2, s17 "push"
+  00e1  GetGlobalObject      r4
+  00e3  TryGetById           r8, r4, #c4, s11 "String"
+  00e9  GetByIdShort         r11, r11, #c0, s12 "map"
+  00ee  GetByIdShort         r10, r10, #c0, s12 "map"
+  00f3  StrictEq             r3, r11, r10
+  00f7  Call2                r8, r8, r2, r3
+  00fc  GetByIdShort         r10, r6, #c0, s12 "map"
+  0101  GetByIdShort         r11, r10, #c5, s16 "name"
+  0106  LoadConstString      r10, s3 "/"
+  010a  Add                  r10, r11, r10
+  010e  GetByIdShort         r6, r6, #c1, s10 "both"
+  0113  GetByIdShort         r6, r6, #c5, s16 "name"
+  0118  Add                  r6, r10, r6
+  011c  LoadFromEnvironment  r0, r5, 1
+  0120  LoadConstString      r5, s9 "seq="
+  0124  Add                  r5, r5, r0
+  0128  Call4                r5, r9, r7, r8, r6, r5
+  012f  TryGetById           r5, r4, #c6, s13 "print"
+  0135  GetByIdShort         r6, r7, #c7, s15 "join"
+  013a  LoadConstString      r4, s1 " "
+  013e  Call2                r4, r6, r7, r4
+  0143  Call2                r4, r5, r2, r4
+  0148  Ret                  r2
+
+function #1 ""  params=2 frame=2 env=0 flags=strict,dbg,overflowed  @0x000002f2 size=12
+  0000  LoadConstUInt8       r0, 1
+  0003  LoadParam            r1, 1
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
+
+function #2 ""  params=2 frame=2 env=0 flags=strict,dbg,overflowed  @0x000002fe size=12
+  0000  LoadConstUInt8       r0, 3
+  0003  LoadParam            r1, 1
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0
+
+function #3 ""  params=2 frame=2 env=0 flags=strict,dbg,overflowed  @0x0000030a size=12
+  0000  LoadConstUInt8       r0, 1
+  0003  LoadParam            r1, 1
+  0006  Sub                  r0, r1, r0
+  000a  Ret                  r0
+
+function #4 ""  params=2 frame=1 env=0 flags=strict  @0x00000316 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #5 ""  params=2 frame=2 env=0 flags=strict,dbg,overflowed  @0x0000031b size=12
+  0000  LoadConstUInt8       r0, 10
+  0003  LoadParam            r1, 1
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0
+
+function #6 ""  params=2 frame=2 env=0 flags=strict,dbg,overflowed  @0x00000327 size=12
+  0000  LoadConstUInt8       r0, 7
+  0003  LoadParam            r1, 1
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
+
+function #7 "map"  params=2 frame=18 env=0 flags=strict,dbg,overflowed  @0x00000333 size=161
+  0000  GetParentEnvironment r4, 0
+  0003  LoadFromEnvironment  r0, r4, 2
+  0007  LoadConstUInt8       r1, 1
+  000a  AddN                 r0, r0, r1
+  000e  StoreNPToEnvironment r4, 2, r0
+  0012  GetParentEnvironment r3, 1
+  0015  LoadFromEnvironment  r7, r3, 0
+  0019  GetByIdShort         r6, r7, #c0, s17 "push"
+  001e  LoadFromEnvironment  r8, r4, 1
+  0022  LoadFromEnvironment  r5, r4, 0
+  0026  Add                  r8, r8, r5
+  002a  LoadFromEnvironment  r0, r4, 2
+  002e  LoadConstString      r5, s3 "/"
+  0032  AddS                 r5, r8, r5
+  0036  Add                  r5, r5, r0
+  003a  Call2                r5, r6, r7, r5
+  003f  LoadFromEnvironment  r6, r4, 0
+  0043  LoadConstUndefined   r2
+  0045  LoadParam            r5, 1
+  0048  Call2                r5, r5, r2, r6
+  004d  LoadFromEnvironment  r6, r4, 1
+  0051  CreateEnvironment    r4, r3, 4
+  0058  StoreToEnvironment   r4, 0, r5
+  005c  LoadConstString      r5, s7 "m"
+  0060  AddS                 r5, r6, r5
+  0064  StoreToEnvironment   r4, 1, r5
+  0068  LoadConstZero        r0
+  006a  StoreNPToEnvironment r4, 2, r0
+  006e  LoadFromEnvironment  r0, r3, 1
+  0072  AddN                 r0, r0, r1
+  0076  StoreNPToEnvironment r3, 1, r0
+  007a  StoreNPToEnvironment r4, 3, r0
+  007e  NewObjectWithBuffer  r3, sh0(numProps=3), lit@0x0000
+  0084  CreateClosure        r5, r4, f7 "map"
+  0089  PutOwnBySlotIdx      r3, r5, 0
+  008d  CreateClosure        r5, r4, f8 "both"
+  0092  PutOwnBySlotIdx      r3, r5, 1
+  0096  CreateClosure        r4, r4, f9 "get"
+  009b  PutOwnBySlotIdx      r3, r4, 2
+  009f  Ret                  r3
+
+function #8 "both"  params=2 frame=17 env=0 flags=strict,dbg,overflowed  @0x000003d4 size=134
+  0000  GetParentEnvironment r5, 0
+  0003  LoadFromEnvironment  r0, r5, 2
+  0007  LoadConstUInt8       r1, 1
+  000a  AddN                 r0, r0, r1
+  000e  StoreNPToEnvironment r5, 2, r0
+  0012  GetParentEnvironment r4, 1
+  0015  LoadFromEnvironment  r6, r5, 0
+  0019  LoadConstUInt8       r0, 2
+  001c  Mul                  r2, r6, r0
+  0020  LoadFromEnvironment  r0, r5, 2
+  0024  LoadConstUndefined   r3
+  0026  AddN                 r0, r2, r0
+  002a  LoadParam            r6, 1
+  002d  Call2                r6, r6, r3, r0
+  0032  LoadFromEnvironment  r7, r5, 1
+  0036  CreateEnvironment    r5, r4, 4
+  003d  StoreToEnvironment   r5, 0, r6
+  0041  LoadConstString      r6, s5 "b"
+  0045  AddS                 r6, r7, r6
+  0049  StoreToEnvironment   r5, 1, r6
+  004d  LoadConstZero        r0
+  004f  StoreNPToEnvironment r5, 2, r0
+  0053  LoadFromEnvironment  r0, r4, 1
+  0057  AddN                 r0, r0, r1
+  005b  StoreNPToEnvironment r4, 1, r0
+  005f  StoreNPToEnvironment r5, 3, r0
+  0063  NewObjectWithBuffer  r4, sh0(numProps=3), lit@0x0000
+  0069  CreateClosure        r6, r5, f7 "map"
+  006e  PutOwnBySlotIdx      r4, r6, 0
+  0072  CreateClosure        r6, r5, f8 "both"
+  0077  PutOwnBySlotIdx      r4, r6, 1
+  007b  CreateClosure        r5, r5, f9 "get"
+  0080  PutOwnBySlotIdx      r4, r5, 2
+  0084  Ret                  r4
+
+function #9 "get"  params=1 frame=6 env=0 flags=strict,dbg,overflowed  @0x0000045a size=53
+  0000  GetParentEnvironment r3, 0
+  0003  LoadFromEnvironment  r2, r3, 1
+  0007  LoadFromEnvironment  r5, r3, 0
+  000b  LoadConstString      r4, s4 ":"
+  000f  AddS                 r2, r2, r4
+  0013  Add                  r2, r2, r5
+  0017  LoadFromEnvironment  r0, r3, 2
+  001b  LoadFromEnvironment  r1, r3, 3
+  001f  LoadConstString      r3, s2 "#"
+  0023  AddS                 r2, r2, r4
+  0027  Add                  r2, r2, r0
+  002b  AddS                 r2, r2, r3
+  002f  Add                  r2, r2, r1
+  0033  Ret                  r2

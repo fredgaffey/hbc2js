@@ -1,0 +1,81 @@
+; hbc2js disassembly of 931-fn-name-captures-free-name/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=5 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x00000140 size=203
+  0000  DeclareGlobalVar     s4 "probe"
+  0005  DeclareGlobalVar     s6 "o"
+  000a  DeclareGlobalVar     s8 "r"
+  000f  DeclareGlobalVar     s7 "outer"
+  0014  CreateEnvironment    r3
+  0016  CreateClosure        r1, r3, f1 "outer"
+  001b  GetGlobalObject      r0
+  001d  PutById              r0, r1, #c1, s7 "outer"
+  0023  LoadConstString      r1, s3 "global-probe"
+  0027  PutById              r0, r1, #c2, s4 "probe"
+  002d  NewObject            r1
+  002f  CreateClosure        r2, r3, f3 "probe"
+  0034  PutNewOwnByIdShort   r1, r2, s4 "probe"
+  0038  PutById              r0, r1, #c3, s6 "o"
+  003e  TryGetById           r5, r0, #c1, s10 "print"
+  0044  GetByIdShort         r1, r0, #c2, s6 "o"
+  0049  GetByIdShort         r1, r1, #c3, s4 "probe"
+  004e  GetByIdShort         r1, r1, #c4, s5 "name"
+  0053  LoadConstString      r4, s0 " "
+  0057  Add                  r2, r1, r4
+  005b  GetByIdShort         r6, r0, #c2, s6 "o"
+  0060  GetByIdShort         r1, r6, #c3, s4 "probe"
+  0065  Call1                r1, r1, r6
+  0069  Add                  r1, r2, r1
+  006d  LoadConstUndefined   r2
+  006f  Call2                r1, r5, r2, r1
+  0074  TryGetById           r5, r0, #c1, s10 "print"
+  007a  GetByIdShort         r1, r0, #c5, s7 "outer"
+  007f  Call1                r1, r1, r2
+  0083  Call2                r1, r5, r2, r1
+  0088  NewObject            r1
+  008a  CreateClosure        r3, r3, f4 "probe"
+  008f  PutNewOwnByIdShort   r1, r3, s4 "probe"
+  0093  PutById              r0, r1, #c4, s8 "r"
+  0099  TryGetById           r1, r0, #c1, s10 "print"
+  009f  GetByIdShort         r3, r0, #c6, s8 "r"
+  00a4  GetByIdShort         r3, r3, #c3, s4 "probe"
+  00a9  GetByIdShort         r3, r3, #c4, s5 "name"
+  00ae  Add                  r3, r3, r4
+  00b2  GetByIdShort         r4, r0, #c6, s8 "r"
+  00b7  GetByIdShort         r0, r4, #c3, s4 "probe"
+  00bc  Call1                r0, r0, r4
+  00c0  Add                  r0, r3, r0
+  00c4  Call2                r0, r1, r2, r0
+  00c9  Ret                  r0
+
+function #1 "outer"  params=1 frame=12 env=0 flags=dbg  @0x0000020b size=50
+  0000  NewObject            r3
+  0002  CreateEnvironment    r0
+  0004  CreateClosure        r0, r0, f2 "step"
+  0009  PutNewOwnByIdShort   r3, r0, s9 "step"
+  000d  GetByIdShort         r0, r3, #c1, s9 "step"
+  0012  GetByIdShort         r1, r0, #c2, s5 "name"
+  0017  LoadConstString      r0, s0 " "
+  001b  Add                  r1, r1, r0
+  001f  GetByIdShort         r2, r3, #c1, s9 "step"
+  0024  LoadConstUInt8       r0, 40
+  0027  Call2                r0, r2, r3, r0
+  002c  Add                  r0, r1, r0
+  0030  Ret                  r0
+
+function #2 "step"  params=2 frame=2 env=0 flags=dbg  @0x0000023d size=12
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 2
+  0006  Add                  r0, r1, r0
+  000a  Ret                  r0
+
+function #3 "probe"  params=1 frame=1 env=0 flags=dbg  @0x00000249 size=9
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c1, s4 "probe"
+  0007  Ret                  r0
+
+function #4 "probe"  params=1 frame=2 env=0 flags=dbg,nc  @0x00000252 size=17
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r1, r0, #c1, s4 "probe"
+  0007  LoadConstString      r0, s1 "!"
+  000b  Add                  r0, r1, r0
+  000f  Ret                  r0
