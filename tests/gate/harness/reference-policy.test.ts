@@ -68,8 +68,8 @@ test("the two adversarial-tier (D22a) known divergences are populated for 94/96/
   }
 });
 
-test("KNOWN_DIVERGENT_FIXTURES contains exactly the construct-tier four plus the adversarial-tier two — no untracked entries", () => {
-  const expected = ["18-closure-loop-let", "20-let-const-tdz", "42-rest-params", "49-arguments-object", "06-closure-loop-var-vs-let", "30-tdz-shadowing"];
+test("KNOWN_DIVERGENT_FIXTURES contains exactly the construct-tier four, the adversarial-tier two and the per-version lowering one (840) — no untracked entries", () => {
+  const expected = ["18-closure-loop-let", "20-let-const-tdz", "42-rest-params", "49-arguments-object", "06-closure-loop-var-vs-let", "30-tdz-shadowing", "840-destructure-default-throw-open"];
   assert.deepEqual(Object.keys(KNOWN_DIVERGENT_FIXTURES).sort(), expected.sort());
 });
 
@@ -104,10 +104,23 @@ test("known-divergent construct fixtures: original .hbc under each VM differs fr
       const hbc = `${root}${name}/v${v}.hbc`;
       if (vm === null || !fs.existsSync(hbc)) continue;
       const run = spawnSync(vm.path, [hbc], { encoding: "utf8" });
-      assert.notEqual(run.stdout, fs.readFileSync(`${root}${name}/expected.txt`, "utf8"), `${name} v${v}: VM now matches Node; table is stale`);
+      const expectedTxt = fs.readFileSync(`${root}${name}/expected.txt`, "utf8");
+      // A row lists the versions it measured; an unlisted version with a VM
+      // must MATCH Node (840: only the 84-96 lowering diverges, spec 16 8.10).
+      if (KNOWN_DIVERGENT_FIXTURES[name]![v] !== "diverges") {
+        assert.equal(run.stdout, expectedTxt, `${name} v${v}: not listed as divergent, so the VM must match Node`);
+        continue;
+      }
+      assert.notEqual(run.stdout, expectedTxt, `${name} v${v}: VM now matches Node; table is stale`);
       const choice = chooseReference({ name }, v);
       assert.equal(choice.engine, "hermes-vm", `${name} v${v}`);
       assert.deepEqual(choice.knownDivergences, [name], `${name} v${v}`);
     }
   }
+});
+
+test("840-destructure-default-throw-open diverges only where hermesc lowers defaults without the abrupt-close try (84/94/96), never at 98/99", () => {
+  const row = KNOWN_DIVERGENT_FIXTURES["840-destructure-default-throw-open"]!;
+  for (const v of [84, 94, 96]) assert.equal(row[v], "diverges", `v${v}`);
+  for (const v of [89, 98, 99]) assert.equal(row[v], undefined, `v${v} must not be listed`);
 });

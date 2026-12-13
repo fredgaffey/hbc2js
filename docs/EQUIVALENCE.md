@@ -194,6 +194,13 @@ child writes each record with `fs.writeSync` before continuing, the trace prefix
 emitted before the kill survives — so "diverges, then hangs" is still correctly
 reported DIVERGENT (`a divergence before a hang is still DIVERGENT`).
 
+A killed Hermes boot run (timeout or signal, `incomplete`) only ever loses
+records at its end, so the boot comparison (`compareBootTraces`, and the export
+side of `export-boot.ts`) compares the common prefix first: a mismatch inside it
+is DIVERGENT (the reason says a side was killed); only a clean prefix with a
+killed side is INCONCLUSIVE (environment). A killed *original* in the export
+check stays INCONCLUSIVE, since the export has not been booted yet.
+
 The converse needs its own rule against the Hermes VM reference (D14). A
 candidate cut off by the **wall clock** whose printed lines so far are a
 strict prefix of the VM's output, while the VM itself ran to completion, is
@@ -478,6 +485,13 @@ must **mark these constructs as known-divergent** and compare decompiled-vs-Node
 only, accepting that a handful of fixtures test the decompiler against the wrong
 reference. `docs/TEST-CORPUS.md`'s per-fixture metadata is the right place for
 that flag.
+
+The table (`src/harness/reference-policy.ts` `KNOWN_DIVERGENT_FIXTURES`) also
+holds per-version rows: `840-destructure-default-throw-open` diverges from Node
+only at 84/94/96, where hermesc lowers an array-pattern default without the
+abrupt-close `try` (spec 16 section 8.10), and must match Node at 98/99;
+`tests/gate/harness/reference-policy.test.ts` checks both directions against
+the VMs (land-1213).
 
 ---
 
