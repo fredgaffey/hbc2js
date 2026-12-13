@@ -1260,11 +1260,23 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     // OrdinaryCreateFromConstructor: allocate from the constructor's prototype,
     // falling back to Object.prototype when it is not an object.
     // The object test is Type-is-Object, never `instanceof Object` (fixture
-    // 1200). CreateThis's operand is a register (`isObjectTest`); for
-    // CreateThisForNew's `<closure>.prototype` the test is `Object(p) === p`,
-    // which reads the property no more often than the select itself does.
-    const proto = name === "CreateThis" ? RG(insn, 1) : prop(RG(insn, 1), "prototype");
-    const test = name === "CreateThis" ? isObjectTest(proto) : bin("===", call(id("Object"), [proto]), proto);
+    // 1200). CreateThis's operand is already the prototype register
+    // (`isObjectTest`). CreateThisForNew reads `<closure>.prototype` once, as
+    // the VM does: `Object(__t = r.prototype) === __t ? __t : Object.prototype`
+    // (`Object(p) === p` is Type-is-Object). Not observable today -- hermesc
+    // emits the unpaired form only for an inlined `new` of a closure whose
+    // `prototype` is a non-configurable data property -- but a Proxy or
+    // accessor `prototype` would see one read, not three.
+    let test: Expr;
+    let proto: Expr;
+    if (name === "CreateThis") {
+      proto = RG(insn, 1);
+      test = isObjectTest(proto);
+    } else {
+      f.needScratch();
+      proto = id(SCRATCH);
+      test = bin("===", call(id("Object"), [{ k: "assign", target: id(SCRATCH), value: prop(RG(insn, 1), "prototype") }]), proto);
+    }
     return setReg(out, V(insn, 0), call(prop(id("Object"), "create"), [{ k: "cond", test, then: proto, else: prop(id("Object"), "prototype") }]));
   }
 
@@ -1287,7 +1299,17 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       f.needScratch();
       out.push(assign(id(SCRATCH), call(id("__hbc_iterNext"), [RG(insn, 1), RG(insn, 2)])));
       setReg(out, V(insn, 0), member(id(SCRATCH), num(0), true));
-      // Same write order as IteratorBegin: the value (operand 0) is written last.
+      // If dst == iterator, keep the value (operand 0), as the HBC 99 VM does:
+      // caseIteratorNext (Interpreter-slowpaths.cpp, vendored src-99) writes
+      // the iterator/index (O2) first and the value (O1) last on every path,
+      // "in case it is the same register as O2REG". The src-94/src-96 VMs
+      // wrote the value first and the index second on the array path, so
+      // there the index would survive. No hermesc we ship (v96/v98/v99, -O,
+      // -O0, -Og over ~24 destructure/for-of/spread shapes) emits this alias:
+      // the iterator stays live for the IteratorClose check or the loop back
+      // edge. The aliases it does emit are dst == source/next (operand 2), which
+      // the SCRATCH call already reads before any write. So this guard is
+      // defensive; it follows the newest VM.
       if (V(insn, 1) !== V(insn, 0)) setReg(out, V(insn, 1), member(id(SCRATCH), num(1), true));
       return;
     }
