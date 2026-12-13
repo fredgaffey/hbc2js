@@ -8,6 +8,7 @@ import { repoRoot } from "../../support/paths.ts";
 import { m4Binaries } from "../../support/m4.ts";
 import { decompile, decompileTree, nodeCheck, parseForDecompile } from "../../../src/decompile.ts";
 import { enabledPasses, REGISTRY } from "../../../src/passes/registry.ts";
+import { expectedOrder } from "../../support/pass-order.ts";
 import { ErrorCode, Hbc2jsError } from "../../../src/errors.ts";
 
 const CLI = join(repoRoot(), "src", "cli.ts");
@@ -120,10 +121,15 @@ test("the pass registry lists the M5 passes in dependency order", () => {
   // selection below unless `optIn` names it. `reg-split` is default-on
   // (P-11b resolved by the D23 reorder), so it appears in every selection
   // below.
-  assert.deepEqual(REGISTRY.map((p) => p.name), ["finally-dedup", "fcall-diamond", "loop-cond", "for-header", "for-in", "for-of", "switch-raise", "if-chain", "try-tail", "try-shape", "label-clean", "expr-rebuild", "global-access", "globalthis-dead-store", "call-shape", "default-params", "destructure", "spread-rest", "template-literal", "hermes-internal-dead-store", "optional-chain", "object-literal", "array-literal", "value-join", "yield-recovery", "yield-loop", "babel-async", "async-recovery", "switch-chain", "arguments-form", "literal-forms", "try-clean", "class-recover", "spread-rest-class", "super-call", "ctor-this", "inline-new", "private-fields", "method-read", "jsx-recover", "object-literal-arg", "label-clean-late", "fn-naming", "closure-inline", "reg-split", "call-shape-late", "web-dead-store", "closure-naming", "var-naming"]);
-  assert.deepEqual(enabledPasses({ stage: "A" }).map((p) => p.name), ["finally-dedup", "fcall-diamond", "loop-cond", "for-header", "for-in", "for-of", "switch-raise", "if-chain", "try-tail", "try-shape", "label-clean"]);
-  assert.deepEqual(enabledPasses({ skip: ["loop-cond"] }).map((p) => p.name), ["finally-dedup", "fcall-diamond", "for-header", "for-in", "for-of", "switch-raise", "if-chain", "try-tail", "try-shape", "label-clean", "expr-rebuild", "global-access", "globalthis-dead-store", "call-shape", "default-params", "destructure", "spread-rest", "template-literal", "hermes-internal-dead-store", "optional-chain", "object-literal", "array-literal", "value-join", "yield-recovery", "yield-loop", "babel-async", "async-recovery", "switch-chain", "arguments-form", "literal-forms", "try-clean", "class-recover", "spread-rest-class", "super-call", "ctor-this", "inline-new", "private-fields", "method-read", "object-literal-arg", "label-clean-late", "fn-naming", "closure-inline", "reg-split", "call-shape-late", "web-dead-store", "closure-naming", "var-naming"]);
-  assert.deepEqual(enabledPasses({ stage: "B" }).map((p) => p.name), ["expr-rebuild", "global-access", "globalthis-dead-store", "call-shape", "default-params", "destructure", "spread-rest", "template-literal", "hermes-internal-dead-store", "optional-chain", "object-literal", "array-literal", "value-join", "yield-recovery", "yield-loop", "babel-async", "async-recovery", "switch-chain", "arguments-form", "literal-forms", "try-clean", "class-recover", "spread-rest-class", "super-call", "ctor-this", "inline-new", "private-fields", "method-read", "object-literal-arg", "label-clean-late", "fn-naming", "closure-inline", "reg-split", "call-shape-late", "web-dead-store", "closure-naming", "var-naming"]);
+  // Expected side computed from the reviewed order (tests/gate/passes/
+  // pass-order.expected), never pasted: a registry reorder fails here and in
+  // tests/gate/passes/pass-order.test.ts, which names the line to move.
+  const exp = expectedOrder();
+  const def = exp.filter((p) => !p.optIn).map((p) => p.name);
+  assert.deepEqual(REGISTRY.map((p) => p.name), exp.map((p) => p.name));
+  assert.deepEqual(enabledPasses({ stage: "A" }).map((p) => p.name), exp.filter((p) => p.stage === "A" && !p.optIn).map((p) => p.name));
+  assert.deepEqual(enabledPasses({ skip: ["loop-cond"] }).map((p) => p.name), def.filter((n) => n !== "loop-cond"));
+  assert.deepEqual(enabledPasses({ stage: "B" }).map((p) => p.name), exp.filter((p) => p.stage === "B" && !p.optIn).map((p) => p.name));
 });
 
 test("decompileTree covers every function of a module", () => {

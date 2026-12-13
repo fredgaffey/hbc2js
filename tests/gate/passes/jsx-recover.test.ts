@@ -21,6 +21,7 @@ import { jsxRecover } from "../../../src/passes/jsx-recover/index.ts";
 import { deriveSites, match } from "../../../src/passes/jsx-recover/match.ts";
 import { rewrite } from "../../../src/passes/jsx-recover/rewrite.ts";
 import { enabledPasses, REGISTRY } from "../../../src/passes/registry.ts";
+import { expectedOrder } from "../../support/pass-order.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
 import { cachedSplitProject as splitProject } from "../../support/decompiled.ts";
 import { measureJsxRecoverBundle } from "../../../tools/passes-metrics.mjs";
@@ -159,20 +160,21 @@ test("D20: jsx-recover is registered last of the structure-recovery block (befor
   // rungs (`fn-naming`, `reg-split`, `var-naming`) — jsx-recover is a
   // structure rung, so it is last of *that* block, not last overall.
   const names = REGISTRY.map((p) => p.name);
-  // docs/specs/passes/20-object-literal.md section 9: `object-literal-arg`
-  // inlines a props/descriptor literal into its call, so it must come after
-  // the rung that reads that literal out of its own `rN = {...}` statement.
-  // label-clean-late (spec 06 §9) and web-dead-store (spec 35) are late
-  // cleanup rungs that must see the renamed/split tree, so they also follow it.
-  const renamingBlock = ["object-literal-arg", "label-clean-late", "fn-naming", "closure-inline", "reg-split", "call-shape-late", "web-dead-store", "closure-naming", "var-naming"];
+  // Named anchors instead of a pasted tail (passorder review): jsx-recover
+  // follows the structure rungs it reads and precedes the naming rungs. The
+  // full order is tests/gate/passes/pass-order.expected's job.
   const jsxAt = names.indexOf("jsx-recover");
-  assert.ok(jsxAt >= 0 && jsxAt === names.length - 1 - renamingBlock.length, `expected jsx-recover immediately before the renaming block, got index ${jsxAt} of ${names.join(",")}`);
-  assert.deepEqual(names.slice(jsxAt + 1), renamingBlock);
+  assert.ok(jsxAt >= 0, "jsx-recover not registered");
+  for (const a of ["object-literal", "class-recover", "private-fields", "method-read"]) assert.ok(names.indexOf(a) >= 0 && names.indexOf(a) < jsxAt, `${a} must precede jsx-recover`);
+  for (const a of ["fn-naming", "reg-split", "var-naming"]) assert.ok(names.indexOf(a) > jsxAt, `${a} must follow jsx-recover`);
+  assert.equal(expectedOrder().find((p) => p.name === "jsx-recover")?.optIn, true);
   assert.equal(jsxRecover.optIn, true);
   assert.ok(!enabledPasses({}).some((p) => p.name === "jsx-recover"));
   assert.ok(!enabledPasses({ stage: "B" }).some((p) => p.name === "jsx-recover"));
   const on = enabledPasses({ optIn: ["jsx-recover"] }).map((p) => p.name);
-  assert.deepEqual(on.slice(on.indexOf("jsx-recover") + 1), renamingBlock);
+  // Turning it on splices it in at exactly its reviewed position.
+  assert.deepEqual(on, expectedOrder().filter((p) => !p.optIn || p.name === "jsx-recover").map((p) => p.name));
+  assert.deepEqual(on.filter((n) => n !== "jsx-recover"), enabledPasses({}).map((p) => p.name));
   assert.throws(() => enabledPasses({ optIn: ["nope"] }));
 });
 

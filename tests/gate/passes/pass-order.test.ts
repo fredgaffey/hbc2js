@@ -27,3 +27,12 @@ test("pass order: every listed pass is named in docs/specs/passes/00-LADDER.md",
   const missing = expectedOrder().filter((p) => !ladder.includes(`\`${p.name}\``)).map((p) => p.name);
   assert.deepEqual(missing, [], `add a row or a "passes added since" bullet to 00-LADDER.md for: ${missing.join(", ")}`);
 });
+
+test("00-LADDER.md registered-order block matches src/passes/registry.ts", () => {
+  // Was tests/gate/docs/pass-order.test.ts, which checked a pasted copy of the
+  // order in the doc. The doc now points at the expected file instead of
+  // restating it; this keeps that (and keeps a third copy from coming back).
+  const ladder = readFileSync(join(repoRoot(), "docs", "specs", "passes", "00-LADDER.md"), "utf8");
+  assert.ok(!ladder.includes("registry-order:start"), "00-LADDER.md restates the pass order again; point at the expected file instead");
+  assert.ok(ladder.includes(PASS_ORDER_FILE), `00-LADDER.md must point at ${PASS_ORDER_FILE}`);
+});
