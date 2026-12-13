@@ -1,0 +1,45 @@
+; hbc2js disassembly of 1042-literal-negzero-key/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=2 strings=14 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x00000140 size=161
+  0000  DeclareGlobalVar     s9 "nk"
+  0005  DeclareGlobalVar     s12 "f"
+  000a  CreateEnvironment    r0
+  000c  CreateClosure        r1, r0, f1 "f"
+  0011  GetGlobalObject      r0
+  0013  PutById              r0, r1, #c1, s12 "f"
+  0019  NewObjectWithBuffer  r1, 3, 2, lit@0x0000, lit@0x0000
+  0023  LoadConstString      r3, s4 "h"
+  0027  LoadConstString      r2, s0 "0.5"
+  002b  PutOwnByVal          r1, r3, r2, 1
+  0030  PutById              r0, r1, #c2, s9 "nk"
+  0036  TryGetById           r4, r0, #c1, s13 "print"
+  003c  TryGetById           r3, r0, #c2, s6 "JSON"
+  0042  GetByIdShort         r2, r3, #c3, s11 "stringify"
+  0047  GetByIdShort         r1, r0, #c4, s9 "nk"
+  004c  Call2                r3, r2, r3, r1
+  0051  TryGetById           r5, r0, #c5, s7 "Object"
+  0057  GetByIdShort         r2, r5, #c6, s10 "keys"
+  005c  GetByIdShort         r1, r0, #c4, s9 "nk"
+  0061  Call2                r2, r2, r5, r1
+  0066  GetByIdShort         r1, r2, #c7, s8 "join"
+  006b  Call1                r1, r1, r2
+  006f  LoadConstUndefined   r2
+  0071  Call3                r1, r4, r2, r3, r1
+  0077  TryGetById           r1, r0, #c1, s13 "print"
+  007d  TryGetById           r4, r0, #c2, s6 "JSON"
+  0083  GetByIdShort         r3, r4, #c3, s11 "stringify"
+  0088  GetByIdShort         r5, r0, #c8, s12 "f"
+  008d  LoadConstUInt8       r0, 2
+  0090  Call2                r0, r5, r2, r0
+  0095  Call2                r0, r3, r4, r0
+  009a  Call2                r0, r1, r2, r0
+  009f  Ret                  r0
+
+function #1 "f"  params=2 frame=3 env=0 flags=dbg  @0x000001e1 size=23
+  0000  NewObject            r0
+  0002  LoadParam            r1, 1
+  0005  PutOwnByIndex        r0, r1, 0
+  0009  LoadConstUInt8       r2, 1
+  000c  LoadConstString      r1, s5 "x"
+  0010  PutOwnByVal          r0, r2, r1, 1
+  0015  Ret                  r0

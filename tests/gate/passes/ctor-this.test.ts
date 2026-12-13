@@ -164,7 +164,13 @@ const allocation = (reg: string): Any => ({
       then: { k: "lit", text: "null" },
       else: {
         k: "cond",
-        test: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: { k: "ident", name: reg } }, right: { k: "lit", text: '"object"' } },
+        // `typeof r === "object" || typeof r === "function"` (fnparent-1214).
+        test: {
+          k: "logical",
+          op: "||",
+          left: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: { k: "ident", name: reg } }, right: { k: "lit", text: '"object"' } },
+          right: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: { k: "ident", name: reg } }, right: { k: "lit", text: '"function"' } },
+        },
         then: { k: "ident", name: reg },
         else: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "prototype" }, computed: false },
       },

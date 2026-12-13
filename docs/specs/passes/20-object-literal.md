@@ -278,6 +278,7 @@ structure-recovery block.
 |---|---|---|
 | a `PutById`-family store into a key the object does not own yet (D27a) | a full `[[Set]]`: an inherited setter or non-writable property installed before the object existed would observe it | docs/DECISIONS.md D27a; fixture `390-putbyid-fold-inherited-setter` |
 | an interleaved statement that is not a *pure register def*, or one `canHoist` refuses (reads the object being built, or redefines a register an earlier fold already read) | commuting it above the run is not proven safe | `docs/BUGS.md` `object-literal-interleaved` |
+| an interleaved pure register def whose register is live into an enclosing catch/finally, when a folded value or computed key before it can throw (`hoistCrossesLiveThrow`) | the hoist moves the store above the throw; the handler would read the later value | fixture `1010-literal-hoist-past-throwing-element` (hunt2-1214) |
 | a computed-key store whose key or value reads/writes the object's own register | precondition 6, same as every other store | `docs/BUGS.md` `object-literal-computed-key` |
 | a plain-key store that follows an already-folded computed-key store in the same run | the computed key might alias it at runtime; folding both risks the wrong write winning (see above) | same row |
 | accessor properties (`get`/`set`) | no literal AST for them; run ends there, prefix folds | same row |

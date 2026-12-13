@@ -161,6 +161,15 @@ rebuilds that half and holds it to `nameOnlyCheck`, and requires the rest of
 the difference to `after` to pass the ordinary rename checker. Fixtures 880 and
 931 print every source `.name` at v84-v99 with passes on.
 
+**4b. Literal-value names (hunt3-1214, fixture 1020).** The emitter prints
+`undefined`, `NaN` and `Infinity` as `lit` nodes, not `ident`s, so
+`freeNames` never reports a body's read of them and condition 4 cannot see
+the capture: `{undefined: function () { return undefined; }}` was renamed to
+`function undefined() { return undefined; }`, which returns itself. These
+three names are always classified `captures-free-name` (so the name-only
+class gives them `.name` without a binding), and the checker refuses them as
+an alpha-rename target.
+
 **R4b — name from the assignment site.** When `raw` is empty (anonymous) and the
 root list contains exactly one statement of the form `X.key = _fnN` (a `member`
 write with `computed:false`) or `{k:"init", name:key, value: ident _fnN}`, and

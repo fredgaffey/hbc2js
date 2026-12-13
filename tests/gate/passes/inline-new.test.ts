@@ -51,7 +51,7 @@ for (const version of ["v98", "v99"] as const) {
     assert.match(on, /= new \w+\("top", 10\);/);
     assert.match(fnText(on, "open"), /\w+ = new \w+\(a1, 3\);/);
     assert.doesNotMatch(fnText(on, "open"), /\.prototype;\n\s+\w+ = Object\.create\(/);
-    assert.match(js("90-inlined-new", version, "none"), /Object\.create\(\w+ === null \? null : typeof \w+ === "object"/);
+    assert.match(js("90-inlined-new", version, "none"), /Object\.create\(\w+ === null \? null : typeof \w+ === "object" \|\| typeof \w+ === "function"/);
   });
 
   test(`inline-new: 91-inlined-new-derived ${version} -- the inlined Reflect.construct + body is rebuilt as new Derived(...)`, () => {
@@ -85,7 +85,7 @@ const set = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: { k: "assig
 const cls: Expr = { k: "class", name: "P", superClass: null, members: [
   { kind: "method", static: false, computed: false, key: id("constructor"), value: { k: "func", name: null, params: [{ name: "a1" }], body: [set(mem({ k: "this" }, "x"), id("a1"))] } },
 ] } as unknown as Expr;
-const createOf = (x: string): Stmt => set(id(x), { k: "call", callee: mem(id("Object"), "create"), args: [{ k: "cond", test: { k: "bin", op: "===", left: id(x), right: lit("null") }, then: lit("null"), else: { k: "cond", test: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: id(x) }, right: lit('"object"') }, then: id(x), else: mem(id("Object"), "prototype") } } as Expr] });
+const createOf = (x: string): Stmt => set(id(x), { k: "call", callee: mem(id("Object"), "create"), args: [{ k: "cond", test: { k: "bin", op: "===", left: id(x), right: lit("null") }, then: lit("null"), else: { k: "cond", test: { k: "logical", op: "||", left: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: id(x) }, right: lit('"object"') }, right: { k: "bin", op: "===", left: { k: "unary", op: "typeof ", arg: id(x) }, right: lit('"function"') } }, then: id(x), else: mem(id("Object"), "prototype") } } as Expr] });
 const module = (extra: readonly Stmt[]): Stmt[] => [
   set(id("r1"), cls),
   set(id("_e0_0"), id("r1")),

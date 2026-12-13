@@ -1,0 +1,49 @@
+; hbc2js disassembly of 1042-literal-negzero-key/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=2 strings=14 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x0000012c size=169
+  0000  DeclareGlobalVar     s9 "nk"
+  0005  DeclareGlobalVar     s12 "f"
+  000a  CreateEnvironment    r0
+  000c  CreateClosure        r1, r0, f1 "f"
+  0011  GetGlobalObject      r0
+  0013  PutById              r0, r1, #c1, s12 "f"
+  0019  NewObject            r1
+  001b  LoadConstString      r2, s3 "e"
+  001f  PutOwnByIndex        r1, r2, 0
+  0023  LoadConstString      r2, s2 "a"
+  0027  PutOwnByIndex        r1, r2, 1
+  002b  LoadConstString      r3, s4 "h"
+  002f  LoadConstString      r2, s0 "0.5"
+  0033  PutOwnByVal          r1, r3, r2, 1
+  0038  PutById              r0, r1, #c2, s9 "nk"
+  003e  TryGetById           r4, r0, #c1, s13 "print"
+  0044  TryGetById           r3, r0, #c2, s6 "JSON"
+  004a  GetByIdShort         r2, r3, #c3, s11 "stringify"
+  004f  GetByIdShort         r1, r0, #c4, s9 "nk"
+  0054  Call2                r3, r2, r3, r1
+  0059  TryGetById           r5, r0, #c5, s7 "Object"
+  005f  GetByIdShort         r2, r5, #c6, s10 "keys"
+  0064  GetByIdShort         r1, r0, #c4, s9 "nk"
+  0069  Call2                r2, r2, r5, r1
+  006e  GetByIdShort         r1, r2, #c7, s8 "join"
+  0073  Call1                r1, r1, r2
+  0077  LoadConstUndefined   r2
+  0079  Call3                r1, r4, r2, r3, r1
+  007f  TryGetById           r1, r0, #c1, s13 "print"
+  0085  TryGetById           r4, r0, #c2, s6 "JSON"
+  008b  GetByIdShort         r3, r4, #c3, s11 "stringify"
+  0090  GetByIdShort         r5, r0, #c8, s12 "f"
+  0095  LoadConstUInt8       r0, 2
+  0098  Call2                r0, r5, r2, r0
+  009d  Call2                r0, r3, r4, r0
+  00a2  Call2                r0, r1, r2, r0
+  00a7  Ret                  r0
+
+function #1 "f"  params=2 frame=3 env=0 flags=dbg  @0x000001d5 size=23
+  0000  NewObject            r0
+  0002  LoadParam            r1, 1
+  0005  PutOwnByIndex        r0, r1, 0
+  0009  LoadConstUInt8       r2, 1
+  000c  LoadConstString      r1, s5 "x"
+  0010  PutOwnByVal          r0, r2, r1, 1
+  0015  Ret                  r0

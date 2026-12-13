@@ -13,7 +13,7 @@
 // sees.
 import type { Expr, Stmt } from "../ast.ts";
 import type { IdentUses } from "../ast.ts";
-import { continuationAfter, exceptionLiveRegisters, expressionOnlyCheck, handlerEndsAbruptly, isPure, isRegisterName, noteRegisterUsesSplice, registerUses } from "../ast.ts";
+import { continuationAfter, exceptionLiveRegisters, expressionOnlyCheck, handlerEndsAbruptly, isPure, leavesEarly, isRegisterName, noteRegisterUsesSplice, registerUses } from "../ast.ts";
 
 const NO_USES = { reads: 0, writes: 0, nested: 0 } as const;
 import type { CheckResult, PassContext } from "../types.ts";
@@ -215,12 +215,23 @@ export function readAfterEnclosingHandler(fnBody: readonly Stmt[], list: readonl
   if (list === fnBody || !find(fnBody)) return false;
   for (const t of tries) {
     if (t.hasCatch === false) continue;
+    // A handler store kills `reg` for the continuation only when no earlier
+    // handler statement can `break`/`continue` past it (liveness-review-1213,
+    // fixture 980); after a non-sure store the handler's own reads are killed.
     let defined = false;
+    let sure = true;
     for (const h of t.handler) {
       const u = registerUses([h]).get(reg);
       const isDef = h.k === "expr" && h.expr.k === "assign" && h.expr.target.k === "ident" && h.expr.target.name === reg;
-      if (isDef) { if (registerUses([{ k: "expr", expr: h.expr.value }]).get(reg)?.reads) return true; defined = true; break; }
+      if (isDef) {
+        if (registerUses([{ k: "expr", expr: h.expr.value }]).get(reg)?.reads) return true;
+        if (sure) { defined = true; break; }
+        if (!handlerEndsAbruptly(t.handler) && registerUses(continuationAfter(fnBody, t.handler)).get(reg)?.reads) return true;
+        defined = true;
+        break;
+      }
       if (u !== undefined && u.reads > 0) return true;
+      if (leavesEarly(h)) sure = false;
     }
     if (defined || handlerEndsAbruptly(t.handler)) continue;
     const u = registerUses(continuationAfter(fnBody, t.handler)).get(reg);

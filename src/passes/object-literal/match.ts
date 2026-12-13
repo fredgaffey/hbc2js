@@ -4,7 +4,7 @@
 // `NewObjectWithBuffer`) followed by a contiguous run of own-property
 // defines into `rN`, and folds the run back into one object literal at the
 // definition.
-import { emitterDefineValue, identUses, isPure, isRegisterName, opcodeAt, originOf, renderComputedKey } from "../ast.ts";
+import { emitterDefineValue, hoistCrossesLiveThrow, identUses, isPure, isRegisterName, opcodeAt, originOf, renderComputedKey } from "../ast.ts";
 import type { Expr, ObjectProp, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -441,7 +441,9 @@ export function match(list: readonly Stmt[], ctx: PassContext): ObjectLiteralMat
       // Not a foldable store: docs/BUGS.md `object-literal-interleaved` —
       // try to hoist it above the run instead of ending the run outright.
       const fresh = freshRegisterDef(list[j]!);
-      if (fresh !== null && canHoist(list, j, def.reg, consumed, fresh)) {
+      // hunt2-1214: hoisting above a value or computed key that can throw
+      // changes what an enclosing handler reads (fixture 1010).
+      if (fresh !== null && canHoist(list, j, def.reg, consumed, fresh) && !hoistCrossesLiveThrow(ctx.fnBody, list, consumed.slice(1), fresh.reg, ctx.cfg?.regions)) {
         hoisted.push(list[j]!);
         continue;
       }

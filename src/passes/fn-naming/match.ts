@@ -79,6 +79,13 @@ const EMITTER_NAME_CLASS_RE = /^(_fn\d+|_e\d+_\d+|r\d+(_\d+)?|__.*|_exc\d+|L\d+|
 // (`reserved-word`) — `isSafeIdentifier` alone only reports the conjunction.
 const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+// hunt3-1214 (fixture 1020): names the emitter prints as bare identifiers for
+// literal values (`{k:"lit", text:"undefined"}`), so `freeNames` never sees
+// the body's read of them. Binding a function under one of these makes that
+// read resolve to the function; they are always `captures-free-name`, which
+// routes them to the name-only class (section 4a) instead.
+const LITERAL_GLOBAL_NAMES: ReadonlySet<string> = new Set(["undefined", "NaN", "Infinity"]);
+
 // ---------------------------------------------------------------------------
 // §4 condition 5 — names already declared anywhere in the function.
 // ---------------------------------------------------------------------------
@@ -360,6 +367,7 @@ function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaratio
   if (!IDENT_RE.test(raw)) return { raw: null, reason: "unsafe-identifier" };
   if (!isSafeIdentifier(raw)) return { raw: null, reason: "reserved-word" };
   if (EMITTER_NAME_CLASS_RE.test(raw)) return { raw: null, reason: "emitter-name-class" };
+  if (LITERAL_GLOBAL_NAMES.has(raw)) return { raw, reason: "captures-free-name" };
   const hygiene = renameHygiene(facts.scopes(), `_fn${n}`, raw, declaration);
   // `captures-free-name` keeps `raw`: the name-only class (section 4a) may
   // still give the function its `.name` without binding it.
@@ -467,4 +475,4 @@ export function nameOnlySites(list: readonly Stmt[], fnBody: readonly Stmt[], mo
   return classifyAll(list, fnBody, module).flatMap((c) => (c.nameOnly === undefined ? [] : [c.nameOnly]));
 }
 
-export { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE };
+export { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, LITERAL_GLOBAL_NAMES };

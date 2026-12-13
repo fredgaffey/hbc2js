@@ -94,6 +94,16 @@ Same framework prerequisites as `object-literal`: `originOf`/`opcodeAt`
    bytecode is a *reference* copy needing no computation at all (an
    already-created nested closure's reference moved into a fresh scratch
    register nothing before it has touched — `hoistable` in the fixture).
+   **Hoisting past a throw (hunt2-1214, fixture
+   `1010-literal-hoist-past-throwing-element`).** `canHoist`'s proof is
+   about the normal path only. When the function has an exception region,
+   something already in the run can throw (an element value that is not
+   `isPure`, e.g. an absorbed or inlined call), and the candidate's register
+   is live into an enclosing catch/finally (`exceptionLiveRegisters`), the
+   hoist would let the handler see the later value (`[k++, f(), k++]`: the
+   catch read `k` as 3, not 2). `hoistCrossesLiveThrow` (`src/passes/ast.ts`)
+   refuses that hoist and the run ends there; `object-literal` uses the same
+   check (a throwing value or computed key).
    **Element absorption (§4a, refusal census 2026-11-30).** When the
    interleaved statement is `rX = E` (`E` not mentioning `rN`) and the very
    next statement is the store `rN[next] = rX`, and `rX` is dead after that

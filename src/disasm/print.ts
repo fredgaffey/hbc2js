@@ -130,7 +130,10 @@ export function truncatePreview(s: string, maxChars: number): string {
  */
 function formatRawDouble(v: number): string {
   if (Number.isNaN(v)) return "nan";
-  if (!Number.isFinite(v)) return v > 0 ? "inf" : "-inf";
+  // Verified against hermesc v94/v98/v99 `-dump-bytecode -pretty-disassemble=false`
+  // (land7-1214, fixtures 1020/1021): both +Infinity and -Infinity print as
+  // `INF` (no sign, upper case), while NaN prints as `nan`.
+  if (!Number.isFinite(v)) return "INF";
   const s = v.toExponential(6);
   const m = /^(-?\d(?:\.\d+)?)e([+-])(\d+)$/.exec(s);
   if (m === null) return s;

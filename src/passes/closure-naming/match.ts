@@ -10,6 +10,13 @@
 // accesses) is `ModuleView.closureSlotNames` (src/analysis/closure-slots.ts).
 import type { Expr, Stmt } from "../ast.ts";
 import { isSafeIdentifier, walk, walkFrame } from "../ast.ts";
+
+// hunt3-1214 (fixture 1021): names R-CN6's AST walk cannot see in a nested
+// function -- `arguments` is bound implicitly in every non-arrow function
+// (printed from an `argumentsObject` node), and `undefined` / `NaN` /
+// `Infinity` print from `lit` nodes -- so a slot renamed to one of them is
+// silently shadowed (or shadows the literal) in inner closures.
+const IMPLICIT_NAMES: ReadonlySet<string> = new Set(["arguments", "undefined", "NaN", "Infinity"]);
 import type { Match, PassContext } from "../types.ts";
 
 
@@ -45,8 +52,21 @@ const isStoreOf = (s: Stmt, slot: string): string | null =>
  *  `skip` and `skipDeclName` inside `decl` statements? A `raw` node counts
  *  (it can hide any name). */
 function mentions(body: readonly Stmt[], n: string, skip: ReadonlySet<object>, skipDeclName: string | null = null): boolean {
+  // Per top-level statement: the memoised `namesIn` set is a superset of what
+  // the exact scan below can hit (same string/raw tests, no skipping), so a
+  // statement whose set has neither `n` nor RAW is skipped without a walk.
+  // Scanning the whole body per candidate was O(candidates x body) (perffix-1214).
+  for (const s of body) {
+    if (skip.has(s)) continue;
+    const names = ownNames(s);
+    if (!names.has(n) && !names.has(RAW)) continue;
+    if (mentionsIn(s, n, skip, skipDeclName)) return true;
+  }
+  return false;
+}
+function mentionsIn(node: Stmt, n: string, skip: ReadonlySet<object>, skipDeclName: string | null): boolean {
   let hit = false;
-  JSON.stringify(body, (k, v: unknown) => {
+  JSON.stringify(node, (k, v: unknown) => {
     if (hit || (typeof v === "object" && v !== null && skip.has(v))) return undefined;
     if (typeof v === "object" && v !== null && (v as { k?: string }).k === "decl" && skipDeclName !== null) {
       const d = v as { names: readonly string[] };
@@ -128,22 +148,21 @@ const memo = new WeakMap<object, ReadonlySet<string>>();
  *  adds the RAW marker, which refuses every name. */
 function namesIn(...nodes: readonly unknown[]): Set<string> {
   const out = new Set<string>();
-  for (const node of nodes) {
-    const hit = typeof node === "object" && node !== null ? memo.get(node) : undefined;
-    if (hit !== undefined) {
-      for (const n of hit) out.add(n);
-      continue;
-    }
-    const own = new Set<string>();
-    JSON.stringify(node, (k, v: unknown) => {
-      if (typeof v === "string" && k !== "text") own.add(v);
-      if (k === "k" && v === "raw") own.add(RAW);
-      return v;
-    });
-    if (typeof node === "object" && node !== null) memo.set(node, own);
-    for (const n of own) out.add(n);
-  }
+  for (const node of nodes) for (const n of ownNames(node)) out.add(n);
   return out;
+}
+/** `namesIn` of one node without the copy (the memoised set itself). */
+function ownNames(node: unknown): ReadonlySet<string> {
+  const hit = typeof node === "object" && node !== null ? memo.get(node) : undefined;
+  if (hit !== undefined) return hit;
+  const own = new Set<string>();
+  JSON.stringify(node, (k, v: unknown) => {
+    if (typeof v === "string" && k !== "text") own.add(v);
+    if (k === "k" && v === "raw") own.add(RAW);
+    return v;
+  });
+  if (typeof node === "object" && node !== null) memo.set(node, own);
+  return own;
 }
 
 /** The names through which code can read `slot`: the slot itself plus every
@@ -303,7 +322,7 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
   };
   return candidates.map((c) => {
     const fail = (reason: RefuseReason) => ({ ok: false as const, reason, slotName: c.slotName });
-    if (!isSafeIdentifier(c.name)) return fail("unsafe-name");
+    if (!isSafeIdentifier(c.name) || IMPLICIT_NAMES.has(c.name)) return fail("unsafe-name");
     const path = findStore(body, c.slotName);
     const last = path?.[path.length - 1];
     const store = last?.list[last.index];

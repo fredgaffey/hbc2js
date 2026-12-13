@@ -1,0 +1,65 @@
+; hbc2js disassembly of 1021-closure-naming-implicit-name/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=13 env=0 flags=dbg,overflowed  @0x00000150 size=150
+  0000  DeclareGlobalVar     s8 "viaArguments"
+  0005  DeclareGlobalVar     s10 "viaUndefined"
+  000a  DeclareGlobalVar     s6 "viaNaN"
+  000f  DeclareGlobalVar     s9 "viaInfinity"
+  0014  GetGlobalObject      r1
+  0016  LoadConstUndefined   r0
+  0018  CreateClosure        r2, r0, f1 "viaArguments"
+  001d  PutByIdLoose         r1, r2, #c0, s8 "viaArguments"
+  0023  CreateClosure        r2, r0, f2 "viaUndefined"
+  0028  PutByIdLoose         r1, r2, #c1, s10 "viaUndefined"
+  002e  CreateClosure        r2, r0, f3 "viaNaN"
+  0033  PutByIdLoose         r1, r2, #c2, s6 "viaNaN"
+  0039  CreateClosure        r2, r0, f4 "viaInfinity"
+  003e  PutByIdLoose         r1, r2, #c3, s9 "viaInfinity"
+  0044  TryGetById           r3, r1, #c0, s7 "print"
+  004a  GetByIdShort         r2, r1, #c1, s8 "viaArguments"
+  004f  Call1                r2, r2, r0
+  0053  Call2                r2, r3, r0, r2
+  0058  TryGetById           r3, r1, #c0, s7 "print"
+  005e  GetByIdShort         r2, r1, #c2, s10 "viaUndefined"
+  0063  Call1                r2, r2, r0
+  0067  Call2                r2, r3, r0, r2
+  006c  TryGetById           r3, r1, #c0, s7 "print"
+  0072  GetByIdShort         r2, r1, #c3, s6 "viaNaN"
+  0077  Call1                r2, r2, r0
+  007b  Call2                r2, r3, r0, r2
+  0080  TryGetById           r2, r1, #c0, s7 "print"
+  0086  GetByIdShort         r1, r1, #c4, s9 "viaInfinity"
+  008b  Call1                r1, r1, r0
+  008f  Call2                r1, r2, r0, r1
+  0094  Ret                  r1
+
+function #1 "viaArguments"  params=1 frame=14 env=0 flags=dbg,overflowed  @0x000001e6 size=21
+  0000  LoadConstUInt8       r0, 2
+  0003  LoadConstUInt8       r1, 1
+  0006  LoadConstUndefined   r2
+  0008  CreateClosure        r3, r2, f5 ""
+  000d  Call3                r3, r3, r2, r1, r0
+  0013  Ret                  r3
+
+function #2 "viaUndefined"  params=1 frame=1 env=0 flags=none  @0x000001fb size=6
+  0000  LoadConstString      r0, s4 "Uundefined"
+  0004  Ret                  r0
+
+function #3 "viaNaN"  params=1 frame=2 env=0 flags=none  @0x00000201 size=12
+  0000  LoadConstTrue        r0
+  0002  LoadConstString      r1, s3 "N"
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
+
+function #4 "viaInfinity"  params=1 frame=2 env=0 flags=none  @0x0000020d size=12
+  0000  LoadConstTrue        r0
+  0002  LoadConstString      r1, s2 "I"
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
+
+function #5 ""  params=1 frame=3 env=0 flags=dbg,overflowed  @0x00000219 size=15
+  0000  LoadConstUndefined   r1
+  0002  GetArgumentsLength   r2, r1
+  0005  LoadConstString      r1, s1 "A"
+  0009  Add                  r1, r1, r2
+  000d  Ret                  r1

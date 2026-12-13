@@ -1,0 +1,316 @@
+; hbc2js disassembly of 980-catch-break-before-store/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=10 strings=17 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=strict,exc,dbg  @0x000001fc size=251
+  .try T1..T2 -> L2 ; handler 0
+  0000  DeclareGlobalVar     s10 "mix"
+  0005  DeclareGlobalVar     s4 "fail"
+  000a  DeclareGlobalVar     s11 "nr"
+  000f  DeclareGlobalVar     s12 "pick"
+  0014  DeclareGlobalVar     s8 "brk"
+  0019  DeclareGlobalVar     s9 "cont"
+  001e  DeclareGlobalVar     s5 "tmp"
+  0023  DeclareGlobalVar     s6 "tmp2"
+  0028  DeclareGlobalVar     s15 "show"
+  002d  CreateEnvironment    r0
+  002f  CreateClosure        r1, r0, f1 "mix"
+  0034  GetGlobalObject      r4
+  0036  PutById              r4, r1, #c1, s10 "mix"
+  003c  CreateClosure        r1, r0, f2 "fail"
+  0041  PutById              r4, r1, #c2, s4 "fail"
+  0047  CreateClosure        r1, r0, f3 "nr"
+  004c  PutById              r4, r1, #c3, s11 "nr"
+  0052  CreateClosure        r1, r0, f4 "pick"
+  0057  PutById              r4, r1, #c4, s12 "pick"
+  005d  CreateClosure        r1, r0, f5 "brk"
+  0062  PutById              r4, r1, #c5, s8 "brk"
+  0068  CreateClosure        r1, r0, f6 "cont"
+  006d  PutById              r4, r1, #c6, s9 "cont"
+  0073  CreateClosure        r1, r0, f7 "tmp"
+  0078  PutById              r4, r1, #c7, s5 "tmp"
+  007e  CreateClosure        r1, r0, f8 "tmp2"
+  0083  PutById              r4, r1, #c8, s6 "tmp2"
+  0089  CreateClosure        r0, r0, f9 "show"
+  008e  PutById              r4, r0, #c9, s15 "show"
+  0094  LoadConstString      r0, s2 "use strict"
+  0098  NewArrayWithBuffer   r3, 6, 6, lit@0x0000
+  00a0  IteratorBegin        r2, r3
+  00a3  LoadConstUndefined   r1
+L1:
+  00a5  IteratorNext         r7, r2, r3
+  00a9  Mov                  r5, r2
+  00ac  JStrictEqual         L3, r5, r1
+T1:
+  00b0  GetByIdShort         r6, r4, #c1, s15 "show"
+  00b5  GetByIdShort         r5, r4, #c2, s8 "brk"
+  00ba  Call3                r0, r6, r1, r5, r7
+  00c0  GetByIdShort         r6, r4, #c1, s15 "show"
+  00c5  GetByIdShort         r5, r4, #c3, s9 "cont"
+  00ca  Call3                r0, r6, r1, r5, r7
+  00d0  GetByIdShort         r6, r4, #c1, s15 "show"
+  00d5  GetByIdShort         r5, r4, #c4, s5 "tmp"
+  00da  Call3                r0, r6, r1, r5, r7
+  00e0  GetByIdShort         r6, r4, #c1, s15 "show"
+  00e5  GetByIdShort         r5, r4, #c5, s6 "tmp2"
+  00ea  Call3                r0, r6, r1, r5, r7
+T2:
+  00f0  Jmp                  L1
+L2:
+  00f2  Catch                r1
+  00f4  IteratorClose        r2, 1
+  00f7  Throw                r1
+L3:
+  00f9  Ret                  r0
+
+function #1 "mix"  params=3 frame=2 env=0 flags=strict,dbg  @0x000002f7 size=32
+  0000  LoadParam            r1, 1
+  0003  LoadParam            r0, 2
+  0006  BitXor               r1, r1, r0
+  000a  LoadConstUInt8       r0, 31
+  000d  Mul                  r1, r1, r0
+  0011  LoadConstUInt8       r0, 7
+  0014  AddN                 r1, r1, r0
+  0018  LoadConstZero        r0
+  001a  URshift              r0, r1, r0
+  001e  Ret                  r0
+
+function #2 "fail"  params=2 frame=11 env=0 flags=strict,dbg  @0x00000317 size=43
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c1, s7 "Error"
+  0008  GetByIdShort         r0, r2, #c2, s14 "prototype"
+  000d  CreateThis           r1, r0, r2
+  0011  LoadConstString      r3, s0 "f"
+  0015  Mov                  r4, r1
+  0018  Construct            r0, r2, 2
+  001c  SelectObject         r0, r1, r0
+  0020  LoadParam            r1, 1
+  0023  PutById              r0, r1, #c1, s16 "v"
+  0029  Throw                r0
+
+function #3 "nr"  params=2 frame=11 env=0 flags=strict,dbg  @0x00000342 size=32
+  0000  LoadParam            r1, 1
+  0003  LoadConstZero        r0
+  0005  JNotLess             L1, r1, r0
+  0009  GetGlobalObject      r0
+  000b  GetByIdShort         r2, r0, #c1, s4 "fail"
+  0010  LoadConstUndefined   r0
+  0012  Call2                r0, r2, r0, r1
+L1:
+  0017  LoadConstUInt8       r0, 1
+  001a  Add                  r0, r1, r0
+  001e  Ret                  r0
+
+function #4 "pick"  params=2 frame=11 env=0 flags=strict,dbg  @0x00000362 size=40
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 3
+  0006  Mod                  r2, r1, r0
+  000a  LoadConstUInt8       r0, 2
+  000d  JStrictNotEqual      L1, r2, r0
+  0011  GetGlobalObject      r0
+  0013  GetByIdShort         r2, r0, #c1, s4 "fail"
+  0018  LoadConstUndefined   r0
+  001a  Call2                r0, r2, r0, r1
+L1:
+  001f  LoadConstUInt8       r0, 7
+  0022  BitAnd               r0, r1, r0
+  0026  Ret                  r0
+
+function #5 "brk"  params=2 frame=24 env=0 flags=strict,exc,dbg  @0x0000038a size=139
+  .try T1..T2 -> L2 ; handler 0
+  0000  LoadParam            r1, 1
+  0003  Mov                  r7, r1
+  0006  LoadConstUndefined   r6
+  0008  LoadConstUndefined   r0
+  000a  LoadConstUndefined   r8
+  000c  ToInt32              r0, r1
+  000f  LoadConstZero        r1
+  0011  LoadConstZero        r8
+  0013  LoadConstUInt8       r5, 6
+  0016  LoadConstUInt8       r4, 4
+  0019  GetGlobalObject      r3
+T1:
+L1:
+  001b  GetByIdShort         r12, r3, #c1, s10 "mix"
+  0020  Mov                  r11, r0
+  0023  GetByIdShort         r14, r3, #c2, s11 "nr"
+  0028  Mov                  r13, r7
+  002b  Mov                  r2, r8
+  002e  Add                  r10, r13, r2
+  0032  Call2                r10, r14, r6, r10
+  0037  Call3                r11, r12, r6, r11, r10
+  003d  Mov                  r0, r11
+  0040  GetByIdShort         r10, r3, #c1, s10 "mix"
+  0045  GetByIdShort         r12, r3, #c3, s12 "pick"
+  004a  Add                  r2, r13, r2
+  004e  Call2                r2, r12, r6, r2
+  0053  Call3                r0, r10, r6, r11, r2
+T2:
+  0059  Jmp                  L3
+L2:
+  005b  Catch                r2
+  005d  Mov                  r9, r2
+  0060  GetByIdShort         r2, r2, #c4, s16 "v"
+  0065  JGreater             L4, r2, r4
+  0069  Mov                  r2, r9
+  006c  GetByIdShort         r0, r2, #c4, s16 "v"
+L3:
+  0071  Mov                  r10, r0
+  0074  Mov                  r2, r8
+  0077  BitXor               r0, r10, r2
+  007b  Inc                  r2, r2
+  007e  Mov                  r8, r2
+  0081  JLess                L1, r2, r5
+L4:
+  0085  URshift              r0, r0, r1
+  0089  Ret                  r0
+
+function #6 "cont"  params=2 frame=25 env=0 flags=strict,exc,dbg  @0x00000415 size=149
+  .try T1..T2 -> L2 ; handler 0
+  0000  LoadParam            r1, 1
+  0003  Mov                  r8, r1
+  0006  LoadConstUndefined   r7
+  0008  LoadConstUndefined   r0
+  000a  LoadConstUndefined   r9
+  000c  ToInt32              r0, r1
+  000f  LoadConstZero        r1
+  0011  LoadConstZero        r9
+  0013  LoadConstUInt8       r6, 6
+  0016  LoadConstUInt8       r5, 1
+  0019  LoadConstUInt8       r4, 100
+  001c  GetGlobalObject      r3
+L1:
+  001e  Mov                  r2, r9
+  0021  Inc                  r9, r2
+T1:
+  0024  GetByIdShort         r13, r3, #c1, s10 "mix"
+  0029  Mov                  r12, r0
+  002c  GetByIdShort         r15, r3, #c2, s11 "nr"
+  0031  Mov                  r14, r8
+  0034  Mov                  r2, r9
+  0037  Add                  r11, r14, r2
+  003b  Call2                r11, r15, r7, r11
+  0040  Call3                r12, r13, r7, r12, r11
+  0046  Mov                  r0, r12
+  0049  GetByIdShort         r11, r3, #c1, s10 "mix"
+  004e  GetByIdShort         r13, r3, #c3, s12 "pick"
+  0053  Add                  r2, r14, r2
+  0057  Call2                r2, r13, r7, r2
+  005c  Call3                r0, r11, r7, r12, r2
+T2:
+  0062  Mov                  r11, r0
+  0065  Mov                  r2, r9
+  0068  BitXor               r0, r11, r2
+  006c  Jmp                  L4
+L2:
+  006e  Catch                r2
+  0070  Mov                  r10, r2
+  0073  GetByIdShort         r2, r2, #c4, s16 "v"
+  0078  JLess                L3, r2, r4
+  007c  Mov                  r2, r10
+  007f  Throw                r2
+L3:
+  0081  Mov                  r2, r0
+  0084  Add                  r0, r2, r5
+L4:
+  0088  Mov                  r2, r9
+  008b  JLess                L1, r2, r6
+  008f  URshift              r0, r0, r1
+  0093  Ret                  r0
+
+function #7 "tmp"  params=2 frame=19 env=0 flags=strict,exc,dbg  @0x000004aa size=86
+  .try T1..T2 -> L2 ; handler 0
+  0000  LoadParam            r8, 1
+  0003  LoadConstZero        r0
+  0005  LoadConstZero        r9
+  0007  LoadConstUInt8       r7, 4
+  000a  LoadConstInt         r6, -1
+  0010  LoadConstUInt8       r5, 1
+  0013  LoadConstUInt8       r4, 3
+  0016  GetGlobalObject      r3
+  0018  LoadConstUndefined   r2
+T1:
+L1:
+  001a  Mov                  r1, r8
+  001d  Mul                  r10, r1, r4
+  0021  Mov                  r1, r9
+  0024  Add                  r10, r10, r1
+  0028  Mov                  r0, r10
+  002b  GetByIdShort         r1, r3, #c1, s12 "pick"
+  0030  Call2                r1, r1, r2, r10
+  0035  Add                  r0, r1, r5
+T2:
+  0039  Jmp                  L3
+L2:
+  003b  Catch                r1
+  003d  Mov                  r1, r9
+  0040  JGreater             L4, r1, r5
+  0044  Mov                  r0, r6
+L3:
+  0047  Mov                  r1, r9
+  004a  Inc                  r1, r1
+  004d  Mov                  r9, r1
+  0050  JLess                L1, r1, r7
+L4:
+  0054  Ret                  r0
+
+function #8 "tmp2"  params=2 frame=20 env=0 flags=strict,exc,dbg  @0x00000500 size=92
+  .try T1..T2 -> L2 ; handler 0
+  0000  LoadParam            r8, 1
+  0003  LoadConstZero        r0
+  0005  LoadConstZero        r9
+  0007  LoadConstUInt8       r7, 4
+  000a  LoadConstUInt8       r6, 1
+  000d  LoadConstUInt8       r5, 100
+  0010  LoadConstUInt8       r4, 3
+  0013  GetGlobalObject      r3
+  0015  LoadConstUndefined   r2
+L1:
+  0017  Mov                  r1, r9
+  001a  Inc                  r9, r1
+T1:
+  001d  Mov                  r1, r8
+  0020  Mul                  r11, r1, r4
+  0024  Mov                  r1, r9
+  0027  Add                  r11, r11, r1
+  002b  Mov                  r0, r11
+  002e  GetByIdShort         r1, r3, #c1, s12 "pick"
+  0033  Call2                r1, r1, r2, r11
+  0038  Add                  r0, r1, r6
+T2:
+  003c  Mov                  r1, r0
+  003f  Add                  r0, r1, r5
+  0043  Jmp                  L3
+L2:
+  0045  Catch                r10
+  0047  Mov                  r1, r9
+  004a  JGreater             L3, r1, r6
+  004e  Mov                  r1, r10
+  0051  Throw                r1
+L3:
+  0053  Mov                  r1, r9
+  0056  JLess                L1, r1, r7
+  005a  Ret                  r0
+
+function #9 "show"  params=3 frame=13 env=0 flags=strict,exc,dbg  @0x0000055c size=62
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadParam            r1, 1
+  0003  LoadParam            r0, 2
+T1:
+  0006  GetGlobalObject      r2
+  0008  TryGetById           r2, r2, #c1, s13 "print"
+  000e  Mov                  r3, r1
+  0011  LoadConstUndefined   r1
+  0013  Call2                r0, r3, r1, r0
+  0018  Call2                r0, r2, r1, r0
+T2:
+  001d  Jmp                  L2
+L1:
+  001f  Catch                r0
+  0021  GetGlobalObject      r1
+  0023  TryGetById           r3, r1, #c1, s13 "print"
+  0029  GetByIdShort         r2, r0, #c2, s16 "v"
+  002e  LoadConstUndefined   r1
+  0030  LoadConstString      r0, s3 "t"
+  0034  Call3                r0, r3, r1, r0, r2
+L2:
+  003a  LoadConstUndefined   r0
+  003c  Ret                  r0

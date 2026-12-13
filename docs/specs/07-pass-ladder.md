@@ -374,6 +374,22 @@ clause of D11, and it should be recorded as such in the catalogue.
 | PL-09 | for every gate fixture, verdict is PASS with passes on **and** off | the ratchet |
 | PL-10 | pass application is deterministic; two runs give identical output | golden test |
 | PL-11 | every stage-B pass other than `expr-rebuild` has an effective `after` containing it, whether declared or injected | load-time check + unit test |
+| PL-12 | a stage-A site none of whose blocks the structurer also printed outside it (duplicated blocks) | driver refusal + unit test |
+
+PL-12 (hunt1b-1214) generalises the for-in fix for fixture 1000. When the
+structurer splits irreducible flow (in practice a hermesc v84-v96 generator
+whose resume switch jumps into a loop) it prints the same CFG block more than
+once (`fn.duplicatedBlocks`). A stage-A rung rewrites one site; a copy of one
+of its blocks printed outside that site runs raw and reads the registers the
+rewrite hid (for-in's enumerator index) or re-shaped. The driver therefore
+refuses any stage-A site for which `blocksPrintedOutside(root, [site, ...match
+nodes])` (`src/passes/tree.ts`) is non-empty, reported as `W_PASS_REFUSED`
+`region-printed-elsewhere`; copies wholly inside the site are fine. Rungs need
+not repeat the check (for-in keeps its P6 reason as the explicit form). At
+landing the guard fired on no site of the generator/async construct corpus at
+v84/v94/v96 (fixture 1000's head is refused earlier by for-in itself), so
+output is byte-identical; it exists so the next state-hiding rung cannot repeat
+the bug.
 
 PL-06 deserves emphasis: a CI job parses the catalogue, extracts pass names and
 Confirmed marks, and fails if a registered pass has no ✅ row. That is the

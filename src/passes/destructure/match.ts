@@ -1971,9 +1971,13 @@ function matchObject(list: readonly Stmt[], startIndex: number, fnBody: readonly
   // run other than at the very last statement is refused — `greet`'s own
   // `r2 = r2.greeting` (the last plain read, reusing `rSrc`'s register as
   // its own target) is the one legal exception (§2.5).
+  // gen1-1214 (fixture 1120): the write may also sit INSIDE an earlier
+  // statement — a defaulted block whose guarded target (or default init)
+  // reuses `rSrc`, as a nested-object default `r: { p: z = 5 } = {}` lowers
+  // (`L: { r1 = r1.r; if (r1 !== u) break L; r1 = {}; }` then `r2 = r1.p`
+  // off the NEW r1) — so count every write, not just top-level ones.
   for (let k = startIndex; k < idx - 1; k++) {
-    const a = asIdentAssign(list[k]!);
-    if (a !== null && a.name === rSrc) return null;
+    if (identUses([list[k]!], rSrc).writes > 0) return null;
   }
   const endIndex = idx;
   return { kind: "object", startIndex, endIndex, source: { k: "ident", name: rSrc }, props, rest };

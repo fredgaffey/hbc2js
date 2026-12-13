@@ -166,6 +166,30 @@ export function blocksOf(node: Stmt): BlockId[] {
 }
 
 /**
+ * The blocks of `region` (a site and any sibling it folds in) that `root`
+ * also prints *outside* every subtree in `region` (hunt1b-1214). Non-empty
+ * only when the structurer duplicated a block (`fn.duplicatedBlocks`:
+ * irreducible flow, in practice a v84-v96 generator resume jumping into a
+ * loop): the outside copy runs raw and reads whatever registers the site's
+ * rewrite hides or re-shapes, so a stage-A driver refuses such a site.
+ */
+export function blocksPrintedOutside(root: Stmt, region: readonly Stmt[]): BlockId[] {
+  const mine = new Set<BlockId>();
+  for (const r of region) for (const b of blocksOf(r)) mine.add(b);
+  if (mine.size === 0) return [];
+  const skip = new Set<Stmt>(region);
+  const out = new Set<BlockId>();
+  const stack: Stmt[] = [root];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    if (skip.has(n)) continue;
+    if ((n.k === "block" || n.k === "if" || n.k === "return" || n.k === "throw" || n.k === "switch" || n.k === "try") && mine.has(n.cfgBlock)) out.add(n.cfgBlock);
+    stack.push(...children(n));
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
  * `blocksOf` as a multiset (ladder §4.1): the CF-preserving `check` class
  * (`label-clean` and, later, `finally-dedup`/`switch-raise`/`if-chain`/
  * `try-shape`) asserts `blocksMultiset(before)` equals `blocksMultiset(after)`

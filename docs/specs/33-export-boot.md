@@ -117,6 +117,19 @@ itself, and only observe them. Native-module methods return recording stubs.
 Any code path that depends on a native return value therefore takes the stub
 path on *both* sides, which is fine because only the difference is compared.
 
+The host's inputs come only from the bundle and the caller, never from the
+process running hbc2js (boothost design reviews, 2026-12). The native
+manifest's install-global evidence excludes a fixed list of engine and web
+globals (`ENGINE_GLOBALS` in `native-manifest.ts`), not Node's `globalThis`,
+so a Node upgrade cannot change a manifest. `buildPrelude` is a pure function
+of its arguments: `HBC2JS_BOOT_STACK` is read by `bootTrace` (option
+`throwStack`), and the prelude text is unchanged when it is unset. `equiv
+--boot` derives its per-side options with `equivBootTraceOptions`, which
+uses the same webpack rule as `exportBootProof`: when side B's nearest
+`EXPORT.json` records a webpack original, side A probes webpack factory
+calls. Both sides lower class syntax with the Babel found from B's
+directory, on purpose. Test: `tests/gate/export-boot/boothost-latent-bugs.test.ts`.
+
 ## 5. Fixtures
 
 - `rn-template-0.72` (committed `index.android.bundle` + `index.android.hbc`):
