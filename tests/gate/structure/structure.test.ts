@@ -65,8 +65,8 @@ test("T1: every function of every gate binary structures and round-trips isomorp
   // `1010-literal-hoist-past-throwing-element` fn5 (try/catch inside a loop
   // body, same pre-v98 handler-layout cause) at v84/v94/v96, and
   // `1000-gen-for-in-continue-yield` fn6 (a generator whose for-in body
-  // continues to an outer label across a yield: the resume edge makes the
-  // loop irreducible) at all five versions -- thirty-two in all (re-checked
+  // continues to an outer label across a yield; cause not investigated
+  // beyond "the structurer needs a dispatch variable here") at all five versions -- thirty-two in all (re-checked
   // 2026-12-14, hunt1-1214/hunt2-1214).
   assert.ok(dispatched <= 32, `${dispatched} functions needed dispatch mode; the expected list above has thirty-two`);
 });
