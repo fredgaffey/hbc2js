@@ -220,6 +220,21 @@ outputs differ the reference is unstable and the check is **INCONCLUSIVE**
 (never PASS), and `runTier` retries the ladder once. A VM that repeats its
 output keeps the DIVERGENT verdict (`tests/gate/harness/ladder-vm-unstable.test.ts`).
 
+The boot oracle (`equiv --boot`, `export-boot`, docs/specs/31 and 33) had the
+same hole on both sides (bootflake-1213: four boot tests failed on a loaded
+release gate, all 5/5 in isolation). `runHermes` returns whatever stdout the VM
+flushed before `execFileSync` killed it, and `bootTrace` parsed that prefix as
+the trace: a side killed after its `end` record (during the B2 drain) or by a
+signal compared as a complete run and read DIVERGENT ("equal prefixes but
+different lengths and neither hit a budget"), and a side killed before `end`
+read as a stub-host gap. Now a VM run that did not finish on its own (timed
+out, or ended by a signal) is retried once at three times the clock; if it is
+still killed, `BootTraceResult.incomplete` says why and `compareBootTraces` /
+`exportBootProof` report **INCONCLUSIVE** with an `environment:` reason without
+comparing anything. The cost: a bundle that really hangs past 3x the budget is
+INCONCLUSIVE, not DIVERGENT (`tests/gate/harness/boot-vm-truncation.test.ts`,
+stub VMs that sleep past the clock or SIGKILL themselves mid-output).
+
 ### 2.6 Programs with no observable output
 
 Two empty programs trace identically. That is not evidence of anything, and a

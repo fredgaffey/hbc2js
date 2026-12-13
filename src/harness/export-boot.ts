@@ -313,6 +313,8 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
     ...base, verdict: "INCONCLUSIVE", appKeys: { a: keys(pa), b: keys(pb) }, factories: { a: enters(pa), b: enters(pb) }, divergence: null, masked: maskedCount, reason,
   });
   if (a.vm === null) return inconclusive(a.why ?? "no Hermes VM found");
+  // bootflake-1213: a killed VM run is environmental, never a verdict.
+  if (a.incomplete != null) return inconclusive(`environment: the original's boot run did not finish: ${a.incomplete}`);
   if (!a.reachedEnd) return inconclusive(`the original did not boot under the stub host (${errText(a)}): a stub-host gap (spec 31 §4.1), not evidence about the export`);
   const aThrow = pa.find((e) => e.startsWith("throw "));
   if (aThrow !== undefined) {
@@ -347,6 +349,7 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
     // The export's own code does not compile to bytecode: a real failure.
     return { ...common, verdict: "DIVERGENT", divergence: { index: 0, a: null, b: null, exportThrow: b.why }, reason: b.why };
   }
+  if (b.incomplete != null) return { ...inconclusive(`environment: the export's boot run did not finish: ${b.incomplete}`, pb), exportExec };
   if (!b.ran) return { ...inconclusive(`the export side produced no boot trace: ${errText(b)}`, pb), exportExec };
 
   const bThrowRec = b.trace.records.find((r) => r.k === "call" && r.fn === PROBE_FN && r.args[0] === "throw");
