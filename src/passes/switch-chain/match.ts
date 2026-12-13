@@ -219,11 +219,17 @@ export function compareOnlyTemp(fnBody: readonly Stmt[], t: string, store?: Stmt
   return v;
 }
 
-function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stmt): boolean {
+/** `store` (a literal store of `t`) reaches no read of `t` outside `arm`
+ *  but the compares: the store can travel with `arm` alone. */
+export function armOnlyTemp(fnBody: readonly Stmt[], t: string, store: Stmt, arm: readonly Stmt[]): boolean {
+  return compareOnlyTempUncached(fnBody, t, store, new Set(arm));
+}
+
+function compareOnlyTempUncached(fnBody: readonly Stmt[], t: string, store?: Stmt, skip?: ReadonlySet<Stmt>): boolean {
   if (!isRegisterName(t) || fnUses(fnBody, t).nested !== 0) return false;
   const isT = (e: Expr): boolean => e.k === "ident" && e.name === t;
   const visit = (l: readonly Stmt[], path: Path): boolean => l.every((s, k) => {
-    if (s.k === "func" || s.k === "classdecl") return true;
+    if (s.k === "func" || s.k === "classdecl" || skip?.has(s) === true) return true;
     const own = ownPart(s, t);
     if (own === null) return false;
     if (identUses([own], t).reads > 0 && !(s.k === "if" && s.test.k === "bin" && (s.test.op === "===" || s.test.op === "!==") && (isT(s.test.left) || isT(s.test.right)) && !(isT(s.test.left) && isT(s.test.right)))) {
@@ -300,6 +306,9 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
     // chain starts at a later index
     const leadCarry = links.length === 0 && carry.length > 0;
     let key: Expr | null = null;
+    // a live temp (read again besides its compare): its store is kept, at the
+    // head of its own arm ("arm") or carried into every later arm ("carry")
+    let liveStore: "arm" | "carry" | null = null;
     if (s !== undefined && s.k === "if") {
       const t = discTest(s.test.k === "bin" && s.test.op === "!==" ? { ...s.test, op: "===" } : s.test, fnBody);
       if (t !== null && (d === null || t.d === d) && t.d !== (t.other.k === "ident" ? t.other.name : "")) {
@@ -307,6 +316,11 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
         else if (t.other.k === "ident" && !temps.has(t.other.name)) key = constRegister(fnBody, t.other.name, list);
         else if (t.other.k === "ident" && temps.has(t.other.name) && temps.size === 1) {
           if (compareOnlyTemp(fnBody, t.other.name, tempStore)) key = temps.get(t.other.name)!;
+          else if (tempStore !== undefined) {
+            key = temps.get(t.other.name)!;
+            const arm = s.test.k === "bin" && s.test.op === "!==" ? cur.slice(k + 1) : s.then;
+            liveStore = armOnlyTemp(fnBody, t.other.name, tempStore, arm) ? "arm" : "carry";
+          }
         }
         if (key !== null && temps.size > 0 && !(temps.size === 1 && t.other.k === "ident" && temps.has(t.other.name))) key = null;
         if (key !== null && s.else.length === 0 && !endsAbrupt(s.then)) key = null;
@@ -315,26 +329,28 @@ function chainAt(list: readonly Stmt[], i: number, fnBody: readonly Stmt[], minL
         if (leadCarry) key = null;
         if (key !== null && carry.some((c) => identUses([c], t.d).writes > 0 || [...temps.keys()].some((n) => identUses([c], n).reads + identUses([c], n).writes > 0))) key = null;
         if (key !== null && carry.length > 0 && (copies += carry.length * 2) > MAX_COPIES) key = null;
+        if (key !== null && liveStore === "carry" && (copies += 2) > MAX_COPIES) key = null;
         if (key !== null) d = t.d;
       }
     }
-    if (key === null || s === undefined || s.k !== "if") {
+      if (key === null || s === undefined || s.k !== "if") {
       // the chain ends: `cur[j..]` is the default
       dflt = [...pending, ...cur.slice(j)];
       if (!spine) consumedTo = cur.length;
       break;
     }
-    pending = [...pending, ...carry];
+    pending = [...pending, ...(liveStore === "carry" ? seg : carry)];
+    const own: Stmt[] = liveStore === "arm" && tempStore !== undefined ? [tempStore] : [];
     if (s.test.k === "bin" && s.test.op === "!==") {
       // `if (K !== d) { X } R` (X abrupt): the last link, K -> R, default X
       const rest = cur.slice(k + 1);
-      links.push({ key, body: [...pending, ...rest] });
+      links.push({ key, body: [...pending, ...own, ...rest] });
       dflt = [...pending, ...s.then];
       if (!spine) consumedTo = cur.length;
       inverted = true;
       break;
     }
-    links.push({ key, body: [...pending, ...s.then] });
+    links.push({ key, body: [...pending, ...own, ...s.then] });
     if (s.else.length === 0) { j = k + 1; continue; }
     if (!spine) consumedTo = k + 1;
     spine = true;
