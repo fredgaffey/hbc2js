@@ -273,9 +273,15 @@ test("P-1: on rn-template, decompiling with every pass on costs at most 12x pass
 // over-reaching tail of each matched try (30 of rn-template's 52 guards go)
 // to directly after it, and those sites gain `try-tail` provenance; the
 // emitted-code effect is measured in spec 22 section 8 (stores 645 -> 301).
+//
+// Pin moved 2026-12-13 at land3-1213 (forin-1213 merge). Old hash
+// 742a15c1..., new hash 11a1975c.... Reviewed tree diff: 162 functions change,
+// and in every one the only provenance change is an added `for-in@N` (for-in
+// now accepts the extra `continue` back edges and Mov header prefix, spec 21),
+// with the loop body regrouped under the recovered for-in.
 test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts register-delta rewrite", () => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
   const text = decompileTree(bytes, { passes: {}, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
   const hash = createHash("sha256").update(text).digest("hex");
-  assert.equal(hash, "742a15c11207a03a0e38b3bd5ccf1452fbfe1ce28177415886549f27b7a6fdba");
+  assert.equal(hash, "11a1975cf89368b920cae69d56c11dd00079e9600a40ce80c7202d61b09dd07f");
 });
