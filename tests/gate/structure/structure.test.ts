@@ -61,8 +61,14 @@ test("T1: every function of every gate binary structures and round-trips isomorp
   // eighteen in all (re-checked 2026-11-30). Plus, same cause:
   // `980-catch-break-before-store` fn5/fn7 (a catch that breaks out of a loop
   // before its store; liveness-review-1213) at v84/v94/v96, non-min only --
-  // twenty-four in all (re-checked 2026-12-14).
-  assert.ok(dispatched <= 24, `${dispatched} functions needed dispatch mode; the expected list above has twenty-four`);
+  // twenty-four in all (re-checked 2026-12-14). Plus
+  // `1010-literal-hoist-past-throwing-element` fn5 (try/catch inside a loop
+  // body, same pre-v98 handler-layout cause) at v84/v94/v96, and
+  // `1000-gen-for-in-continue-yield` fn6 (a generator whose for-in body
+  // continues to an outer label across a yield: the resume edge makes the
+  // loop irreducible) at all five versions -- thirty-two in all (re-checked
+  // 2026-12-14, hunt1-1214/hunt2-1214).
+  assert.ok(dispatched <= 32, `${dispatched} functions needed dispatch mode; the expected list above has thirty-two`);
 });
 
 // ---------------------------------------------------------------------------
