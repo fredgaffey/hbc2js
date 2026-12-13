@@ -46,6 +46,7 @@ import { tryShape } from "./try-shape/index.ts";
 import { tryTail } from "./try-tail/index.ts";
 import type { Pass, Stage } from "./types.ts";
 import { varNaming } from "./var-naming/index.ts";
+import { closureNaming } from "./closure-naming/index.ts";
 import { webDeadStore } from "./web-dead-store/index.ts";
 import { yieldLoop } from "./yield-loop/index.ts";
 import { yieldRecovery } from "./yield-recovery/index.ts";
@@ -236,6 +237,10 @@ export const REGISTRY: readonly Pass[] = [
   // R19 (docs/specs/passes/35-web-dead-store.md): once every register web has
   // its own name, an effect-free store to an unread one is dead outright.
   webDeadStore as Pass,
+  // Ladder section 5.4 (docs/specs/passes/36-closure-naming.md): a slot
+  // holding one named closure takes its name in the whole owner subtree;
+  // after every rung that reads `_eD_S` spellings, before var-naming.
+  closureNaming as Pass,
   varNaming as Pass,
 ];
 

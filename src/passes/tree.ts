@@ -6,6 +6,8 @@
 // past it. In particular the first-test proof below borrows the emitter's own
 // `conditionFor`, so a pass can never disagree with the printer about a
 // condition's polarity.
+import { closureSlotCensus } from "../analysis/closure-slots.ts";
+import type { ClosureSlotCandidate } from "../analysis/closure-slots.ts";
 import { conditionFor } from "../emit/conds.ts";
 import type { Expr } from "../emit/ast.ts";
 import type { Instruction } from "../disasm/decode.ts";
@@ -65,6 +67,13 @@ export interface ModuleView {
    * (`src/analysis/this-free.ts`).
    */
   thisFreeSlot?(env: number, slot: number): boolean;
+  /**
+   * docs/specs/passes/36-closure-naming.md section 3: the env slots owned by
+   * function `owner` that hold exactly one named closure, stored once by the
+   * owner (`src/analysis/closure-slots.ts`). Computed on first call, once per
+   * module.
+   */
+  closureSlotNames?(owner: number): readonly ClosureSlotCandidate[];
 }
 
 /** Builds `ctx.module` from the same `ModuleAnalysis` the pass pipeline already has in hand. */
@@ -72,6 +81,7 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   const mod = analysis.module;
   let babel: ReadonlySet<string> | undefined;
   let thisFree: ReadonlySet<string> | undefined;
+  let closureSlots: ReturnType<typeof closureSlotCensus> | undefined;
   return {
     functionCount: mod.functions.length,
     functionName(index: number): string {
@@ -102,6 +112,14 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
         recordPassTime("analysis:this-free", t0);
       }
       return thisFree.has(`${env}:${slot}`);
+    },
+    closureSlotNames(owner: number): readonly ClosureSlotCandidate[] {
+      if (closureSlots === undefined) {
+        const t0 = passTimingNow();
+        closureSlots = closureSlotCensus(analysis);
+        recordPassTime("analysis:closure-slots", t0);
+      }
+      return closureSlots.byOwner.get(owner) ?? [];
     },
   };
 }
