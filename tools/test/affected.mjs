@@ -14,12 +14,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GATE_GLOBS } from "./gate-globs.mjs";
 
 const SRC_EXT = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const IS_TEST = /^tests\/(?!fixtures\/|support\/|golden\/).*\.test\.ts$/;
-// Gate tiers a plain `npm test` runs. Tests under tests/sweep, tests/fuzz (non-consistency) are
-// not part of the gate, so affected-mapping does not run them either.
-const GATE_TEST = /^tests\/(?:gate|artifact|project|projdb|secrets|security|appgen|mcp|readability|workers|ui-core|ui-server|cli)\/.*\.test\.ts$|^tests\/fuzz\/spec-consistency\.test\.ts$/;
+// Gate tiers a plain `npm test` runs, derived from the list tools/run-tests.mjs uses (tests/sweep and
+// non-consistency tests/fuzz are not gate, so affected-mapping does not run them either).
+export { GATE_GLOBS };
+const globRe = (g) => g.split("/").map((s) => (s === "**" ? "\0" : s.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*"))).join("/").replace(/\0\//g, "(?:.*/)?");
+const GATE_TEST = new RegExp(`^(?:${GATE_GLOBS.map(globRe).join("|")})$`);
 // Changes to any of these affect how every test runs: no mapping attempted.
 const ALWAYS_FULL = [
   /^package(?:-lock)?\.json$/, /^tsconfig[^/]*\.json$/, /^tools\/run-tests\.mjs$/, /^tools\/test\//,
@@ -33,10 +36,26 @@ function importsOf(text) {
   return out.filter((s) => s.startsWith("."));
 }
 const KNOWN_EXT = [".ts", ".mjs", ".js", ".tsx"];
-function addKnown(out, p, knownPaths) {
-  if (knownPaths.has(p)) out.add(p);
-  else for (const ext of KNOWN_EXT) if (knownPaths.has(p + ext)) { out.add(p + ext); break; }
+const dirCache = new WeakMap(); // knownPaths -> Set<dir> (every ancestor directory at depth >= 2, e.g. tests/fixtures)
+function dirsOf(knownPaths) {
+  let d = dirCache.get(knownPaths);
+  if (!d) {
+    d = new Set();
+    for (const p of knownPaths) for (let i = p.indexOf("/"), j; (j = p.indexOf("/", i + 1)) > 0; i = j) d.add(p.slice(0, j));
+    dirCache.set(knownPaths, d);
+  }
+  return d;
 }
+/** Adds the known file `p` points at; with `dirOk`, a known directory (depth >= 2) adds the marker `dir/`
+ * (the mentioning file depends on every file under it). Returns whether anything matched. */
+function addKnown(out, p, knownPaths, dirOk = false) {
+  p = p.replace(/\/+$/, "");
+  if (knownPaths.has(p)) { out.add(p); return true; }
+  for (const ext of KNOWN_EXT) if (knownPaths.has(p + ext)) { out.add(p + ext); return true; }
+  if (dirOk && dirsOf(knownPaths).has(p)) { out.add(p + "/"); return true; }
+  return false;
+}
+const isKnown = (p, knownPaths) => addKnown(new Set(), p, knownPaths, true);
 // String-literal runs: `"a", "b", "c"` (the arguments of join/resolve), one literal is a run of length 1.
 const LIT = "(?:\"[^\"\\n]*\"|'[^'\\n]*'|`[^`$\\n]*`)";
 const RUN = new RegExp(String.raw`${LIT}(?:\s*,\s*${LIT})*`, "g");
@@ -46,8 +65,8 @@ const RUN = new RegExp(String.raw`${LIT}(?:\s*,\s*${LIT})*`, "g");
  * repo-relative with leading ./ ../ dropped and relative to `from`'s directory). */
 export function mentionsIn(text, knownPaths, from = "") {
   const out = new Set();
-  const re = /(?:^|[^\w./-])((?:src|tools|ui|tests|docs|skills|third_party)\/[\w./@-]+)/g;
-  for (let m; (m = re.exec(text)); ) addKnown(out, m[1].replace(/[.,;:]+$/, ""), knownPaths);
+  const re = /(?:^|[^\w./-]|\}\/)((?:src|tools|ui|tests|docs|skills|third_party)\/[\w./@-]+)/g; // `}/`: `${root}/src/x.ts`
+  for (let m; (m = re.exec(text)); ) addKnown(out, m[1].replace(/[.,;:]+$/, ""), knownPaths, true);
   for (let m; (m = RUN.exec(text)); ) {
     const segs = [...m[0].matchAll(new RegExp(LIT, "g"))].map((x) => x[0].slice(1, -1));
     // every contiguous sub-run (bounded): `join(root, "src", "cli.ts")`, `[cli, "../src/cli.ts", "deps"]`
@@ -57,8 +76,15 @@ export function mentionsIn(text, knownPaths, from = "") {
         const joined = segs.slice(i, j).join("/");
         const rel = posix.normalize(joined);
         if (rel.startsWith("/")) continue;
-        addKnown(out, rel.replace(/^(?:\.\.?\/)+/, ""), knownPaths);
-        if (from) addKnown(out, posix.normalize(posix.join(posix.dirname(from), joined)), knownPaths);
+        // a directory counts only when the run does not continue into a known path below it
+        // (`join(root, "tests", "fixtures", "data")` is tests/fixtures/data, not tests/fixtures)
+        const longer = j < segs.length && segs[j] !== "" && !/\s/.test(segs[j]) ? `${joined}/${segs[j]}` : null;
+        const relA = rel.replace(/^(?:\.\.?\/)+/, "");
+        addKnown(out, relA, knownPaths, !(longer && isKnown(posix.normalize(longer).replace(/^(?:\.\.?\/)+/, ""), knownPaths)));
+        if (from) {
+          const relB = posix.normalize(posix.join(posix.dirname(from), joined));
+          addKnown(out, relB, knownPaths, !(longer && isKnown(posix.normalize(posix.join(posix.dirname(from), longer)), knownPaths)));
+        }
       }
     }
   }
@@ -66,17 +92,18 @@ export function mentionsIn(text, knownPaths, from = "") {
 }
 /** `text` with // and /* *\/ comments blanked (newlines kept). Respects '/" strings, template literals
  * (incl. nested ${...}) and regex literals (a `/` after an operator/open bracket/keyword). */
-export function blankComments(text) {
+export function blankComments(text, blankStrings = false) {
+  const keep = (t) => (blankStrings ? t.replace(/[^\n]/g, " ") : t);
   let out = ""; let i = 0; const n = text.length; const braces = []; // braces: stack of template-depth markers
   let lastSig = ""; // last significant char (for regex-vs-divide)
   const REGEX_PREV = /[(,=:[!&|?{};+\-*%<>~^]/;
   const tpl = () => { // inside a template literal body, from after the opening ` or after a closing }
     while (i < n) {
       const c = text[i];
-      if (c === "\\") { out += text.slice(i, i + 2); i += 2; continue; }
+      if (c === "\\") { out += keep(text.slice(i, i + 2)); i += 2; continue; }
       if (c === "`") { out += c; i++; lastSig = "`"; return; }
       if (c === "$" && text[i + 1] === "{") { out += "${"; i += 2; braces.push(true); return; }
-      out += c; i++;
+      out += keep(c); i++;
     }
   };
   while (i < n) {
@@ -89,7 +116,7 @@ export function blankComments(text) {
     }
     if (c === '"' || c === "'") {
       let j = i + 1; while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
-      out += text.slice(i, j + 1); i = j + 1; lastSig = c; continue;
+      out += c + keep(text.slice(i + 1, j)) + text.slice(j, j + 1); i = j + 1; lastSig = c; continue;
     }
     if (c === "`") { out += c; i++; tpl(); continue; }
     if (c === "{") { braces.push(false); out += c; i++; lastSig = c; continue; }
@@ -104,11 +131,28 @@ export function blankComments(text) {
         if (text[j] === "\\") j++; else if (text[j] === "[") cls = true; else if (text[j] === "]") cls = false;
         j++;
       }
-      out += text.slice(i, j + 1); i = j + 1; lastSig = "/"; continue;
+      out += "/" + keep(text.slice(i + 1, j)) + text.slice(j, j + 1); i = j + 1; lastSig = "/"; continue;
     }
     out += c; i++; if (!/\s/.test(c)) lastSig = c;
   }
   return out;
+}
+/** Whether a module has a top-level statement that is not a declaration/import/export (an expression
+ * statement, `if`, a loop, an assignment: a registry fill, a global patch). Conservative: anything it
+ * cannot classify counts as an effect. Comments and string/template/regex bodies are blanked first. */
+export function hasTopLevelEffects(text) {
+  const code = blankComments(text, true);
+  const OK = /^(?:(?:import|export|const|let|var|function|async|class|abstract|type|interface|enum|declare|namespace)\b|#!|["'`;}\])])/;
+  const CONT_END = /[,([{=+\-*/?:&|<>.!%^~]$/;
+  const CONT_START = /^(?:[.?:+\-*/%&|^=<>,]|=>)/;
+  let depth = 0; let prev = "";
+  for (const line of code.split("\n")) {
+    const t = line.trim();
+    if (depth === 0 && t && !CONT_END.test(prev) && !CONT_START.test(t) && !OK.test(t)) return true;
+    for (const ch of line) { if (ch === "(" || ch === "[" || ch === "{") depth++; else if (ch === ")" || ch === "]" || ch === "}") depth = Math.max(0, depth - 1); }
+    if (t) prev = t;
+  }
+  return false;
 }
 function resolveSpec(from, spec, known) {
   const base = posix.normalize(posix.join(posix.dirname(from), spec));
@@ -122,14 +166,13 @@ function resolveSpec(from, spec, known) {
 // itself (its export list) plus only the module(s) that DEFINE `a`, not on everything the facade
 // re-exports. Anything else -- default/namespace/side-effect/dynamic imports, a name the tool cannot
 // resolve statically, a facade with any local code -- keeps the whole-module edge.
-const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:\\"'`\w])\/\/[^\n]*/g, "$1");
 const REEXPORT = /\bexport\s+(?:type\s+)?(?:\{([^}]*)\}|\*(?:\s+as\s+([\w$]+))?)\s*from\s*["']([^"'\n]+)["']\s*;?/g;
 function nameList(body) { // "a, type b as c" -> [[imported, exported]]
   return body.split(",").map((x) => x.trim().replace(/^type\s+/, "")).filter(Boolean)
     .map((x) => { const m = /^([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(x); return m ? [m[1], m[2] ?? m[1]] : null; });
 }
 function exportInfo(text) {
-  const code = stripComments(text);
+  const code = blankComments(text);
   const re = [];
   for (const m of code.matchAll(REEXPORT)) re.push({ spec: m[3], names: m[1] !== undefined ? nameList(m[1]) : null, ns: m[2] ?? null });
   const pure = re.length > 0 && code.replace(REEXPORT, "").trim() === "";
@@ -145,9 +188,31 @@ function exportInfo(text) {
   }
   return { pure, re, local };
 }
+// Reviewed modules whose top-level statements touch only module-local state, so evaluating them
+// as a facade sibling cannot change what another module's binding does. Re-review on edit.
+const LOCAL_EFFECTS = new Set([
+  "src/passes/timing.ts", // `if (enabled) process.on("exit", <print own totals>)`: stderr report only
+  "src/native/dex-code.ts", // `def(...)` fills this module's own opcode table
+]);
 function makeResolver(files, known) {
   const infos = new Map();
   const info = (f) => { if (!infos.has(f)) { const t = files.get(f); infos.set(f, typeof t === "string" ? exportInfo(t) : null); } return infos.get(f); };
+  // a facade's re-exports are all EVALUATED on import: name-level edges are sound only if no module
+  // behind it (transitively, through any import) has a top-level side effect
+  const effects = new Map(); const pureCache = new Map();
+  const hasFx = (f) => { if (!effects.has(f)) { const t = files.get(f); effects.set(f, !LOCAL_EFFECTS.has(f) && (typeof t !== "string" || hasTopLevelEffects(t))); } return effects.get(f); };
+  const isPure = (F) => {
+    if (pureCache.has(F)) return pureCache.get(F);
+    let ok = !!info(F)?.pure;
+    const seen = new Set([F]); const stack = [F];
+    while (ok && stack.length) {
+      const f = stack.pop();
+      if (f !== F && hasFx(f)) { ok = false; break; }
+      for (const s of importsOf(files.get(f) ?? "")) { const t = resolveSpec(f, s, known); if (t && !seen.has(t)) { seen.add(t); stack.push(t); } }
+    }
+    pureCache.set(F, ok);
+    return ok;
+  };
   // exported names of f, or null when not statically resolvable
   const names = (f, seen = new Set()) => {
     const i = info(f); if (!i || i.local === null || seen.has(f)) return null; seen.add(f);
@@ -162,7 +227,7 @@ function makeResolver(files, known) {
   };
   // the files that define export `name` of pure facade F (null = fall back to whole module)
   const defining = (F, name, depth = 0) => {
-    const i = info(F); if (!i || !i.pure || depth > 8) return null;
+    const i = info(F); if (!i || !isPure(F) || depth > 8) return null;
     const out = new Set(); let explicit = false;
     for (const r of i.re) {
       const t = resolveSpec(F, r.spec, known); if (!t) return null;
@@ -172,7 +237,7 @@ function makeResolver(files, known) {
         if (!p) return null;
         if (p[1] !== name) continue;
         explicit = true;
-        const sub = info(t)?.pure ? defining(t, p[0], depth + 1) : new Set([t]);
+        const sub = isPure(t) ? defining(t, p[0], depth + 1) : new Set([t]);
         if (!sub) return null; for (const x of sub) out.add(x);
       }
     }
@@ -181,17 +246,17 @@ function makeResolver(files, known) {
       if (r.ns || r.names) continue;
       const t = resolveSpec(F, r.spec, known); const n = t && names(t); if (!n) return null;
       if (!n.has(name) || name === "default") continue;
-      const sub = info(t).pure ? defining(t, name, depth + 1) : new Set([t]);
+      const sub = isPure(t) ? defining(t, name, depth + 1) : new Set([t]);
       if (!sub) return null; for (const x of sub) out.add(x);
     }
     return out.size ? out : null;
   };
-  return { isFacade: (f) => !!info(f)?.pure, defining };
+  return { isFacade: isPure, defining };
 }
 /** spec -> Set<imported names> for specs that a file ONLY uses as `import {…} from` / `export {…} from`
  * (every occurrence named; any default/namespace/side-effect/dynamic/require/`export *` use drops it). */
 export function namedImportsOf(text) {
-  const code = stripComments(text);
+  const code = blankComments(text);
   const all = new Map(); for (const s of importsOf(code)) all.set(s, (all.get(s) ?? 0) + 1);
   const named = new Map(); const count = new Map();
   for (const m of code.matchAll(/\b(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"'\n]+)["']/g)) {
@@ -236,8 +301,9 @@ export function graph(files, opts = {}) {
     }
     if (sh.size) shallow.set(f, sh);
     const fromSrc = !/\.test\.ts$/.test(f); // prose/comment mentions in non-test files are noise: only code-file mentions link
+    const helper = fromSrc && f.startsWith("tests/"); // test helpers (tests/**, non-test) read fixtures: data and directory mentions link too
     // an import specifier is also a string literal: its target is already an (import) edge above
-    for (const p of mentionsIn(fromSrc && SRC_EXT.test(f) ? blankComments(text) : text, known, f)) if (p !== f && !imported.has(p) && (!fromSrc || SRC_EXT.test(p) || p.endsWith(".sh")) && !(opts.fast && p.startsWith('src/'))) d.add(p);
+    for (const p of mentionsIn(fromSrc && SRC_EXT.test(f) ? blankComments(text) : text, known, f)) if (p !== f && !imported.has(p) && (!fromSrc || helper || SRC_EXT.test(p) || p.endsWith(".sh")) && !(opts.fast && p.startsWith('src/'))) d.add(p);
     deps.set(f, d);
   }
   const tests = [...known].filter((f) => IS_TEST.test(f));
@@ -268,20 +334,26 @@ export function computeAffected(changed, files, opts = {}) {
   }
   const { known, tests, closures } = graph(files, opts);
   const hits = new Set();
-  const mentionedBy = (f) => tests.filter((t) => closures.get(t).has(f));
+  // f itself, or any directory above it that a test lists (`dir/` markers)
+  const mentionedBy = (f) => {
+    const keys = [f]; for (let i = f.indexOf("/"); i >= 0; i = f.indexOf("/", i + 1)) keys.push(f.slice(0, i + 1));
+    return tests.filter((t) => { const cl = closures.get(t); return keys.some((k) => cl.has(k)); });
+  };
+  const prose = (c) => /^docs\//.test(c) || /^(?:README|CONTRIBUTING|CLAUDE|SPEC|LICENSE)/.test(c);
   for (const c of changed) {
     if (IS_TEST.test(c)) { if (known.has(c)) hits.add(c); continue; }
-    if (!/^(?:src|tools|tests|docs|ui|skills|third_party)\//.test(c) && !/^(?:README|CONTRIBUTING|CLAUDE|SPEC|LICENSE)/.test(c)) return { full: `${c}: unknown location`, tests: [] };
-    if (!known.has(c)) continue; // deleted file: its dependents still mention it textually; handled below
+    if (!/^(?:src|tools|tests|docs|ui|skills|third_party)\//.test(c) && !prose(c)) return { full: `${c}: unknown location`, tests: [] };
+    // deleted/renamed: a dependent may read it through a directory listing or a computed path
+    if (!known.has(c)) { if (prose(c)) continue; return { full: `${c}: deleted/renamed; cannot map`, tests: [] }; }
     const direct = mentionedBy(c);
     for (const t of direct) hits.add(t);
     const stem = posix.basename(c).replace(/\.[^.]+$/, "");
     let named = 0;
     if (stem.length >= 4 && stem !== "index") for (const t of tests) if (posix.basename(t).includes(stem)) { hits.add(t); named++; }
-    if (direct.length === 0 && named === 0 && /^(?:src|tools)\//.test(c)) return { full: `${c}: no test depends on it (cannot map)`, tests: [] };
+    // nothing maps to it (any location but prose): never zero tests, run everything
+    if (direct.length === 0 && named === 0 && !prose(c)) return { full: `${c}: no test depends on it (cannot map)`, tests: [] };
     if (/^docs\//.test(c)) for (const t of tests) if (t.startsWith("tests/gate/docs/")) hits.add(t);
   }
-  for (const c of changed) if (!known.has(c) && !IS_TEST.test(c) && /^(?:src|tools)\//.test(c)) return { full: `${c}: deleted/renamed; cannot map`, tests: [] };
   return { full: null, tests: [...hits].filter((t) => GATE_TEST.test(t)).sort() };
 }
 

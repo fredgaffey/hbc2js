@@ -6,18 +6,12 @@
 // append the arguments to the last `node --test` in the `&&` chain, so the full
 // gate still ran. Flags starting with `-` are passed through to `node --test`.
 import { runGuarded } from "./test/run-guarded.mjs";
+import { GATE_GLOBS } from "./test/gate-globs.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
 // load); the preload gives every sync child_process call a default timeout.
 const NODE_FLAGS = ["--import", "./tools/test/default-timeouts.mjs", "--test-timeout=600000"];
 
-const GATE_GLOBS = [
-  "tests/gate/**/*.test.ts", "tests/artifact/**/*.test.ts", "tests/project/**/*.test.ts",
-  "tests/projdb/**/*.test.ts", "tests/secrets/**/*.test.ts", "tests/security/**/*.test.ts",
-  "tests/appgen/**/*.test.ts", "tests/mcp/**/*.test.ts", "tests/readability/**/*.test.ts",
-  "tests/workers/**/*.test.ts", "tests/ui-core/**/*.test.ts", "tests/ui-server/**/*.test.ts",
-  "tests/fuzz/spec-consistency.test.ts", "tests/cli/**/*.test.ts", "tests/agent/**/*.test.ts",
-];
 
 // Whole-stage watchdog: each stage runs in its own process group and the group is SIGKILLed
 // (failing the run loudly) after this long. HBC2JS_GATE_STAGE_TIMEOUT_MS overrides all (0 disables).

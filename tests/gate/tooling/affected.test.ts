@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { repoRoot } from "../../support/paths.ts";
 
@@ -12,6 +14,8 @@ const mod = (await import(pathToFileURL(join(repoRoot(), "tools", "test", "affec
   mentionsIn: (text: string, known: Set<string>, from?: string) => Set<string>;
   collect: (cwd: string, base: string) => { changed: string[]; files: Files };
   graph: (files: Files, opts?: Opts) => { deps: Map<string, Set<string>>; isFacade: (f: string) => boolean };
+  GATE_GLOBS: string[];
+  hasTopLevelEffects: (text: string) => boolean;
 };
 
 const tree = (): Map<string, string | null> => new Map<string, string | null>([
@@ -179,4 +183,75 @@ test("path mentions only inside comments of non-test source create no edge; stri
   assert.ok(!g.deps.get("src/svc.ts")!.has("src/cli.ts"), "comment mention must not link");
   assert.ok(g.deps.get("src/str.ts")!.has("src/cli.ts"), "string mention links");
   assert.ok(g.deps.get("tests/gate/x/t.test.ts")!.has("src/cli.ts"), "test comment mention links");
+});
+
+// ---- review-t1-d1 part A: no false negatives ----
+test("review A1: the gate test set is the one `npm test` runs (run-tests.mjs and package.json test:gate)", () => {
+  assert.ok(Array.isArray(mod.GATE_GLOBS) && mod.GATE_GLOBS.length > 0, "affected.mjs exports GATE_GLOBS");
+  const dry = spawnSync(process.execPath, [join(repoRoot(), "tools", "run-tests.mjs")], { cwd: repoRoot(), encoding: "utf8", env: { ...process.env, HBC2JS_RUN_TESTS_DRY: "1" } });
+  const gateLine = dry.stdout.split("\n").find((l) => l.includes("tests/gate/**")) ?? "";
+  const runGlobs = gateLine.split(" ").filter((a) => a.startsWith("tests/"));
+  assert.deepEqual([...mod.GATE_GLOBS].sort(), runGlobs.sort());
+  const pkg = JSON.parse(readFileSync(join(repoRoot(), "package.json"), "utf8")) as { scripts: Record<string, string> };
+  const gateScript = pkg.scripts["test:gate"]!.split("&&")[0]!;
+  assert.deepEqual([...gateScript.matchAll(/tests\/[^\s"]+/g)].map((m) => m[0]).sort(), runGlobs.sort());
+  // every glob's tier is selectable: a test under it that imports src/a.ts is picked
+  const t = tree();
+  for (const g of runGlobs) {
+    const f = g.replace("**/*.test.ts", "zz/probe.test.ts");
+    const up = "../".repeat(f.split("/").length - 1);
+    t.set(f, `import { a } from "${up}src/a.ts";`);
+  }
+  const r = mod.computeAffected(["src/a.ts"], t);
+  for (const g of runGlobs) assert.ok(r.tests.includes(g.replace("**/*.test.ts", "zz/probe.test.ts")), g);
+  assert.ok(r.tests.includes("tests/agent/zz/probe.test.ts"));
+});
+test("review A2: a changed file nothing maps to (fixture, ui/, deleted) selects the full gate, never zero tests", () => {
+  const t = tree();
+  t.set("tests/fixtures/data/orphan.json", null);
+  t.set("ui/src/solo.ts", `export const x = 1;`);
+  for (const c of ["tests/fixtures/data/orphan.json", "ui/src/solo.ts", "tests/fixtures/gone.json", "ui/src/gone.ts", "skills/x/SKILL.md"]) {
+    assert.notEqual(mod.computeAffected([c], t).full, null, c);
+  }
+  // docs and root prose still need no tests when nothing reads them
+  assert.deepEqual(mod.computeAffected(["docs/OTHER.md"], tree()), { full: null, tests: [] });
+});
+test("review A3: directory mentions and data-file mentions in tests/ helpers create edges", () => {
+  const t = tree();
+  t.set("tests/fixtures/data/foo.json", null);
+  t.set("tests/fixtures/other/y.json", null);
+  t.set("tests/fixtures/k.json", null);
+  t.set("tests/gate/z/list.test.ts", `for (const f of readdirSync(join(root, "tests", "fixtures", "data"))) run(f);`);
+  t.set("tests/gate/z/tpl.test.ts", "const d = `${repoRoot()}/tests/fixtures/data/`;");
+  t.set("tests/gate/z/other.test.ts", `readFileSync(join(root, "tests/fixtures/other/y.json"));`);
+  t.set("tests/gate/z/helper.ts", `export const k = () => readFileSync(join(root, "tests", "fixtures", "k.json"));`);
+  t.set("tests/gate/z/uses-helper.test.ts", `import { k } from "./helper.ts";`);
+  assert.deepEqual(mod.computeAffected(["tests/fixtures/data/foo.json"], t), { full: null, tests: ["tests/gate/z/list.test.ts", "tests/gate/z/tpl.test.ts"] });
+  // the prefix "tests/fixtures" of the listed directory is not itself a directory edge
+  assert.deepEqual(mod.computeAffected(["tests/fixtures/other/y.json"], t).tests, ["tests/gate/z/other.test.ts"]);
+  assert.deepEqual(mod.computeAffected(["tests/fixtures/k.json"], t), { full: null, tests: ["tests/gate/z/uses-helper.test.ts"] });
+});
+test("review A4: a facade with a side-effecting module behind it (transitively) keeps whole-module edges", () => {
+  assert.equal(mod.hasTopLevelEffects(`export function f() { g(); }\nexport const x = make(\n  1,\n);\nconst t = \`\nfoo();\n\`;`), false);
+  assert.equal(mod.hasTopLevelEffects(`const x = 1;\nglobalThis.reg = 1;`), true);
+  assert.equal(mod.hasTopLevelEffects(`import "./x.ts";\nif (on) process.on("exit", f);`), true);
+  assert.equal(mod.hasTopLevelEffects(`export const r = /[}{(]/; // }\nexport class C { m() { this.x(); } }`), false);
+  const t = new Map<string, string | null>([
+    ["src/g/a.ts", `export const a = 1;`],
+    ["src/g/b.ts", `import "./reg.ts";\nexport const b = 2;`],
+    ["src/g/reg.ts", `globalThis.reg = 1;`],
+    ["src/g/f.ts", `export { a } from "./a.ts";\nexport { b } from "./b.ts";`],
+    ["tests/gate/g/a.test.ts", `import { a } from "../../../src/g/f.ts";`],
+  ]);
+  assert.deepEqual(mod.computeAffected(["src/g/reg.ts"], t).tests, ["tests/gate/g/a.test.ts"]);
+  assert.deepEqual(mod.computeAffected(["src/g/b.ts"], t).tests, ["tests/gate/g/a.test.ts"]);
+});
+test("review A5: a string holding /* ... */ does not hide a dynamic import of a facade", () => {
+  const t = facadeTree();
+  t.set("tests/gate/f/walker.test.ts", `import { walk } from "../../../src/f/ast.ts"; const s = "/*"; const m = await import("../../../src/f/ast.ts"); const e = "*/";`);
+  assert.ok(sel("src/f/sites.ts", t).includes("tests/gate/f/walker.test.ts"));
+});
+test("review A6: template-literal paths `${root}/src/x.ts` are mentions", () => {
+  const known = new Set(["src/x.ts", "tools/y.sh"]);
+  assert.deepEqual([...mod.mentionsIn("const p = `${root}/src/x.ts`; const q = `${repoRoot()}/tools/y.sh`;", known)].sort(), ["src/x.ts", "tools/y.sh"]);
 });
