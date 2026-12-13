@@ -217,10 +217,10 @@ test("BUGS 2026-09-11 (render O(whole-bundle)): record.ts's prompt source is dec
 });
 
 test("BUGS 2026-09-11 (render O(whole-bundle)): name llm-fill's target builders use decompileFunction, never service.render({fn})", () => {
-  const src = readFileSync(join(repoRoot(), "src", "cli.ts"), "utf8");
+  const src = readFileSync(join(repoRoot(), "src", "cli", "index.ts"), "utf8");
   const start = src.indexOf("function llmFillTargetsForFn(");
-  const end = src.indexOf("function llmFillBackend(");
-  assert.ok(start >= 0 && end > start, "src/cli.ts's llm-fill target builders must still exist under these names");
+  const end = src.indexOf("async function runNameLlmFill(");
+  assert.ok(start >= 0 && end > start, "src/cli/index.ts's llm-fill target builders must still exist under these names");
   const region = src.slice(start, end);
   assert.equal(liveCallsTo(region, "service.render"), 0, "name llm-fill's target builders must not call NameService.render({fn})");
   assert.ok(liveCallsTo(region, "renderFn"), "name llm-fill's target builders must render through the scoped renderFn (decompileFunction) callback");
