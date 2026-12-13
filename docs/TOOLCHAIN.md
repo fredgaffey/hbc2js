@@ -17,7 +17,10 @@ shipped copy of `tools/get-hermesc.sh` with `HERMESC_OUT_DIR=~/.cache/hbc2js/her
 `tools/hermes-vm`, `tools/hermesc` and that cache. Explicit only, never
 implicit. Integrity comes from npm's tarball verification of the pinned
 package versions (no separate checksum table). `HBC2JS_VM_SEARCH_ROOT`
-replaces all search roots (test hook).
+replaces all search roots (test hook). For v98/v99 it installs hermesc only and
+says so: there is no prebuilt same-version VM, so `equiv --boot` needs
+`setup-vm 96` (source mode runs both sides under it); `help <command>` prints a
+command's `--help`.
 
 ## Optional native-side tools (APK / DEX) — never required
 

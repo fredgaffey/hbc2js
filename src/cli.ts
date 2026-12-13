@@ -80,7 +80,7 @@ import { startUiServer, buildReadabilityCtx } from "./ui-server/server.ts";
 import { dbPath as projectDbPath } from "./projdb/artifact-read.ts";
 import { McpContext } from "./mcp/context.ts";
 import { buildToolTable, serveMcpStdio } from "./mcp/server.ts";
-import { HelpTopicError, loadHelpTopic } from "./mcp/help.ts";
+import { HelpTopicError, isHelpTopic, loadHelpTopic } from "./mcp/help.ts";
 import { acquireOutLock } from "./util/out-lock.ts";
 import type { OutLock } from "./util/out-lock.ts";
 import { enableProgress } from "./util/progress.ts";
@@ -158,6 +158,7 @@ Usage:
                                    syntax check, no child processes or files; errors are a JSON envelope (docs/specs/34-rea-provider.md)
   hbc2js help [topic]              start here: agent-facing docs (tldr, tools, workflow,
                                               examples, limits, glossary) -- see docs/TLDR.md
+  hbc2js help <command>            same text as "<command> --help" (export, setup-vm, equiv, ...)
   hbc2js help skill                print the agent skill (SKILL.md): when to use hbc2js and the command recipes
   hbc2js setup-vm [84|94|96|98|99|all]   explicit, opt-in fetch of a prebuilt Hermes VM (equiv --boot needs one);
                                               pinned npm pack of the same packages tools/get-hermesc.sh uses; installs to
@@ -2000,7 +2001,7 @@ Writes a buildable React Native project tree for the bundle (docs/specs/29-expor
   --deps-report <file>    use this deps report (JSON) instead of the offline deps run
   --app-name <name>       the app name for package.json / app.json (default: recovered from the bundle)
   --rn-version <x.y.z>    the react-native version to pin (default: detected)
-  --instrument=modules    add per-module boot timing to the tree
+  --instrument=modules    add per-module boot timing to the tree (needed for equiv --boot; without it a hint is printed)
   --json                  print EXPORT.json's manifest on stdout instead of progress lines
   -h, --help              print this help
 
@@ -2100,6 +2101,11 @@ async function runExportCmd(argv: readonly string[]): Promise<number> {
     } else {
       const counts = result.manifest["counts"] as Record<string, unknown>;
       process.stdout.write(`hbc2js export: ${counts["modules"]} module(s) -> ${args.out}\n`);
+      if (args.instrument !== "modules") {
+        process.stdout.write(
+          `hbc2js export: this tree is not boot-provable as written; re-export with --instrument=modules (and --substitute none), then run \`hbc2js equiv --boot <original.hbc> ${args.out}\`\n`,
+        );
+      }
     }
     return 0;
   } catch (e) {
@@ -3425,12 +3431,23 @@ Same-version VMs for the others: tools/build-hermes-vm.sh <version>.
   return r.status ?? 3;
 }
 
+/** Subcommands whose own `--help` `help <command>` forwards to. */
+const HELP_COMMANDS: readonly string[] = [
+  "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
+  "check-bundle", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
+];
+
 function runHelpCmd(argv: readonly string[]): number {
   const topic = argv.find((a) => !a.startsWith("-"));
   if (topic === "skill") {
     const skill = join(dirname(fileURLToPath(import.meta.url)), "..", ".claude", "skills", "hbc2js", "SKILL.md");
     process.stdout.write(`${readFileSync(skill, "utf8").trim()}\n`);
     return 0;
+  }
+  // `help <command>`: the same text as "<command> --help" (one source of truth).
+  if (topic !== undefined && !isHelpTopic(topic) && HELP_COMMANDS.includes(topic)) {
+    const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1] as string, topic, "--help"], { stdio: "inherit" });
+    return r.status ?? 3;
   }
   try {
     process.stdout.write(`${loadHelpTopic(topic)}\n`);

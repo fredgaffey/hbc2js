@@ -9,7 +9,8 @@ stub host, or no VM), harness error (3).
 
 The export tree must be made with `hbc2js export <app.hbc> --out <dir>
 --instrument=modules --substitute none`: the export side's module records come
-only from the instrumented registry. A tree exported without it is reported
+only from the instrumented registry. A default `export` prints a one-line hint saying so (it does not change the
+defaults). A tree exported without it is reported
 INCONCLUSIVE at once, naming that command. Run `npm install` in the export
 tree first: the boot check bundles it with the tree's own Metro.
 
