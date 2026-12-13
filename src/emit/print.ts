@@ -208,12 +208,48 @@ function countNewlines(s: string): number {
   return n;
 }
 
+/** Per-statement printed-lines memo for `printParseCheckSource`, keyed by
+ *  statement identity; each entry remembers the depth it was printed at.
+ *  Live (non-`undefined`) ONLY inside a `printParseCheckSource` call, where
+ *  the print is "plain": `jsxOutput` false, no `funcMarks`/`originMarks`/
+ *  `inlineRecords` collection, two-space indent. In that mode
+ *  `printStmt(s, depth)` pushes lines that are a pure function of `(s, depth)`
+ *  — the only other module state it reads, `curDepth`, it sets itself — so
+ *  the cached lines are byte-identical to a fresh print. Every other entry
+ *  point (`printProgram`) switches it off for its duration. */
+let plainLineMemo: WeakMap<Stmt, { readonly depth: number; readonly lines: readonly string[] }> | undefined;
+const plainLineMemoStore = new WeakMap<Stmt, { readonly depth: number; readonly lines: readonly string[] }>();
+
+/** The exact text `printProgram` returns for the stage-B parse guard's
+ *  throwaway wrapper `function _hbc2js_parses_check() { …stmts }` under
+ *  default options, reusing each unchanged statement's printed lines across
+ *  calls (statements are immutable and the driver's `spliceList` keeps every
+ *  untouched sibling's identity). Byte-identity with `printProgram` is
+ *  asserted in `tests/gate/passes/parse-guard-memo.test.ts`. */
+export function printParseCheckSource(stmts: readonly Stmt[]): string {
+  const out: string[] = [];
+  const saved = [jsxOutput, funcMarks, originMarks, inlineRecords, plainLineMemo] as const;
+  jsxOutput = false;
+  funcMarks = undefined;
+  originMarks = undefined;
+  inlineRecords = undefined;
+  plainLineMemo = plainLineMemoStore;
+  try {
+    printStmt({ k: "func", name: "_hbc2js_parses_check", params: [], body: stmts }, 0, out, { indent: "  " });
+  } finally {
+    [jsxOutput, funcMarks, originMarks, inlineRecords, plainLineMemo] = saved;
+  }
+  return out.join("\n") + "\n";
+}
+
 export function printProgram(body: readonly Stmt[], opts: PrintOptions = { indent: "  " }): string {
   const out: string[] = [];
   const savedJsx = jsxOutput;
   const savedMarks = funcMarks;
   const savedOrigins = originMarks;
   const savedInline = inlineRecords;
+  const savedMemo = plainLineMemo;
+  plainLineMemo = undefined;
   const collecting = opts.onFunctionRange !== undefined || opts.onStmtLine !== undefined;
   jsxOutput = opts.jsx === true;
   funcMarks = opts.onFunctionRange !== undefined ? [] : undefined;
@@ -277,6 +313,7 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
     funcMarks = savedMarks;
     originMarks = savedOrigins;
     inlineRecords = savedInline;
+    plainLineMemo = savedMemo;
   }
   return out.join("\n") + "\n";
 }
@@ -335,6 +372,15 @@ function printBody(body: readonly Stmt[], depth: number, out: string[], opts: Pr
 let curDepth = 0;
 
 function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): void {
+  const memo = plainLineMemo;
+  if (memo !== undefined) {
+    const hit = memo.get(s);
+    if (hit !== undefined && hit.depth === depth) {
+      for (const l of hit.lines) out.push(l);
+      return;
+    }
+  }
+  const start = out.length;
   const saved = curDepth;
   curDepth = depth;
   try {
@@ -342,6 +388,7 @@ function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): v
   } finally {
     curDepth = saved;
   }
+  if (memo !== undefined) memo.set(s, { depth, lines: out.slice(start) });
 }
 
 function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOptions): void {
