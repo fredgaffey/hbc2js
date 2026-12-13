@@ -7,7 +7,7 @@
 // Rungs never import this file (D12a): ./ast.ts re-exports the public names.
 import type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 import { expr as printExprAt } from "../emit/print.ts";
-import { childLists, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
+import { childLists, eachPart, mapChildLists, mapParts } from "../emit/stmt-shape.ts";
 
 /**
  * docs/specs/passes/20-object-literal.md §7 (c): `ObjectProp.key` (from
@@ -471,10 +471,7 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
         visit.leave?.(s);
         continue;
       }
-      for (const part of stmtParts(s)) {
-        if (part.k === "expr") walkExpr(part.expr);
-        else walkStmts(part.slot.list);
-      }
+      eachPart(s, walkExpr, walkStmts);
       if (s.k === "iife") visit.leave?.(s);
     }
   };

@@ -7,7 +7,10 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
-import { childLists, childSlots, escapingBareBreaks, frameStmts, labelUses, mapChildLists, mapParts, mapStmts, spliceList, stmtLists, walk } from "../../../src/passes/ast.ts";
+import { classify as classifyLate } from "../../../src/passes/label-clean-late/match.ts";
+import { childLists, childSlots, labelUses, mapChildLists, mapStmts, spliceList, stmtLists, walk } from "../../../src/passes/ast.ts";
+import { mapParts } from "../../../src/emit/stmt-shape.ts";
+import { escapingBareBreaks } from "../../../src/passes/switch-chain/match.ts";
 
 let n = 0;
 const ms = (): Stmt => ({ k: "comment", text: `M${n++}` });
@@ -71,9 +74,10 @@ test("stmt-shape sentinel: walk reaches every child list and head of every kind"
   for (const x of exprMarkers()) assert.ok(seenX.has(x), `walk missed head ${x}`);
 });
 
-test("stmt-shape sentinel: frameStmts / stmtLists / childLists reach every same-frame list (func excluded)", () => {
+test("stmt-shape sentinel: childLists / stmtLists reach every same-frame list (func excluded)", () => {
   const want = [...allStmt()].filter((m) => !inFunc.has(m)).sort();
-  const viaFrame = [...frameStmts(ALL)].flatMap((s) => (s.k === "comment" && s.text.startsWith("M") ? [s.text] : []));
+  const frame = (l: readonly Stmt[]): Stmt[] => l.flatMap((s) => [s, ...childLists(s).flatMap(frame)]);
+  const viaFrame = frame(ALL).flatMap((s) => (s.k === "comment" && s.text.startsWith("M") ? [s.text] : []));
   assert.deepEqual([...viaFrame].sort(), want);
   const viaLists = stmtLists(ALL).flatMap((l) => l.flatMap((s) => (s.k === "comment" && s.text.startsWith("M") ? [s.text] : [])));
   assert.deepEqual([...viaLists].sort(), want);
@@ -132,14 +136,51 @@ test("stmt-shape: labelUses and escapingBareBreaks", () => {
   assert.equal(escapingBareBreaks(body), 2);
 });
 
-// Ratchet: files outside stmt-shape.ts that still enumerate a switch's case
-// bodies by hand (the signature line of a private child-list copy). The list
-// may only shrink: migrate a file, then delete its entry.
-const COPY = /cases\.map\(\(c(, ?\w+)?\) => (\(?\{[^\n]*list: )?c\.body|for \(const c of \w+\.cases\) \w+\(c\.body/;
+// critique-stmtshape-1213 item 1: an `iife` body is a new function, so the
+// tier-3 queries stop there (as value-join's and switch-chain's pre-module
+// copies did); label-clean-late keeps its old crossing walk as a shim.
+test("stmt-shape: labelUses and escapingBareBreaks stop at an iife body (critique-stmtshape-1213)", () => {
+  const brk = (label: string | null): Stmt => ({ k: "break", label });
+  const body: readonly Stmt[] = [brk("A"), { k: "iife", body: [brk("A"), { k: "continue", label: "A" }, brk(null)] }];
+  assert.deepEqual(labelUses(body, "A"), { breaks: 1, continues: 0 });
+  assert.equal(escapingBareBreaks(body), 0);
+  const lab: Stmt = { k: "labeled", label: "A", body: [{ k: "iife", body: [brk("A")] }] };
+  assert.equal(classifyLate(lab), null, "label-clean-late still counts the use inside the iife (its pre-module rule), so keeps the label");
+});
+
+// critique-stmtshape-1213 item 3: no other module exports stmt-shape's names
+// with a different signature (restructure's adapters are segLists/mapSegLists).
+test("stmt-shape: childLists / mapChildLists have no namesakes (critique-stmtshape-1213)", async () => {
+  for (const m of ["../../../src/passes/restructure.ts", "../../../src/passes/tree.ts"]) {
+    const mod = (await import(m)) as Record<string, unknown>;
+    assert.equal("childLists" in mod, false, `${m} exports a childLists namesake`);
+    assert.equal("mapChildLists" in mod, false, `${m} exports a mapChildLists namesake`);
+  }
+});
+
+// Ratchet: files outside stmt-shape.ts that still enumerate child statement
+// lists by hand. Three signatures, any one marks a private copy:
+//   1. case bodies projected or visited one by one (`cases.map(c => c.body)`,
+//      with or without parens / a second param / a `{ list: c.body }` wrapper;
+//      `for (const c of s.cases) f(c.body)` / `kids.push(c.body)`);
+//   2. an array literal of an `if`'s lists (`[s.then, s.else]`);
+//   3. an array literal of a `try`'s lists (`[s.block, s.handler, ...]`).
+// The list may only shrink: migrate a file, then delete its entry.
+const COPY = new RegExp(
+  [
+    String.raw`\.cases\.(?:map|flatMap)\(\s*\(?(\w+)(?:,\s*\w+)?\)?\s*=>\s*(?:\(?\{[^\n]*list:\s*)?\1\.body\s*[),}]`,
+    String.raw`for \(const (\w+) of [\w.]+\.cases\)\s*[\w.]+\((?:\.\.\.)?\2\.body\s*[,)]`,
+    String.raw`\[\s*(?:\.\.\.)?(\w+)\.then\s*,\s*(?:\.\.\.)?\3\.else\s*\]`,
+    String.raw`\[\s*(?:\.\.\.)?(\w+)\.block\s*,\s*(?:\.\.\.)?\4\.handler\b`,
+  ].join("|"),
+);
 const ALLOW = new Set<string>([
   "src/emit/function.ts",
   "src/emit/index.ts",
   "src/passes/destructure/check.ts",
+  "src/passes/expr-rebuild/check.ts", // found by the item-5 signatures (critique-stmtshape-1213)
+  "src/passes/label-clean-late/check.ts", // ditto
+  "src/passes/switch-chain/check.ts", // ditto: flow analysis keeps its own per-kind lists
   "src/passes/destructure/match.ts",
   "src/passes/global-access/match.ts",
   "src/passes/inline-new/match.ts",
@@ -154,6 +195,28 @@ const ALLOW = new Set<string>([
   "src/structure/ir.ts",
   "src/passes/ast-walk.ts", // exceptionLiveRegisters/leavesEarly (moved verbatim from ast.ts), not yet on the table
 ]);
+
+// critique-stmtshape-1213 item 5: other spellings of a private copy are caught
+// too, and switch-specific case logic is not.
+test("stmt-shape ratchet: the copy signatures (critique-stmtshape-1213)", () => {
+  const copies = [
+    "return s.cases.map(c => c.body);",
+    "return s.cases.map((c) => c.body);",
+    "case \"switch\": for (const c of s.cases) kids.push(c.body); break;",
+    "for (const c of s.cases) visit(c.body);",
+    "for (const c of x.cases) go(c.body, loops, breakables + 1);",
+    "case \"if\": return [s.then, s.else];",
+    "case \"try\": return [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])];",
+    "return s.cases.flatMap((x, i) => ({ seg: i, list: x.body }));",
+  ];
+  for (const c of copies) assert.ok(COPY.test(c), `not caught: ${c}`);
+  const benign = [
+    "if (!sw.cases.some((c) => c.test === null)) return list;",
+    "return { ...s, cases: s.cases.map((c) => ({ test: c.test, body: [] })) };",
+    "const cs = nx.cases.map((c) => ({ test: c.test, body: [...pre, ...c.body] }));",
+  ];
+  for (const b of benign) assert.ok(!COPY.test(b), `false positive: ${b}`);
+});
 
 test("stmt-shape ratchet: private child-list copies can only shrink", () => {
   const root = join(import.meta.dirname, "../../..");

@@ -18,7 +18,7 @@
 // Every rule is a pure function of the list; `check.ts` re-derives the
 // result's meaning independently (per-value path execution) and never calls
 // into this file.
-import { childLists, escapingBareBreaks, labelUses } from "../ast.ts";
+import { childLists, childSlots, labelUses } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import { identUses, isRegisterName, stmtLists } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
@@ -50,7 +50,20 @@ function endsAbrupt(b: readonly Stmt[]): boolean {
 }
 const BRK: Stmt = { k: "break", label: null };
 
-/** Child statement lists (stmt-shape); `iife` stays opaque here (pre-stmt-shape rule). */
+/** Bare `break`s in `list` not captured by a nested loop, `switch` or new
+ *  function (`iife` body). Private to this rung until a second caller exists
+ *  (critique-stmtshape-1213 item 4); built on stmt-shape's slots. */
+export function escapingBareBreaks(list: readonly Stmt[]): number {
+  let n = 0;
+  for (const s of list) {
+    if (s.k === "break" && s.label === null) n++;
+    for (const sl of childSlots(s)) if (!sl.breaks && !sl.newFunction) n += escapingBareBreaks(sl.list);
+  }
+  return n;
+}
+
+/** Child statement lists (stmt-shape). Migration shim: `iife` stays opaque
+ *  here (pre-stmt-shape rule), until callers take the frame rule from the module. */
 const kids = (s: Stmt): readonly (readonly Stmt[])[] => (s.k === "iife" ? [] : childLists(s));
 
 function declaredNames(stmts: readonly Stmt[]): string[] | null {

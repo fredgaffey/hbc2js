@@ -31,7 +31,8 @@ const OTHER = "\u0000other";
 const strip = (s: unknown): string => JSON.stringify(s, (k, v) => (k === "origin" ? undefined : v));
 
 /** Child statement lists (stmt-shape) and whether a bare `break` inside is
- *  captured by `s` (loops, switch); `iife` stays opaque here (pre-stmt-shape rule). */
+ *  captured by `s` (loops, switch). Migration shim: `iife` stays opaque
+ *  here (pre-stmt-shape rule), until callers take the frame rule from the module. */
 function kids(s: Stmt): { lists: readonly (readonly Stmt[])[]; loopLike: boolean } {
   if (s.k === "iife") return { lists: [], loopLike: false };
   const slots = childSlots(s);
