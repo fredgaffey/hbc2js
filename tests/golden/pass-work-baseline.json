@@ -7,85 +7,85 @@
     "aSiteRounds": 53359,
     "aMatchCalls": 1485152,
     "aIsoChecks": 11100,
-    "bSiteRounds": 205221,
-    "bStmtVisits": 20958995,
+    "bSiteRounds": 205225,
+    "bStmtVisits": 20959342,
     "bStmtVisitsMaxFn": 9136861,
-    "bMatchCalls": 4488912,
+    "bMatchCalls": 4479675,
     "bBudgetStops": 0,
-    "coldRegisterUses": 2046261,
-    "coldRegisterUsesLen": 3341074,
+    "coldRegisterUses": 2066471,
+    "coldRegisterUsesLen": 3361318,
     "coldExceptionLive": 28388,
     "coldContinuation": 4717,
-    "parseCalls": 20068,
-    "parseBytes": 99359661,
-    "printStmtMisses": 586113
+    "parseCalls": 20075,
+    "parseBytes": 99572929,
+    "printStmtMisses": 586284
   },
   "byPass": {
     "arguments-form": {
       "stage": "B",
       "rounds": 4231,
-      "matches": 32453,
-      "visits": 122695
+      "matches": 32262,
+      "visits": 122698
     },
     "array-literal": {
       "stage": "B",
       "rounds": 4942,
-      "matches": 113410,
-      "visits": 330315
+      "matches": 113186,
+      "visits": 330318
     },
     "async-recovery": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32871,
-      "visits": 123090
+      "matches": 32682,
+      "visits": 123093
     },
     "babel-async": {
       "stage": "B",
       "rounds": 4205,
-      "matches": 32883,
-      "visits": 123315
+      "matches": 32694,
+      "visits": 123318
     },
     "call-shape": {
       "stage": "B",
       "rounds": 14457,
-      "matches": 158806,
-      "visits": 1146756
+      "matches": 158099,
+      "visits": 1146765
     },
     "call-shape-late": {
       "stage": "B",
       "rounds": 4863,
-      "matches": 452504,
-      "visits": 970463
+      "matches": 452314,
+      "visits": 970466
     },
     "closure-inline": {
       "stage": "B",
       "rounds": 4892,
-      "matches": 36161,
-      "visits": 143816
+      "matches": 35909,
+      "visits": 143819
     },
     "closure-naming": {
       "stage": "B",
       "rounds": 4297,
-      "matches": 32615,
-      "visits": 120844
+      "matches": 32421,
+      "visits": 120846
     },
     "default-params": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 33018,
-      "visits": 129830
+      "matches": 32829,
+      "visits": 129833
     },
     "destructure": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 33018,
-      "visits": 129830
+      "matches": 32829,
+      "visits": 129833
     },
     "expr-rebuild": {
       "stage": "B",
-      "rounds": 47623,
-      "matches": 2663009,
-      "visits": 14043206
+      "rounds": 47620,
+      "matches": 2661113,
+      "visits": 14043122
     },
     "finally-dedup": {
       "stage": "A",
@@ -95,9 +95,9 @@
     },
     "fn-naming": {
       "stage": "B",
-      "rounds": 4718,
-      "matches": 34637,
-      "visits": 137691
+      "rounds": 4724,
+      "matches": 34394,
+      "visits": 137998
     },
     "for-header": {
       "stage": "A",
@@ -120,20 +120,20 @@
     "global-access": {
       "stage": "B",
       "rounds": 6380,
-      "matches": 61650,
-      "visits": 322555
+      "matches": 61416,
+      "visits": 322558
     },
     "globalthis-dead-store": {
       "stage": "B",
       "rounds": 5257,
-      "matches": 46440,
-      "visits": 186195
+      "matches": 46142,
+      "visits": 186198
     },
     "hermes-internal-dead-store": {
       "stage": "B",
       "rounds": 4222,
-      "matches": 33403,
-      "visits": 131344
+      "matches": 33214,
+      "visits": 131347
     },
     "if-chain": {
       "stage": "A",
@@ -150,14 +150,14 @@
     "label-clean-late": {
       "stage": "B",
       "rounds": 4295,
-      "matches": 36600,
-      "visits": 138291
+      "matches": 36409,
+      "visits": 138294
     },
     "literal-forms": {
       "stage": "B",
       "rounds": 4250,
-      "matches": 32871,
-      "visits": 125127
+      "matches": 32682,
+      "visits": 125130
     },
     "loop-cond": {
       "stage": "A",
@@ -168,50 +168,50 @@
     "method-read": {
       "stage": "B",
       "rounds": 4539,
-      "matches": 35107,
-      "visits": 141571
+      "matches": 34913,
+      "visits": 141574
     },
     "object-literal": {
       "stage": "B",
       "rounds": 6156,
-      "matches": 48711,
-      "visits": 366379
+      "matches": 48484,
+      "visits": 366391
     },
     "object-literal-arg": {
       "stage": "B",
       "rounds": 5064,
-      "matches": 35613,
-      "visits": 159448
+      "matches": 35420,
+      "visits": 159451
     },
     "optional-chain": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 33018,
-      "visits": 129803
+      "matches": 32829,
+      "visits": 129806
     },
     "reg-split": {
       "stage": "B",
       "rounds": 6777,
-      "matches": 61222,
-      "visits": 221845
+      "matches": 60884,
+      "visits": 221851
     },
     "spread-rest": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 33018,
-      "visits": 129830
+      "matches": 32829,
+      "visits": 129833
     },
     "spread-rest-class": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32314,
-      "visits": 121581
+      "matches": 32125,
+      "visits": 121584
     },
     "switch-chain": {
       "stage": "B",
       "rounds": 4441,
-      "matches": 45265,
-      "visits": 167178
+      "matches": 45055,
+      "visits": 167181
     },
     "switch-raise": {
       "stage": "A",
@@ -222,14 +222,14 @@
     "template-literal": {
       "stage": "B",
       "rounds": 4266,
-      "matches": 33680,
-      "visits": 133943
+      "matches": 33488,
+      "visits": 133946
     },
     "try-clean": {
       "stage": "B",
       "rounds": 4314,
-      "matches": 34273,
-      "visits": 129530
+      "matches": 33963,
+      "visits": 129533
     },
     "try-shape": {
       "stage": "A",
@@ -246,32 +246,32 @@
     "value-join": {
       "stage": "B",
       "rounds": 4248,
-      "matches": 34406,
-      "visits": 132200
+      "matches": 34215,
+      "visits": 132203
     },
     "var-naming": {
       "stage": "B",
       "rounds": 7460,
-      "matches": 71111,
-      "visits": 249485
+      "matches": 70740,
+      "visits": 249489
     },
     "web-dead-store": {
       "stage": "B",
-      "rounds": 5725,
-      "matches": 59066,
-      "visits": 204454
+      "rounds": 5726,
+      "matches": 58755,
+      "visits": 204473
     },
     "yield-loop": {
       "stage": "B",
       "rounds": 4204,
-      "matches": 32879,
-      "visits": 123237
+      "matches": 32690,
+      "visits": 123240
     },
     "yield-recovery": {
       "stage": "B",
       "rounds": 4201,
-      "matches": 32880,
-      "visits": 123148
+      "matches": 32690,
+      "visits": 123151
     }
   },
   "history": [
@@ -1402,6 +1402,366 @@
       "old": null,
       "new": 123148,
       "kind": "add"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "bSiteRounds",
+      "old": 205221,
+      "new": 205225,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "bStmtVisits",
+      "old": 20958995,
+      "new": 20959342,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "coldRegisterUses",
+      "old": 2046261,
+      "new": 2066471,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "coldRegisterUsesLen",
+      "old": 3341074,
+      "new": 3361318,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "parseCalls",
+      "old": 20068,
+      "new": 20075,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "parseBytes",
+      "old": 99359661,
+      "new": 99572929,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "printStmtMisses",
+      "old": 586113,
+      "new": 586284,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.arguments-form.visits",
+      "old": 122695,
+      "new": 122698,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.array-literal.visits",
+      "old": 330315,
+      "new": 330318,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.async-recovery.visits",
+      "old": 123090,
+      "new": 123093,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.babel-async.visits",
+      "old": 123315,
+      "new": 123318,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.call-shape.visits",
+      "old": 1146756,
+      "new": 1146765,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.call-shape-late.visits",
+      "old": 970463,
+      "new": 970466,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.closure-inline.visits",
+      "old": 143816,
+      "new": 143819,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.closure-naming.visits",
+      "old": 120844,
+      "new": 120846,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.default-params.visits",
+      "old": 129830,
+      "new": 129833,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.destructure.visits",
+      "old": 129830,
+      "new": 129833,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.fn-naming.rounds",
+      "old": 4718,
+      "new": 4724,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.fn-naming.visits",
+      "old": 137691,
+      "new": 137998,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.global-access.visits",
+      "old": 322555,
+      "new": 322558,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.globalthis-dead-store.visits",
+      "old": 186195,
+      "new": 186198,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.hermes-internal-dead-store.visits",
+      "old": 131344,
+      "new": 131347,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.label-clean-late.visits",
+      "old": 138291,
+      "new": 138294,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.literal-forms.visits",
+      "old": 125127,
+      "new": 125130,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.method-read.visits",
+      "old": 141571,
+      "new": 141574,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.object-literal.visits",
+      "old": 366379,
+      "new": 366391,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.object-literal-arg.visits",
+      "old": 159448,
+      "new": 159451,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.optional-chain.visits",
+      "old": 129803,
+      "new": 129806,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.reg-split.visits",
+      "old": 221845,
+      "new": 221851,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.spread-rest.visits",
+      "old": 129830,
+      "new": 129833,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.spread-rest-class.visits",
+      "old": 121581,
+      "new": 121584,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.switch-chain.visits",
+      "old": 167178,
+      "new": 167181,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.template-literal.visits",
+      "old": 133943,
+      "new": 133946,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.try-clean.visits",
+      "old": 129530,
+      "new": 129533,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.value-join.visits",
+      "old": 132200,
+      "new": 132203,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.var-naming.visits",
+      "old": 249485,
+      "new": 249489,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.web-dead-store.rounds",
+      "old": 5725,
+      "new": 5726,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.web-dead-store.visits",
+      "old": 204454,
+      "new": 204473,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.yield-loop.visits",
+      "old": 123237,
+      "new": 123240,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-13",
+      "sha": "4ea7eb26",
+      "key": "byPass.yield-recovery.visits",
+      "old": 123148,
+      "new": 123151,
+      "kind": "rise",
+      "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
     }
   ]
 }
