@@ -576,6 +576,14 @@ function __hbc_b_exportAll(target, source) {
   ),
   // Async functions: the compiler lowers them to a generator plus a driver
   // intrinsic (`spawnAsync` at v84-v98, `makeAsyncIterator` at v99).
+  // `.drive` is the same driver, stepped from inside an `async` shell (async-recovery's
+  // BUGS export-boot L1 shell, fixture 1100): the shell's own `await` waits
+  // on each yielded value and the shell returns or throws the generator's
+  // result itself, so it settles on the source async function's microtask.
+  // `next`/`throw` never throw: a generator exception is kept for
+  // `result()`, so the shell's catch only ever sees an await rejection.
+  // A property of `__hbc_b_spawnAsync` because a pass, not the emitter,
+  // introduces the call: no new helper name, no new free name (scoped-check).
   h(
     "__hbc_b_spawnAsync",
     `
@@ -602,6 +610,31 @@ function __hbc_b_spawnAsync(fn, thisArg, args) {
     step("next", undefined);
   });
 }
+__hbc_b_spawnAsync.drive = function (fn, thisArg, args) {
+  var gen = Reflect.apply(fn, thisArg, args === undefined ? [] : args);
+  var d = { done: false, value: undefined, failed: false };
+  function step(method, value) {
+    var r;
+    try {
+      r = gen[method](value);
+    } catch (e) {
+      d.done = true;
+      d.failed = true;
+      d.value = e;
+      return;
+    }
+    d.done = r.done;
+    d.value = r.value;
+  }
+  d.next = function (v) { step("next", v); };
+  d.throw = function (e) { step("throw", e); };
+  d.result = function () {
+    if (d.failed) throw d.value;
+    return d.value;
+  };
+  step("next", undefined);
+  return d;
+};
 `,
   ),
   h("__hbc_b_makeAsyncIterator", `var __hbc_b_makeAsyncIterator = __hbc_b_spawnAsync;`, ["__hbc_b_spawnAsync"]),
