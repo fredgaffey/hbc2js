@@ -798,3 +798,15 @@ for (const version of ["v96", "v98", "v99"]) {
     assert.equal(res.ok, false, JSON.stringify(res));
   });
 }
+
+test("destructure: a nested-object default reusing the source register is not flattened (gen1-1214, fixture 1120)", () => {
+  // `{ r: { p: z = 5 } = {} } = r1` lowers to L2 (r1 = r1.r, default {}) then L3 (r2 = r1.p off the NEW r1).
+  // Fusing both into one pattern on r1 reads `p` off the outer object.
+  const rd = (obj: string, key: string): Expr => ({ k: "member", obj: id(obj), prop: lit(`"${key}"`), computed: false });
+  const L2 = labeled("L2", [asg(id("r1"), rd("r1", "r")), ifBreak({ k: "bin", op: "!==", left: id("r1"), right: id("r7") }, "L2"), asg(id("r1"), { k: "object", props: [] } as Expr), brk("L2")]);
+  const L3 = labeled("L3", [asg(id("r2"), rd("r1", "p")), ifBreak({ k: "bin", op: "!==", left: id("r2"), right: id("r7") }, "L3"), asg(id("r2"), lit("5")), brk("L3")]);
+  const body: Stmt[] = [asg(id("r7"), UNDEF), L2, L3, ret(id("r2"))];
+  const m = match(body, { ...ctx, fnBody: body });
+  if (m === null) return;
+  assert.ok(m.data.kind === "object" && (m.data.endIndex <= 2 || m.data.startIndex >= 2), `run spans the source reuse: ${JSON.stringify(m.data)}`);
+});

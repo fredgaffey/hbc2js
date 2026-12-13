@@ -351,3 +351,18 @@ the store at `i` on its own. The scan stops at the body's write (`dead`), so
 before this check the fold went through: v98/v99 printed fixture 550's inner
 `do { … } while (b < 3)` as `while (_e1_5 < 3)` and ran the inner loop once.
 Pinned by `tests/gate/passes/expr-rebuild-do-while-body-def.test.ts`.
+
+## 14. Amendment 2026-12-14 — an escaping `try` hides a later read in a loop body (gen1-1214)
+
+A loop body and a `try` block are scanned with `CLEAR` as their continuation,
+so a `clear` from them is ambiguous: "fell off the end" (the loop/try then
+reports `next`) or "a terminal escape stopped the scan early". An in-body
+`try` whose handler `break`s to a label whose continuation falls off the loop
+body is the second kind: the scan never reached a read after that `try`, the
+loop still reported `next`, and a redefinition after the loop proved the
+store dead. HBC 84/94 hoisted constant `r16 = 130` in a for-of body with a
+`continue` in its own try region was deleted (`f(undefined, 0)`). Now a
+`clear` body/block that reads `rX` anywhere is rescanned with falling-off
+counted as `dead` (own memo per rescanned body); a `read` it finds is real and
+wins. Zero output change across all 1242 construct fixture decompiles.
+Fixture 1121; unit test in `tests/gate/passes/expr-rebuild.test.ts`.
