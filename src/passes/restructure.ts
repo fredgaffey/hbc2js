@@ -21,55 +21,36 @@
 // rewritten are `break`s that had no binder at all. Every other edge keeps the
 // program point it already targeted, because the labelled block and its tail
 // both stay where they were.
-import type { Stmt } from "./ast.ts";
+import type { Slot, Stmt } from "./ast.ts";
+import { childSlots, mapChildLists as mapSlots } from "./ast.ts";
+
+/** `for-in`/`for-of` and `iife` are opaque here, as they were before the
+ *  stmt-shape migration (review 2026-12-13: a missed opportunity, kept so
+ *  `binds` and these lists stay consistent and the output byte-identical). */
+const OPAQUE: ReadonlySet<Stmt["k"]> = new Set(["for-in", "for-of", "iife"]);
+
+/** The path segment a child list adds (generator-shape and yield-loop key on these). */
+function seg(s: Stmt, sl: Slot): string {
+  switch (sl.field) {
+    case "then": return "if-then";
+    case "else": return "if-else";
+    case "block": return "try-block";
+    case "handler": return "try-handler";
+    case "finalizer": return "try-finalizer";
+    case "case": return `case:${sl.index}`;
+    case "body": return s.k === "labeled" ? `labeled:${s.label}` : `loop:${sl.label ?? ""}`;
+  }
+}
 
 /** The child statement lists of `s`, each with the path segment it adds. A
  *  nested `func` is deliberately opaque: it is a different frame. */
 export function childLists(s: Stmt): readonly { readonly seg: string; readonly list: readonly Stmt[] }[] {
-  switch (s.k) {
-    case "if":
-      return [
-        { seg: "if-then", list: s.then },
-        { seg: "if-else", list: s.else },
-      ];
-    case "while":
-    case "do-while":
-    case "for":
-      return [{ seg: `loop:${s.label ?? ""}`, list: s.body }];
-    case "labeled":
-      return [{ seg: `labeled:${s.label}`, list: s.body }];
-    case "try":
-      return [
-        { seg: "try-block", list: s.block },
-        { seg: "try-handler", list: s.handler },
-        // spec 30: the recovered `finally` body is a child list like any other.
-        ...(s.finalizer === undefined ? [] : [{ seg: "try-finalizer", list: s.finalizer }]),
-      ];
-    case "switch":
-      return s.cases.map((c, i) => ({ seg: `case:${i}`, list: c.body }));
-    default:
-      return [];
-  }
+  return OPAQUE.has(s.k) ? [] : childSlots(s).map((sl) => ({ seg: seg(s, sl), list: sl.list }));
 }
 
-/** Rebuild `s` with each child list replaced by `f(list, seg)`. */
+/** Rebuild `s` with each child list replaced by `f(list, seg)`; `s` itself when unchanged. */
 export function mapChildLists(s: Stmt, f: (list: readonly Stmt[], seg: string) => readonly Stmt[]): Stmt {
-  switch (s.k) {
-    case "if":
-      return { ...s, then: f(s.then, "if-then"), else: f(s.else, "if-else") };
-    case "while":
-    case "do-while":
-    case "for":
-      return { ...s, body: f(s.body, `loop:${s.label ?? ""}`) };
-    case "labeled":
-      return { ...s, body: f(s.body, `labeled:${s.label}`) };
-    case "try":
-      return { ...s, block: f(s.block, "try-block"), handler: f(s.handler, "try-handler"), ...(s.finalizer === undefined ? {} : { finalizer: f(s.finalizer, "try-finalizer") }) };
-    case "switch":
-      return { ...s, cases: s.cases.map((c, i) => ({ ...c, body: f(c.body, `case:${i}`) })) };
-    default:
-      return s;
-  }
+  return OPAQUE.has(s.k) ? s : mapSlots(s, (list, sl) => f(list, seg(s, sl)));
 }
 
 /** The label a statement binds for a `break`/`continue`, if any. */
