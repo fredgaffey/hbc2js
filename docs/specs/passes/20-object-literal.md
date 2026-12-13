@@ -385,7 +385,13 @@ prototype walk, no setter, position kept — and the adjacent fresh literal
 between. A store to a key the literal does *not* own is refused (that one
 does walk the prototype chain; fixture `261-literal-slot-fill-observable-store`
 covers an accessor key). Before v97 there are no placeholders, so kind C
-does not fire there. **D (closure slot):** a top-level `function _fnN` whose
+does not fire there. The fill value may also be a function expression
+`function _fnN() {...}` (land2-1213: clospos-1213 emits a closure created in
+a branch at its site, so it is no longer a hoisted declaration for kind D):
+closure creation is inert, and when N's bytecode name is the key and the body
+never names `_fnN`, it fills the slot as `k: function () {...}`; its body
+must hold no sequence or nested function the fold could reach into. Fixture
+`260-literal-slot-fill-in-sequence` v98/v99. **D (closure slot):** a top-level `function _fnN` whose
 only mention in the whole function (own body included) is a literal's `k:`
 value, with bytecode name `k`, inside a `seq`/`cond`/`logical` of a
 top-level statement, moves into the slot as `k: function () {...}`.
