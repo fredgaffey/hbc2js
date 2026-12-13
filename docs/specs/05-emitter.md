@@ -670,6 +670,16 @@ HBC-89 VM, so it is not a v84 quirk.
 | TDZ with shadowing (`20-let-const-tdz`) | inner-block `let` read before init → `ReferenceError` | no TDZ; the inner `let` writes through to the outer binding | **Emit no TDZ.** Only emit a TDZ throw where the bytecode has an explicit `ThrowIfEmpty`/`ThrowIfHasRestrictedGlobalProperty`-style check |
 | non-strict `arguments` aliasing (`42-rest-params`, `49-arguments-object`) | writing `arguments[0]` mutates the parameter | no aliasing — parameter keeps its original value | `__hbc_arguments` builds an **unmapped** object at every version we target |
 
+**One arguments object per frame.** `ReifyArguments*` writes the lazy-arguments
+register only while it still holds `undefined`; every later reify in the same
+call is a no-op. hermesc emits several (a loop body, a later branch, a closure
+v98/v99 inlined over an `_arguments = arguments` alias), so `__hbc_arguments`
+caches its copy per incoming `arguments` object (a `WeakMap` captured before
+user code) and hands the same copy back: a write through the first copy stays
+visible after the next reify, with passes on or off (fixture
+1270-arguments-reify-twice; before, `a[i+1] = ...` in a loop was lost at every
+version).
+
 **Two corollaries the implementer must internalise:**
 
 1. **A "more correct" emission is a bug.** If the emitted JS prints `0,1,2` where
