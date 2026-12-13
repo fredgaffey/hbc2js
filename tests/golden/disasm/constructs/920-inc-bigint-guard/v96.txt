@@ -1,0 +1,104 @@
+; hbc2js disassembly of 920-inc-bigint-guard/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=6 strings=17 globalCodeIndex=0
+function #0 "global"  params=1 frame=9 env=0 flags=dbg  @0x00000190 size=15
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r1, r0, f1 ""
+  0007  LoadConstUndefined   r0
+  0009  Call1                r1, r1, r0
+  000d  Ret                  r0
+
+function #1 ""  params=1 frame=22 env=0 flags=strict,dbg  @0x0000019f size=259
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r3, r0, f2 "bump"
+  0007  CreateClosure        r6, r0, f3 "pre"
+  000c  CreateClosure        r5, r0, f4 "down"
+  0011  GetGlobalObject      r1
+  0013  TryGetById           r4, r1, #c1, s12 "globalThis"
+  0019  NewArray             r2, 3
+  001d  PutOwnByIndex        r2, r3, 0
+  0021  PutOwnByIndex        r2, r6, 1
+  0025  PutOwnByIndex        r2, r5, 2
+  0029  PutById              r4, r2, #c1, s14 "f920"
+  002f  CreateClosure        r2, r0, f5 "show"
+  0034  TryGetById           r10, r1, #c2, s15 "print"
+  003a  NewObject            r4
+  003c  LoadConstUInt8       r0, 1
+  003f  PutNewOwnByIdShort   r4, r0, s16 "v"
+  0043  LoadConstUndefined   r0
+  0045  Call2                r4, r3, r0, r4
+  004a  Call2                r13, r2, r0, r4
+  004f  NewObject            r4
+  0051  LoadConstString      r7, s1 "4"
+  0055  PutNewOwnByIdShort   r4, r7, s16 "v"
+  0059  Call2                r4, r6, r0, r4
+  005e  Call2                r12, r2, r0, r4
+  0063  NewObject            r4
+  0065  LoadConstUInt8       r7, 10
+  0068  PutNewOwnByIdShort   r4, r7, s16 "v"
+  006c  Call2                r4, r5, r0, r4
+  0071  Call2                r11, r2, r0, r4
+  0076  LoadConstString      r14, s11 "num"
+  007a  LoadConstUndefined   r15
+  007c  Call                 r4, r10, 5
+  0080  TryGetById           r9, r1, #c2, s15 "print"
+  0086  NewObject            r4
+  0088  LoadConstBigInt      r7, bi0 1n
+  008c  PutNewOwnByIdShort   r4, r7, s16 "v"
+  0090  Call2                r4, r3, r0, r4
+  0095  Call2                r13, r2, r0, r4
+  009a  NewObject            r4
+  009c  LoadConstBigInt      r7, bi1 4n
+  00a0  PutNewOwnByIdShort   r4, r7, s16 "v"
+  00a4  Call2                r4, r6, r0, r4
+  00a9  Call2                r12, r2, r0, r4
+  00ae  NewObject            r4
+  00b0  LoadConstBigInt      r6, bi2 10n
+  00b4  PutNewOwnByIdShort   r4, r6, s16 "v"
+  00b8  Call2                r4, r5, r0, r4
+  00bd  Call2                r11, r2, r0, r4
+  00c2  LoadConstString      r14, s3 "big"
+  00c6  LoadConstUndefined   r15
+  00c8  Call                 r4, r9, 5
+  00cc  TryGetById           r4, r1, #c2, s15 "print"
+  00d2  NewObject            r1
+  00d4  LoadConstString      r6, s5 "a"
+  00d8  PutNewOwnByIdShort   r1, r6, s16 "v"
+  00dc  Call2                r1, r3, r0, r1
+  00e1  Call2                r3, r2, r0, r1
+  00e6  NewObject            r1
+  00e8  PutNewOwnByIdShort   r1, r0, s16 "v"
+  00ec  Call2                r1, r5, r0, r1
+  00f1  Call2                r2, r2, r0, r1
+  00f6  LoadConstString      r1, s10 "nan"
+  00fa  Call4                r1, r4, r0, r1, r3, r2
+  0101  Ret                  r0
+
+function #2 "bump"  params=2 frame=1 env=0 flags=strict,dbg  @0x000002a2 size=13
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c1, s16 "v"
+  0008  Inc                  r0, r0
+  000b  Ret                  r0
+
+function #3 "pre"  params=2 frame=1 env=0 flags=strict,dbg  @0x000002a2 size=13
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c1, s16 "v"
+  0008  Inc                  r0, r0
+  000b  Ret                  r0
+
+function #4 "down"  params=2 frame=1 env=0 flags=strict,dbg  @0x000002af size=13
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c1, s16 "v"
+  0008  Dec                  r0, r0
+  000b  Ret                  r0
+
+function #5 "show"  params=2 frame=11 env=0 flags=strict,dbg  @0x000002bc size=35
+  0000  LoadParam            r0, 1
+  0003  GetGlobalObject      r1
+  0005  TryGetById           r2, r1, #c1, s13 "String"
+  000b  LoadConstUndefined   r1
+  000d  Call2                r1, r2, r1, r0
+  0012  TypeOf               r2, r0
+  0015  LoadConstString      r0, s2 ":"
+  0019  Add                  r0, r2, r0
+  001d  Add                  r0, r0, r1
+  0021  Ret                  r0

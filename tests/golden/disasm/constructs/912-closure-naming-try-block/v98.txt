@@ -1,0 +1,133 @@
+; hbc2js disassembly of 912-closure-naming-try-block/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=11 strings=19 globalCodeIndex=0
+function #0 "global"  params=1 frame=16 env=0 flags=dbg,overflowed  @0x000001c8 size=123
+  0000  DeclareGlobalVar     s16 "guarded"
+  0005  DeclareGlobalVar     s15 "leaky"
+  000a  GetGlobalObject      r1
+  000c  LoadConstUndefined   r0
+  000e  CreateClosure        r2, r0, f1 "guarded"
+  0013  PutByIdLoose         r1, r2, #c0, s16 "guarded"
+  0019  CreateClosure        r2, r0, f2 "leaky"
+  001e  PutByIdLoose         r1, r2, #c1, s15 "leaky"
+  0024  GetByIdShort         r3, r1, #c0, s16 "guarded"
+  0029  CreateClosure        r2, r0, f3 ""
+  002e  Call2                r2, r3, r0, r2
+  0033  GetByIdShort         r3, r1, #c0, s16 "guarded"
+  0038  CreateClosure        r2, r0, f4 ""
+  003d  Call2                r2, r3, r0, r2
+  0042  TryGetById           r4, r1, #c1, s18 "print"
+  0048  GetByIdShort         r3, r1, #c2, s15 "leaky"
+  004d  CreateClosure        r2, r0, f5 ""
+  0052  Call2                r2, r3, r0, r2
+  0057  Call1                r3, r2, r0
+  005b  GetByIdShort         r2, r1, #c2, s15 "leaky"
+  0060  CreateClosure        r1, r0, f6 ""
+  0065  Call2                r1, r2, r0, r1
+  006a  Call1                r2, r1, r0
+  006e  LoadConstString      r1, s9 "leaky:"
+  0072  Call4                r1, r4, r0, r1, r3, r2
+  0079  Ret                  r1
+
+function #1 "guarded"  params=2 frame=15 env=0 flags=exc,dbg,overflowed  @0x00000243 size=90
+  .try T1..T2 -> L1 ; handler 0
+T1:
+  0000  CreateFunctionEnvironment r2, 2
+  0003  LoadParam            r4, 1
+  0006  CreateClosure        r0, r2, f7 "both"
+  000b  LoadConstString      r1, s4 "b"
+  000f  LoadConstUndefined   r3
+  0011  Call2                r1, r4, r3, r1
+  0016  StoreToEnvironment   r2, 0, r1
+  001a  CreateClosure        r1, r2, f8 "shown"
+  001f  StoreToEnvironment   r2, 1, r1
+  0023  GetGlobalObject      r1
+  0025  TryGetById           r2, r1, #c0, s18 "print"
+  002b  Call1                r1, r0, r3
+  002f  LoadConstString      r0, s10 "guarded:"
+  0033  Call3                r0, r2, r3, r0, r1
+  0039  Jmp                  L2
+T2:
+L1:
+  003b  Catch                r0
+  003d  GetGlobalObject      r1
+  003f  TryGetById           r3, r1, #c0, s18 "print"
+  0045  GetByIdShort         r2, r0, #c1, s14 "message"
+  004a  LoadConstString      r1, s6 "caught:"
+  004e  LoadConstUndefined   r0
+  0050  Call3                r0, r3, r0, r1, r2
+L2:
+  0056  LoadConstUndefined   r0
+  0058  Ret                  r0
+
+function #2 "leaky"  params=2 frame=13 env=0 flags=exc,dbg,overflowed  @0x0000029d size=37
+  .try T1..T2 -> L1 ; handler 0
+  0000  CreateFunctionEnvironment r0, 1
+T1:
+  0003  LoadParam            r3, 1
+  0006  LoadConstString      r2, s13 "x"
+  000a  LoadConstUndefined   r1
+  000c  Call2                r2, r3, r1, r2
+  0011  CreateClosure        r1, r1, f10 "gee"
+  0016  StoreToEnvironment   r0, 0, r1
+  001a  Jmp                  L2
+T2:
+L1:
+  001c  Catch                r1
+L2:
+  001e  CreateClosure        r0, r0, f9 "kind"
+  0023  Ret                  r0
+
+function #3 ""  params=2 frame=1 env=0 flags=none  @0x000002c2 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #4 ""  params=2 frame=12 env=0 flags=dbg,overflowed  @0x000002c7 size=36
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c0, s17 "Error"
+  0008  LoadConstString      r1, s3 "no "
+  000c  LoadParam            r0, 1
+  000f  Add                  r3, r1, r0
+  0013  CreateThisForNew     r1, r2, 1
+  0017  Mov                  r4, r1
+  001a  Construct            r0, r2, 2
+  001e  SelectObject         r0, r1, r0
+  0022  Throw                r0
+
+function #5 ""  params=1 frame=1 env=0 flags=none  @0x000002eb size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #6 ""  params=1 frame=1 env=0 flags=dbg,overflowed  @0x000002ef size=4
+  0000  LoadConstZero        r0
+  0002  Throw                r0
+
+function #7 "both"  params=1 frame=13 env=0 flags=dbg,overflowed  @0x000002f3 size=71
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 1
+  0007  JmpTypeOfIs          L1, r2, 128
+  000f  LoadConstString      r4, s2 "Trying to call a non-function"
+  0013  CallBuiltin          r3, b44 "throwTypeError", 2
+L1:
+  0017  LoadFromEnvironment  r1, r1, 0
+  001b  LoadConstUInt8       r0, 1
+  001e  Add                  r3, r1, r0
+  0022  JmpTypeOfIs          L2, r2, 128
+  002a  LoadConstString      r4, s2 "Trying to call a non-function"
+  002e  CallBuiltin          r2, b44 "throwTypeError", 2
+L2:
+  0032  LoadConstString      r2, s1 ","
+  0036  Add                  r2, r3, r2
+  003a  LoadConstUInt8       r0, 2
+  003d  Add                  r1, r1, r0
+  0041  Add                  r1, r2, r1
+  0045  Ret                  r1
+
+function #8 "shown"  params=2 frame=0 env=0 flags=none  @0x0000033a size=0
+
+function #9 "kind"  params=1 frame=1 env=0 flags=none  @0x0000033a size=12
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  TypeOf               r0, r0
+  000a  Ret                  r0
+
+function #10 "gee"  params=1 frame=0 env=0 flags=none  @0x0000033a size=0

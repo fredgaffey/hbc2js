@@ -1,0 +1,80 @@
+; hbc2js disassembly of 922-closure-expr-position/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=5 strings=15 globalCodeIndex=0
+function #0 "global"  params=1 frame=9 env=0 flags=dbg  @0x00000190 size=15
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r1, r0, f1 ""
+  0007  LoadConstUndefined   r0
+  0009  Call1                r1, r1, r0
+  000d  Ret                  r0
+
+function #1 ""  params=1 frame=18 env=2 flags=strict,dbg  @0x0000019f size=95
+  0000  CreateEnvironment    r1
+  0002  CreateClosure        r0, r1, f2 "probe"
+  0007  StoreToEnvironment   r1, 1, r0
+  000b  NewArray             r6, 0
+  000f  StoreToEnvironment   r1, 0, r6
+  0013  GetGlobalObject      r0
+  0015  TryGetById           r3, r0, #c1, s4 "globalThis"
+  001b  LoadFromEnvironment  r4, r1, 1
+  001f  NewArray             r2, 1
+  0023  PutOwnByIndex        r2, r4, 0
+  0027  PutById              r3, r2, #c1, s10 "f922"
+  002d  TryGetById           r5, r0, #c2, s12 "print"
+  0033  LoadFromEnvironment  r2, r1, 1
+  0037  LoadConstUndefined   r0
+  0039  Call1                r9, r2, r0
+  003d  LoadFromEnvironment  r1, r1, 1
+  0041  Call1                r8, r1, r0
+  0045  GetByIdShort         r2, r6, #c3, s11 "join"
+  004a  LoadConstString      r1, s1 ","
+  004e  Call2                r7, r2, r6, r1
+  0053  LoadConstString      r10, s3 "probe"
+  0057  LoadConstUndefined   r11
+  0059  Call                 r1, r5, 5
+  005d  Ret                  r0
+
+function #2 "probe"  params=1 frame=20 env=1 flags=strict,exc,dbg  @0x000001fe size=114
+  .try T1..T2 -> L1 ; handler 0
+  0000  CreateEnvironment    r0
+  0002  LoadConstUndefined   r1
+  0004  LoadConstUndefined   r2
+T1:
+  0006  GetGlobalObject      r3
+  0008  TryGetById           r4, r3, #c1, s5 "Boolean"
+  000e  GetByIdShort         r4, r4, #c2, s13 "prototype"
+  0013  GetByIdShort         r5, r4, #c3, s9 "valueOf"
+  0018  GetByIdShort         r4, r5, #c4, s7 "call"
+  001d  TryGetById           r9, r3, #c5, s6 "Reflect"
+  0023  GetByIdShort         r8, r9, #c6, s8 "construct"
+  0028  TryGetById           r7, r3, #c1, s5 "Boolean"
+  002e  NewArray             r6, 0
+  0032  CreateClosure        r3, r0, f3 ""
+  0037  Call4                r3, r8, r9, r7, r6, r3
+  003e  Call2                r3, r4, r5, r3
+  0043  Not                  r2, r3
+T2:
+  0046  Jmp                  L2
+L1:
+  0048  Catch                r3
+L2:
+  004a  StoreNPToEnvironment r0, 0, r2
+  004e  GetEnvironment       r2, 0
+  0051  LoadFromEnvironment  r5, r2, 0
+  0055  GetByIdShort         r4, r5, #c7, s14 "push"
+  005a  LoadConstString      r3, s3 "probe"
+  005e  Call2                r3, r4, r5, r3
+  0063  CreateClosure        r0, r0, f4 "probe"
+  0068  StoreToEnvironment   r2, 1, r0
+  006c  Call1                r0, r0, r1
+  0070  Ret                  r0
+
+function #3 ""  params=1 frame=1 env=0 flags=strict  @0x00000270 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #4 "probe"  params=1 frame=1 env=0 flags=strict,dbg  @0x00000274 size=15
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  Not                  r0, r0
+  000a  Not                  r0, r0
+  000d  Ret                  r0

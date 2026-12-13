@@ -1,0 +1,180 @@
+; hbc2js disassembly of 911-closure-naming-escape-refusals/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=16 strings=24 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg,overflowed  @0x00000244 size=191
+  0000  DeclareGlobalVar     s18 "passed"
+  0005  DeclareGlobalVar     s20 "hooks"
+  000a  DeclareGlobalVar     s17 "called"
+  000f  DeclareGlobalVar     s21 "stored"
+  0014  GetGlobalObject      r1
+  0016  LoadConstUndefined   r0
+  0018  CreateClosure        r2, r0, f1 "passed"
+  001d  PutByIdLoose         r1, r2, #c0, s18 "passed"
+  0023  CreateClosure        r2, r0, f2 "called"
+  0028  PutByIdLoose         r1, r2, #c1, s17 "called"
+  002e  CreateClosure        r2, r0, f3 "stored"
+  0033  PutByIdLoose         r1, r2, #c2, s21 "stored"
+  0039  NewArray             r2, 0
+  003d  PutByIdLoose         r1, r2, #c3, s20 "hooks"
+  0043  TryGetById           r5, r1, #c0, s23 "print"
+  0049  GetByIdShort         r3, r1, #c1, s18 "passed"
+  004e  CreateClosure        r2, r0, f4 ""
+  0053  Call2                r2, r3, r0, r2
+  0058  Call1                r4, r2, r0
+  005c  GetByIdShort         r3, r1, #c2, s20 "hooks"
+  0061  GetByIndex           r2, r3, 0
+  0065  Call1                r3, r2, r3
+  0069  LoadConstString      r2, s13 "passed:"
+  006d  Call4                r2, r5, r0, r2, r4, r3
+  0074  TryGetById           r4, r1, #c0, s23 "print"
+  007a  GetByIdShort         r3, r1, #c3, s17 "called"
+  007f  CreateClosure        r2, r0, f5 ""
+  0084  Call2                r2, r3, r0, r2
+  0089  Call1                r3, r2, r0
+  008d  LoadConstString      r2, s7 "called:"
+  0091  Call3                r2, r4, r0, r2, r3
+  0097  TryGetById           r3, r1, #c0, s23 "print"
+  009d  GetByIdShort         r4, r1, #c4, s21 "stored"
+  00a2  CreateClosure        r2, r0, f6 ""
+  00a7  NewObject            r1
+  00a9  Call3                r1, r4, r0, r1, r2
+  00af  Call1                r2, r1, r0
+  00b3  LoadConstString      r1, s16 "stored:"
+  00b7  Call3                r1, r3, r0, r1, r2
+  00bd  Ret                  r1
+
+function #1 "passed"  params=2 frame=13 env=0 flags=dbg,overflowed  @0x00000303 size=34
+  0000  CreateFunctionEnvironment r1, 1
+  0003  LoadConstUndefined   r0
+  0005  CreateClosure        r3, r1, f7 "early"
+  000a  LoadParam            r2, 1
+  000d  Call2                r2, r2, r0, r3
+  0012  CreateClosure        r2, r0, f8 "fmtName"
+  0017  StoreToEnvironment   r1, 0, r2
+  001b  CreateClosure        r1, r1, f9 ""
+  0020  Ret                  r1
+
+function #2 "called"  params=2 frame=13 env=0 flags=dbg,overflowed  @0x00000325 size=38
+  0000  CreateFunctionEnvironment r1, 2
+  0003  LoadConstUndefined   r0
+  0005  CreateClosure        r3, r1, f10 "probe"
+  000a  LoadParam            r2, 1
+  000d  Call2                r2, r2, r0, r3
+  0012  StoreToEnvironment   r1, 0, r2
+  0016  CreateClosure        r2, r0, f11 "shower"
+  001b  StoreToEnvironment   r1, 1, r2
+  001f  CreateClosure        r1, r1, f12 ""
+  0024  Ret                  r1
+
+function #3 "stored"  params=3 frame=13 env=0 flags=dbg,overflowed  @0x0000034b size=47
+  0000  CreateFunctionEnvironment r1, 2
+  0003  LoadParam            r3, 1
+  0006  StoreToEnvironment   r1, 0, r3
+  000a  CreateClosure        r2, r1, f13 ""
+  000f  PutByIdLoose         r3, r2, #c0, s22 "peek"
+  0015  LoadConstUndefined   r0
+  0017  LoadParam            r2, 2
+  001a  Call2                r2, r2, r0, r3
+  001f  CreateClosure        r2, r0, f14 "valued"
+  0024  StoreToEnvironment   r1, 1, r2
+  0028  CreateClosure        r1, r1, f15 ""
+  002d  Ret                  r1
+
+function #4 ""  params=2 frame=15 env=0 flags=dbg,overflowed  @0x0000037a size=44
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r2
+  0005  GetByIdShort         r4, r2, #c0, s20 "hooks"
+  000a  GetByIdShort         r3, r4, #c1, s19 "push"
+  000f  Call2                r3, r3, r4, r1
+  0014  TryGetById           r3, r2, #c2, s23 "print"
+  001a  LoadConstUndefined   r0
+  001c  Call1                r2, r1, r0
+  0020  LoadConstString      r1, s6 "at register:"
+  0024  Call3                r1, r3, r0, r1, r2
+  002a  Ret                  r0
+
+function #5 ""  params=2 frame=10 env=0 flags=dbg,overflowed  @0x000003a6 size=11
+  0000  LoadConstUndefined   r0
+  0002  LoadParam            r1, 1
+  0005  Call1                r1, r1, r0
+  0009  Ret                  r1
+
+function #6 ""  params=2 frame=14 env=0 flags=dbg,overflowed  @0x000003b1 size=34
+  0000  LoadParam            r2, 1
+  0003  GetGlobalObject      r1
+  0005  TryGetById           r3, r1, #c0, s23 "print"
+  000b  GetByIdShort         r1, r2, #c1, s22 "peek"
+  0010  Call1                r2, r1, r2
+  0014  LoadConstString      r1, s9 "during load:"
+  0018  LoadConstUndefined   r0
+  001a  Call3                r1, r3, r0, r1, r2
+  0020  Ret                  r0
+
+function #7 "early"  params=1 frame=1 env=0 flags=none  @0x000003d3 size=12
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  TypeOf               r0, r0
+  000a  Ret                  r0
+
+function #8 "fmtName"  params=2 frame=0 env=0 flags=none  @0x000003df size=0
+
+function #9 ""  params=1 frame=12 env=0 flags=none  @0x000003df size=44
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r1, r1, 0
+  0007  JmpTypeOfIs          L1, r1, 128
+  000f  LoadConstString      r3, s3 "Trying to call a non-function"
+  0013  CallBuiltin          r1, b44 "throwTypeError", 2
+L1:
+  0017  LoadConstString      r2, s2 ">"
+  001b  LoadConstUInt8       r0, 1
+  001e  LoadConstString      r1, s1 "<"
+  0022  Add                  r1, r1, r0
+  0026  AddS                 r1, r1, r2
+  002a  Ret                  r1
+
+function #10 "probe"  params=1 frame=1 env=0 flags=none  @0x0000040b size=12
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 1
+  0007  TypeOf               r0, r0
+  000a  Ret                  r0
+
+function #11 "shower"  params=2 frame=0 env=0 flags=none  @0x000003df size=0
+
+function #12 ""  params=1 frame=14 env=0 flags=dbg,overflowed  @0x00000417 size=59
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r3, r1, 0
+  0007  LoadFromEnvironment  r1, r1, 1
+  000b  JmpTypeOfIs          L1, r1, 128
+  0013  LoadConstString      r5, s3 "Trying to call a non-function"
+  0017  CallBuiltin          r2, b44 "throwTypeError", 2
+L1:
+  001b  LoadConstString      r4, s5 "]"
+  001f  LoadConstUInt8       r0, 2
+  0022  LoadConstString      r2, s4 "["
+  0026  Add                  r2, r2, r0
+  002a  AddS                 r2, r2, r4
+  002e  Add                  r2, r3, r2
+  0032  TypeOf               r1, r1
+  0035  AddS                 r1, r2, r1
+  0039  Ret                  r1
+
+function #13 ""  params=1 frame=1 env=0 flags=none  @0x0000040b size=12
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 1
+  0007  TypeOf               r0, r0
+  000a  Ret                  r0
+
+function #14 "valued"  params=1 frame=0 env=0 flags=none  @0x000003df size=0
+
+function #15 ""  params=1 frame=12 env=0 flags=dbg,overflowed  @0x00000452 size=45
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 1
+  0007  JmpTypeOfIs          L1, r2, 128
+  000f  LoadConstString      r3, s3 "Trying to call a non-function"
+  0013  CallBuiltin          r2, b44 "throwTypeError", 2
+L1:
+  0017  LoadFromEnvironment  r2, r1, 0
+  001b  GetByIdShort         r1, r2, #c0, s22 "peek"
+  0020  Call1                r1, r1, r2
+  0024  LoadConstUInt8       r0, 7
+  0027  Add                  r1, r0, r1
+  002b  Ret                  r1

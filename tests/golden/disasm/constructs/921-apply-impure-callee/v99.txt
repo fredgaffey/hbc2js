@@ -1,0 +1,89 @@
+; hbc2js disassembly of 921-apply-impure-callee/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=4 strings=14 globalCodeIndex=0
+function #0 "global"  params=1 frame=23 env=0 flags=dbg,overflowed  @0x0000013c size=226
+  0000  CreateFunctionEnvironment r3, 1
+  0003  NewArray             r7, 0
+  0007  StoreToEnvironment   r3, 0, r7
+  000b  GetGlobalObject      r5
+  000d  TryGetById           r6, r5, #c0, s8 "globalThis"
+  0013  NewArray             r4, 2
+  0017  LoadConstUndefined   r2
+  0019  CreateClosure        r8, r2, f1 "run"
+  001e  DefineOwnInDenseArray r4, r8, 0
+  0022  CreateClosure        r8, r2, f2 "viaArg"
+  0027  DefineOwnInDenseArray r4, r8, 1
+  002b  PutByIdStrict        r6, r4, #c0, s10 "f921"
+  0031  TryGetById           r11, r5, #c1, s12 "print"
+  0037  CreateEnvironment    r4, r3, 1
+  003e  LoadConstUInt8       r0, 2
+  0041  StoreNPToEnvironment r4, 0, r0
+  0045  GetByIdShort         r6, r7, #c2, s13 "push"
+  004a  LoadConstString      r8, s2 "adder"
+  004e  Call2                r6, r6, r7, r8
+  0053  LoadConstUInt8       r0, 3
+  0056  CreateClosure        r4, r4, f3 ""
+  005b  Call2                r9, r4, r2, r0
+  0060  GetByIdShort         r6, r9, #c3, s9 "join"
+  0065  LoadConstString      r4, s1 ","
+  0069  Call2                r10, r6, r9, r4
+  006e  GetByIdShort         r6, r7, #c3, s9 "join"
+  0073  Call2                r9, r6, r7, r4
+  0078  LoadConstString      r6, s3 "run"
+  007c  Call4                r6, r11, r2, r6, r10, r9
+  0083  LoadConstZero        r1
+  0085  PutByIdStrict        r7, r1, #c1, s11 "length"
+  008b  TryGetById           r6, r5, #c1, s12 "print"
+  0091  CreateEnvironment    r3, r3, 1
+  0098  StoreNPToEnvironment r3, 0, r0
+  009c  GetByIdShort         r5, r7, #c2, s13 "push"
+  00a1  Call2                r5, r5, r7, r8
+  00a6  GetByIdShort         r8, r7, #c2, s13 "push"
+  00ab  LoadConstString      r5, s4 "arg"
+  00af  Call2                r5, r8, r7, r5
+  00b4  LoadConstUInt8       r0, 4
+  00b7  CreateClosure        r3, r3, f3 ""
+  00bc  Call2                r5, r3, r2, r0
+  00c1  GetByIdShort         r3, r5, #c3, s9 "join"
+  00c6  Call2                r5, r3, r5, r4
+  00cb  GetByIdShort         r3, r7, #c3, s9 "join"
+  00d0  Call2                r4, r3, r7, r4
+  00d5  LoadConstString      r3, s7 "viaArg"
+  00d9  Call4                r3, r6, r2, r3, r5, r4
+  00e0  Ret                  r2
+
+function #1 "run"  params=3 frame=13 env=0 flags=strict,dbg,overflowed  @0x0000021e size=27
+  0000  LoadParam            r2, 2
+  0003  LoadConstUndefined   r1
+  0005  LoadParam            r3, 1
+  0008  Call2                r3, r3, r1, r2
+  000d  LoadConstUInt8       r0, 1
+  0010  Add                  r2, r2, r0
+  0014  Call2                r2, r3, r1, r2
+  0019  Ret                  r2
+
+function #2 "viaArg"  params=4 frame=12 env=0 flags=strict,dbg,overflowed  @0x00000239 size=27
+  0000  LoadConstUndefined   r0
+  0002  LoadParam            r2, 2
+  0005  LoadParam            r1, 1
+  0008  Call2                r2, r1, r0, r2
+  000d  LoadParam            r1, 3
+  0010  Call1                r1, r1, r0
+  0014  Call2                r1, r2, r0, r1
+  0019  Ret                  r1
+
+function #3 ""  params=2 frame=15 env=0 flags=strict,dbg,overflowed  @0x00000254 size=55
+  0000  GetParentEnvironment r3, 1
+  0003  LoadFromEnvironment  r5, r3, 0
+  0007  GetByIdShort         r4, r5, #c0, s13 "push"
+  000c  LoadConstString      r3, s6 "inner"
+  0010  Call2                r3, r4, r5, r3
+  0015  GetParentEnvironment r3, 0
+  0018  LoadFromEnvironment  r1, r3, 0
+  001c  NewArray             r3, 2
+  0020  LoadParam            r0, 1
+  0023  AddN                 r0, r1, r0
+  0027  DefineOwnInDenseArray r3, r0, 0
+  002b  LoadConstUndefined   r2
+  002d  StrictEq             r2, r2, r2
+  0031  DefineOwnInDenseArray r3, r2, 1
+  0035  Ret                  r3
