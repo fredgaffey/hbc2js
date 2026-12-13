@@ -157,7 +157,10 @@ literal, which every printed-text scanner (split `TRACE_STMT_RE`,
 meets as ordinary user string content and none reads as a register, label
 or env slot. `_fnN` stays refused: `src/split/index.ts` `scanFnIdentifiers`
 skips comments but not string literals, so a quoted `"_fn5"` would pull
-function 5 into the module file. The `""` name stays anonymous (BUGS row 2026-12-14 hunt10);
+function 5 into the module file. It does match whole tokens only
+(huntp-1214): a name that merely contains `_fnN` (a function renamed
+`my_fn3`, a property `o.get_fn12`) is not a reference, so such a recovered
+name pulls nothing (`tests/gate/split/fn-ident-boundary.test.ts`). The `""` name stays anonymous (BUGS row 2026-12-14 hunt10);
 `--passes=none` keeps `_fnN` (raw tier). The
 checker (`nameOnlyCheck`, `name-only.ts`) re-derives every refusal on
 `before`, requires `freeNames` unchanged (no binding added or removed),
