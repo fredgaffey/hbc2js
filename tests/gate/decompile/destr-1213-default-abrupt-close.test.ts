@@ -28,8 +28,9 @@ for (const v of [84, 94, 96, 98, 99]) {
       assert.match(fn("firstThen"), /^\s*\[\w+ = [^\n]+, \w+\] = a1;$/m);
       assert.match(fn("throwing"), /^\s*\[\w+, \w+ = [^\n]+, \w+\] = a1;$/m);
       for (const f of ["only", "middle", "firstThen", "throwing"]) assert.doesNotMatch(fn(f), /__hbc_iterBegin\(/, f);
-      // Two defaults share one handler (a merged close block): still refused.
-      assert.match(fn("twoDefaults"), /__hbc_iterBegin\(/);
+      // Two defaults share one handler (a merged close block): recovered
+      // since spec 16 section 8.11 (destrmerge-1213).
+      assert.doesNotMatch(fn("twoDefaults"), /__hbc_iterBegin\(/);
     }
     const vm = findHermesVm(v >= 96 ? v : 96);
     if (vm === null) return t.skip("no Hermes VM (tools/hermes-vm)");

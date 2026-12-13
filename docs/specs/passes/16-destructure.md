@@ -918,7 +918,7 @@ Fixture `840-destructure-default-throw-open`; T2 (decompiled under Node
 and the VM vs the VM run of the same version's bytecode) in
 `tests/gate/decompile/destr2-1213-default-throw-open.test.ts`.
 
-## 8.11 Defaults sharing one close block (destrspec-1213; spec only, matcher pending)
+## 8.11 Defaults sharing one close block (destrspec-1213; landed destrmerge-1213)
 
 **Problem.** §8.9 refuses an array pattern whose abrupt-close tries share
 one handler: two or more defaults (`[a = f(), b = g()] = x`, also with a
@@ -1007,6 +1007,32 @@ and §8.10 applies. A pc-tracked try that is not entry store `k` plus a
 if that rung leaves the prologue shape (§8 Q2), they are in scope only as
 the ordinary `] = a1` assignment.
 
+**As landed (destrmerge-1213).** The matcher does not special-case the
+shared form. `inlineSharedTail` rewrites it into the §8.9 form first:
+when `L0`'s body ends in `return`/`throw`/a break out of `L0` (d) and
+every reference to `L0` is the last statement of a catch (e), the tail
+runs only after those breaks, so inlining `Lc` + `throw rE` at each of
+them, unwrapping `L0` and dropping the tail is an exact rewrite. The
+ordinary matcher then runs on that list; the shared match is accepted
+only if every inlined catch lies inside the matched run (a user catch
+breaking `L0` refuses). The §8.9 handler (and the §8.1 rest handler)
+accept one flag copy `rF = rDk` before the close test, where `rDk` is
+proved by `walkFlow` to hold element `k`'s done flag at every statement of
+try `k` (c). The checker re-derives the inlining with its own code (tail
+shape, d, e), then runs the usual rescan, effect diff and liveness checks
+on the inlined list; the deleted `L0`/`Lc` labels must not be referenced
+in the output. Two relaxations the fixtures needed: a last default may
+reuse the next-method register as scratch (`twoDefaults`; any later step
+or rest then refuses), and a default may read the undefined sentinel as a
+call's `this` (`Reflect.apply(f, u, ..)`) when every write of `u` in the
+run is `u = undefined`; the writer then restores `u = undefined` before
+the pattern. Still raw (A1b, `todo`): patterns inside a user `try`
+(pc-tracked: 841 `throwsFirst`/`throwsSecond`, 842 `throwing`, 843
+`guarded`, the §8.9 pc rule) and 843 `captured`, whose staged head copies
+into a captured slot (`rS' = rS; _eN_k = rS'`), a §8.9 head shape not yet
+accepted. Leftover `= __hbc_iterBegin(` over the construct fixtures:
+41 -> 29 at v98 and at v99 (18 -> 16 fixtures), measured 2026-12-13 over every construct fixture.
+
 **Fixtures and tests.** `841-destructure-defaults-shared-close` (two
 defaults, a gap, three elements, a default reading earlier targets, a throw
 in the first or second default), `842-destructure-default-rest-shared-close`
@@ -1016,8 +1042,8 @@ declarations, a parameter pattern, a captured target, a pattern inside a
 user `try`/`finally`). Their throwing defaults run only where the close is
 unobservable, so one `expected.txt` holds for every version. Tests are in
 `tests/gate/decompile/destrspec-1213-shared-close.test.ts`. A1 checks that
-every listed function is recovered at v98/v99 and is `todo` until the
-matcher lands. A2 is the throw-attribution differential above. A3 checks
+every listed function is recovered at v98/v99 (A1b, `todo`, the
+pc-tracked and captured-head ones). A2 is the throw-attribution differential above. A3 checks
 that v84-v96 keep every call default raw (§8.10). A2 and A3 pass today on
 the raw output and must keep passing.
 

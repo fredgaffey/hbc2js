@@ -8,8 +8,10 @@
 //   841-destructure-defaults-shared-close
 //   842-destructure-default-rest-shared-close
 //   843-destructure-shared-close-declarations
-// A1 (todo until the matcher lands): at v98/v99 every listed function is
-//    recovered, no iterator helper left in its body.
+// A1: at v98/v99 every listed function is recovered, no iterator helper
+//    left in its body. A1b (todo): the PENDING ones -- a pattern inside a
+//    user try (pc-tracked, section 8.9's refusal) and a default whose
+//    staged head copies into a captured slot (`_eN_k = rS`) -- stay raw.
 // A2 (passes now, must keep passing): at v98/v99 the decompiled program and
 //    the source agree under Node on a driver that makes each `d(tag)`
 //    default throw in turn against open and done iterators, so a handler
@@ -25,12 +27,13 @@ import { runInNewContext } from "node:vm";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
 
-const TODO = "needs the 8.11 matcher (compute lane)";
 const fixtures: Record<string, string[]> = {
   "841-destructure-defaults-shared-close": ["two", "gap", "three", "later", "throwsFirst", "throwsSecond"],
   "842-destructure-default-rest-shared-close": ["head", "second", "twoThenRest", "throwing"],
   "843-destructure-shared-close-declarations": ["decl", "param", "declRest", "captured", "guarded"],
 };
+
+const PENDING = new Set(["throwsFirst", "throwsSecond", "throwing", "guarded", "captured"]);
 
 function dir(fixture: string): string {
   return join(repoRoot(), "tests", "fixtures", "constructs", fixture);
@@ -69,10 +72,18 @@ function drive(program: string, names: string[]): string {
 
 for (const [fixture, names] of Object.entries(fixtures)) {
   for (const v of [98, 99]) {
-    test(`destrspec-1213 A1: ${fixture} v${v} recovers every shared-close pattern`, { todo: TODO }, (t) => {
+    test(`destrspec-1213 A1: ${fixture} v${v} recovers every shared-close pattern`, (t) => {
       const code = decompiled(fixture, v);
       if (code === null) return t.skip(`v${v} does not compile this fixture`);
-      for (const name of names) {
+      for (const name of names.filter((n) => !PENDING.has(n))) {
+        assert.doesNotMatch(body(code, name), /__hbc_iter(Begin|Next|Close)\(/, `${name} still uses the raw iterator protocol`);
+      }
+    });
+
+    test(`destrspec-1213 A1b: ${fixture} v${v} recovers the pc-tracked and captured-head patterns`, { todo: "pc-tracked shared close / captured staged head (see the 8.11 note)" }, (t) => {
+      const code = decompiled(fixture, v);
+      if (code === null) return t.skip(`v${v} does not compile this fixture`);
+      for (const name of names.filter((n) => PENDING.has(n))) {
         assert.doesNotMatch(body(code, name), /__hbc_iter(Begin|Next|Close)\(/, `${name} still uses the raw iterator protocol`);
       }
     });
