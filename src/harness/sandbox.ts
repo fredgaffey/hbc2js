@@ -13,8 +13,10 @@ import { errShape } from "./trace.ts";
 
 export type Emit = (rec: Record<string, unknown> & { k: string }) => void;
 
-/** xorshift128+ — small, fast, and identical across engines, so the same
- *  seed gives the same stream under Node and (if ported) under Hermes. */
+/** A xoshiro128-family state update (four 32-bit words; a 53-bit double built
+ *  from two of them). Not xorshift128+. It needs only 32-bit integer ops, so it
+ *  is identical across engines and the same seed gives the same stream under
+ *  Node and under Hermes. */
 export function makePrng(seed: number): () => number {
   let s0 = (seed ^ 0x9e3779b9) >>> 0 || 1;
   let s1 = (seed + 0x85ebca6b) >>> 0 || 2;
