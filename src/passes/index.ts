@@ -10,7 +10,8 @@ import type { ApplyResult } from "./driver.ts";
 import { applyAstPasses, identUses, identUsesMany, isRegisterName } from "./ast.ts";
 import type { Expr, Param } from "../emit/ast.ts";
 import type { AstApplyResult } from "./ast.ts";
-import { enabledPasses, REGISTRY } from "./registry.ts";
+import { enabledPasses } from "./registry.ts";
+import { formatGate, gateAllows, LADDER } from "./ladder.ts";
 import type { EnabledPassOptions } from "./registry.ts";
 import { buildModuleView } from "./tree.ts";
 import type { ModuleView } from "./tree.ts";
@@ -34,7 +35,7 @@ export type PassHook = (fn: StructuredFunction, cfg: FunctionCfg) => { readonly 
 function filterByVersion<T extends Pass>(passes: readonly T[], hbcVersion: number, layoutClass: LayoutClass, diagnostic: (d: Diagnostic) => void): readonly T[] {
   const out: T[] = [];
   for (const p of passes) {
-    if (p.versions !== undefined && !p.versions(hbcVersion, layoutClass)) {
+    if (!gateAllows(p.gate, hbcVersion, layoutClass)) {
       diagnostic({ severity: "info", code: "W_PASS_VERSION_SKIP", message: `pass ${p.name} skipped(hbc${hbcVersion}/${layoutClass}): not measured for this (version, layout)`, context: {} });
       continue;
     }
@@ -276,7 +277,17 @@ export function astPassHook(analysis: ModuleAnalysis, opts: PassPipelineOptions 
  *  ran out of work budget (`W_PASS_BUDGET`, src/passes/ast.ts). */
 export const PASS_BUDGET_MARKER = "hbc2js W_PASS_BUDGET";
 
-/** `--list-passes`. */
+/** `--list-passes`: one line per ladder rung (src/passes/ladder.ts). */
 export function describePasses(): string {
-  return REGISTRY.map((p) => `${p.name}\tstage ${p.stage}\tcatalogue rows ${p.catalogue.join(",")}\tfixtures ${p.targets.join(",")}${p.after ? `\tafter ${p.after.join(",")}` : ""}`).join("\n");
+  return LADDER.map((r) => {
+    const p = r.pass;
+    const cols = [p.name, `stage ${p.stage}`, `catalogue rows ${p.catalogue.join(",")}`, `fixtures ${p.targets.join(",")}`];
+    if (r.after) cols.push(`after ${r.after.join(",")}`);
+    if (r.before) cols.push(`before ${r.before.join(",")}`);
+    if (r.gate) cols.push(`gate ${formatGate(r.gate)}`);
+    if (r.optIn) cols.push("opt-in");
+    if (r.rerunOf !== undefined) cols.push(`rerun-of ${r.rerunOf}`);
+    cols.push(`why ${r.why}`);
+    return cols.join("\t");
+  }).join("\n");
 }

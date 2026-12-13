@@ -91,6 +91,14 @@ export interface CheckResult {
   readonly reason?: string;
 }
 
+/** A rung's version gate as data (`src/passes/ladder.ts`). Absent fields
+ *  do not restrict. */
+export interface VersionGate {
+  readonly minHbc?: number;
+  readonly maxHbc?: number;
+  readonly layouts?: readonly LayoutClass[];
+}
+
 export interface Pass<TNode = unknown, TData = unknown> {
   readonly name: string; // kebab-case, matches the directory
   readonly stage: Stage;
@@ -140,6 +148,12 @@ export interface Pass<TNode = unknown, TData = unknown> {
    * reported once per module as `W_PASS_VERSION_SKIP`.
    */
   readonly versions?: (hbcVersion: number, layoutClass: LayoutClass) => boolean;
+  /**
+   * F7 as data (src/passes/ladder.ts): the (version, layout) cells this rung
+   * has been measured against. Derived: set only by registry.ts from the
+   * rung's ladder entry; `filterByVersion` reads it via `gateAllows`.
+   */
+  readonly gate?: VersionGate;
   /**
    * D20 / docs/specs/passes/08-jsx-recovery.md §7: a rung that is registered
    * (ordered, catalogued, tested like any other) but **not** part of the
