@@ -11,7 +11,7 @@
 // several walks *per rename*, on the whole function body, per driver
 // iteration).
 import type { Stmt } from "../ast.ts";
-import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, nameOnlySites, renameHygiene, scopeIndex } from "./match.ts";
+import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, LITERAL_GLOBAL_NAMES, nameOnlySites, renameHygiene, scopeIndex } from "./match.ts";
 import { freeNames, identUsesMany, isSafeIdentifier, printProgram, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { renameIdents } from "./rewrite.ts";
@@ -94,6 +94,7 @@ function checkRenames(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     if (!IDENT_RE.test(to)) return { ok: false, reason: "unsafe-identifier" };
     if (!isSafeIdentifier(to)) return { ok: false, reason: "reserved-word" };
     if (EMITTER_NAME_CLASS_RE.test(to)) return { ok: false, reason: "emitter-name-class" };
+    if (LITERAL_GLOBAL_NAMES.has(to)) return { ok: false, reason: "captures-free-name" };
   }
   // In the driver the site *is* the whole body (`list === ctx.fnBody`), so
   // `freeNames(fnBody)` and item 1's `freeNames(before)` are one walk.

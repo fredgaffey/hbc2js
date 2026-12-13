@@ -10,6 +10,13 @@
 // accesses) is `ModuleView.closureSlotNames` (src/analysis/closure-slots.ts).
 import type { Expr, Stmt } from "../ast.ts";
 import { isSafeIdentifier, walk, walkFrame } from "../ast.ts";
+
+// hunt3-1214 (fixture 1021): names R-CN6's AST walk cannot see in a nested
+// function -- `arguments` is bound implicitly in every non-arrow function
+// (printed from an `argumentsObject` node), and `undefined` / `NaN` /
+// `Infinity` print from `lit` nodes -- so a slot renamed to one of them is
+// silently shadowed (or shadows the literal) in inner closures.
+const IMPLICIT_NAMES: ReadonlySet<string> = new Set(["arguments", "undefined", "NaN", "Infinity"]);
 import type { Match, PassContext } from "../types.ts";
 
 
@@ -303,7 +310,7 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
   };
   return candidates.map((c) => {
     const fail = (reason: RefuseReason) => ({ ok: false as const, reason, slotName: c.slotName });
-    if (!isSafeIdentifier(c.name)) return fail("unsafe-name");
+    if (!isSafeIdentifier(c.name) || IMPLICIT_NAMES.has(c.name)) return fail("unsafe-name");
     const path = findStore(body, c.slotName);
     const last = path?.[path.length - 1];
     const store = last?.list[last.index];

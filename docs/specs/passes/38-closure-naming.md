@@ -75,6 +75,12 @@ Owner half (`classify`, on the owner's `fnBody`):
   no inner binding can capture the renamed reads and no inner free read of
   `N` changes meaning.
 
+- **R-CN7** (hunt3-1214, fixture 1021) `N` is none of `arguments`,
+  `undefined`, `NaN`, `Infinity`. R-CN6 walks identifier strings, but an
+  inner function's `arguments` prints from an `argumentsObject` node and the
+  three literal values from `lit` nodes, so the walk cannot see that an inner
+  `arguments()` call would read the inner arguments object, not the slot.
+
 Rewrite: delete the store and the slot's `let` entry, rename every `slot`
 identifier in the whole owner body to `N`. Checker: independent re-derivation
 on `before`, `after` must equal it, contain no renamed slot name, and parse.
