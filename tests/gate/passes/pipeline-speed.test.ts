@@ -197,14 +197,20 @@ test("P-1: passes-on rn-template decompile finishes within an absolute CPU budge
 
 // T4: the counters see the O(K^2) class of bug. Doubling K must at most
 // ~double the framework work (linear 2x, quadratic 4x); load-immune.
-function workFor(run: () => void): { visits: number; matches: number } {
+interface Work {
+  visits: number;
+  matches: number;
+  rounds: number;
+  coldLen: number;
+}
+function workFor(run: () => void): Work {
   resetWorkCounters();
   run();
   const s = snapshotWorkCounters();
-  return { visits: s.bStmtVisits, matches: s.bMatchCalls };
+  return { visits: s.bStmtVisits, matches: s.bMatchCalls, rounds: s.bSiteRounds, coldLen: s.coldRegisterUsesLen };
 }
 
-test("T4: counted work doubles at most ~2.5x when K doubles (fn-naming, expr-rebuild)", () => {
+test("T4: counted work doubles at most ~2.5x when K doubles (fn-naming, expr-rebuild; expr-rebuild visits <= 4.5x)", (t) => {
   const fnNamingRun = (k: number) => () => {
     const { body, names } = bundleShapedBody(k);
     applyAstPasses(body, [fnNaming as Pass<readonly Stmt[]>], baseCtx(fakeModule(names)));
@@ -212,15 +218,20 @@ test("T4: counted work doubles at most ~2.5x when K doubles (fn-naming, expr-reb
   const exprRun = (k: number) => () => {
     applyAstPasses(foldCandidateRootBody(k), [exprRebuild as unknown as Pass<readonly Stmt[]>], baseCtx(fakeModule(["global"])));
   };
-  for (const [label, a, b] of [
-    ["fn-naming", workFor(fnNamingRun(200)), workFor(fnNamingRun(400))],
-    ["expr-rebuild", workFor(exprRun(1000)), workFor(exprRun(2000))],
-  ] as const) {
-    // expr-rebuild applies one site per round and the budget charges the whole
-    // list size per round (bStmtVisits is the W_PASS_BUDGET unit), so its
-    // visits are quadratic in applied sites by definition; only the match
-    // count is asserted for it.
-    if (label === "fn-naming") assert.ok(b.visits / a.visits <= 2.5, `${label} bStmtVisits ${a.visits} -> ${b.visits}`);
-    assert.ok(b.matches / a.matches <= 2.5, `${label} bMatchCalls ${a.matches} -> ${b.matches}`);
-  }
+  const fn = [workFor(fnNamingRun(200)), workFor(fnNamingRun(400))] as const;
+  const ex = [workFor(exprRun(1000)), workFor(exprRun(2000))] as const;
+  const within = (label: string, what: string, a: number, b: number, x: number): void => assert.ok(b <= a * x, `${label} ${what} ${a} -> ${b} (x${(b / a).toFixed(2)}, max x${x})`);
+  // fn-naming: everything linear.
+  within("fn-naming", "bStmtVisits", fn[0].visits, fn[1].visits, 2.5);
+  within("fn-naming", "bMatchCalls", fn[0].matches, fn[1].matches, 2.5);
+  // expr-rebuild applies one site per round and the budget charges the whole list size per round
+  // (bStmtVisits is the W_PASS_BUDGET unit), so its visits are quadratic in applied sites by
+  // definition: "quadratic, never cubic" (<= 4.5x on a doubling). Site rounds and whole-list
+  // register-use rescans (coldRegisterUsesLen, the historical secondary term) stay linear. Scans inside
+  // the rung (the B in K^2*B) are not counted: the timed synthetic above guards those.
+  within("expr-rebuild", "bMatchCalls", ex[0].matches, ex[1].matches, 2.5);
+  within("expr-rebuild", "bSiteRounds", ex[0].rounds, ex[1].rounds, 2.5);
+  within("expr-rebuild", "coldRegisterUsesLen", ex[0].coldLen, ex[1].coldLen, 2.5);
+  within("expr-rebuild", "bStmtVisits", ex[0].visits, ex[1].visits, 4.5);
+  t.diagnostic(`expr-rebuild x2 K: rounds ${ex[0].rounds}->${ex[1].rounds} coldLen ${ex[0].coldLen}->${ex[1].coldLen} visits ${ex[0].visits}->${ex[1].visits} matches ${ex[0].matches}->${ex[1].matches}`);
 });

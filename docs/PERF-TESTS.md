@@ -136,6 +136,12 @@ The counters are module state, test-read only, never consulted by a decision
 (no rung imports the counter module, D12a). `bStmtVisits` is the
 `W_PASS_BUDGET` charge (list size per round), so it is quadratic in applied
 sites by definition; each pass's share is `byPass.<name>.visits`.
+The T4 synthetic test (`pipeline-speed.test.ts`) doubles K and asserts, for
+fn-naming, `bStmtVisits` and `bMatchCalls` <= 2.5x; for expr-rebuild
+`bMatchCalls`, `bSiteRounds` and `coldRegisterUsesLen` <= 2.5x and
+`bStmtVisits` <= 4.5x ("quadratic, never cubic"; measured 4.0x). Scans inside
+a rung (the B in the historical O(K^2*B) bug) are not counted; only the timed
+synthetic in `pipeline-speed.test.ts` guards them.
 `coldRegisterUses`/`coldRegisterUsesLen` count `registerUsesMemo` misses per
 statement LIST (not per function) and the summed length of those lists.
 `printStmtMisses` counts misses inside a memoised print only: statements
