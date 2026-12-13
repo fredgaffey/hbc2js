@@ -24,6 +24,7 @@ export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts"
 export { p } from "../emit/ast.ts";
 // Statement shape (one per-kind table of child lists and heads; review 2026-12-13 candidate 1).
 export { childLists, childSlots, escapingBareBreaks, frameStmts, labelUses, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
+import { childLists, mapChildLists, mapParts, stmtParts } from "../emit/stmt-shape.ts";
 export type { Part, Slot, SlotField } from "../emit/stmt-shape.ts";
 import type { Pattern, PatternElement } from "../emit/ast.ts";
 
@@ -492,74 +493,19 @@ export function walk(stmts: readonly Stmt[], visit: Visitor): void {
   const walkStmts = (list: readonly Stmt[]): void => {
     for (const s of list) {
       visit.stmt?.(s);
-      switch (s.k) {
-        case "expr":
-          walkExpr(s.expr);
-          break;
-        case "init":
-          walkExpr(s.value);
-          break;
-        case "if":
-          walkExpr(s.test);
-          walkStmts(s.then);
-          walkStmts(s.else);
-          break;
-        case "while":
-          if (s.test !== undefined) walkExpr(s.test);
-          walkStmts(s.body);
-          break;
-        case "do-while":
-          walkExpr(s.test);
-          walkStmts(s.body);
-          break;
-        case "for":
-          if (s.init !== null) walkExpr(s.init);
-          walkExpr(s.test);
-          if (s.update !== null) walkExpr(s.update);
-          walkStmts(s.body);
-          break;
-        case "for-in":
-        case "for-of":
-          walkExpr(s.left);
-          walkExpr(s.right);
-          walkStmts(s.body);
-          break;
-        case "labeled":
-          walkStmts(s.body);
-          break;
-        case "return":
-          if (s.arg !== null) walkExpr(s.arg);
-          break;
-        case "throw":
-          walkExpr(s.arg);
-          break;
-        case "try":
-          walkStmts(s.block);
-          walkStmts(s.handler);
-          walkStmts(s.finalizer ?? []); // spec 30
-          break;
-        case "switch":
-          walkExpr(s.disc);
-          for (const c of s.cases) {
-            if (c.test !== null) walkExpr(c.test);
-            walkStmts(c.body);
-          }
-          break;
-        case "classdecl": // F24-1
-          walkExpr(s.value);
-          break;
-        case "func":
-          for (const param of s.params) if (param.init !== undefined) walkExpr(param.init);
-          walkStmts(s.body);
-          visit.leave?.(s);
-          break;
-        case "iife":
-          walkStmts(s.body);
-          visit.leave?.(s);
-          break;
-        default:
-          break; // decl, break, continue, directive, comment, raw
+      if (s.k === "func") {
+        // A nested function is outside the statement shape (a different
+        // site); `walk` crosses into it on purpose.
+        for (const param of s.params) if (param.init !== undefined) walkExpr(param.init);
+        walkStmts(s.body);
+        visit.leave?.(s);
+        continue;
       }
+      for (const part of stmtParts(s)) {
+        if (part.k === "expr") walkExpr(part.expr);
+        else walkStmts(part.slot.list);
+      }
+      if (s.k === "iife") visit.leave?.(s);
     }
   };
   walkStmts(stmts);
@@ -737,90 +683,12 @@ export function mapStmts(list: readonly Stmt[], fs: (s: Stmt) => Stmt, fx: (e: E
 }
 
 function mapStmtChildren(s: Stmt, fs: (s: Stmt) => Stmt, fx: (e: Expr) => Expr): Stmt {
-  switch (s.k) {
-    case "expr": {
-      const expr = mapExpr(s.expr, fx);
-      return expr === s.expr ? s : { ...s, expr };
-    }
-    case "init": {
-      const value = mapExpr(s.value, fx);
-      return value === s.value ? s : { ...s, value };
-    }
-    case "if": {
-      const test = mapExpr(s.test, fx);
-      const then = mapStmts(s.then, fs, fx);
-      const els = mapStmts(s.else, fs, fx);
-      return test === s.test && then === s.then && els === s.else ? s : { ...s, test, then, else: els };
-    }
-    case "while": {
-      const test = s.test !== undefined ? mapExpr(s.test, fx) : undefined;
-      const body = mapStmts(s.body, fs, fx);
-      return test === s.test && body === s.body ? s : { ...s, ...(test !== undefined ? { test } : {}), body };
-    }
-    case "do-while": {
-      const test = mapExpr(s.test, fx);
-      const body = mapStmts(s.body, fs, fx);
-      return test === s.test && body === s.body ? s : { ...s, test, body };
-    }
-    case "for": {
-      const init = s.init === null ? null : mapExpr(s.init, fx);
-      const test = mapExpr(s.test, fx);
-      const update = s.update === null ? null : mapExpr(s.update, fx);
-      const body = mapStmts(s.body, fs, fx);
-      return init === s.init && test === s.test && update === s.update && body === s.body ? s : { ...s, init, test, update, body };
-    }
-    case "for-in":
-    case "for-of": {
-      const left = mapExpr(s.left, fx);
-      const right = mapExpr(s.right, fx);
-      const body = mapStmts(s.body, fs, fx);
-      return left === s.left && right === s.right && body === s.body ? s : { ...s, left, right, body };
-    }
-    case "labeled": {
-      const body = mapStmts(s.body, fs, fx);
-      return body === s.body ? s : { ...s, body };
-    }
-    case "return": {
-      const arg = s.arg === null ? null : mapExpr(s.arg, fx);
-      return arg === s.arg ? s : { ...s, arg };
-    }
-    case "throw": {
-      const arg = mapExpr(s.arg, fx);
-      return arg === s.arg ? s : { ...s, arg };
-    }
-    case "try": {
-      const block = mapStmts(s.block, fs, fx);
-      const handler = mapStmts(s.handler, fs, fx);
-      const finalizer = s.finalizer === undefined ? undefined : mapStmts(s.finalizer, fs, fx); // spec 30
-      return block === s.block && handler === s.handler && finalizer === s.finalizer ? s : { ...s, block, handler, ...(finalizer === undefined ? {} : { finalizer }) };
-    }
-    case "switch": {
-      const disc = mapExpr(s.disc, fx);
-      let changed = disc !== s.disc;
-      const cases = s.cases.map((c) => {
-        const test = c.test === null ? null : mapExpr(c.test, fx);
-        const body = mapStmts(c.body, fs, fx);
-        if (test !== c.test || body !== c.body) changed = true;
-        return test === c.test && body === c.body ? c : { ...c, test, body };
-      });
-      return changed ? { ...s, disc, cases } : s;
-    }
-    case "classdecl": { // F24-1
-      const value = mapExpr(s.value, fx);
-      return value === s.value ? s : { ...s, value };
-    }
-    case "func": {
-      const params = mapParams(s.params, fx);
-      const body = mapStmts(s.body, fs, fx);
-      return params === s.params && body === s.body ? s : { ...s, params, body };
-    }
-    case "iife": {
-      const body = mapStmts(s.body, fs, fx);
-      return body === s.body ? s : { ...s, body };
-    }
-    default:
-      return s; // decl, break, continue, directive, comment, raw
+  if (s.k === "func") {
+    const params = mapParams(s.params, fx);
+    const body = mapStmts(s.body, fs, fx);
+    return params === s.params && body === s.body ? s : { ...s, params, body };
   }
+  return mapParts(s, (e) => mapExpr(e, fx), (list) => mapStmts(list, fs, fx));
 }
 
 // ---------------------------------------------------------------------------
@@ -847,29 +715,9 @@ export function stmtLists(body: readonly Stmt[], opts?: { readonly sameFrame?: b
           if (resume !== null) visit(resume);
           break;
         }
-        case "if":
-          visit(s.then);
-          visit(s.else);
-          break;
-        case "while":
-        case "do-while":
-        case "for":
-        case "for-in":
-        case "for-of":
-        case "labeled":
-        case "iife":
-          visit(s.body);
-          break;
-        case "try":
-          visit(s.block);
-          visit(s.handler);
-          visit(s.finalizer ?? []); // spec 30
-          break;
-        case "switch":
-          for (const c of s.cases) visit(c.body);
-          break;
         default:
-          break; // "func": a separate site; everything else has no sub-list
+          for (const l of childLists(s)) visit(l); // "func": a separate site (stmt-shape frame rule)
+          break;
       }
     }
     out.push(list);
@@ -1091,36 +939,6 @@ export function spliceList(root: readonly Stmt[], target: readonly Stmt[], repl:
 
 function spliceInStmt(s: Stmt, target: readonly Stmt[], repl: readonly Stmt[]): Stmt {
   switch (s.k) {
-    case "if": {
-      const then = spliceList(s.then, target, repl);
-      const els = spliceList(s.else, target, repl);
-      return then === s.then && els === s.else ? s : { ...s, then, else: els };
-    }
-    case "while":
-    case "do-while":
-    case "for":
-    case "for-in":
-    case "for-of":
-    case "labeled":
-    case "iife": {
-      const body = spliceList(s.body, target, repl);
-      return body === s.body ? s : { ...s, body };
-    }
-    case "try": {
-      const block = spliceList(s.block, target, repl);
-      const handler = spliceList(s.handler, target, repl);
-      const finalizer = s.finalizer === undefined ? undefined : spliceList(s.finalizer, target, repl); // spec 30
-      return block === s.block && handler === s.handler && finalizer === s.finalizer ? s : { ...s, block, handler, ...(finalizer === undefined ? {} : { finalizer }) };
-    }
-    case "switch": {
-      let changed = false;
-      const cases = s.cases.map((c) => {
-        const cbody = spliceList(c.body, target, repl);
-        if (cbody !== c.body) changed = true;
-        return cbody === c.body ? c : { ...c, body: cbody };
-      });
-      return changed ? { ...s, cases } : s;
-    }
     case "return": {
       // A `sameFrame` resume closure is this frame's own body (`sameFrameBody`).
       const resume = sameFrameBody(s);
@@ -1129,7 +947,7 @@ function spliceInStmt(s: Stmt, target: readonly Stmt[], repl: readonly Stmt[]): 
       return body === resume ? s : { ...s, arg: { ...s.arg, body } };
     }
     default:
-      return s; // "func": a separate site, never spliced through its parent's list
+      return mapChildLists(s, (l) => spliceList(l, target, repl)); // never a `func` body (stmt-shape frame rule)
   }
 }
 
