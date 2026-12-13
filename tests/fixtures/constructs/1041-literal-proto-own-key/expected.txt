@@ -1,0 +1,3 @@
+true object __proto__
+undefined __proto__,z true
+undefined __proto__,w object
