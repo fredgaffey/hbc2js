@@ -121,6 +121,23 @@ export interface BootTraceResult {
   /** True when the bundle's class private members were lowered first
    *  because the parsing engine lacks them (see `lowerClassSyntax`). */
   readonly lowered?: boolean;
+  /** bootflake-1213: set when the VM run was killed before it finished
+   *  (timeout, signal) even after the one retry, so the trace is a truncated
+   *  prefix, not a result. An environmental failure: every consumer reports
+   *  it as INCONCLUSIVE and never compares the trace. Null when the run
+   *  finished (absent on the early no-VM / cannot-parse returns). */
+  readonly incomplete?: string | null;
+  /** True when the first run was killed and the VM was run a second time. */
+  readonly retried?: boolean;
+}
+
+/** Why a VM run did not finish on its own (bootflake-1213), or null: killed
+ *  by the wall-clock budget, or by a signal (load, OOM killer, the output
+ *  buffer cap). Its stdout is whatever was flushed before the kill. */
+export function incompleteReason(raw: HermesRunResult, timeoutMs: number): string | null {
+  if (raw.timedOut) return `the Hermes VM run timed out after ${timeoutMs} ms (HBC2JS_BOOT_TIMEOUT_MS) and its output is truncated`;
+  if (raw.signal !== undefined && raw.signal !== null) return `the Hermes VM run was killed by ${raw.signal} and its output is truncated`;
+  return null;
 }
 
 function resolveVm(override: string | undefined): HermesVm | null {
@@ -1214,6 +1231,9 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
 
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-boot-equiv-"));
   let raw: HermesRunResult;
+  let runVm: (t: number) => HermesRunResult;
+  let retried = false;
+  let timeoutUsed = timeout;
   try {
     const file = join(dir, "boot.js");
     writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null, opts.webpack ?? false));
@@ -1224,14 +1244,25 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
         const why = `hermesc could not compile the prelude+bundle: ${excerpt(c.stderr !== "" ? c.stderr : String(c.error ?? c.status))}`;
         return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why };
       }
-      raw = runHermes(vm.path, hbc, { timeout, bytecode: true, memoryLimitMb: bootVmMemoryMb() });
-    } else raw = runHermes(vm.path, file, { timeout, bytecode: false, quiet: true, memoryLimitMb: bootVmMemoryMb() });
+      runVm = (t) => runHermes(vm.path, hbc, { timeout: t, bytecode: true, memoryLimitMb: bootVmMemoryMb() });
+    } else runVm = (t) => runHermes(vm.path, file, { timeout: t, bytecode: false, quiet: true, memoryLimitMb: bootVmMemoryMb() });
+    // bootflake-1213: a killed run (timeout, signal) is an environmental
+    // failure, not a result. One retry at 3x the clock (T2's unstable-VM
+    // policy, docs/EQUIVALENCE.md §2.5); still killed -> `incomplete`.
+    raw = runVm(timeout);
+    if (incompleteReason(raw, timeout) !== null) {
+      retried = true;
+      timeoutUsed = timeout * 3;
+      raw = runVm(timeoutUsed);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 
   const records = parseTraceLines(raw.stdout);
   if (raw.timedOut) records.push({ k: "limit", why: "timeout" });
+  const incomplete = incompleteReason(raw, timeoutUsed);
+  if (incomplete !== null && !raw.timedOut) records.push({ k: "limit", why: "killed" });
   const reachedEnd = records.some((r) => r.k === "end");
   const bootErrRec = records.find((r): r is ErrRecord => r.k === "err" && r.phase === "boot");
   const ran = records.length > 0;
@@ -1242,8 +1273,10 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
     vm,
     ran,
     lowered,
-    why: ran ? null : `hermes produced no boot trace at all: ${noTraceReason(raw, timeout)}`,
+    why: ran ? null : `hermes produced no boot trace at all: ${noTraceReason(raw, timeoutUsed)}`,
     raw,
+    incomplete: incomplete === null ? null : `${incomplete}${retried ? " (also on the one retry at 3x the clock)" : ""}`,
+    retried,
   };
 }
 
@@ -1266,6 +1299,13 @@ export interface BootComparison {
 export function compareBootTraces(a: BootTraceResult, b: BootTraceResult): BootComparison {
   if (a.vm === null || b.vm === null) {
     return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: a.why ?? b.why ?? "no Hermes VM found", cmp: null };
+  }
+  // bootflake-1213: a killed VM run's trace is a truncated prefix; comparing
+  // it as complete read as DIVERGENT on a loaded host.
+  const killed = a.incomplete ?? b.incomplete ?? null;
+  if (killed !== null && killed !== undefined) {
+    const side = a.incomplete != null && b.incomplete != null ? "both sides" : a.incomplete != null ? "the first side" : "the second side";
+    return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `environment: ${side}: ${killed}; a killed run is not a result, so the traces were not compared`, cmp: null };
   }
   if (!a.ran || !b.ran) {
     const why = !a.ran ? (a.why ?? "the first side produced no boot trace") : (b.why ?? "the second side produced no boot trace");

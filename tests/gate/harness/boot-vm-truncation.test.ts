@@ -1,0 +1,84 @@
+// bootflake-1213: the boot-equivalence tests flaked on a loaded host. A Hermes
+// VM run that is killed (timeout, signal) leaves a truncated trace, and the
+// boot path compared that partial trace as if it were complete: a side killed
+// after its `end` record read as DIVERGENT ("equal prefixes but different
+// lengths and neither hit a budget"). A killed/timed-out VM run is an
+// environmental failure: retried once at 3x the clock (T2's unstable-VM
+// policy, docs/EQUIVALENCE.md section 2.5), then INCONCLUSIVE, never DIVERGENT.
+//
+// No real VM needed: `vm` points at a stub script that prints boot-trace
+// lines the way the prelude does, then exits, sleeps past the timeout, or
+// SIGKILLs itself mid-output.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TRACE_VERDICT } from "../../../src/harness/compare.ts";
+import { bootTrace, compareBootTraces } from "../../../src/harness/boot-equiv.ts";
+
+const P = "@@HBCBOOT@@";
+const OUT = (s: string): string => `${P}${JSON.stringify({ k: "out", ch: "log", s, a: [s] })}`;
+const END = `${P}${JSON.stringify({ k: "end" })}`;
+/** The complete run: two records, end, then a post-end (B2 drain) record. */
+const FULL = [OUT("boot"), END, OUT("after-end")];
+
+function withStubs(fn: (dir: string, stub: (name: string, body: string) => string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-bootflake-"));
+  try {
+    fn(dir, (name, body) => {
+      const p = join(dir, name);
+      writeFileSync(p, `#!/bin/sh\n${body}\n`);
+      chmodSync(p, 0o755);
+      return p;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const printAll = (lines: readonly string[]): string => lines.map((l) => `printf '%s\\n' '${l}'`).join("\n");
+
+test("bootflake-1213: a VM run killed by the timeout after `end` is INCONCLUSIVE (environment), never DIVERGENT", () => {
+  withStubs((_dir, stub) => {
+    const full = stub("full.sh", printAll(FULL));
+    const slow = stub("slow.sh", `${printAll(FULL.slice(0, 2))}\nexec sleep 30`);
+    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
+    const b = bootTrace("", { vm: slow, timeoutMs: 200 });
+    assert.equal(a.reachedEnd, true);
+    const cmp = compareBootTraces(a, b);
+    assert.notEqual(cmp.verdict, TRACE_VERDICT.DIVERGENT, cmp.why);
+    assert.equal(cmp.verdict, TRACE_VERDICT.INCONCLUSIVE);
+    assert.match(cmp.why, /environment/);
+    assert.match(b.incomplete ?? "", /timed out/);
+    assert.equal(b.retried, true, "a timed-out run is retried once (T2 policy)");
+  });
+});
+
+test("bootflake-1213: a VM run killed by a signal mid-output is INCONCLUSIVE (environment), never DIVERGENT", () => {
+  withStubs((_dir, stub) => {
+    const full = stub("full.sh", printAll(FULL));
+    const killed = stub("killed.sh", `${printAll(FULL.slice(0, 2))}\nkill -9 $$`);
+    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
+    const b = bootTrace("", { vm: killed, timeoutMs: 15000 });
+    const cmp = compareBootTraces(a, b);
+    assert.equal(cmp.verdict, TRACE_VERDICT.INCONCLUSIVE, cmp.why);
+    assert.match(cmp.why, /environment/);
+    assert.match(b.incomplete ?? "", /SIGKILL/);
+  });
+});
+
+test("bootflake-1213: a run that times out once and completes on the retry is compared as complete", () => {
+  withStubs((dir, stub) => {
+    const full = stub("full.sh", printAll(FULL));
+    const marker = join(dir, "first-run-done");
+    const flaky = stub("flaky.sh", `if [ ! -e '${marker}' ]; then : > '${marker}'; ${printAll(FULL.slice(0, 1))}; exec sleep 30; fi\n${printAll(FULL)}`);
+    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
+    const b = bootTrace("", { vm: flaky, timeoutMs: 3000 });
+    assert.ok(existsSync(marker));
+    assert.equal(b.retried, true);
+    assert.equal(b.incomplete, null);
+    const cmp = compareBootTraces(a, b);
+    assert.equal(cmp.verdict, TRACE_VERDICT.EQUIVALENT, cmp.why);
+  });
+});
