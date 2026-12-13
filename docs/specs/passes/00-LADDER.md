@@ -385,6 +385,10 @@ exists, so PL-06 refuses the rung today.
 *Evidence:* a row from the `.obf` variants at 94 and 99 describing the
 accessor's bytecode shape; a whitelist of the decoder shapes we will evaluate;
 a measured count of decodable sites in the hardened tier.
+*Status (2026-12-13):* spec 36 written; the pure decoder core
+(`src/passes/string-array-decode/decoders.ts`, whitelisted none/base64/rc4
+families with the accessor's cache modelled, no code execution) is tested;
+the bytecode matcher and row R20 are queued as skipped acceptance tests.
 
 ---
 
