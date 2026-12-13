@@ -686,15 +686,3 @@ export function match(list: readonly Stmt[], ctx: PassContext): SpreadRestMatch 
   }
   return null;
 }
-
-/** `spread-rest-class` (§10): S3 alone, on class `method` members only. The
- *  main rung runs before `class-recover`, when a method is still a function
- *  expression in a possibly sloppy frame whose `"use strict"` it cannot drop;
- *  once the `class` node exists, the member is provably strict code. */
-export function matchClassRest(list: readonly Stmt[], ctx: PassContext): SpreadRestMatch | null {
-  for (let i = 0; i < list.length; i++) {
-    const site = matchRestAt(list, i, ctx, (w) => w === "method");
-    if (site !== null) return { root: list, nodes: [list], data: site, at: { functionIndex: ctx.functionIndex, offset: i } };
-  }
-  return null;
-}

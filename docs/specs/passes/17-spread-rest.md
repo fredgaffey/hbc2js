@@ -452,9 +452,12 @@ no-op: inside a frame whose own body is strict, or on a class `method` (class
 code is always strict). Anywhere else the site is refused. Class methods are
 strict-mode functions emitted with the directive while the main rung runs
 (before `class-recover`, in a frame that may be sloppy), so a second
-registration, `spread-rest-class`, runs S3 alone on class `method` members
-right after `class-recover` and before `super-call`, which then sees the rest
-binding. Rejected: dropping the directive in the main rung on the guess that
+registration, `spread-rest-class`, re-runs the rung right after
+`class-recover` and before `super-call`, which then sees the rest binding. It
+is a `rerunOf: "spread-rest"` entry (D12a note 2026-11-30: the same
+match/rewrite/check, no directory of its own): the main matcher already takes
+class `method` members, which only exist once `class-recover` has run, and its
+other rules simply find nothing new or refuse as before. Rejected: dropping the directive in the main rung on the guess that
 a function is a class method, because if `class-recover` then refused, a
 strict function would print as sloppy code. Regressions: constructs
 `810-class-rest-params` (v98/v99) and `811-fn-expr-rest-params` (every

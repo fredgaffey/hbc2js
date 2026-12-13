@@ -7,7 +7,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { droppedExceptionLiveWrite, effectSequence, identUses, isSafeIdentifier, newlyLiveOnEntry } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { match, matchClassRest } from "./match.ts";
+import { match } from "./match.ts";
 import { ownedFuncs } from "./funcs.ts";
 import type { PropEl, SpreadRestSite } from "./match.ts";
 
@@ -70,11 +70,6 @@ function realExpand(before: readonly Stmt[], site: SpreadRestSite): readonly Stm
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   return checkWith(match, before, after, ctx);
-}
-
-/** `spread-rest-class`'s checker: the same obligations, re-derived with its own matcher. */
-export function checkClassRest(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
-  return checkWith(matchClassRest, before, after, ctx);
 }
 
 function checkWith(matcher: typeof match, before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {

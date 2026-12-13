@@ -1,7 +1,7 @@
 import type { Stmt } from "../ast.ts";
 import type { Pass } from "../types.ts";
-import { check, checkClassRest } from "./check.ts";
-import { match, matchClassRest } from "./match.ts";
+import { check } from "./check.ts";
+import { match } from "./match.ts";
 import type { SpreadRestSite } from "./match.ts";
 import { rewrite } from "./rewrite.ts";
 
@@ -28,18 +28,18 @@ export const spreadRest: Pass<readonly Stmt[], SpreadRestSite> = {
   check,
 };
 
-/** docs/specs/passes/17-spread-rest.md §10: S3 re-run on class `method`
- *  members once `class-recover` has built the `class` node — the only point
- *  at which a member's redundant `"use strict"` may be dropped for a rest
- *  parameter. Before `super-call`, which then sees the rest binding. */
+/** docs/specs/passes/17-spread-rest.md §10: a rerun of `spread-rest` once
+ *  `class-recover` has built the `class` node. The main matcher already
+ *  accepts class `method` members (a member is provably strict code, so its
+ *  redundant `"use strict"` may be dropped for a rest parameter), but before
+ *  `class-recover` no member exists yet. Before `super-call`, which then sees
+ *  the rest binding. A rerun (D12a note 2026-11-30): spread-rest's own
+ *  match/rewrite/check, no directory of its own. */
 export const spreadRestClass: Pass<readonly Stmt[], SpreadRestSite> = {
+  ...spreadRest,
   name: "spread-rest-class",
-  stage: "B",
+  rerunOf: "spread-rest",
   targets: ["810-class-rest-params"],
-  catalogue: [23],
   after: ["class-recover"],
   before: ["super-call", "ctor-this", "var-naming"],
-  match: matchClassRest,
-  rewrite,
-  check: checkClassRest,
 };

@@ -87,7 +87,7 @@ test("D12a rerun: a `rerunOf` entry is a registered self-contained pass's own ma
     assert.ok(REGISTRY.indexOf(p) > REGISTRY.indexOf(base), `${p.name} must run after ${base.name}`);
     assert.ok(statSync(join(repoRoot(), "tests", "gate", "passes", `${p.name}.test.ts`)).isFile(), `tests/gate/passes/${p.name}.test.ts is missing`);
   }
-  assert.deepEqual(reruns.map((p) => p.name), ["call-shape-late"]);
+  assert.deepEqual(reruns.map((p) => p.name), ["spread-rest-class", "call-shape-late"]);
 });
 
 test("D12a import boundary: a pass reaches only the framework and src/structure's public IR", () => {

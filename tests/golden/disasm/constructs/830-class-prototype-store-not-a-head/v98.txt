@@ -1,0 +1,166 @@
+; hbc2js disassembly of 830-class-prototype-store-not-a-head/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=9 strings=21 globalCodeIndex=0
+function #0 "global"  params=1 frame=27 env=0 flags=dbg,overflowed  @0x000001cc size=413
+  0000  CreateFunctionEnvironment r4, 2
+  0003  DeclareGlobalVar     s11 "q"
+  0008  DeclareGlobalVar     s13 "t"
+  000d  LoadConstUndefined   r1
+  000f  CreateBaseClass      r5, r6, r1, 1
+  0015  Mov                  r7, r6
+  0018  LoadConstString      r9, s9 "area"
+  001c  CreateClosure        r6, r1, f2 "area"
+  0021  DefineOwnByVal       r7, r6, r9, 0
+  0026  LoadConstString      r7, s20 "unit"
+  002a  CreateClosure        r6, r1, f3 "unit"
+  002f  DefineOwnByVal       r5, r6, r7, 0
+  0034  CreateDerivedClass   r7, r6, r4, r5, 4
+  003b  Mov                  r8, r6
+  003e  CreateClosure        r6, r1, f5 "area"
+  0043  DefineOwnByVal       r8, r6, r9, 0
+  0048  StoreToEnvironment   r4, 0, r7
+  004c  CreateDerivedClass   r9, r6, r4, r7, 6
+  0053  StoreToEnvironment   r4, 1, r9
+  0057  CreateBaseClass      r4, r6, r1, 7
+  005d  Mov                  r10, r6
+  0060  LoadConstString      r8, s18 "twice"
+  0064  CreateClosure        r6, r1, f8 "twice"
+  0069  DefineOwnGetterSetterByVal r10, r8, r6, r1, 0
+  006f  LoadParentNoTraps    r10, r7
+  0072  CreateThisForSuper   r8, r10, r7, 0
+  0077  LoadConstString      r18, s5 "sq"
+  007b  Mov                  r19, r8
+  007e  CallWithNewTarget    r6, r10, r7, 2
+  0083  SelectObject         r8, r8, r6
+  0087  LoadConstEmpty       r10
+  0089  ThrowIfThisInitialized r10
+  008b  LoadConstUInt8       r0, 3
+  008e  PutByIdStrict        r8, r0, #c0, s10 "s"
+  0094  GetGlobalObject      r6
+  0096  PutByIdLoose         r6, r8, #c1, s11 "q"
+  009c  LoadParentNoTraps    r12, r9
+  009f  CreateThisForSuper   r11, r12, r9, 0
+  00a4  LoadConstUInt8       r17, 2
+  00a7  LoadConstString      r18, s6 "tagged"
+  00ab  Mov                  r19, r11
+  00ae  CallWithNewTarget    r8, r12, r9, 3
+  00b3  SelectObject         r8, r11, r8
+  00b7  ThrowIfThisInitialized r10
+  00b9  LoadConstTrue        r2
+  00bb  PutByIdStrict        r8, r2, #c2, s14 "tag"
+  00c1  PutByIdLoose         r6, r8, #c3, s13 "t"
+  00c7  TryGetById           r11, r6, #c1, s17 "print"
+  00cd  GetByIdShort         r8, r6, #c2, s11 "q"
+  00d2  GetByIdShort         r10, r8, #c3, s8 "n"
+  00d7  GetByIdShort         r12, r6, #c2, s11 "q"
+  00dc  GetByIdShort         r8, r12, #c4, s9 "area"
+  00e1  Call1                r8, r8, r12
+  00e5  GetByIdShort         r12, r6, #c2, s11 "q"
+  00ea  InstanceOf           r2, r12, r5
+  00ee  Call4                r8, r11, r1, r10, r8, r2
+  00f5  TryGetById           r12, r6, #c1, s17 "print"
+  00fb  GetByIdShort         r8, r6, #c5, s13 "t"
+  0100  GetByIdShort         r18, r8, #c3, s8 "n"
+  0105  GetByIdShort         r10, r6, #c5, s13 "t"
+  010a  GetByIdShort         r8, r10, #c4, s9 "area"
+  010f  Call1                r17, r8, r10
+  0113  GetByIdShort         r8, r6, #c5, s13 "t"
+  0118  GetByIdShort         r16, r8, #c6, s14 "tag"
+  011d  GetByIdShort         r13, r6, #c5, s13 "t"
+  0122  InstanceOf           r15, r13, r7
+  0126  GetByIdShort         r13, r6, #c5, s13 "t"
+  012b  InstanceOf           r14, r13, r5
+  012f  LoadConstUndefined   r19
+  0131  Call                 r8, r12, 6
+  0135  TryGetById           r10, r6, #c1, s17 "print"
+  013b  GetByIdShort         r8, r5, #c7, s20 "unit"
+  0140  Call1                r8, r8, r5
+  0144  GetByIdShort         r5, r5, #c0, s19 "prototype"
+  0149  NewObjectWithParent  r11, r5
+  014c  LoadConstString      r5, s7 "x"
+  0150  PutByIdStrict        r11, r5, #c4, s8 "n"
+  0156  GetByIdShort         r5, r11, #c4, s9 "area"
+  015b  Call1                r5, r5, r11
+  015f  Call3                r5, r10, r1, r8, r5
+  0165  TryGetById           r5, r6, #c1, s17 "print"
+  016b  GetByIdShort         r4, r4, #c0, s19 "prototype"
+  0170  NewObjectWithParent  r4, r4
+  0173  LoadConstUInt8       r0, 1
+  0176  PutByIdStrict        r4, r0, #c5, s16 "k"
+  017c  GetByIdShort         r4, r4, #c8, s18 "twice"
+  0181  TryGetById           r8, r6, #c9, s12 "Object"
+  0187  GetByIdShort         r6, r8, #c10, s15 "getPrototypeOf"
+  018c  Call2                r6, r6, r8, r9
+  0191  StrictEq             r2, r6, r7
+  0195  Call3                r4, r5, r1, r4, r2
+  019b  Ret                  r4
+
+function #1 "Shape"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x00000369 size=21
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s19 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  LoadParam            r1, 1
+  000d  PutByIdStrict        r0, r1, #c0, s8 "n"
+  0013  Ret                  r0
+
+function #2 "area"  params=1 frame=1 env=0 flags=strict,nc  @0x0000037e size=4
+  0000  LoadConstZero        r0
+  0002  Ret                  r0
+
+function #3 "unit"  params=1 frame=1 env=0 flags=strict,nc  @0x00000382 size=6
+  0000  LoadConstString      r0, s20 "unit"
+  0004  Ret                  r0
+
+function #4 "Square"  params=3 frame=13 env=0 flags=strict,dbg,overflowed,ctor  @0x00000388 size=47
+  0000  GetNewTarget         r3
+  0002  GetParentEnvironment r0, 0
+  0005  LoadFromEnvironment  r0, r0, 0
+  0009  LoadParentNoTraps    r2, r0
+  000c  CreateThisForSuper   r1, r2, r3, 0
+  0011  LoadParam            r4, 1
+  0014  Mov                  r5, r1
+  0017  CallWithNewTarget    r0, r2, r3, 2
+  001c  SelectObject         r0, r1, r0
+  0020  LoadConstEmpty       r1
+  0022  ThrowIfThisInitialized r1
+  0024  LoadParam            r1, 2
+  0027  PutByIdStrict        r0, r1, #c0, s10 "s"
+  002d  Ret                  r0
+
+function #5 "area"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x000003b7 size=19
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r1, r0, #c0, s10 "s"
+  0008  GetByIdShort         r0, r0, #c0, s10 "s"
+  000d  Mul                  r0, r1, r0
+  0011  Ret                  r0
+
+function #6 "Tagged"  params=2 frame=16 env=0 flags=strict,dbg,overflowed,ctor  @0x000003ca size=50
+  0000  GetNewTarget         r5
+  0002  GetParentEnvironment r1, 0
+  0005  LoadFromEnvironment  r1, r1, 1
+  0009  LoadParentNoTraps    r4, r1
+  000c  CreateThisForSuper   r2, r4, r5, 0
+  0011  LoadConstString      r7, s6 "tagged"
+  0015  LoadParam            r6, 1
+  0018  Mov                  r8, r2
+  001b  CallWithNewTarget    r1, r4, r5, 3
+  0020  SelectObject         r1, r2, r1
+  0024  LoadConstEmpty       r2
+  0026  ThrowIfThisInitialized r2
+  0028  LoadConstTrue        r0
+  002a  PutByIdStrict        r1, r0, #c0, s14 "tag"
+  0030  Ret                  r1
+
+function #7 "Plain"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x000003fc size=21
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s19 "prototype"
+  0007  NewObjectWithParent  r1, r1
+  000a  LoadConstUInt8       r0, 1
+  000d  PutByIdStrict        r1, r0, #c0, s16 "k"
+  0013  Ret                  r1
+
+function #8 "twice"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x00000411 size=17
+  0000  LoadParam            r1, 0
+  0003  GetByIdShort         r1, r1, #c0, s16 "k"
+  0008  LoadConstUInt8       r0, 2
+  000b  Mul                  r0, r1, r0
+  000f  Ret                  r0
