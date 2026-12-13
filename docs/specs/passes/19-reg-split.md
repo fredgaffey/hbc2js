@@ -136,6 +136,14 @@ member-target subexpressions are evaluated before the store):
 * **use `u`**: union `u` with every def in the current reaching set of its
   register. (Empty set cannot happen except via `d0`; a use reached by `d0`
   unions with `d0`.)
+  The implementation is less precise here than this rule (audited
+  2026-12-14): its state uses "absent" for both "only `d0`" and
+  "unreachable", so a join of a `d0`-only arm with a defining arm drops `d0`
+  (`if (c) r = 1; use(r)` reaches `{1}`). That is sound because every web's
+  name starts `undefined` in the leading decl, exactly like `d0`, and the
+  checker relates `d0` to every use independently and refuses a split that
+  separates them; the full argument is the comment at `FlowState` in
+  `match.ts`.
 * **def `d` at statement level** (an `assign`/`init` statement, or the
   register terms of a `for`'s `init`/`update` expression): *strong kill* —
   the reaching set becomes `{d}`.
