@@ -585,7 +585,12 @@ function scanFrom(list: readonly Stmt[], reg: string, from: number, labels: Read
     const rest: Cont = () => scanFrom(list, reg, x + 1, labels, after, memo);
     const v = stmtVerdict(list[x]!, reg, labels, rest, memo);
     if (v !== "next") {
-      result = v;
+      // gen3-1214 (fixture 1140): a terminal `clear` is an escape on SOME
+      // path (a `try` whose handler `continue`s, say); the statement may
+      // still fall through on another, so a read later in this list is a
+      // read. A loop body or `try` block turns `clear` into "carry on past
+      // the statement", which would otherwise never see it.
+      result = v === "clear" && rest() === "read" ? "read" : v;
       cache.set(from, result);
       return result;
     }

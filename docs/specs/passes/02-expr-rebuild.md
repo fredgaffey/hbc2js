@@ -351,3 +351,22 @@ the store at `i` on its own. The scan stops at the body's write (`dead`), so
 before this check the fold went through: v98/v99 printed fixture 550's inner
 `do { … } while (b < 3)` as `while (_e1_5 < 3)` and ran the inner loop once.
 Pinned by `tests/gate/passes/expr-rebuild-do-while-body-def.test.ts`.
+
+## 12. Amendment 2026-12-14 — an escape must not hide a later read (gen3-1214)
+
+D-a's scan treats a `try` whose handler escapes (`continue`, or a `break` to
+a label outside the site) as terminal `clear`, and stops there. A loop body
+and a `try` block hand their verdict back as "carry on past this statement"
+unless it is `read`, so a read placed after such a `try` in the same body was
+never seen: the scan went on past the loop, met a later top-level store, and
+credited it as the redefinition. Found by the exception-heavy random program
+generator (seed 67): at HBC 84/94 try-tail moves a do-while's bound read (the
+entry-hoisted `r6 = 3`) out of the guarded `try`, after a `try` whose
+exception copy of the finally escapes, and the entry constant was deleted.
+Rule (`scanFrom` in `match.ts`): when a statement ends the scan with
+`clear`, the rest of the list is still scanned for a read (a sure top-level
+store still kills); if one is reachable the verdict is `read`. The
+statement may fall through on another path, so that read is real. Outputs of
+the 56 try/loop/label construct fixtures at v84/v94/v99 are byte-identical.
+Fixture 1140-loop-try-escape-hides-entry-read; unit test
+`tests/gate/passes/expr-rebuild-loop-escape-hides-read.test.ts`.
