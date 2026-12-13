@@ -38,7 +38,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { deadCallStores, identUses, mapStmts, stmtLists, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
-import { isNewObjectParentOf } from "../../emit/ast.ts";
+import { isNewObjectParentOf } from "../ast.ts";
 
 export interface CtorThisGroup {
   /** Display name of every class whose constructor this rung rewrote, in

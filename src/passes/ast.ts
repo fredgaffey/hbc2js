@@ -21,7 +21,7 @@ import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } f
 // `../../emit/ast.ts` is not on D12a's allowlist — only `../ast.ts` (this
 // file) is. Without this re-export no stage-B rung could be typed at all.
 export type { Expr, Param, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
-export { p } from "../emit/ast.ts";
+export { isNewObjectParentOf, p } from "../emit/ast.ts";
 import type { Pattern, PatternElement } from "../emit/ast.ts";
 
 // docs/specs/passes/05-fn-naming.md §6 obligation 3 ("printing `before`, and
