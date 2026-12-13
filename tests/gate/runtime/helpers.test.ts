@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { createContext, runInContext } from "node:vm";
 import { repoRoot } from "../../support/paths.ts";
 import { HELPERS, helperPrelude } from "../../../src/runtime/helpers.ts";
 
@@ -17,6 +19,58 @@ function load(...names: string[]): Record<string, any> {
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   return new Function(`"use strict";\n${code}\nreturn { ${getters} };`)() as Record<string, unknown> as Record<string, never>;
 }
+
+// --- DeclareGlobalVar (q5-declglobal-1214) --------------------------------
+// Run in a child node process, not node:vm: the vm global interceptor cannot
+// preventExtensions and is the thing under test only in the harness sandbox
+// case below. The helper is installed first (as the prelude is), then the
+// program poisons the realm, then declares.
+function declareRun(program: string): string {
+  const src = `${helperPrelude(["__hbc_declareGlobal"]).code}\n${program}`;
+  const r = spawnSync(process.execPath, ["-e", src], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+}
+
+test("review-M4-H3: __hbc_declareGlobal defines a non-configurable binding without an inherited setter, a planted `get`, or a patched defineProperty", () => {
+  const out = declareRun(`var log = [];
+    Object.defineProperty(Object.prototype, "z", { set: function () { log.push("set"); throw new Error("setter ran"); }, configurable: true });
+    Object.prototype.get = function () { log.push("get"); };
+    Object.prototype.value = 42;
+    var realDp = Object.defineProperty, realGopd = Object.getOwnPropertyDescriptor;
+    Object.defineProperty = function () { log.push("patched"); throw new Error("patched defineProperty"); };
+    Object.getOwnPropertyDescriptor = function () { log.push("patched gopd"); };
+    __hbc_declareGlobal("z");
+    var d = Reflect.getOwnPropertyDescriptor(globalThis, "z");
+    delete Object.prototype.get; delete Object.prototype.value; delete Object.prototype.z; Object.defineProperty = realDp; Object.getOwnPropertyDescriptor = realGopd; // node's console needs a clean realm
+    console.log(JSON.stringify([log, Reflect.ownKeys(d).indexOf("value") >= 0, d.value === undefined, d.writable, d.enumerable, d.configurable, delete globalThis.z]));`);
+  assert.equal(out, JSON.stringify([[], true, true, true, true, false, false]));
+});
+
+test("review-M4-H3: __hbc_declareGlobal keeps an existing value, makes a configurable global non-configurable + enumerable, leaves a non-configurable one (VM, constructs/1302)", () => {
+  const out = declareRun(`Object.defineProperty(globalThis, "h", { value: 7, writable: false, enumerable: false, configurable: true });
+    Object.defineProperty(globalThis, "k", { value: 8, writable: false, enumerable: false, configurable: false });
+    Object.defineProperty(globalThis, "a", { get: function () { return 9; }, enumerable: false, configurable: true });
+    __hbc_declareGlobal("h"); __hbc_declareGlobal("k"); __hbc_declareGlobal("a");
+    var r = [];
+    for (var n of ["h", "k", "a"]) { var d = Object.getOwnPropertyDescriptor(globalThis, n); r.push(d.value, d.writable, d.enumerable, d.configurable); }
+    console.log(JSON.stringify(r));`);
+  assert.equal(out, JSON.stringify([7, true, true, false, 8, false, false, false, null, true, true, false]));
+});
+
+test("review-M4-H3: __hbc_declareGlobal throws a TypeError on a non-extensible global when the name is absent", () => {
+  const out = declareRun(`Object.preventExtensions(globalThis); try { __hbc_declareGlobal("w"); console.log("no throw"); } catch (e) { console.log(e.constructor.name); }`);
+  assert.equal(out, "TypeError");
+});
+
+test("review-M4-H3: __hbc_declareGlobal works on a node:vm context global (the harness sandbox)", () => {
+  const ctx = createContext(Object.create(null));
+  const r = runInContext(`${helperPrelude(["__hbc_declareGlobal"]).code}
+    globalThis.p = 1; __hbc_declareGlobal("p"); __hbc_declareGlobal("q");
+    var dp = Object.getOwnPropertyDescriptor(globalThis, "p"), dq = Object.getOwnPropertyDescriptor(globalThis, "q");
+    JSON.stringify([dp.value, dp.writable, dp.configurable, dq.value === undefined, dq.writable, dq.enumerable, dq.configurable, delete globalThis.q]);`, ctx);
+  assert.equal(r, JSON.stringify([1, true, false, true, true, true, false, false]));
+});
 
 // --- sentinels and host objects ---------------------------------------------
 

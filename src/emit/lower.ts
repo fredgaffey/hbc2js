@@ -1375,23 +1375,11 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "GetNewTarget":
       return setReg(out, V(insn, 0), f.newTargetExpr);
     case "DeclareGlobalVar": {
-      const text = f.mod.strings.get(V(insn, 0));
-      // `var` semantics: create the binding if it is not already there, rather
-      // than clobbering a value a previous declaration already stored.
-      // `__proto__` is the one name whose plain store does not create an own
-      // property: it runs the inherited Object.prototype setter (replacing the
-      // global object's prototype), so declare it with defineProperty
-      // (constructs/1230).
-      const declare: Stmt =
-        text === "__proto__"
-          ? defineProperty(id("globalThis"), lit(quote(text)), [{ key: "value", value: UNDEF }, { key: "writable", value: lit("true") }], true)
-          : assign(prop(id("globalThis"), text), UNDEF);
-      out.push({
-        k: "if",
-        test: un("!", hasOwn(id("globalThis"), lit(quote(text)))),
-        then: [declare],
-        else: [],
-      });
+      // A non-configurable global binding defined (never stored) by the helper,
+      // as the VM does; see `__hbc_declareGlobal` in src/runtime/helpers.ts
+      // (constructs/1230, 1241, 1300-1302).
+      f.useHelper("__hbc_declareGlobal");
+      out.push({ k: "expr", expr: call(id("__hbc_declareGlobal"), [lit(quote(f.mod.strings.get(V(insn, 0))))]) });
       return;
     }
     case "ThrowIfHasRestrictedGlobalProperty": {
@@ -1628,10 +1616,6 @@ function isFreshArrayReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: 
 /** An object register statically holding a fresh Object.prototype-parented literal object. */
 function isFreshObjectReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_OBJECT.has(ins.name));
-}
-
-function hasOwn(obj: Expr, key: Expr): Expr {
-  return call(member(prop(prop(id("Object"), "prototype"), "hasOwnProperty"), lit("call"), false), [obj, key]);
 }
 
 function coerceThis(v: Expr): Expr {

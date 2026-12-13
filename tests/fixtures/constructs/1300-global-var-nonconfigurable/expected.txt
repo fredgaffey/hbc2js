@@ -1,0 +1,4 @@
+false true true
+false number 1
+false function
+TypeError

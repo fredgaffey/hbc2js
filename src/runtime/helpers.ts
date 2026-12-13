@@ -66,6 +66,34 @@ var __hbc_HermesInternal = {
   // again (25-generator-delegation). The flag is module-scoped because
   // `CallBuiltin generatorSetDelegated` names no generator: it always means
   // "the one currently stepping".
+  // `DeclareGlobalVar` (top-level `var` / function declaration). The VM does
+  // defineOwnProperty(global, name, {enumerable: true, writable: true,
+  // configurable: false}) without a value and swallows the failure when the
+  // property already exists (measured on v94/v96/v99 VMs, constructs/1302): a
+  // new binding is a non-configurable `undefined` data property (`delete`
+  // returns false, constructs/1241 and 1300); an existing configurable one
+  // keeps its value but becomes a non-configurable, enumerable, writable data
+  // property; an existing non-configurable one is unchanged. Every define
+  // carries an explicit `value`: node:vm's global interceptor (the harness
+  // sandbox) mis-applies a value-less data descriptor (it yields a
+  // non-writable property). Its surface form (`var x` in script
+  // global code) is unavailable in every context hbc2js emits into (IIFE, CJS),
+  // so it is a D22 primitive (D22b). `[[DefineOwnProperty]]` never runs an
+  // inherited setter (`__proto__`, constructs/1230), the null-prototype
+  // descriptor ignores `get`/`set` planted on Object.prototype, and the
+  // intrinsics are captured at install time, before any program code.
+  h(
+    "__hbc_declareGlobal",
+    `
+var __hbc_declareGlobal = (function (G, hasOwn, getOwnPropertyDescriptor, defineProperty) {
+  return function __hbc_declareGlobal(name) {
+    var d = getOwnPropertyDescriptor(G, name);
+    if (d === undefined) defineProperty(G, name, { __proto__: null, value: undefined, writable: true, enumerable: true, configurable: false });
+    else if (d.configurable) defineProperty(G, name, { __proto__: null, value: hasOwn.call(d, "value") ? d.value : undefined, writable: true, enumerable: true, configurable: false });
+  };
+})(globalThis, Object.prototype.hasOwnProperty, Object.getOwnPropertyDescriptor, Object.defineProperty);
+`,
+  ),
   h("__hbc_delegated", `var __hbc_delegated = false;`),
 
   // Spec 03 §6.2 closure environment views: hermesc inlined a call to a known

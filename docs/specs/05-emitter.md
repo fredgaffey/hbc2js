@@ -230,14 +230,15 @@ itself is still one store. The lowering marks slot bindings `env: true`. The sam
 `tests/gate/emit/incdec-1213.test.ts` and cause A in
 `tests/gate/emit/rtclass-1213-residual.test.ts`.
 
-**`DeclareGlobalVar` configurability** (huntk-1214, open). The opcode creates a
-non-configurable global property, so `delete` of a top-level `var` returns
-false; the emitter's `globalThis.x = undefined` is configurable and `delete`
-removes it. Fixture 1241 and the `todo` test
-`tests/gate/decompile/huntk-1214-global-var-not-deletable.test.ts` hold the
-case; the fix (declare through `Object.defineProperty` with
-`configurable: false`) changes every golden's global prologue and overlaps the
-fixture-1230 `__proto__` change, so it is left to the orchestrator.
+**`DeclareGlobalVar`** (huntk-1214, fixed by q5-declglobal-1214). The opcode
+defines a non-configurable global property, so `delete` of a top-level `var`
+returns false. It lowers to `__hbc_declareGlobal("x")` (D22b), an
+`Object.defineProperty` on the captured global that never runs an inherited
+setter and, like the VM, makes an existing configurable global non-configurable
+and enumerable while keeping its value. Tests:
+`tests/gate/decompile/huntk-1214-global-var-not-deletable.test.ts` (fixture
+1241), `tests/gate/decompile/q5-declglobal-1214.test.ts` (fixtures 1300-1302),
+`tests/gate/decompile/huntj-1214-literals.test.ts` (fixture 1230, `__proto__`).
 
 **Literal buffers** (HBC-FORMAT §6). `NewArrayWithBuffer[Long] dst, sizeHint,
 numElems, bufIdx` → an array literal built from `readLiterals(arrayBuffer,
