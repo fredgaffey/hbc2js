@@ -88,6 +88,7 @@ function pathOf(t) {
 function bindBody(fn, store) {
   const body = function (...a) { return als.run(store, () => fn.apply(this, a)); };
   Object.defineProperty(body, "length", { value: fn.length }); // node uses arity for done-callbacks
+  Object.defineProperty(body, "name", { value: fn.name }); // node titles test(fn) / test({opts}, fn) by fn.name
   return body;
 }
 function patchTestPrototype(res) {

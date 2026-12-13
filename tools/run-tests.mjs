@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { homedir, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { runGuarded } from "./test/run-guarded.mjs";
-import { classify, exactTitlePattern, parseJsonl, planRerun, rerunPassed } from "./test/rerun-verdict.mjs";
+import { classify, exactTitlePattern, parseJsonl, planRerun, readVerdict, rerunPassed, verdictProblem } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
 // load); the preload gives every sync child_process call a default timeout.
@@ -80,7 +80,8 @@ const groups = []; // all failures, each {stage, …classify() group, attempts}
 const rerunMode = process.env.HBC2JS_RERUN === "off" ? "off" : "on";
 const rerunMax = Number(process.env.HBC2JS_RERUN_MAX || 5);
 const rerunWallMs = Number(process.env.HBC2JS_RERUN_WALL_MS || 20 * 60_000);
-const readOutcomes = (dir) => parseJsonl(existsSync(join(dir, "outcomes.jsonl")) ? readFileSync(join(dir, "outcomes.jsonl"), "utf8") : "");
+// Fail-closed: {outcomes, end, bad}; see verdictProblem() for when it cannot explain an exit.
+const readOutcomes = (dir) => readVerdict(existsSync(join(dir, "outcomes.jsonl")) ? readFileSync(join(dir, "outcomes.jsonl"), "utf8") : "");
 const readTimeouts = (dir) => parseJsonl(existsSync(join(dir, "child-timeouts.jsonl")) ? readFileSync(join(dir, "child-timeouts.jsonl"), "utf8") : "");
 
 for (const [cmd, a, env, stage] of plan) {
@@ -92,9 +93,16 @@ for (const [cmd, a, env, stage] of plan) {
   const st = Date.now();
   const r = await run(cmd, fullArgs, stageEnv, stage);
   stages.push({ stage, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st });
-  const found = isNodeTest ? classify(readOutcomes(dir), readTimeouts(dir)) : [];
+  const v = isNodeTest ? readOutcomes(dir) : null;
+  const found = v ? classify(v.outcomes, readTimeouts(dir)) : [];
   for (const g of found) groups.push({ stage, env, ...g, attempts: [{ durationMs: g.durationMs, leaves: g.leaves }] });
-  if (r.status !== 0 && (r.timedOut || found.length === 0)) {
+  // A real sentinel whenever the outcomes cannot account for the exit: a hang, a non-zero exit with
+  // no failure rows, or an unreliable outcomes file (torn line, missing end line, count mismatch).
+  const problem = v && !r.timedOut ? verdictProblem(v, r.status) : null;
+  if (problem) {
+    groups.push({ stage, env, file: null, title: `stage ${stage} outcomes unreliable: ${problem}`,
+      eligible: false, classes: ["verdict-incomplete"], leaves: [], attempts: [] });
+  } else if (r.status !== 0 && (r.timedOut || found.length === 0)) {
     groups.push({ stage, env, file: null, title: r.timedOut ? `stage ${stage} hung` : `stage ${stage} exited ${r.status}`,
       eligible: false, classes: [r.timedOut ? "stage-hung" : "stage-exit"], leaves: [], attempts: [] });
   }
@@ -125,13 +133,17 @@ if (toRerun.length > 0) {
     const file = relative(process.cwd(), resolve(gs[0].file));
     const rArgs = [...NODE_FLAGS, ...reporters(join(dir, "outcomes.jsonl")), "--test", "--test-concurrency=1",
       ...gs.map((g) => `--test-name-pattern=${exactTitlePattern(g.title)}`), file];
-    await run(process.execPath, rArgs, { ...gs[0].env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left);
-    const outcomes = readOutcomes(dir);
+    const rr = await run(process.execPath, rArgs, { ...gs[0].env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left);
+    const rv = readOutcomes(dir);
+    const rerunProblem = rr.timedOut ? "rerun hung" : verdictProblem(rv, rr.status);
+    const outcomes = rv.outcomes;
     for (const g of gs) {
       ran.push(g.title);
-      const top = outcomes.find((o) => o.path.length === 1 && o.path[0] === g.title && resolve(o.file ?? "") === resolve(g.file));
-      g.attempts.push({ durationMs: top?.durationMs ?? null, status: top?.status ?? "not-run", leaves: classify(outcomes, readTimeouts(dir)).filter((x) => x.title === g.title).flatMap((x) => x.leaves) });
-      if (rerunPassed(g, outcomes)) g.loadFlaky = true;
+      const tops = outcomes.filter((o) => o.path.length === 1 && o.path[0] === g.title && resolve(o.file ?? "") === resolve(g.file));
+      const status = tops.length === 0 ? "not-run" : tops.every((o) => o.status === "pass") ? "pass" : tops.find((o) => o.status !== "pass").status;
+      g.attempts.push({ durationMs: tops.length ? Math.max(...tops.map((o) => o.durationMs ?? 0)) : null, status, matches: tops.length,
+        problem: rerunProblem, leaves: classify(outcomes, readTimeouts(dir)).filter((x) => x.title === g.title).flatMap((x) => x.leaves) });
+      if (!rerunProblem && rerunPassed(g, outcomes)) g.loadFlaky = true;
     }
   }
 }

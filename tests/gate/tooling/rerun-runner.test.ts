@@ -42,17 +42,17 @@ const failure = (r: Run, title: string) => {
   assert.ok(f, `${title} not in ${JSON.stringify(r.report.failures.map((x) => x.title))}`);
   return f;
 };
-const flakyRun = () => run("flaky", [fx("timeout-then-pass"), fx("swallowed")], { HBC2JS_SYNC_CHILD_TIMEOUT_MS: "500" });
-const realRun = () => run("real", [fx("timeout-always"), fx("assert-then-pass"), fx("renamed"), fx("timeout-then-assert")]);
+const flakyRun = () => run("flaky", [fx("timeout-then-pass"), fx("swallowed"), fx("todo-fail"), fx("subtests-pattern"), fx("named-fn")], { HBC2JS_SYNC_CHILD_TIMEOUT_MS: "500" });
+const realRun = () => run("real", [fx("timeout-always"), fx("assert-then-pass"), fx("renamed"), fx("timeout-then-assert"), fx("dup-titles"), fx("skipped-leaf")]);
 
 test("T-rerun-2: a timeout that passes on the rerun is load-flaky; exit 0; final block and report", () => {
   const r = flakyRun();
   assert.equal(r.status, 0, r.out.slice(-3000));
-  assert.match(r.out, /^run-tests: REAL FAILURES 0 · load-flaky 2 · perf-skipped-under-load 0 · admission waited 0 s$/m);
+  assert.match(r.out, /^run-tests: REAL FAILURES 0 · load-flaky 5 · perf-skipped-under-load 0 · admission waited 0 s$/m);
   assert.match(r.out, /^ {2}load-flaky: tests\/gate\/tooling\/fixtures\/rerun\/timeout-then-pass\.mjs › slow once \(runner-timeout; [\d.]+ s → rerun [\d.]+ s; slowdown n\/a\)$/m);
   assert.equal(failure(r, "slow once").verdict, "load-flaky");
   assert.equal(failure(r, "slow once").attempts.length, 2);
-  assert.deepEqual([r.report.summary.real, r.report.summary.loadFlaky, r.report.exitStatus], [0, 2, 0]);
+  assert.deepEqual([r.report.summary.real, r.report.summary.loadFlaky, r.report.exitStatus], [0, 5, 0]);
 });
 
 test("T-rerun-8: an injected child timeout swallowed before an ENOENT is child-timeout-swallowed", () => {
@@ -85,7 +85,7 @@ test("T-rerun-5: a rerun whose pattern matches nothing counts as real", () => {
 test("T-rerun-7: a timeout that fails an assertion on the rerun is real", () => {
   const r = realRun();
   assert.equal(failure(r, "timeout then assert").verdict, "real");
-  assert.match(r.out, /^run-tests: REAL FAILURES 4 · load-flaky 0 /m);
+  assert.match(r.out, /^run-tests: REAL FAILURES 6 · load-flaky 0 /m);
 });
 
 test("T-rerun-6: more eligible failures than HBC2JS_RERUN_MAX: none rerun, all real, overloaded", () => {
@@ -102,4 +102,32 @@ test("HBC2JS_RERUN=off: the verdict is printed but nothing is rerun", () => {
   assert.notEqual(r.status, 0);
   assert.deepEqual(r.report.rerun.ran, []);
   assert.equal(failure(r, "slow once").verdict, "real");
+});
+
+test("a failing {todo} test is not a failure: exit 0", () => {
+  const r = flakyRun();
+  assert.equal(r.status, 0, r.out.slice(-3000));
+  assert.ok(!r.report.failures.some((f) => f.title.startsWith("todo")), JSON.stringify(r.report.failures));
+});
+
+test("subtests under a matching --test-name-pattern run again on the rerun (test and describe)", () => {
+  const r = flakyRun();
+  assert.equal(failure(r, "parent of slow subtest").verdict, "load-flaky");
+  assert.equal(failure(r, "suite of slow leaf").verdict, "load-flaky");
+});
+
+test("a function-name title survives the preload's body wrapper", () => {
+  assert.equal(failure(flakyRun(), "namedSlowOnce").verdict, "load-flaky");
+});
+
+test("duplicate titles from a loop: a passing twin does not launder the one that times out again", () => {
+  const r = realRun();
+  assert.ok(r.report.rerun.ran.includes("dup in loop"));
+  assert.equal(failure(r, "dup in loop").verdict, "real");
+});
+
+test("a failing subtest skipped on the rerun is not a pass", () => {
+  const r = realRun();
+  assert.ok(r.report.rerun.ran.includes("parent with skipped leaf"));
+  assert.equal(failure(r, "parent with skipped leaf").verdict, "real");
 });

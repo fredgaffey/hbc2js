@@ -11,6 +11,7 @@ export const ELIGIBLE_CLASSES = ["runner-timeout", "cancelled-by-timeout", "chil
 const NEVER = new Set(["hookFailure", "uncaughtException", "unhandledRejection", "parentAlreadyFinished"]);
 const E2E_SMOKE = /tests[\\/]gate[\\/]ui[\\/]e2e-smoke/;
 
+/** Lenient JSONL (child-timeouts.jsonl: a lost record only makes a failure real, never eligible). */
 export function parseJsonl(text) {
   const out = [];
   for (const line of String(text ?? "").split("\n")) {
@@ -18,6 +19,40 @@ export function parseJsonl(text) {
     try { out.push(JSON.parse(line)); } catch { /* torn line: ignore */ }
   }
   return out;
+}
+
+/**
+ * Read outcomes.jsonl fail-closed: {outcomes, end, bad}. `end` is the reporter's final
+ * {"end":true,counts} line; `bad` counts unparseable lines (and any second end line).
+ */
+export function readVerdict(text) {
+  const outcomes = [];
+  let end = null;
+  let bad = 0;
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { bad++; continue; }
+    if (o && o.end === true) { if (end) bad++; else end = o; continue; }
+    if (!o || !Array.isArray(o.path) || typeof o.status !== "string") { bad++; continue; }
+    outcomes.push(o);
+  }
+  return { outcomes, end, bad };
+}
+
+/**
+ * Why the outcomes cannot be trusted to explain the stage's exit, or null. Any unparseable line is
+ * a problem; after a non-zero exit the end line is required and its counts must match what was read
+ * (a lost real-failure line must not let the exit be blamed on an eligible test).
+ */
+export function verdictProblem(v, exitStatus) {
+  if (v.bad > 0) return `${v.bad} unparseable outcome line(s)`;
+  if (exitStatus === 0) return null;
+  if (!v.end) return "no end line in outcomes.jsonl";
+  const c = v.end.counts ?? {};
+  const fails = v.outcomes.filter((o) => o.status === "fail").length;
+  if (c.rows !== v.outcomes.length || c.fail !== fails) return `outcome count mismatch (end line rows ${c.rows} fail ${c.fail}; read ${v.outcomes.length} / ${fails})`;
+  return null;
 }
 
 const norm = (f) => (f ? resolve(f) : "");
@@ -41,7 +76,7 @@ export function classifyFailure(o, fileFailures, timeoutRecords) {
   } else if ((o.codes ?? []).includes(CHILD_TIMEOUT_CODE)) cls = "child-timeout";
   else if ((o.codes ?? []).includes(BUDGET_CODE)) cls = "budget";
   else if (o.path.length > 0 && timeoutRecords.some((r) => norm(r.file) === norm(o.file) && Array.isArray(r.path) && r.path.length > 0
-    && (isPrefix(r.path, o.path) || isPrefix(o.path, r.path)))) cls = "child-timeout-swallowed";
+    && isPrefix(r.path, o.path))) cls = "child-timeout-swallowed";
   else cls = o.errorCode === "ERR_ASSERTION" ? "assertion" : (ft ?? "unknown");
   if (E2E_SMOKE.test(o.file ?? "") && cls !== "runner-timeout") return cls === "assertion" ? cls : `${cls} (e2e-smoke)`;
   return cls;
@@ -68,7 +103,8 @@ export function classify(outcomes, timeoutRecords = []) {
       const key = JSON.stringify([file, title]);
       if (!groups.has(key)) {
         const top = ff.find((t) => t.path.length === 1 && t.path[0] === title);
-        groups.set(key, { file: o.file, title, leaves: [], durationMs: top?.durationMs ?? o.durationMs ?? null });
+        const topCount = outcomes.filter((t) => t.path.length === 1 && t.path[0] === title && norm(t.file) === file).length;
+        groups.set(key, { file: o.file, title, topCount, leaves: [], durationMs: top?.durationMs ?? o.durationMs ?? null });
       }
       const cls = classifyFailure(o, ff, timeoutRecords);
       groups.get(key).leaves.push({ path: o.path, class: cls, failureType: o.failureType, codes: o.codes ?? [], message: o.message });
@@ -76,7 +112,7 @@ export function classify(outcomes, timeoutRecords = []) {
   }
   return [...groups.values()].map((g) => {
     const classes = [...new Set(g.leaves.map((l) => l.class))];
-    return { ...g, classes, eligible: g.title !== "" && g.leaves.every((l) => ELIGIBLE_CLASSES.includes(l.class)) };
+    return { ...g, classes, eligible: Boolean(g.file) && g.title !== "" && g.leaves.every((l) => ELIGIBLE_CLASSES.includes(l.class)) };
   });
 }
 
@@ -93,7 +129,17 @@ export function planRerun(groups, { max = 5, mode = "on" } = {}) {
   return { toRerun: eligible, overloaded: false, eligible: eligible.length };
 }
 
-/** load-flaky only if the rerun's outcomes show that exact top-level {file, path} passed. */
+/**
+ * The rerun shows the group passing only if (a) it ran the same number of top-level tests with that
+ * title as the first run (duplicate titles from a loop are one group) and every one of them passed,
+ * and (b) every originally failing leaf path ran again and passed (a skipped leaf is not a pass).
+ */
 export function rerunPassed(group, rerunOutcomes) {
-  return rerunOutcomes.some((o) => o.status === "pass" && norm(o.file) === norm(group.file) && samePath(o.path, [group.title]));
+  const inFile = rerunOutcomes.filter((o) => norm(o.file) === norm(group.file));
+  const tops = inFile.filter((o) => samePath(o.path, [group.title]));
+  if (tops.length === 0 || tops.length !== (group.topCount ?? 1) || tops.some((o) => o.status !== "pass")) return false;
+  return (group.leaves ?? []).every((l) => {
+    const m = inFile.filter((o) => samePath(o.path, l.path));
+    return m.length > 0 && m.every((o) => o.status === "pass");
+  });
 }

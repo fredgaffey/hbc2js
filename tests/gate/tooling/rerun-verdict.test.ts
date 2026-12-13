@@ -12,6 +12,8 @@ const mod = (await import(pathToFileURL(join(repoRoot(), "tools", "test", "rerun
   classify(o: Outcome[], r?: { file: string; path: string[] }[]): Group[];
   planRerun(g: Group[], o?: { max?: number; mode?: string }): { toRerun: Group[]; overloaded: boolean };
   rerunPassed(g: Group, o: Outcome[]): boolean;
+  readVerdict(text: string): { outcomes: Outcome[]; end: { counts: Record<string, number> } | null; bad: number };
+  verdictProblem(v: { outcomes: Outcome[]; end: { counts: Record<string, number> } | null; bad: number }, exitStatus: number | null): string | null;
   exactTitlePattern(t: string): string;
 };
 
@@ -52,6 +54,7 @@ const real: [string, Outcome[], { file: string; path: string[] }[]][] = [
   ["a message containing 'timeout' with no code", [fail(["t"], "testCodeFailure", { message: "perf budget timeout exceeded: ETIMEDOUT" })], []],
   ["one eligible and one assertion leaf", [fail(["t", "a"], "testTimeoutFailure"), fail(["t", "b"], "testCodeFailure", { errorCode: "ERR_ASSERTION", codes: ["ERR_ASSERTION"] }), fail(["t"], "subtestsFailed")], []],
   ["a timed-out parent that also failed itself (non-leaf counts)", [fail(["t", "a"], "testTimeoutFailure"), fail(["t"], "testCodeFailure", { errorCode: "ERR_ASSERTION", codes: ["ERR_ASSERTION"] })], []],
+  ["a parent's own failure with a record only on a descendant (no reverse-prefix match)", [fail(["t"], "testCodeFailure", { errorCode: "ENOENT", codes: ["ENOENT"] })], [{ file: F, path: ["t", "sub"] }]],
   ["e2e-smoke child timeout (only runner-timeout is eligible there)", [{ ...fail(["t"], "testCodeFailure", { codes: ["ERR_HBC2JS_CHILD_TIMEOUT"] }), file: "/r/tests/gate/ui/e2e-smoke.test.ts" }], []],
 ];
 for (const [name, outcomes, records] of real) {
@@ -92,4 +95,67 @@ test("exactTitlePattern escapes regex metacharacters", () => {
   const p = mod.exactTitlePattern("spec 29 §5.3: a (b) [c] *d* x/y $1");
   assert.ok(new RegExp(p).test("spec 29 §5.3: a (b) [c] *d* x/y $1"));
   assert.ok(!new RegExp(p).test("spec 29 §5.3: a (b) [c] *d* x/y $1 more"));
+});
+
+const pass = (path: string[], file = F): Outcome => ({ file, path, status: "pass" });
+const skip = (path: string[]): Outcome => ({ file: F, path, status: "skip" });
+
+test("rerunPassed: duplicate top-level titles (a loop) need every match to pass and the same match count", () => {
+  // first run: dup #1 timed out, dup #2 passed
+  const g = one([fail(["dup"], "testTimeoutFailure"), pass(["dup"])]);
+  assert.equal(mod.rerunPassed(g, [fail(["dup"], "testTimeoutFailure"), pass(["dup"])]), false); // #1 failed again
+  assert.equal(mod.rerunPassed(g, [pass(["dup"]), fail(["dup"], "testCodeFailure", { errorCode: "ERR_ASSERTION" })]), false);
+  assert.equal(mod.rerunPassed(g, [pass(["dup"])]), false); // one match where the first run had two
+  assert.equal(mod.rerunPassed(g, [pass(["dup"]), pass(["dup"])]), true);
+});
+
+test("rerunPassed: every originally failing leaf must run and pass; a skipped leaf is not a pass", () => {
+  const g = one([fail(["t", "leaf"], "testTimeoutFailure"), fail(["t"], "subtestsFailed")]);
+  assert.equal(mod.rerunPassed(g, [skip(["t", "leaf"]), pass(["t"])]), false);
+  assert.equal(mod.rerunPassed(g, [pass(["t"])]), false); // leaf never ran
+  assert.equal(mod.rerunPassed(g, [pass(["t", "leaf"]), pass(["t"])]), true);
+});
+
+test("classify: a failure with no file is never eligible", () => {
+  const g = mod.classify([{ ...fail(["t"], "testTimeoutFailure"), file: null as unknown as string }]);
+  assert.equal(g[0]!.eligible, false);
+});
+
+test("readVerdict / verdictProblem: the outcomes file is read fail-closed", () => {
+  const row = (o: Outcome) => JSON.stringify(o);
+  const end = (rows: number, fail: number) => JSON.stringify({ end: true, counts: { rows, fail } });
+  const good = [row(fail(["t"], "testTimeoutFailure")), row(pass(["u"])), end(2, 1)].join("\n") + "\n";
+  const v = mod.readVerdict(good);
+  assert.equal(v.outcomes.length, 2);
+  assert.equal(v.bad, 0);
+  assert.equal(mod.verdictProblem(v, 1), null);
+  // a torn line is a problem whatever the exit status
+  const torn = mod.readVerdict(good.replace(row(pass(["u"])), row(pass(["u"])).slice(0, 12)));
+  assert.equal(torn.bad, 1);
+  assert.match(mod.verdictProblem(torn, 0) ?? "", /unparseable/);
+  // non-zero exit: the end line is required and its counts must match the rows read
+  assert.match(mod.verdictProblem(mod.readVerdict(row(fail(["t"], "testTimeoutFailure"))), 1) ?? "", /no end line/);
+  assert.match(mod.verdictProblem(mod.readVerdict([row(fail(["t"], "testTimeoutFailure")), end(3, 2)].join("\n")), 1) ?? "", /count/);
+  // exit 0 without an end line: nothing to launder
+  assert.equal(mod.verdictProblem(mod.readVerdict(row(pass(["u"]))), 0), null);
+});
+
+test("outcome reporter: a failing todo is 'todo-fail' (node exits 0 for it); a final end line carries the counts", async () => {
+  const rep = (await import(pathToFileURL(join(repoRoot(), "tools", "test", "outcome-reporter.mjs")).href)) as { default(src: AsyncIterable<unknown>): AsyncIterable<string> };
+  async function* events() {
+    const file = F;
+    yield { type: "test:start", data: { file, nesting: 0, name: "td" } };
+    yield { type: "test:fail", data: { file, nesting: 0, name: "td", todo: true, details: { duration_ms: 1, error: { failureType: "testCodeFailure", cause: { code: "ERR_ASSERTION", message: "x" } } } } };
+    yield { type: "test:start", data: { file, nesting: 0, name: "bad" } };
+    yield { type: "test:fail", data: { file, nesting: 0, name: "bad", details: { duration_ms: 1, error: { failureType: "testTimeoutFailure" } } } };
+    yield { type: "test:start", data: { file, nesting: 0, name: "ok" } };
+    yield { type: "test:pass", data: { file, nesting: 0, name: "ok", details: { duration_ms: 1 } } };
+  }
+  let text = "";
+  for await (const chunk of rep.default(events())) text += chunk;
+  const v = mod.readVerdict(text);
+  assert.deepEqual(v.outcomes.map((o) => o.status), ["todo-fail", "fail", "pass"]);
+  assert.deepEqual(v.end?.counts, { rows: 3, fail: 1, todoFail: 1, pass: 1, skip: 0 });
+  assert.equal(mod.verdictProblem(v, 1), null);
+  assert.equal(mod.classify(v.outcomes).length, 1);
 });
