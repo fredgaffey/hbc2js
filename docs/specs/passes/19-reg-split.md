@@ -155,8 +155,12 @@ Control flow:
   (`for`: init → test → body → update → test → …; `while`: test first;
   `do-while`: body first). Entry-of-body state = union(state before loop,
   state at end of body/update); iterate until the union-find and the state
-  stop changing (sets grow monotonically over a finite lattice; two or three
-  iterations in practice). This makes a **loop-carried value one web**
+  stop changing (sets grow monotonically over a finite lattice). fixcap-1214:
+  every loop converges on its second pass at any nesting depth (per register
+  a body walk is either `G ∪ x` or `G` in its entry set `x`; proof at
+  `FIXPOINT_CAP` in `match.ts`), so the cap of 24 is unreachable; it is
+  still not trusted — a frame with an unconverged loop gets no split at all
+  (tested in `tests/gate/passes/reg-split-fixpoint.test.ts`). This makes a **loop-carried value one web**
   automatically: the update def flows around the back edge into the test/body
   reads, unioning with the init def. *The loop var is never split across
   iterations.*
