@@ -574,6 +574,39 @@ export function transformFrame(fnBody: readonly Stmt[], stmtIndex: ReadonlyMap<S
 /** Per register, the set of def-occurrence ids (real ids >= 0, or a
  *  register's synthetic `d0` id < 0) that may currently be "the last
  *  write". Absent/empty for a register means "only `d0` reaches here". */
+//
+// Known imprecision (audited 2026-12-14, deliberately kept): "absent" also
+// stands for unreachable, so `unionInto` joining an absent arm with an arm
+// that defines R yields only that def — `if (c) r = 1; use(r)` reaches {1},
+// not {d0, 1}. `d0` is dropped from that use's web. Why no miscompile
+// follows (each idea was also run end to end under the Hermes VM):
+// * every web's name is declared in the frame's LEADING decl (rewrite.ts;
+//   check.ts refuses a split name missing from it), so every name, like d0,
+//   holds `undefined` until its first write — reading the split name on the
+//   d0 path reads the same `undefined`;
+// * nothing re-declares a split name per iteration: Hermes has no block
+//   scoping (a `let` in a loop body is one binding per activation), and
+//   `hoistRegisterInits` only turns a frame-TOP-LEVEL first fresh def into
+//   `let x = v`, never one inside a loop or branch;
+// * loops: every occurrence inside one loop is merged into one web anyway
+//   (the R-loop coarsening below), so a value carried around a back edge
+//   never reaches a differently named read;
+// * generator/async state machines keep their registers inside a nested
+//   `function (__sent, ...)` expression, which this frame walk never enters
+//   (and check.ts refuses a split name referenced from a nested function); a
+//   frame flattened to `while (true) switch (__state)` (the only place d0
+//   reads were observed) has every register occurrence inside that loop;
+//   yield-recovered `function*` frames keep their frame-top bindings across
+//   resumes;
+// * catch parameters, `arguments`/`this` copies and params are not register
+//   names (`_exc0`, `__args`, `a1`); a register copy of one is an ordinary
+//   def; try/catch is coarsened like loops (R-catch below), and `finally`
+//   makes the checker answer "related";
+// * the checker computes R(d0, u) independently (d0 = def at index -1, always
+//   named `reg`), so a split that puts a d0-reachable use in a web other than
+//   web 1 is refused ("coarse-reach-crosses-split"), never emitted.
+// So the drop can only cost a split, never produce a wrong one. Both cases
+// are pinned in tests/gate/passes/reg-split.test.ts ("d0 drop at a join").
 type FlowState = Map<string, Set<number>>;
 
 /** Upper bound on passes of one `loopFixpoint` over a loop body.
