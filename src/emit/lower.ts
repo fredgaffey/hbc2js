@@ -744,9 +744,21 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "PutNewOwnByIdLong":
     case "PutNewOwnByIdShort":
     case "DefineOwnById":
-    case "DefineOwnByIdLong":
-      out.push(assign(prop(RG(insn, 0), f.mod.strings.get(V(insn, insn.operands.length - 1))), RG(insn, 1)));
+    case "DefineOwnByIdLong": {
+      const key = f.mod.strings.get(V(insn, insn.operands.length - 1));
+      // A define, not a [[Set]]: `o.__proto__ = v` would run the
+      // Object.prototype setter (a `__proto__() {}` method or a computed
+      // `["__proto__"]` key), and on a `{__proto__: P, a: v}` literal `o.a = v`
+      // would run P's setter `a` or throw on a getter-only `a` (hunt5-1214,
+      // constructs/1040 and 1041). An all-true defineProperty the
+      // object-literal pass can fold back into a key.
+      if (key === "__proto__" || regMayBeWrittenBy(f, plan, index, V(insn, 0), (ins) => PARENT_LITERAL_OBJECT.has(ins.name))) {
+        out.push(defineProperty(RG(insn, 0), lit(quote(key)), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
+        return;
+      }
+      out.push(assign(prop(RG(insn, 0), key), RG(insn, 1)));
       return;
+    }
     case "PutNewOwnNEById":
     case "PutNewOwnNEByIdLong":
       // Writable, like the VM's non-enumerable new own property (fixture 396).
@@ -904,10 +916,17 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       if (shape === undefined) return fail(`shape index ${V(insn, 2)} out of range`);
       const keys = objectKeys(f.mod, shape.keyBufferOffset, shape.numProps, f.fn.index, insn.offset);
       const literalObj = objectFromBuffers(f.mod, keys, V(insn, 3), f.fn.index, insn.offset);
-      // Object.assign is a [[Set]] per key: an own "__proto__" key would run
-      // the inherited setter. Then print the literal with the parent as a
-      // plain `__proto__:` entry instead (adversarial-1110, constructs/351).
-      if (keys.includes("__proto__") && literalObj.k === "object") {
+      // The literal with the parent as a plain `__proto__:` entry: the keys
+      // are defines, as the VM's are. `Object.assign(Object.create(p), ...)`
+      // was a [[Set]] per key, running the parent's setters (an own
+      // "__proto__" key: adversarial-1110, constructs/351; any key the parent
+      // has a setter or getter-only accessor for: hunt5-1214, constructs/1040)
+      // and throwing on a primitive parent the VM maps to Object.prototype.
+      // A class constructor's field-seeded allocation (parent read as
+      // `<x>.prototype`) keeps the Object.assign spelling ctor-this rewrites
+      // into `this` + fields (spec 26 section 6).
+      const ctorSeed = regWrittenOnlyBy(f, plan, index, V(insn, 1), (ins) => ins.name.startsWith("GetById") && f.mod.strings.get(V(ins, ins.operands.length - 1)) === "prototype");
+      if (literalObj.k === "object" && (!ctorSeed || keys.includes("__proto__"))) {
         return set(V(insn, 0), { k: "object", props: [{ key: "__proto__", computed: false, value: RG(insn, 1) }, ...literalObj.props] });
       }
       return set(V(insn, 0), call(prop(id("Object"), "assign"), [call(prop(id("Object"), "create"), [RG(insn, 1)]), literalObj]));
@@ -1416,6 +1435,15 @@ const NUMERIC_CONST = new Set(["LoadConstZero", "LoadConstUInt8", "LoadConstInt"
 /** A key register statically holding a number or a string other than "__proto__". */
 function isStaticPlainKeyReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => NUMERIC_CONST.has(ins.name) || ((ins.name === "LoadConstString" || ins.name === "LoadConstStringLongIndex") && f.mod.strings.get(V(ins, 1)) !== "__proto__"));
+}
+const PARENT_LITERAL_OBJECT = new Set(["NewObjectWithParent", "NewObjectWithBufferAndParent"]);
+/** Some write of `r` reaching `index` may be by an instruction `pred` accepts. */
+function regMayBeWrittenBy(f: FunctionEmitter, plan: BlockPlan, index: number, r: number, pred: (ins: Instruction) => boolean): boolean {
+  for (let i = index - 1; i >= 0; i--) {
+    const prev = plan.instructions[i]!;
+    if (writtenRegisters(prev).includes(r)) return pred(prev);
+  }
+  return f.fn.instructions.some((ins) => writtenRegisters(ins).includes(r) && pred(ins));
 }
 const FRESH_LITERAL_OBJECT = new Set(["NewObject", "NewObjectWithBuffer", "NewObjectWithBufferLong"]);
 // Hermes emits PutOwnByVal onto an array only for an array literal's spread
