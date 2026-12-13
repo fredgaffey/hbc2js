@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 
 const PRIVATE_HELPERS = 26;
-const LEGACY_IMPORTS = 37;
+const LEGACY_IMPORTS = 36;
 // prelanding-liveness 4: rungs reach liveness only through ../ast.ts (D12a).
 // Any import of ../ast-walk.ts or ../liveness.ts (named, `* as`, re-export,
 // dynamic) bypasses LEGACY_IMPORTS; pinned at 0.
@@ -21,7 +21,9 @@ const DIRECT_IMPORTS = 0;
 // only", an edge-subset answer; each use must sit next to the site's own
 // normal-path proof. Counted over all of src/passes; only goes down unless a
 // migration reviews the new site and raises it with the reason.
-const NEG_THROW_LIVE = 0;
+// 1: object-literal-arg deadAfterUse (LV4), paired with rewrittenLater, D-a's
+// normal-path proof, in the same && chain.
+const NEG_THROW_LIVE = 1;
 
 const LEGACY = [
   "exceptionLiveRegisters", "continuationAfter", "liveOnEntry", "storeLiveAfter", "newlyLiveOnEntry",
