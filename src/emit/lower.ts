@@ -750,9 +750,22 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
     case "PutNewOwnByIdLong":
     case "PutNewOwnByIdShort":
     case "DefineOwnById":
-    case "DefineOwnByIdLong":
-      out.push(assign(prop(RG(insn, 0), f.mod.strings.get(V(insn, insn.operands.length - 1))), RG(insn, 1)));
+    case "DefineOwnByIdLong": {
+      const key = f.mod.strings.get(V(insn, insn.operands.length - 1));
+      // `o.k = v` is a [[Set]]; these are defines. A "__proto__" key would run
+      // the Object.prototype.__proto__ setter (a shorthand or method
+      // `__proto__`), and an object built by NewObjectWithParent (a v84-v96
+      // literal with a `__proto__:` entry) has a parent whose setters a
+      // [[Set]] would run: both print as an all-true Object.defineProperty
+      // (emit-hunt-1214 E2, constructs/1070, adversarial/86). A null parent
+      // (the object-rest exclusion set) has no setters and keeps `o.k = v`.
+      if (key === "__proto__" || hasSetterParent(plan, index, V(insn, 0))) {
+        out.push(defineProperty(RG(insn, 0), lit(quote(key)), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
+        return;
+      }
+      out.push(assign(prop(RG(insn, 0), key), RG(insn, 1)));
       return;
+    }
     case "PutNewOwnNEById":
     case "PutNewOwnNEByIdLong":
       // Writable, like the VM's non-enumerable new own property (fixture 396).
@@ -914,6 +927,17 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
       // the inherited setter. Then print the literal with the parent as a
       // plain `__proto__:` entry instead (adversarial-1110, constructs/351).
       if (keys.includes("__proto__") && literalObj.k === "object") {
+        return setReg(out, V(insn, 0), { k: "object", props: [{ key: "__proto__", computed: false, value: RG(insn, 1) }, ...literalObj.props] });
+      }
+      // A real literal (`{__proto__: p, a: 1}`) keeps its literal form: the
+      // literal defines its keys and ignores a parent that is not an object or
+      // null, where Object.create(p) throws and Object.assign runs p's
+      // setters (emit-hunt-1214 E1, constructs/1070). Only the seeded
+      // allocation of a constructor / inlined `new` (parent read off
+      // `.prototype`) keeps the Object.assign(Object.create(...)) shape the
+      // ctor-this / inline-new / class-recover rungs fold.
+      const seeded = regWrittenOnlyBy(f, plan, index, V(insn, 1), (ins) => ins.name.startsWith("GetById") && f.mod.strings.get(V(ins, ins.operands.length - 1)) === "prototype");
+      if (!seeded && literalObj.k === "object") {
         return setReg(out, V(insn, 0), { k: "object", props: [{ key: "__proto__", computed: false, value: RG(insn, 1) }, ...literalObj.props] });
       }
       return setReg(out, V(insn, 0), call(prop(id("Object"), "assign"), [call(prop(id("Object"), "create"), [RG(insn, 1)]), literalObj]));
@@ -1472,6 +1496,23 @@ const FRESH_LITERAL_ARRAY = new Set(["NewArray", "NewFastArray", "NewArrayWithBu
 /** An object register statically holding a fresh array literal. */
 function isFreshArrayReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_ARRAY.has(ins.name));
+}
+/** Register `r` at `index` holds an in-block `NewObjectWithParent` object
+ *  whose parent is not statically `null` (emit-hunt-1214 E2). */
+function hasSetterParent(plan: BlockPlan, index: number, r: number): boolean {
+  const block = plan.instructions;
+  for (let i = index - 1; i >= 0; i--) {
+    const ins = block[i]!;
+    if (!writtenRegisters(ins).includes(r)) continue;
+    if (ins.name !== "NewObjectWithParent") return false;
+    const parent = V(ins, 1);
+    for (let j = i - 1; j >= 0; j--) {
+      const w = block[j]!;
+      if (writtenRegisters(w).includes(parent)) return w.name !== "LoadConstNull";
+    }
+    return true;
+  }
+  return false;
 }
 /** An object register statically holding a fresh Object.prototype-parented literal object. */
 function isFreshObjectReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {

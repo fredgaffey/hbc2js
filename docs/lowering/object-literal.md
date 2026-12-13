@@ -133,3 +133,19 @@ accessor (or a non-writable data property) named `a`, the first runs the
 setter (or, in strict mode, throws) and defines nothing, while the second
 always creates an own data property. `selfRead` above is exactly that shape
 in the bytecode, and the rung refuses it.
+
+**Literals with a `__proto__:` parent (emit-hunt-1214).** Every literal
+store is a define, so the emitter never prints one as a `[[Set]]` where the
+two can differ. `PutNewOwnById`/`DefineOwnById` print as `o.k = v` only when
+the key is not `"__proto__"` (a shorthand or method `__proto__` is an own
+property) and the object is not an in-block `NewObjectWithParent` with a
+possibly non-null parent (v84-v96 `{__proto__: p, k: v}`, whose `p` may have
+a `k` setter); otherwise they print an all-true `Object.defineProperty`. A
+v98/v99 `NewObjectWithBufferAndParent` prints as the literal
+`{__proto__: p, ...}` itself, which also ignores a primitive `p` where
+`Object.create(p)` throws; only the constructor / inlined-`new` seeded
+allocation (parent read off `.prototype`) keeps the
+`Object.assign(Object.create(p), {...})` shape `ctor-this` and `inline-new`
+fold. Regressions `constructs/1070-proto-literal-define`,
+`adversarial/86-proto-shorthand-own-key`,
+`tests/gate/decompile/emit-hunt-1214.test.ts`.
