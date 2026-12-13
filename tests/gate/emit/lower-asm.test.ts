@@ -59,6 +59,12 @@ test("lowerAsm: an unknown mnemonic or a wrong operand count throws before lower
   assert.throws(() => lowerAsm({ asm: ["CreateThisForNew r2, r1, r0, 0"] }), /takes 3 operands in hbc99-mar2026, got 4/);
 });
 
+test("lowerAsm (critique 3.1): a terminator is rejected with the decoder's own kind, not lowered", () => {
+  assert.throws(() => lowerAsm({ asm: ["Jmp 3"] }), /lowerAsm: Jmp 3: Jmp is a jump instruction; terminators are not lowered here/);
+  assert.throws(() => lowerAsm({ asm: ["Ret r0"] }), /Ret is a return instruction/);
+  assert.throws(() => lowerAsm({ asm: ["Catch r0"] }), /Catch is a catch instruction/);
+});
+
 test("lowerAsm: an env read with no resolveEnv answer names the missing member", () => {
   assert.throws(() => lowerAsm({ asm: ["LoadFromEnvironment r0, r1, 0"] }), /lowerAsm: resolveEnv not faked \(pass ctx\.resolveEnv\)/);
 });

@@ -79,12 +79,13 @@ const UNREACHABLE_NAMES = new Set(["Unreachable"]);
 const UINT_SWITCH_NAMES = new Set(["SwitchImm", "UIntSwitchImm"]);
 const STRING_SWITCH_NAMES = new Set(["StringSwitchImm"]);
 
-interface Classification {
+export interface Classification {
   readonly kind: InstrKind;
   readonly switchKind: "uint" | "string" | undefined;
 }
 
-function classify(def: OpcodeDef): Classification {
+/** The control-flow kind of an opcode (shared with tests/support/lower-asm.ts). */
+export function classify(def: OpcodeDef): Classification {
   if (UINT_SWITCH_NAMES.has(def.name)) return { kind: "switch", switchKind: "uint" };
   if (STRING_SWITCH_NAMES.has(def.name)) return { kind: "switch", switchKind: "string" };
   if (UNREACHABLE_NAMES.has(def.name)) return { kind: "unreachable", switchKind: undefined };
@@ -97,7 +98,7 @@ function classify(def: OpcodeDef): Classification {
   return { kind: "normal", switchKind: undefined };
 }
 
-function fallsThroughFor(kind: InstrKind): boolean {
+export function fallsThroughFor(kind: InstrKind): boolean {
   switch (kind) {
     case "jump":
     case "return":

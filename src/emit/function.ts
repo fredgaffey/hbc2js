@@ -12,7 +12,7 @@ import type { Expr, Param, Stmt } from "./ast.ts";
 import { assign, bin, call, id, lit, num, p, un, UNDEF } from "./ast.ts";
 import { conditionFor, isConditionalJump } from "./conds.ts";
 import { resolveBuiltin } from "./builtins.ts";
-import { lowerInstruction, planBlock, prop } from "./lower.ts";
+import { argumentsReifiedIn, lowerInstruction, planBlock, prop } from "./lower.ts";
 import type { LoweringContext } from "./lower.ts";
 import { originOfInsn, stampFrom, withOrigin, type Origin } from "./origin.ts";
 import { EXC_VALUE, envSlot, envViewHandle, excName, fnName, GEN_DONE, GEN_STATE, labelName, PC_VAR, quote, reg, SCRATCH, stateVar } from "./names.ts";
@@ -237,7 +237,7 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
 
   const thisExpr: Expr = isOpcodeGeneratorBody ? id("__this") : { k: "this" };
   const argsExpr: Expr = isOpcodeGeneratorBody ? id("__args") : { k: "argumentsObject" };
-  const argumentsReified = fn.instructions.some((i) => i.name.startsWith("ReifyArguments"));
+  const argumentsReified = argumentsReifiedIn(fn.instructions);
 
   const tryPlan = planTries(structured);
 

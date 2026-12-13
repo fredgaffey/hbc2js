@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { importsOf } from "../../support/imports.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { REGISTRY } from "../../../src/passes/registry.ts";
 // Passes intentionally unregistered (code kept) — see docs/BUGS.md.
@@ -22,14 +23,6 @@ const passesDir = join(repoRoot(), "src", "passes");
 /** The framework surface a pass module is allowed to reach for. F8 adds
  *  `../ast.ts` (the stage-B counterpart to `../tree.ts`). */
 const ALLOWED = new Set(["../types.ts", "../tree.ts", "../ast.ts", "../driver.ts", "../../structure/ir.ts", "../../structure/verify.ts"]);
-
-function importsOf(source: string): string[] {
-  const out: string[] = [];
-  for (const m of source.matchAll(/(?:^|\n)\s*(?:import|export)[^;\n"']*from\s*["']([^"']+)["']/g)) out.push(m[1]!);
-  for (const m of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']/g)) out.push(m[1]!);
-  for (const m of source.matchAll(/(?:^|\n)\s*import\s*["']([^"']+)["']/g)) out.push(m[1]!);
-  return out;
-}
 
 /**
  * A relative specifier is a genuine sibling only if it *resolves* inside

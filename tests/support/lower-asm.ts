@@ -13,27 +13,25 @@
 // `tests/gate/emit/lower-asm.test.ts` holds the sentinel that keeps this fake
 // equal to production lowering on real fixture blocks.
 import type { Diagnostic } from "../../src/errors.ts";
-import type { Instruction, Operand } from "../../src/disasm/decode.ts";
+import { classify, fallsThroughFor, type Instruction, type Operand } from "../../src/disasm/decode.ts";
 import type { BasicBlock } from "../../src/cfg/types.ts";
 import type { Stmt } from "../../src/emit/ast.ts";
 import { lit } from "../../src/emit/ast.ts";
-import { lowerInstruction, planBlock, type LoweringContext, type LoweringTables } from "../../src/emit/lower.ts";
+import { argumentsReifiedIn, lowerInstruction, planBlock, type LoweringContext, type LoweringTables } from "../../src/emit/lower.ts";
 import { printProgram } from "../../src/emit/print.ts";
-import { argSlotBase } from "../../src/emit/semantics.ts";
+import { argSlotBase, outgoingCallSlots } from "../../src/emit/semantics.ts";
+import { preferredOpcodeTable } from "../../src/parse/layout.ts";
 import { getBuiltinTable, getOpcodeTable, getTypeOfIsTable } from "../../src/tables/registry.ts";
 import { operandRolesForTable } from "../../src/tables/roles.ts";
 import type { OpcodeTableId } from "../../src/tables/types.ts";
 
 export type AsmVersion = 84 | 94 | 96 | 98 | 99;
 
-/** The opcode table a bare version number means (the newest pin per version). */
-export const TABLE_FOR_VERSION: Readonly<Record<AsmVersion, OpcodeTableId>> = {
-  84: "hbc84",
-  94: "hbc94",
-  96: "hbc96",
-  98: "hbc98-late",
-  99: "hbc99-mar2026",
-};
+/** The opcode table a bare version number means: the parser's preferred
+ *  candidate for that version (src/parse/layout.ts). */
+export function tableForVersion(version: AsmVersion): OpcodeTableId {
+  return preferredOpcodeTable(version) ?? fail(`version ${version}`, "no opcode table");
+}
 
 export interface LowerAsmCase {
   /** Disassembly lines: `"PutOwnByVal r0, r1, r2, 1"`. `rN` is a register,
@@ -41,7 +39,7 @@ export interface LowerAsmCase {
    *  number. Operand roles come from the version's opcode table. */
   readonly asm: readonly string[];
   readonly version?: AsmVersion; // default 99
-  /** Force a specific opcode-table pin (default `TABLE_FOR_VERSION[version]`). */
+  /** Force a specific opcode-table pin (default `tableForVersion(version)`). */
   readonly table?: OpcodeTableId;
   /** Initial string table; `s:"…"` operands are appended to it. */
   readonly strings?: readonly string[];
@@ -111,8 +109,10 @@ export function assemble(asm: readonly string[], table: OpcodeTableId, strings: 
     });
     const length = 1 + def.operands.reduce((n, ty) => n + t.operandTypes[ty].bytes, 0);
     const name = def.name;
-    const kind = /^Ret/.test(name) ? "return" : /^Throw/.test(name) ? "throw" : "normal";
-    const insn: Instruction = { offset, length, opcode: def.n, name, operands, kind, targets: [], fallsThrough: kind === "normal" };
+    const { kind } = classify(def);
+    // Terminators are function.ts's business (structuring), never lowered.
+    if (kind !== "normal") fail(line, `${name} is a ${kind} instruction; terminators are not lowered here`);
+    const insn: Instruction = { offset, length, opcode: def.n, name, operands, kind, targets: [], fallsThrough: fallsThroughFor(kind) };
     offset += length;
     return insn;
   });
@@ -188,7 +188,7 @@ export function lowerInstructions(input: LowerInstructionsInput): LowerAsmResult
     thisExpr,
     argsExpr,
     newTargetExpr: lit("new.target"),
-    argumentsReified: all.some((i) => i.name.startsWith("ReifyArguments")),
+    argumentsReified: argumentsReifiedIn(all),
     paramSlotStores: new Set(),
     paramExpr: (i) => (i === 0 ? thisExpr : { k: "ident", name: `a${i}` }),
     useHelper: (name) => { helpers.push(name); },
@@ -227,11 +227,11 @@ export function lowerInstructions(input: LowerInstructionsInput): LowerAsmResult
 
 export function lowerAsm(c: LowerAsmCase): LowerAsmResult {
   const version = c.version ?? 99;
-  const table = c.table ?? TABLE_FOR_VERSION[version];
+  const table = c.table ?? tableForVersion(version);
   const strings = [...(c.strings ?? [])];
   const insns = assemble(c.asm, table, strings);
   let maxReg = -1;
   for (const i of insns) for (const o of i.operands) if (o.role === "reg") maxReg = Math.max(maxReg, o.value);
-  const frameSize = c.frameSize ?? maxReg + 1 + (version >= 97 ? 8 : 7);
+  const frameSize = c.frameSize ?? maxReg + 1 + outgoingCallSlots(version);
   return lowerInstructions({ block: insns, table, version, strict: c.strict ?? false, frameSize, mod: fakeTables(strings), ...(c.ctx === undefined ? {} : { ctx: c.ctx }) });
 }

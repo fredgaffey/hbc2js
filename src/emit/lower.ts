@@ -1482,6 +1482,13 @@ export function lowerInstruction(f: LoweringContext, insn: Instruction, index: n
 }
 
 /** `Object.prototype.hasOwnProperty.call(o, k)` — never `o.hasOwnProperty(k)`. */
+/** The `argumentsReified` rule (`LoweringContext.argumentsReified`): the
+ *  function materialises its `arguments` object somewhere. One definition for
+ *  production (function.ts) and the lowerAsm fake. */
+export function argumentsReifiedIn(instructions: readonly Instruction[]): boolean {
+  return instructions.some((i) => i.name.startsWith("ReifyArguments"));
+}
+
 /**
  * True when register `r`, read by the instruction at `index` of the block
  * `plan` describes, statically holds a literal `undefined`: either the nearest
