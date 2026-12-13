@@ -166,78 +166,28 @@ test("expr-rebuild on a module-root-shaped list of 5,000 fold candidates finishe
 // The pipeline ratio on the committed bundle.
 // ---------------------------------------------------------------------------
 
-// Tier-gated AND locked (docs/PERF-TESTS.md "in-run vs ambient contention"):
-// this ratio was believed unconditional (common-mode contention on `on`/
-// `off`, two measurements of the same process moments apart, mostly
-// cancelling) until a coordinator-reported run refuted that at only 1-min
-// load 9.2 running three perf files together (passed 5/5 alone at load
-// 10.55 -- the load number barely moved, the sibling contention did).
-// `withPerfLock` (below) removes contention from this repo's OWN perf-heavy
-// sibling files sharing the box's cores at the same moment, and measurably
-// helps -- but reproducing the same three-file run 5x in a row with the
-// lock in place still failed twice, ratio landing at 12.0-12.8x (budget
-// 12x) at 1-min load 11-14, `off` inflated ~40-60% and `on` ~10-40% versus
-// an uncontended baseline. That is NOT preemption (a per-process CPU-time/
-// wall-clock signal was tried and rejected -- see `withPerfLock`'s doc
-// comment) and it is NOT solely this repo's sibling files either, since the
-// same asymmetric inflation still occurs from ANY concurrently-heavy
-// process on the box (this Mac's ambient load 11-14 that night came from
-// unrelated agent sessions, not from a `node --test` sibling): running two
-// memory/cache-heavy processes on the same physical machine slows both down
-// via shared L3/memory-bandwidth contention with no preemption at all, and
-// because `off` (~600ms) and `on` (~9s) are such different durations, a
-// contention burst is far more likely to land inside the long `on` window
-// than the short `off` window, biasing the ratio up with no code regression.
-// Making the ratio itself reliable under that would need instrumenting the
-// pass pipeline's own operation counts (out of scope -- see the report);
-// the honest fix left is the coordinator's least-preferred option, chosen
-// because the alternative is exactly the "cries wolf" failure mode this
-// file exists to avoid. Gated on the same "1-min load > 8" threshold as
-// `tests/gate/parallel/analysis-timing.test.ts` (reused, not invented) --
-// `withPerfLock` still matters because the 1-min load average is a lagging
-// 60s window that can read low while this repo's own sibling files (a
-// narrower, more frequent case than general ambient load) are mid-burst.
-test("P-1: on rn-template, decompiling with every pass on costs at most 12x passes-off (was >250x)", { skip: tooBusyForTiming() }, (t) => {
+// Tier-gated and locked (docs/PERF-TESTS.md "in-run vs ambient contention"):
+// the absolute CPU budget stays timed; the 12x ratio was replaced by the counted
+// gate (pipeline-work.test.ts) and is now only printed. History of the ratio
+// flakes is in PERF-TESTS.md.
+test("P-1: passes-on rn-template decompile finishes within an absolute CPU budget (ratio printed, counted gate in pipeline-work.test.ts)", { skip: tooBusyForTiming() }, (t) => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
   const time = (passesOn: boolean): number =>
     cpuMs(() => {
       const r = decompile(bytes, { passes: passesOn ? {} : { none: true }, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
       assert.equal(r.module.functions.length, 4199);
     });
-  // off, on, off: the second `off` has the JIT as warm as `on` had it, so
-  // taking the faster `off` never flatters the ratio. Locked (see above)
-  // so this decompile's own timed window is never diluted by a sibling
-  // perf-test file's simultaneous heavy work.
-  const { off1, on, off2 } = withPerfLock(() => {
+  // off, on, off, on under the lock; min-of-2 on each arm. The ratio is only
+  // printed: the superlinear-term claim it used to carry is the counted gate
+  // (pipeline-work.test.ts), which is load-immune and names the counter.
+  const { off, on } = withPerfLock(() => {
     const off1 = time(false);
-    const on = time(true);
+    const on1 = time(true);
     const off2 = time(false);
-    return { off1, on, off2 };
+    const on2 = time(true);
+    return { off: Math.min(off1, off2), on: Math.min(on1, on2) };
   }, t);
-  const off = Math.min(off1, off2);
-  const ratio = on / off;
-  // Measured 2026-08-31 (M2 Mac, alone): off ≈ 560 ms, on ≈ 3.1 s, ratio ≈ 5.5.
-  // Before the fix `on` did not finish inside 180 s (>250x). 12x leaves room
-  // for noise on a shared runner without letting a quadratic term back in.
-  //
-  // CI red-run 2026-09-04 (GitHub Actions macos-latest, node 22.18): ratio
-  // 12.3, off by a hair. Root cause is scheduling noise on a shared vCPU
-  // runner inflating the single `on` sample (only `off` gets a worst-of-two)
-  // — not a real regression (250x is 20x further out than even this widened
-  // bound). HBC2JS_TIME_SCALE (set by ci.yml for exactly this kind of
-  // runner slop) scales the bound too, not just the absolute budget below;
-  // sqrt keeps the widening sub-linear so a real quadratic-term
-  // regression still trips this on CI.
-  const ratioBound = 12 * Math.sqrt(timeScale());
-  assert.ok(
-    ratio <= ratioBound,
-    `passes-on/passes-off CPU ratio ${ratio.toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms) exceeds ${ratioBound.toFixed(1)}x (${loadTag()})`,
-  );
-  // The absolute budget is a different claim ("this decompile finishes in a
-  // sane amount of CPU, not just a sane multiple of an equally-slow
-  // baseline"), but it fails the exact same way under contention, so it is
-  // gated by the same `{ skip: tooBusyForTiming }` above rather than a
-  // second, separate check.
+  t.diagnostic(`passes-on/passes-off CPU ratio ${(on / off).toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms, ${loadTag()}); informational`);
   const absolute = 30_000 * timeScale();
   assert.ok(on < absolute, `passes-on decompile took ${on.toFixed(0)} CPU ms (budget ${absolute} ms, ${loadTag()})`);
 });
