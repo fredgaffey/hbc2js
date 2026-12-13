@@ -1,0 +1,128 @@
+; hbc2js disassembly of 1290-copy-data-properties-defines-not-sets/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=2 strings=24 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=dbg  @0x000001e8 size=547
+  0000  DeclareGlobalVar     s12 "src"
+  0005  DeclareGlobalVar     s15 "y"
+  000a  DeclareGlobalVar     s7 "r"
+  000f  DeclareGlobalVar     s18 "o"
+  0014  DeclareGlobalVar     s4 "a"
+  0019  DeclareGlobalVar     s8 "r2"
+  001e  DeclareGlobalVar     s19 "o2"
+  0023  GetGlobalObject      r0
+  0025  TryGetById           r3, r0, #c1, s9 "JSON"
+  002b  GetByIdShort         r2, r3, #c2, s5 "parse"
+  0030  LoadConstString      r1, s2 "{\"__proto__\":{\"x\":1},\"y\":2…"
+  0034  Call2                r1, r2, r3, r1
+  0039  PutById              r0, r1, #c1, s12 "src"
+  003f  GetByIdShort         r5, r0, #c3, s12 "src"
+  0044  GetByIdShort         r1, r5, #c4, s15 "y"
+  0049  PutById              r0, r1, #c2, s15 "y"
+  004f  LoadConstNull        r2
+  0051  NewObjectWithParent  r4, r2
+  0054  LoadConstZero        r1
+  0056  PutNewOwnByIdShort   r4, r1, s15 "y"
+  005a  NewObject            r11
+  005c  Mov                  r10, r5
+  005f  Mov                  r9, r4
+  0062  CallBuiltin          r3, b44 "copyDataProperties", 4
+  0066  PutById              r0, r3, #c3, s7 "r"
+  006c  TryGetById           r7, r0, #c5, s20 "print"
+  0072  TryGetById           r5, r0, #c6, s10 "Object"
+  0078  GetByIdShort         r4, r5, #c7, s11 "keys"
+  007d  GetByIdShort         r3, r0, #c8, s7 "r"
+  0082  Call2                r4, r4, r5, r3
+  0087  GetByIdShort         r3, r4, #c9, s17 "join"
+  008c  Call1                r6, r3, r4
+  0090  TryGetById           r5, r0, #c6, s10 "Object"
+  0096  GetByIdShort         r4, r5, #c10, s16 "getPrototypeOf"
+  009b  GetByIdShort         r3, r0, #c8, s7 "r"
+  00a0  Call2                r8, r4, r5, r3
+  00a5  TryGetById           r3, r0, #c6, s10 "Object"
+  00ab  GetByIdShort         r4, r3, #c11, s21 "prototype"
+  00b0  GetByIdShort         r3, r0, #c8, s7 "r"
+  00b5  GetByIdShort         r5, r3, #c12, s23 "x"
+  00ba  LoadConstUndefined   r3
+  00bc  StrictEq             r4, r8, r4
+  00c0  Call4                r4, r7, r3, r6, r4, r5
+  00c7  NewObject            r4
+  00c9  GetByIdShort         r10, r0, #c3, s12 "src"
+  00ce  Mov                  r11, r4
+  00d1  CallBuiltin          r5, b44 "copyDataProperties", 3
+  00d5  PutById              r0, r4, #c4, s18 "o"
+  00db  TryGetById           r7, r0, #c5, s20 "print"
+  00e1  TryGetById           r6, r0, #c6, s10 "Object"
+  00e7  GetByIdShort         r5, r6, #c7, s11 "keys"
+  00ec  GetByIdShort         r4, r0, #c13, s18 "o"
+  00f1  Call2                r5, r5, r6, r4
+  00f6  GetByIdShort         r4, r5, #c9, s17 "join"
+  00fb  Call1                r6, r4, r5
+  00ff  TryGetById           r8, r0, #c6, s10 "Object"
+  0105  GetByIdShort         r5, r8, #c10, s16 "getPrototypeOf"
+  010a  GetByIdShort         r4, r0, #c13, s18 "o"
+  010f  Call2                r8, r5, r8, r4
+  0114  TryGetById           r4, r0, #c6, s10 "Object"
+  011a  GetByIdShort         r4, r4, #c11, s21 "prototype"
+  011f  GetByIdShort         r5, r0, #c13, s18 "o"
+  0124  GetByIdShort         r5, r5, #c12, s23 "x"
+  0129  StrictEq             r4, r8, r4
+  012d  Call4                r4, r7, r3, r6, r4, r5
+  0134  TryGetById           r8, r0, #c6, s10 "Object"
+  013a  GetByIdShort         r7, r8, #c14, s14 "defineProperty"
+  013f  TryGetById           r4, r0, #c6, s10 "Object"
+  0145  GetByIdShort         r6, r4, #c11, s21 "prototype"
+  014a  NewObject            r5
+  014c  CreateEnvironment    r4
+  014e  CreateClosure        r4, r4, f1 "set"
+  0153  PutNewOwnByIdShort   r5, r4, s6 "set"
+  0157  LoadConstTrue        r4
+  0159  PutNewOwnByIdShort   r5, r4, s13 "configurable"
+  015d  LoadConstString      r4, s22 "q"
+  0161  Call4                r4, r7, r8, r6, r4, r5
+  0168  NewObjectWithBuffer  r4, 2, 2, lit@0x0000, lit@0x0000
+  0172  GetByIdShort         r5, r4, #c15, s4 "a"
+  0177  PutById              r0, r5, #c5, s4 "a"
+  017d  NewObjectWithParent  r2, r2
+  0180  PutNewOwnByIdShort   r2, r1, s4 "a"
+  0184  NewObject            r11
+  0186  Mov                  r10, r4
+  0189  Mov                  r9, r2
+  018c  CallBuiltin          r1, b44 "copyDataProperties", 4
+  0190  PutById              r0, r1, #c6, s8 "r2"
+  0196  TryGetById           r4, r0, #c5, s20 "print"
+  019c  TryGetById           r5, r0, #c6, s10 "Object"
+  01a2  GetByIdShort         r2, r5, #c7, s11 "keys"
+  01a7  GetByIdShort         r1, r0, #c16, s8 "r2"
+  01ac  Call2                r2, r2, r5, r1
+  01b1  GetByIdShort         r1, r2, #c9, s17 "join"
+  01b6  Call1                r2, r1, r2
+  01ba  GetByIdShort         r1, r0, #c16, s8 "r2"
+  01bf  GetByIdShort         r1, r1, #c17, s22 "q"
+  01c4  Call3                r1, r4, r3, r2, r1
+  01ca  NewObject            r1
+  01cc  TryGetById           r5, r0, #c1, s9 "JSON"
+  01d2  GetByIdShort         r4, r5, #c2, s5 "parse"
+  01d7  LoadConstString      r2, s3 "{\"q\":3}"
+  01db  Call2                r10, r4, r5, r2
+  01e0  Mov                  r11, r1
+  01e3  CallBuiltin          r2, b44 "copyDataProperties", 3
+  01e7  PutById              r0, r1, #c7, s19 "o2"
+  01ed  TryGetById           r2, r0, #c5, s20 "print"
+  01f3  TryGetById           r5, r0, #c6, s10 "Object"
+  01f9  GetByIdShort         r4, r5, #c7, s11 "keys"
+  01fe  GetByIdShort         r1, r0, #c18, s19 "o2"
+  0203  Call2                r4, r4, r5, r1
+  0208  GetByIdShort         r1, r4, #c9, s17 "join"
+  020d  Call1                r1, r1, r4
+  0211  GetByIdShort         r0, r0, #c18, s19 "o2"
+  0216  GetByIdShort         r0, r0, #c17, s22 "q"
+  021b  Call3                r0, r2, r3, r1, r0
+  0221  Ret                  r0
+
+function #1 "set"  params=2 frame=13 env=0 flags=dbg  @0x0000040b size=25
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r3, r0, #c1, s20 "print"
+  0008  LoadConstUndefined   r0
+  000a  LoadConstString      r2, s1 "setter"
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0

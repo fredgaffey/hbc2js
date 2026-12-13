@@ -1,0 +1,6 @@
+A ReferenceError rhs undefined
+declared 2
+later 3
+loop 0 ReferenceError
+loop 1 1
+sloppy 4 true

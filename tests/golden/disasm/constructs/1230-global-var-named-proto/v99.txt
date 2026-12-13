@@ -1,0 +1,59 @@
+; hbc2js disassembly of 1230-global-var-named-proto/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=1 strings=13 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=dbg,overflowed  @0x00000154 size=260
+  0000  DeclareGlobalVar     s4 "__proto__"
+  0005  DeclareGlobalVar     s10 "o"
+  000a  GetGlobalObject      r3
+  000c  NewObjectWithBuffer  r4, sh0(numProps=1), lit@0x0000
+  0012  PutByIdLoose         r3, r4, #c0, s4 "__proto__"
+  0018  TryGetById           r6, r3, #c0, s11 "print"
+  001e  TryGetById           r4, r3, #c1, s1 "Object"
+  0024  GetByIdShort         r4, r4, #c2, s12 "prototype"
+  0029  GetByIdShort         r8, r4, #c3, s7 "hasOwnProperty"
+  002e  GetByIdShort         r5, r8, #c4, s6 "call"
+  0033  TryGetById           r7, r3, #c5, s3 "globalThis"
+  0039  JmpBuiltinIs         L1, 57, r5
+  003d  LoadConstString      r4, s4 "__proto__"
+  0041  Call3                r5, r5, r8, r7, r4
+  0047  Jmp                  L2
+L1:
+  0049  LoadConstString      r4, s4 "__proto__"
+  004d  Call2                r5, r8, r7, r4
+L2:
+  0052  GetByIdShort         r4, r3, #c6, s4 "__proto__"
+  0057  GetByIdShort         r4, r4, #c7, s2 "tag"
+  005c  LoadConstUndefined   r1
+  005e  Call3                r4, r6, r1, r5, r4
+  0064  TryGetById           r5, r3, #c0, s11 "print"
+  006a  TryGetById           r4, r3, #c5, s3 "globalThis"
+  0070  GetByIdShort         r4, r4, #c7, s2 "tag"
+  0075  TypeOf               r4, r4
+  0078  Call2                r4, r5, r1, r4
+  007d  NewObject            r4
+  007f  PutByIdLoose         r3, r4, #c1, s10 "o"
+  0085  GetByIdShort         r5, r3, #c8, s10 "o"
+  008a  GetByIdShort         r4, r3, #c6, s4 "__proto__"
+  008f  PutByIdLoose         r5, r4, #c2, s5 "p"
+  0095  TryGetById           r5, r3, #c0, s11 "print"
+  009b  TryGetById           r7, r3, #c1, s1 "Object"
+  00a1  GetByIdShort         r6, r7, #c9, s9 "keys"
+  00a6  TryGetById           r4, r3, #c5, s3 "globalThis"
+  00ac  Call2                r7, r6, r7, r4
+  00b1  GetByIdShort         r6, r7, #c10, s8 "indexOf"
+  00b6  LoadConstString      r4, s4 "__proto__"
+  00ba  Call2                r4, r6, r7, r4
+  00bf  LoadConstZero        r0
+  00c1  GreaterEq            r2, r4, r0
+  00c5  GetByIdShort         r4, r3, #c8, s10 "o"
+  00ca  GetByIdShort         r4, r4, #c11, s5 "p"
+  00cf  GetByIdShort         r4, r4, #c7, s2 "tag"
+  00d4  Call3                r4, r5, r1, r2, r4
+  00da  LoadConstUInt8       r0, 5
+  00dd  PutByIdLoose         r3, r0, #c0, s4 "__proto__"
+  00e3  TryGetById           r5, r3, #c0, s11 "print"
+  00e9  GetByIdShort         r4, r3, #c6, s4 "__proto__"
+  00ee  TryGetById           r3, r3, #c5, s3 "globalThis"
+  00f4  GetByIdShort         r3, r3, #c7, s2 "tag"
+  00f9  TypeOf               r3, r3
+  00fc  Call3                r3, r5, r1, r4, r3
+  0102  Ret                  r3

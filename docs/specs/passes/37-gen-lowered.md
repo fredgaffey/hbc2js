@@ -146,6 +146,7 @@ Algorithm (one pure analysis, then one replacement of the stub):
 5. **`yield*`.** Match S10 as one unit (all three forwarding paths and both
    TypeError messages) and emit `<r> = yield* <iterable>`; a partial match
    refuses the whole generator (R-GL5), never half-recovers it.
+   Known divergence until this lands: the v98+ floor form reads the delegate result's `done` twice (fixture `tests/fixtures/pending/1181-yieldstar-done-read-twice`, docs/BUGS.md Open); the fixture moves to `constructs/` with this step.
 6. **Delete the protocol.** S2, S3, S7's `status = 3`, every S5 throw/return
    branch, the S8 catch-all, the `__pc`/`__exc` scaffolding and the shell's
    `yield* __hbc_makeGeneratorLowered`. The native generator provides each of

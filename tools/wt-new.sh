@@ -14,15 +14,6 @@ dest="$root/$name"
 [ -e "$dest" ] && { echo "exists: $dest" >&2; exit 1; }
 mkdir -p "$root"
 git -C "$main" worktree add -b "$name" "$dest" "$base"
-# Not linked: dist/ (build output, must be per-worktree), local/ (irreplaceable scratch),
-# test-results (per-run), .DS_Store.
-skip='^(dist/|local/|ui/test-results/|.*\.DS_Store$)'
-n=0
-while IFS= read -r p; do
-  p="${p%/}"
-  [ -e "$main/$p" ] || continue
-  mkdir -p "$dest/$(dirname "$p")"
-  [ -e "$dest/$p" ] || [ -L "$dest/$p" ] || { ln -s "$main/$p" "$dest/$p"; n=$((n+1)); }
-done < <(git -C "$main" status --ignored --short | sed -n 's/^!! //p' | grep -Ev "$skip" || true)
-echo "worktree $dest on branch $name (base $base), $n ignored inputs linked from $main"
+"$self/wt-link.sh" "$dest"
+echo "worktree $dest on branch $name (base $base)"
 (cd "$dest" && "$self/wt-check.sh") || true

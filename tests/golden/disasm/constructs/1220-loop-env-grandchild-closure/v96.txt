@@ -1,0 +1,98 @@
+; hbc2js disassembly of 1220-loop-env-grandchild-closure/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=8 strings=9 globalCodeIndex=0
+function #0 "global"  params=1 frame=11 env=0 flags=dbg  @0x00000168 size=44
+  0000  DeclareGlobalVar     s4 "grandchild"
+  0005  CreateEnvironment    r0
+  0007  CreateClosure        r1, r0, f1 "grandchild"
+  000c  GetGlobalObject      r0
+  000e  PutById              r0, r1, #c1, s4 "grandchild"
+  0014  TryGetById           r2, r0, #c1, s7 "print"
+  001a  GetByIdShort         r0, r0, #c2, s4 "grandchild"
+  001f  LoadConstUndefined   r1
+  0021  Call1                r0, r0, r1
+  0025  Call2                r0, r2, r1, r0
+  002a  Ret                  r0
+
+function #1 "grandchild"  params=1 frame=16 env=2 flags=dbg  @0x00000194 size=80
+  0000  CreateEnvironment    r0
+  0002  LoadConstString      r6, s2 "T"
+  0006  StoreToEnvironment   r0, 0, r6
+  000a  NewArray             r2, 0
+  000e  StoreToEnvironment   r0, 1, r2
+  0012  LoadConstUndefined   r4
+  0014  LoadConstString      r3, s1 "!"
+  0018  LoadConstUInt8       r1, 2
+  001b  LoadConstZero        r5
+L1:
+  001d  CreateClosure        r7, r0, f2 ""
+  0022  Call2                r7, r7, r4, r5
+  0027  Add                  r6, r6, r3
+  002b  StoreToEnvironment   r0, 0, r6
+  002f  Inc                  r5, r5
+  0032  JLess                L1, r5, r1
+  0036  GetByIdShort         r1, r2, #c1, s6 "map"
+  003b  CreateClosure        r0, r0, f7 ""
+  0040  Call2                r1, r1, r2, r0
+  0045  GetByIdShort         r0, r1, #c2, s5 "join"
+  004a  Call1                r0, r0, r1
+  004e  Ret                  r0
+
+function #2 ""  params=2 frame=11 env=1 flags=dbg  @0x000001e4 size=30
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r2, 1
+  0005  StoreToEnvironment   r0, 0, r2
+  0009  LoadConstUInt8       r1, 10
+  000c  Mul                  r2, r2, r1
+  0010  CreateClosure        r1, r0, f3 ""
+  0015  LoadConstUndefined   r0
+  0017  Call2                r1, r1, r0, r2
+  001c  Ret                  r0
+
+function #3 ""  params=2 frame=11 env=1 flags=dbg  @0x00000202 size=30
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r2, 1
+  0005  StoreToEnvironment   r0, 0, r2
+  0009  LoadConstUInt8       r1, 1
+  000c  Add                  r2, r2, r1
+  0010  CreateClosure        r1, r0, f4 ""
+  0015  LoadConstUndefined   r0
+  0017  Call2                r1, r1, r0, r2
+  001c  Ret                  r0
+
+function #4 ""  params=2 frame=11 env=1 flags=dbg  @0x00000220 size=35
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r1, 1
+  0005  StoreToEnvironment   r0, 0, r1
+  0009  GetEnvironment       r1, 2
+  000c  LoadFromEnvironment  r2, r1, 1
+  0010  GetByIdShort         r1, r2, #c1, s8 "push"
+  0015  CreateClosure        r0, r0, f5 ""
+  001a  Call2                r0, r1, r2, r0
+  001f  LoadConstUndefined   r0
+  0021  Ret                  r0
+
+function #5 ""  params=1 frame=1 env=0 flags=none  @0x00000243 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r0, r0, f6 ""
+  0007  Ret                  r0
+
+function #6 ""  params=1 frame=2 env=0 flags=dbg  @0x0000024c size=42
+  0000  GetEnvironment       r0, 4
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  GetEnvironment       r0, 3
+  000a  LoadFromEnvironment  r0, r0, 0
+  000e  Add                  r1, r1, r0
+  0012  GetEnvironment       r0, 2
+  0015  LoadFromEnvironment  r0, r0, 0
+  0019  Add                  r1, r1, r0
+  001d  GetEnvironment       r0, 1
+  0020  LoadFromEnvironment  r0, r0, 0
+  0024  Add                  r0, r1, r0
+  0028  Ret                  r0
+
+function #7 ""  params=2 frame=9 env=0 flags=dbg  @0x00000276 size=15
+  0000  LoadParam            r0, 1
+  0003  LoadConstUndefined   r1
+  0005  Call1                r0, r0, r1
+  0009  Call1                r0, r0, r1
+  000d  Ret                  r0
