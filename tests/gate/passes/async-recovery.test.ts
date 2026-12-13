@@ -3,6 +3,7 @@
 // shared fixture (CLAUDE.md testing rules / CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry, rungAllows } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -184,11 +185,11 @@ test("async-recovery is a stage-B rung on catalogue row 19, after yield-recovery
   const { asyncRecovery } = await rung();
   assert.equal(asyncRecovery.stage, "B");
   assert.deepEqual([...(asyncRecovery.catalogue as (number | string)[])], [19]);
-  assert.ok((asyncRecovery.after as string[]).includes("yield-recovery"));
+  assert.ok((ladderEntry(asyncRecovery.name).after as string[]).includes("yield-recovery"));
   // `after: ["gen-lowered"]` cannot be declared until that rung exists:
   // enabledPasses throws E_PASS_ORDER for an unknown dependency (spec 25
   // section 2). Registration must therefore not name it yet.
-  assert.ok(!(asyncRecovery.after as string[]).includes("gen-lowered"));
+  assert.ok(!(ladderEntry(asyncRecovery.name).after as string[]).includes("gen-lowered"));
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.indexOf("yield-recovery") < names.indexOf("async-recovery"));
@@ -198,8 +199,7 @@ test("async-recovery is a stage-B rung on catalogue row 19, after yield-recovery
 
 test("async-recovery's versions predicate accepts every version", async () => {
   const { asyncRecovery } = await rung();
-  const v = asyncRecovery.versions as ((n: number, layout: string) => boolean) | undefined;
-  for (const n of [84, 94, 96, 98, 99]) assert.equal(v === undefined || v(n, "C"), true, `v${n}`);
+  for (const n of [84, 94, 96, 98, 99]) assert.equal(rungAllows(asyncRecovery.name, n, "C"), true, `v${n}`);
 });
 
 test("async-recovery: a body with no spawn wrapper is a fixed point (PL-08, R-A0)", async () => {

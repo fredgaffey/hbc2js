@@ -9,6 +9,7 @@
 // item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -277,8 +278,8 @@ test("try-clean check: rejects an edit that is not a pure deletion (undo by re-i
 test("try-clean registers in stage B between object-literal and the naming rungs (D23)", async () => {
   const { tryClean } = await rung();
   assert.equal(tryClean.stage, "B");
-  assert.ok((tryClean.after as string[]).includes("expr-rebuild"));
-  for (const later of ["fn-naming", "reg-split", "var-naming"]) assert.ok((tryClean.before as string[]).includes(later), `try-clean must run before ${later}`);
+  assert.ok((ladderEntry(tryClean.name).after as string[]).includes("expr-rebuild"));
+  for (const later of ["fn-naming", "reg-split", "var-naming"]) assert.ok((ladderEntry(tryClean.name).before as string[]).includes(later), `try-clean must run before ${later}`);
   const { REGISTRY } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.includes("try-clean"));

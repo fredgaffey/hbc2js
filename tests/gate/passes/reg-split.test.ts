@@ -7,6 +7,7 @@
 // non-byte-identical undo).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
@@ -223,8 +224,8 @@ test("22-nested-closures-counters v94: an outer-frame split never renames inside
 test("registry: reg-split is ordered after the sugar rungs and before var-naming", () => {
   assert.equal(regSplit.name, "reg-split");
   assert.deepEqual(regSplit.catalogue, ["R9"]);
-  assert.ok((regSplit.before ?? []).includes("var-naming"));
-  assert.ok((regSplit.after ?? []).includes("expr-rebuild"));
+  assert.ok((ladderEntry(regSplit.name).before ?? []).includes("var-naming"));
+  assert.ok((ladderEntry(regSplit.name).after ?? []).includes("expr-rebuild"));
 });
 
 test("idempotence: re-matching an already-split frame finds no further splits (PL-08)", () => {

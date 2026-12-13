@@ -171,7 +171,7 @@ test("D20: jsx-recover is registered after the structure rungs it reads and befo
   for (const a of ["object-literal", "class-recover", "private-fields", "method-read"]) assert.ok(names.indexOf(a) >= 0 && names.indexOf(a) < jsxAt, `${a} must precede jsx-recover`);
   for (const a of ["fn-naming", "reg-split", "var-naming"]) assert.ok(names.indexOf(a) > jsxAt, `${a} must follow jsx-recover`);
   assert.equal(expectedOrder().find((p) => p.name === "jsx-recover")?.optIn, true);
-  assert.equal(jsxRecover.optIn, true);
+  assert.equal(REGISTRY.find((p) => p.name === jsxRecover.name)!.optIn, true);
   assert.ok(!enabledPasses({}).some((p) => p.name === "jsx-recover"));
   assert.ok(!enabledPasses({ stage: "B" }).some((p) => p.name === "jsx-recover"));
   const on = enabledPasses({ optIn: ["jsx-recover"] }).map((p) => p.name);

@@ -6,6 +6,7 @@
 // CLAUDE.md testing rules).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -135,8 +136,8 @@ test("check: refuses a rewrite applied to a `before` with no dead store to re-de
 
 test("the registered Pass object is match/rewrite/check as tested above, ordered after expr-rebuild/global-access and before the renaming rungs", () => {
   assert.equal(globalthisDeadStore.name, "globalthis-dead-store");
-  assert.deepEqual(globalthisDeadStore.after, ["expr-rebuild", "global-access"]);
-  assert.deepEqual(globalthisDeadStore.before, ["fn-naming", "reg-split", "var-naming"]);
+  assert.deepEqual(ladderEntry(globalthisDeadStore.name).after, ["expr-rebuild", "global-access"]);
+  assert.deepEqual(ladderEntry(globalthisDeadStore.name).before, ["fn-naming", "reg-split", "var-naming"]);
   assert.equal(globalthisDeadStore.match, match);
   assert.equal(globalthisDeadStore.rewrite, rewrite);
   assert.equal(globalthisDeadStore.check, check);
