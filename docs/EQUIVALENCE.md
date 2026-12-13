@@ -194,6 +194,13 @@ child writes each record with `fs.writeSync` before continuing, the trace prefix
 emitted before the kill survives — so "diverges, then hangs" is still correctly
 reported DIVERGENT (`a divergence before a hang is still DIVERGENT`).
 
+A killed Hermes boot run (timeout or signal, `incomplete`) only ever loses
+records at its end, so the boot comparison (`compareBootTraces`, and the export
+side of `export-boot.ts`) compares the common prefix first: a mismatch inside it
+is DIVERGENT (the reason says a side was killed); only a clean prefix with a
+killed side is INCONCLUSIVE (environment). A killed *original* in the export
+check stays INCONCLUSIVE, since the export has not been booted yet.
+
 The converse needs its own rule against the Hermes VM reference (D14). A
 candidate cut off by the **wall clock** whose printed lines so far are a
 strict prefix of the VM's output, while the VM itself ran to completion, is

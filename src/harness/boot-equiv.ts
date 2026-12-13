@@ -1305,7 +1305,15 @@ export function compareBootTraces(a: BootTraceResult, b: BootTraceResult): BootC
   const killed = a.incomplete ?? b.incomplete ?? null;
   if (killed !== null && killed !== undefined) {
     const side = a.incomplete != null && b.incomplete != null ? "both sides" : a.incomplete != null ? "the first side" : "the second side";
-    return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `environment: ${side}: ${killed}; a killed run is not a result, so the traces were not compared`, cmp: null };
+    // bootprefix-1213: a killed run only loses records at its END (its trace
+    // ends in a `limit` record, which stops compareTraces), so a mismatch
+    // inside the common prefix is still a sound DIVERGENT.
+    const pre = compareTraces(a.trace, b.trace);
+    if (pre.verdict === TRACE_VERDICT.DIVERGENT && pre.divergence != null
+      && pre.divergence.a !== "<end of trace>" && pre.divergence.b !== "<end of trace>") {
+      return { verdict: TRACE_VERDICT.DIVERGENT, why: `${pre.why} (${side} was killed: ${killed}; the mismatch is inside the common prefix, which a kill cannot change)`, cmp: pre };
+    }
+    return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `environment: ${side}: ${killed}; a killed run is not a result, and the common prefix matched`, cmp: null };
   }
   if (!a.ran || !b.ran) {
     const why = !a.ran ? (a.why ?? "the first side produced no boot trace") : (b.why ?? "the second side produced no boot trace");
