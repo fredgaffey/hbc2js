@@ -13,7 +13,7 @@ import vm from "node:vm";
 import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Expr, Param, Stmt } from "../emit/ast.ts";
-import { expr as printExprAt, printProgram } from "../emit/print.ts";
+import { expr as printExprAt, printParseCheckSource } from "../emit/print.ts";
 import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } from "./types.ts";
 
 // F8 gap (spec `docs/specs/passes/02-expr-rebuild.md`): a stage-B rung's
@@ -1249,7 +1249,9 @@ export function parses(stmts: readonly Stmt[]): boolean {
   if (memo !== undefined) return memo;
   let ok: boolean;
   try {
-    const src = printProgram([{ k: "func", name: "_hbc2js_parses_check", params: [], body: stmts }]);
+    // Byte-identical to `printProgram` of the same wrapper, with unchanged
+    // statements' lines reused across calls (parseguard-1214).
+    const src = printParseCheckSource(stmts);
     new vm.Script(src);
     ok = true;
   } catch {

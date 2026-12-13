@@ -117,9 +117,10 @@ function sameState(a: State, b: State): boolean {
  * reached"), iterated to a fixpoint — the standard must-analysis arrangement, so
  * a loop back edge cannot invent a shape that only holds on the first iteration.
  * Blocks still ⊤ at the fixpoint are unreachable through normal edges and are
- * finalised as empty (nothing known). Exception-handler entries are treated the
- * same way: a throw can land there from anywhere in the region, so nothing about
- * the register file is known on entry.
+ * finalised as empty (nothing known). Exception-handler entries start empty
+ * and are seeded into the worklist like the entry block: a throw can land there
+ * from anywhere in the region, so nothing about the register file is known on
+ * entry, but the catch body below them is analysed normally.
  *
  * Transfer: a `NewObjectWithBuffer*` sets its destination's shape; `Mov`/`MovLong`
  * copies the source's (the same object, so the same hidden class); any other
@@ -176,6 +177,17 @@ export function resolveShapesWith(shapeCreatedBy: (insn: Instruction) => readonl
   outStates[cfg.entry] = runBlock(cfg.entry, inStates[cfg.entry]!);
   const work: number[] = [cfg.entry];
   const queued = new Set<number>([cfg.entry]);
+  // Exception edges are not CFG succs (CFG-03), so a catch body reachable only
+  // through its handler entry would otherwise stay ⊤ and resolve nothing past
+  // its first block (gen5-1214 seed 272: an object literal in a catch body
+  // with `&&` between its slots). Seed every handler entry with "nothing known".
+  for (const block of cfg.blocks) {
+    if (!block.isHandlerEntry || block.id === cfg.entry) continue;
+    inStates[block.id] = new Map();
+    outStates[block.id] = runBlock(block.id, inStates[block.id]!);
+    work.push(block.id);
+    queued.add(block.id);
+  }
   // Bounded: every block can only be re-queued when its IN strictly shrinks, and
   // the state is finite, but keep a hard cap so a malformed CFG cannot spin.
   const cap = Math.max(1000, cfg.blocks.length * 8);

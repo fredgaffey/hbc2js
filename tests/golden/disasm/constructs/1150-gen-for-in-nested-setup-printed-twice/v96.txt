@@ -1,0 +1,198 @@
+; hbc2js disassembly of 1150-gen-for-in-nested-setup-printed-twice/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=6 strings=21 globalCodeIndex=0
+function #0 "global"  params=1 frame=19 env=0 flags=strict,dbg  @0x000001bc size=190
+  0000  DeclareGlobalVar     s12 "L"
+  0005  DeclareGlobalVar     s13 "f"
+  000a  DeclareGlobalVar     s8 "G"
+  000f  DeclareGlobalVar     s9 "H"
+  0014  CreateEnvironment    r1
+  0016  CreateClosure        r2, r1, f1 "f"
+  001b  GetGlobalObject      r0
+  001d  PutById              r0, r2, #c1, s13 "f"
+  0023  CreateGeneratorClosure r2, r1, f2 "G"
+  0028  PutById              r0, r2, #c2, s8 "G"
+  002e  CreateGeneratorClosure r1, r1, f4 "H"
+  0033  PutById              r0, r1, #c3, s9 "H"
+  0039  NewArray             r1, 0
+  003d  PutById              r0, r1, #c4, s12 "L"
+  0043  TryGetById           r5, r0, #c1, s15 "print"
+  0049  GetByIdShort         r1, r0, #c2, s8 "G"
+  004e  LoadConstUndefined   r4
+  0050  LoadConstUInt8       r7, 1
+  0053  Call2                r2, r1, r4, r7
+  0058  GetByIdShort         r1, r2, #c3, s11 "next"
+  005d  Call1                r1, r1, r2
+  0061  GetByIdShort         r3, r1, #c4, s19 "value"
+  0066  GetByIdShort         r6, r0, #c5, s9 "H"
+  006b  NewObject            r2
+  006d  PutNewOwnByIdShort   r2, r7, s18 "r"
+  0071  LoadConstZero        r1
+  0073  Call3                r2, r6, r4, r1, r2
+  0079  GetByIdShort         r1, r2, #c3, s11 "next"
+  007e  Call1                r1, r1, r2
+  0082  GetByIdShort         r2, r1, #c4, s19 "value"
+  0087  GetByIdShort         r6, r0, #c5, s9 "H"
+  008c  NewObject            r1
+  008e  Call3                r6, r6, r4, r7, r1
+  0094  GetByIdShort         r1, r6, #c3, s11 "next"
+  0099  Call1                r1, r1, r6
+  009d  GetByIdShort         r9, r1, #c4, s19 "value"
+  00a2  GetByIdShort         r6, r0, #c6, s12 "L"
+  00a7  GetByIdShort         r0, r6, #c7, s10 "join"
+  00ac  Call1                r8, r0, r6
+  00b0  LoadConstUndefined   r12
+  00b2  Mov                  r11, r3
+  00b5  Mov                  r10, r2
+  00b8  Call                 r0, r5, 5
+  00bc  Ret                  r0
+
+function #1 "f"  params=3 frame=11 env=0 flags=strict,dbg  @0x0000027a size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s12 "L"
+  0007  GetByIdShort         r1, r2, #c2, s16 "push"
+  000c  LoadParam            r0, 1
+  000f  Call2                r0, r1, r2, r0
+  0014  LoadParam            r0, 2
+  0017  Ret                  r0
+
+function #2 "G"  params=2 frame=9 env=0 flags=strict,dbg,nc  @0x00000293 size=18
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f3 "?anon_0_G"
+  0007  GetByIdShort         r1, r0, #c1, s11 "next"
+  000c  Call1                r1, r1, r0
+  0010  Ret                  r0
+
+function #3 "?anon_0_G"  params=2 frame=22 env=0 flags=strict,dbg  @0x000002a5 size=131
+  0000  StartGenerator
+  0001  LoadParam            r12, 1
+  0004  LoadParam            r3, 2
+  0007  ResumeGenerator      r0, r1
+  000a  JmpTrue              L6, r1
+  000d  LoadConstUndefined   r11
+  000f  JStrictNotEqual      L1, r3, r11
+  0013  GetGlobalObject      r1
+  0015  GetByIdShort         r4, r1, #c1, s13 "f"
+  001a  LoadConstZero        r1
+  001c  Call3                r3, r4, r11, r1, r12
+L1:
+  0022  SaveGenerator        L2
+  0024  Ret                  r11
+L2:
+  0026  ResumeGenerator      r1, r2
+  0029  JmpTrue              L5, r2
+  002c  NewArray             r4, 0
+  0030  NewObject            r2
+  0032  PutNewOwnByIdShort   r2, r12, s14 "p"
+  0036  GetGlobalObject      r9
+  0038  GetByIdShort         r10, r9, #c1, s13 "f"
+  003d  LoadConstUInt8       r9, 1
+  0040  Call3                r9, r10, r11, r9, r12
+  0046  PutNewOwnByIdShort   r2, r9, s20 "w"
+  004a  Mov                  r7, r2
+  004d  GetPNameList         r8, r7, r6, r5
+  0052  JmpUndefined         L4, r8
+L3:
+  0055  GetNextPName         r2, r8, r7, r6, r5
+  005b  JmpUndefined         L4, r2
+  005e  Mov                  r10, r2
+  0061  GetByIdShort         r9, r4, #c2, s16 "push"
+  0066  Call2                r9, r9, r4, r10
+  006b  Jmp                  L3
+L4:
+  006d  GetByIdShort         r2, r4, #c3, s10 "join"
+  0072  Call1                r2, r2, r4
+  0076  Add                  r2, r2, r3
+  007a  CompleteGenerator
+  007b  Ret                  r2
+L5:
+  007d  CompleteGenerator
+  007e  Ret                  r1
+L6:
+  0080  CompleteGenerator
+  0081  Ret                  r0
+
+function #4 "H"  params=3 frame=1 env=0 flags=strict,nc  @0x00000328 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f5 "?anon_0_H"
+  0007  Ret                  r0
+
+function #5 "?anon_0_H"  params=3 frame=25 env=0 flags=strict,exc,dbg  @0x00000331 size=242
+  .try T1..T2 -> L4 ; handler 0
+  .try T1..T3 -> L6 ; handler 1
+  0000  StartGenerator
+  0001  ResumeGenerator      r0, r3
+  0004  JmpTrueLong          L7, r3
+  000a  LoadParam            r1, 1
+  000d  LoadParam            r4, 2
+  0010  NewArray             r2, 0
+T1:
+  0014  NewObject            r3
+  0016  Mov                  r13, r1
+  0019  PutNewOwnByIdShort   r3, r13, s14 "p"
+  001d  GetGlobalObject      r8
+  001f  GetByIdShort         r6, r8, #c1, s13 "f"
+  0024  LoadConstUndefined   r7
+  0026  LoadConstUInt8       r5, 2
+  0029  Call3                r5, r6, r7, r5, r13
+  002f  PutNewOwnByIdShort   r3, r5, s17 "q"
+  0033  GetByIdShort         r5, r4, #c2, s18 "r"
+  0038  LoadConstNull        r4
+  003a  JmpFalse             L1, r5
+  003d  GetByIdShort         r13, r8, #c1, s13 "f"
+  0042  Mov                  r6, r1
+  0045  LoadConstUInt8       r5, 3
+  0048  Call3                r4, r13, r7, r5, r6
+L1:
+  004e  PutNewOwnByIdShort   r3, r4, s20 "w"
+  0052  Mov                  r11, r3
+  0055  LoadConstUInt8       r5, 1
+  0058  LoadConstUInt8       r4, 4
+  005b  LoadConstString      r3, s7 "in"
+  005f  GetPNameList         r12, r11, r10, r9
+  0064  JmpUndefined         L3, r12
+L2:
+  0067  GetNextPName         r6, r12, r11, r10, r9
+  006d  JmpUndefined         L3, r6
+  0070  Mov                  r15, r6
+  0073  Mov                  r14, r2
+  0076  GetByIdShort         r13, r14, #c3, s16 "push"
+  007b  Call3                r13, r13, r14, r3, r15
+  0081  Mov                  r13, r1
+  0084  JmpFalse             L2, r13
+  0087  GetByIdShort         r14, r8, #c1, s13 "f"
+  008c  Mov                  r13, r1
+  008f  Add                  r13, r13, r5
+  0093  Call3                r1, r14, r7, r4, r13
+  0099  Jmp                  L2
+T2:
+L3:
+  009b  Jmp                  L5
+L4:
+  009d  Catch                r6
+  009f  Mov                  r5, r2
+  00a2  GetByIdShort         r4, r5, #c3, s16 "push"
+  00a7  LoadConstString      r3, s5 "c"
+  00ab  Call3                r3, r4, r5, r3, r6
+T3:
+L5:
+  00b1  Mov                  r4, r2
+  00b4  GetByIdShort         r5, r4, #c3, s16 "push"
+  00b9  LoadConstString      r3, s4 "F"
+  00bd  Call2                r3, r5, r4, r3
+  00c2  GetByIdShort         r3, r4, #c4, s10 "join"
+  00c7  Call1                r4, r3, r4
+  00cb  LoadConstString      r3, s1 ";"
+  00cf  Add                  r3, r4, r3
+  00d3  Add                  r1, r3, r1
+  00d7  CompleteGenerator
+  00d8  Ret                  r1
+L6:
+  00da  Catch                r1
+  00dc  Mov                  r4, r2
+  00df  GetByIdShort         r3, r4, #c3, s16 "push"
+  00e4  LoadConstString      r2, s4 "F"
+  00e8  Call2                r2, r3, r4, r2
+  00ed  Throw                r1
+L7:
+  00ef  CompleteGenerator
+  00f0  Ret                  r0
