@@ -89,9 +89,9 @@ var __hbc_declareGlobal = (function (G, hasOwn, getOwnPropertyDescriptor, define
   return function __hbc_declareGlobal(name) {
     var d = getOwnPropertyDescriptor(G, name);
     if (d === undefined) defineProperty(G, name, { __proto__: null, value: undefined, writable: true, enumerable: true, configurable: false });
-    else if (d.configurable) defineProperty(G, name, { __proto__: null, value: hasOwn.call(d, "value") ? d.value : undefined, writable: true, enumerable: true, configurable: false });
+    else if (d.configurable) defineProperty(G, name, { __proto__: null, value: hasOwn(d, "value") ? d.value : undefined, writable: true, enumerable: true, configurable: false });
   };
-})(globalThis, Object.prototype.hasOwnProperty, Object.getOwnPropertyDescriptor, Object.defineProperty);
+})(globalThis, Function.prototype.call.bind(Object.prototype.hasOwnProperty), Object.getOwnPropertyDescriptor, Object.defineProperty);
 `,
   ),
   h("__hbc_delegated", `var __hbc_delegated = false;`),
