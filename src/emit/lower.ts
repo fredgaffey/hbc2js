@@ -1405,7 +1405,50 @@ function classCtorExpr(f: FunctionEmitter, fnId: number, offset: number): Expr {
  * descriptor half is then emitted); never a guess.
  */
 function isLiteralUndefinedReg(f: FunctionEmitter, plan: BlockPlan, index: number, r: number): boolean {
-  return regWrittenOnlyBy(f, plan, index, r, isLoadConstUndefined);
+  return regWrittenOnlyBy(f, plan, index, r, isLoadConstUndefined) || noDefinedWriterReaches(f, plan.instructions[index]!.offset, r);
+}
+
+/** True when every definition of `r` that reaches the instruction at
+ *  `offset` is a `LoadConstUndefined` (or none: registers start `undefined`),
+ *  walking backwards over normal and exceptional predecessors; a block entered
+ *  through an exception edge may have thrown after any of its writes, so all
+ *  of them count. Catches the `undefined` register hermesc loads once and
+ *  reuses for something else after its last use, which the writer-only test
+ *  above refuses (1132-class-accessor-undefined-reg-reused). */
+function noDefinedWriterReaches(f: FunctionEmitter, offset: number, r: number): boolean {
+  const blocks = f.cfg.blocks;
+  const use = blocks.find((b) => b.start <= offset && offset < b.end);
+  if (use === undefined) return false;
+  const excPreds = new Map<number, number[]>();
+  for (const [from, tos] of f.cfg.exceptionSuccs) for (const to of tos) excPreds.set(to, [...(excPreds.get(to) ?? []), from]);
+  // scan one block's writes of `r` backwards from `limit` (exclusive); 1 = an
+  // undefined load kills the path, 0 = no write, -1 = a defined write reaches
+  const scan = (insns: readonly Instruction[], limit: number, lastOnly: boolean): number => {
+    for (let i = limit - 1; i >= 0; i--) {
+      if (!writtenRegisters(insns[i]!).includes(r)) continue;
+      if (!isLoadConstUndefined(insns[i]!)) return -1;
+      if (lastOnly) return 1;
+    }
+    return 0;
+  };
+  const first = scan(use.instructions, use.instructions.findIndex((i) => i.offset === offset), true);
+  if (first !== 0) return first === 1;
+  const seen = new Set<number>();
+  const work: { id: number; exc: boolean }[] = [...use.preds.map((id) => ({ id, exc: false })), ...(excPreds.get(use.id) ?? []).map((id) => ({ id, exc: true }))];
+  while (work.length > 0) {
+    const { id, exc } = work.pop()!;
+    const key = id * 2 + (exc ? 1 : 0);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const b = blocks[id];
+    if (b === undefined) return false;
+    const got = scan(b.instructions, b.instructions.length, !exc);
+    if (got === -1) return false;
+    if (got === 1 && !exc) continue;
+    for (const p of b.preds) work.push({ id: p, exc: false });
+    for (const p of excPreds.get(id) ?? []) work.push({ id: p, exc: true });
+  }
+  return true;
 }
 const isLoadConstUndefined = (ins: Instruction): boolean => ins.name === "LoadConstUndefined";
 

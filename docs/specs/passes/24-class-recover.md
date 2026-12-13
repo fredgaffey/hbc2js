@@ -183,6 +183,21 @@ rather than emit two class members with the same key from one descriptor.
 (`// fn#7 "get width"`, `// fn#8 "set width"`), which F24-4 exposes as a
 cross-check on the descriptor.
 
+The emitter leaves a half out of the descriptor only when it can show the
+operand register holds `undefined` there, which is the VM's rule (it sets only
+the halves that are not `undefined`). Writer-only evidence ("every write of
+this register is `LoadConstUndefined`") is not enough: hermesc loads the
+`undefined` register once and reuses it after its last use, so since
+gen2-1214 the emitter also walks the reaching definitions backwards from the
+instruction (exception edges count every write in the throwing block) and
+accepts when each one is a `LoadConstUndefined` or the function entry.
+Before that, `get a0` + `set a0` in a function that later reused the register
+emitted `{get: fn, set: r1}` then `{get: r1, set: fn}`, and the second define
+wiped the getter (fixture `1132-class-accessor-undefined-reg-reused`). The
+only other output change measured over the 39 accessor fixtures is a
+getter-only object-literal property in fixture 320 losing its `set: r2`,
+which is the same descriptor for a fresh property.
+
 ### 1.4 Statics (sub-form **C4**) — blocked on a real emitter bug
 
 `34-class-static-members` v99 is a class with *only* static members. Its
