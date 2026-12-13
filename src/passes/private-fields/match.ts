@@ -34,6 +34,7 @@ import type { Expr, Stmt } from "../ast.ts";
 import { identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, storeLiveAfter, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { brandSymbolName, foldMethods, methodFns } from "./methods.ts";
+import { ownerClassOfPrivateName } from "./owner.ts";
 
 export interface PrivateFieldsGroup {
   /** Display name (with the leading `#`) of every candidate this rung
@@ -134,16 +135,6 @@ export function findCandidates(before: readonly Stmt[], pick: (e: Expr) => strin
     inRegister.delete(store.value.name); // one hop only
   }
   return out;
-}
-
-/** The one recovered `class` node in `before`, class-recover's own head
- *  shape (an assignment or `let`-init whose value is `k:"class"`) -- found
- *  generically so this rung does not need to re-derive class-recover's own
- *  group. `null` when there is none, or more than one (ambiguous). */
-export function findClass(before: readonly Stmt[]): ClassExpr | null {
-  const found: ClassExpr[] = [];
-  walk(before, { expr: (e) => { if (e.k === "class") found.push(e); } });
-  return found.length === 1 ? found[0]! : null;
 }
 
 export function ctorBody(cls: ClassExpr): readonly Stmt[] | null {
@@ -843,9 +834,19 @@ function redeclare(body: readonly Stmt[], droppedInits: readonly string[]): read
  *  Exported for `tools/passes/private-fields-refusals.ts`, which needs the
  *  final arbiter (R-PF1 below) to classify a refusal honestly. */
 export function foldOne(before: readonly Stmt[], candidate: PrivateFieldCandidate, scope?: FoldScope): readonly Stmt[] | null {
+  return foldOneClass(before, candidate, scope)?.tree ?? null;
+}
+
+/** `foldOne`, also handing back the class node it rebuilt: after the fold no
+ *  statement mentions the name's slot any more, so a caller (`./methods.ts`)
+ *  cannot find the owner again by slot (spec 24 section 12(c)). The class is
+ *  the OWNER of the private name (`ownerClassOfPrivateName`), not "the only
+ *  class in the frame". */
+export function foldOneClass(before: readonly Stmt[], candidate: PrivateFieldCandidate, scope?: FoldScope): { readonly tree: readonly Stmt[]; readonly cls: ClassExpr } | null {
   const { envName, displayName, regName } = candidate;
-  const cls = findClass(before);
-  if (cls === null) return null;
+  const owned = ownerClassOfPrivateName(before, envName);
+  if (!("owner" in owned)) return null;
+  const cls = owned.owner;
   const ctor = ctorBody(cls);
   if (ctor === null) return null;
 
@@ -944,7 +945,8 @@ export function foldOne(before: readonly Stmt[], candidate: PrivateFieldCandidat
     const u = surviving.get(n)!;
     return u.reads + u.writes + u.nested === 0;
   }));
-  return mapped.map((st) => (st.k === "decl" ? { ...st, names: st.names.filter((n) => !dead.has(n)) } : st)).filter((st) => !(st.k === "decl" && st.names.length === 0));
+  const tree = mapped.map((st) => (st.k === "decl" ? { ...st, names: st.names.filter((n) => !dead.has(n)) } : st)).filter((st) => !(st.k === "decl" && st.names.length === 0));
+  return { tree, cls: newCls };
 }
 
 /** Is `name` mentioned anywhere in the function body OUTSIDE the matched

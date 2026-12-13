@@ -10,7 +10,7 @@
 // third form to diff against), so this checker does not need
 // `effectSequence`.
 import type { Stmt } from "../ast.ts";
-import { freeNames, parses, stmtLists, storeLiveAfter, walk } from "../ast.ts";
+import { freeNames, parsesInContextOf, stmtLists, storeLiveAfter, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { ctorBody, foldAll, hasOwnCall, simpleStore } from "./match.ts";
 
@@ -34,7 +34,10 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   }
   const leak = fieldInitLeak(after);
   if (leak !== null) return { ok: false, reason: `private-fields lifted a field initialiser that reads the constructor-local ${leak}` };
-  if (!parses(after)) return { ok: false, reason: "private-fields produced a body that does not parse" };
+  // A labelled block's body (fixture 890: several classes in `L0: {...}`)
+  // holds `break L0`, which never parses standalone: judge it in the context
+  // `before` needs (spec 24 section 12(c), classbase2-1213).
+  if (!parsesInContextOf(before, after)) return { ok: false, reason: "private-fields produced a body that does not parse" };
   return { ok: true };
 }
 

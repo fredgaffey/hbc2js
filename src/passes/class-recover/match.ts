@@ -8,6 +8,7 @@ import type { ClassMember, Expr, Stmt } from "../ast.ts";
 import { classSiteAt, freeNames, isPure, originOf } from "../ast.ts";
 import type { ClassSite } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
+import { isPrototypeReadResidue } from "./residue.ts";
 
 /** What the writer needs, and what the checker re-derives (section 3.1). */
 export interface ClassGroup {
@@ -323,6 +324,13 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
       continue;
     }
     if (s.k !== "expr") break;
+    // Spec 24 section 12(a): `<ctor>.prototype;`, the dead read the emitter
+    // keeps when the class-creation instruction shares one register for both
+    // destinations. It runs no code, so the group absorbs (deletes) it.
+    if (isPrototypeReadResidue(s, ctorAliases)) {
+      deleted.push(j);
+      continue;
+    }
 
     const setProto = objectCall(s.expr, "setPrototypeOf");
     if (setProto !== null && setProto.length === 2) {
@@ -373,15 +381,11 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
   }
 
   if (site.derived && !(sawCtorLink && sawProtoLink)) return refuse(ctx, off, "group-interrupted");
-  // Spec 24 section 10: a class with a constructor and nothing else (a
-  // derived class built in a helper, `class B extends S { constructor() {
-  // super(); ... } }`) is still a class: the site's provenance, not a member
-  // count, is what separates it from an ES5 look-alike. `no-members` is lifted
-  // for derived classes only: a constructor-only BASE class still refuses, because
-  // `private-fields` folds a frame only when it holds exactly one recovered
-  // class (its `findClass`), and fixture 81's bare `class A` beside the
-  // private-field class would then cost the `#x` fold (section 10).
-  if (members.length === 0 && !site.derived) return refuse(ctx, off, "no-members");
+  // Spec 24 sections 10 and 12(b): a class with a constructor and nothing
+  // else is still a class: the site's provenance (F24-2) and the
+  // constructor's `ctor` role (R-C2), not a member count, separate it from an
+  // ES5 look-alike. `no-members` stays defined but nothing produces it since
+  // private-fields picks the owner class of each private name (section 12(c)).
 
   // The constructor's own body must be reachable in this statement list, or
   // the class would silently lose it (F24-5).

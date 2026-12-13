@@ -1299,8 +1299,8 @@ the Hermes VM with passes none and on).
 
 ## 12. Base classes: owner-picked private names, no `no-members` (2026-12-13, design)
 
-**Status.** Design plus pure helpers (classbase-1213); the wiring is the
-compute lane's next class-recover item. The 22 `no-members` refusals left by
+**Status.** Design plus pure helpers (classbase-1213); wired by
+classbase2-1213 (see "Wiring landed" at the end of this section). The 22 `no-members` refusals left by
 section 11 are all base classes (fixtures 64, 67, 80, 81, 111, 201, 332, 342,
 343). Two things keep them: the member scan stops too early on static-only
 classes, and lifting the refusal for constructor-only base classes cost fixture
@@ -1383,3 +1383,23 @@ Acceptance, all `todo` ("needs compute lane") until the wiring lands:
 890-base-classes-private-owner: all four classes raised, `static twice(`, Box's
 `this.#v` folded, and `#n` refused by R-PF1. All three fixtures must also pass
 T2 under the Hermes VM with passes none and on.
+
+**Wiring landed (classbase2-1213).** `match.ts` deletes a residue its member
+scan meets (12(a)); `check.ts` accepts that deletion only after the head, when
+`isPrototypeReadResidue` holds over `{ctorName}` and no group statement since
+the head wrote that register. The `no-members` refusal is gone (12(b)).
+private-fields' `findClass` is removed. `foldOneClass` folds each name into
+`ownerClassOfPrivateName`'s owner and returns the rebuilt class, which
+`methods.ts` uses for the brand (12(c)). `methods.ts` picks its class as the
+owner of the one brand candidate named after its owner, or the frame's only
+class as before. Fixture 890 exposed two latent bugs, fixed here. First,
+private-fields' checker judged `parses(after)` standalone, so any labelled-block
+list holding `break L0` was refused; it now uses `parsesInContextOf`. Second,
+`deriveEnclosingContext` collected labels from nested function and class-member
+bodies, so a method's own `L0:` hid the frame's free `L0`. It now reads only
+same-frame statements (`stmtLists`), tested in
+`tests/gate/passes/classbase2-1213.test.ts`. Over the v98/v99 construct
+builds, comparing before and after: `no-members` refusals 30 -> 0, which
+includes fixtures 791, 792 and 890 added after the count of 22 above; `= class`
+heads 154 -> 184; folded `#name` member declarations 48 -> 68; and
+`__hbc_privName("` calls left 61 -> 41.

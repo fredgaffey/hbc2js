@@ -1,8 +1,7 @@
 // private-fields: which recovered class owns a private name (spec 24 section
-// 12a, classbase-1213). Pure over the AST; not wired yet -- `findClass` in
-// `./match.ts` still folds only a frame that holds exactly one class. The
-// compute lane swaps `foldOne`'s and `./methods.ts`'s `findClass(before)` for
-// `ownerClassOfPrivateName(before, candidate.envName)`.
+// 12(c), classbase-1213). Pure over the AST. `foldOneClass` in `./match.ts`
+// folds each name into its owner, and `./methods.ts` picks the class its
+// private methods move into by the brand's owner (classbase2-1213).
 //
 // A private name is lexically scoped to one class body: only that body (and
 // classes nested inside it) can mention `#x`. hermesc creates the name in the
@@ -37,7 +36,7 @@ function ctorOf(cls: ClassExpr): readonly Stmt[] | null {
 }
 
 /** The class that owns the private name stored in env slot `slot`.
- *  Exactly one class in `stmts` is returned as-is (the old `findClass`
+ *  Exactly one class in `stmts` is returned as-is (the old one-class
  *  behaviour; `foldOne` still applies every per-name refusal to it). */
 export function ownerClassOfPrivateName(stmts: readonly Stmt[], slot: string): OwnerResult {
   const all = classesIn(stmts);

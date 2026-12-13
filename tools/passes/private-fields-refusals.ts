@@ -9,7 +9,7 @@
 // script instead wraps `privateFields.match` for one whole-bundle decompile
 // (the same technique as `tools/passes/ctor-this-refusals.ts`) and, for every
 // function that has a candidate, independently re-derives *why* the fold
-// failed using the rung's own exported helpers (`findClass`, `findCandidates`,
+// failed using the rung's own exported helpers (`ownerClassOfPrivateName`, `findCandidates`,
 // `ctorBody`, `foldInBody`) -- never by copying or guessing at hermes-dec's
 // behaviour, only by re-running this codebase's own MIT-licensed matcher
 // logic with instrumentation.
@@ -32,7 +32,8 @@ import { fileURLToPath } from "node:url";
 import type { Expr, Stmt } from "../../src/emit/ast.ts";
 import { walk } from "../../src/passes/ast.ts";
 import { privateFields } from "../../src/passes/private-fields/index.ts";
-import { ctorBody, findCandidates, findClass, foldInBody, foldOne } from "../../src/passes/private-fields/match.ts";
+import { ctorBody, findCandidates, foldInBody, foldOne } from "../../src/passes/private-fields/match.ts";
+import { ownerClassOfPrivateName } from "../../src/passes/private-fields/owner.ts";
 import { printProgram } from "../../src/emit/print.ts";
 import { foldAll } from "../../src/passes/inline-new/match.ts";
 import { foldMethods } from "../../src/passes/private-fields/methods.ts";
@@ -99,14 +100,15 @@ function diagnose(orig: readonly Stmt[], functionIndex: number, fnBody?: readonl
   if (candidates.length === 0) return out;
   let classCount = 0;
   walk(before, { expr: (e) => { if (e.k === "class") classCount++; } });
-  const cls = findClass(before);
-  if (cls === null) {
-    const reason = classCount === 0 ? "no-class-in-scope" : "ambiguous-multiple-classes";
-    for (const _c of candidates) out.push({ reason, detail: `${candidates.length} candidate(s), ${classCount} class node(s)`, functionIndex });
-    return out;
-  }
-  const ctor = ctorBody(cls);
   for (const c of candidates) {
+    // Spec 24 section 12(c): the class `foldOne` folds into is the name's owner.
+    const owned = ownerClassOfPrivateName(before, c.envName);
+    if (!("owner" in owned)) {
+      out.push({ reason: owned.refused === "no-class" ? "no-class-in-scope" : `owner-${owned.refused}`, detail: `${candidates.length} candidate(s), ${classCount} class node(s)`, functionIndex });
+      continue;
+    }
+    const cls = owned.owner;
+    const ctor = ctorBody(cls);
     if (ctor === null) {
       out.push({ reason: "no-constructor-member", detail: "class has no constructor method", functionIndex });
       continue;
