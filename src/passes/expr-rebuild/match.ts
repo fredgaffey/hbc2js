@@ -476,7 +476,7 @@ function branchVerdict(s: Stmt, reg: string, labels: ReadonlyMap<string, Cont>, 
       const withBreak = new Map(labels);
       withBreak.set(UNLABELLED_BREAK, rest);
       const body = scanFrom(s.body, reg, 0, withBreak, CLEAR, memo);
-      return body === "read" || hiddenRead(body, s.body, reg, withBreak, memo) ? "read" : "next";
+      return body === "read" ? "read" : "next";
     }
     case "for-in":
     case "for-of": {
@@ -488,7 +488,7 @@ function branchVerdict(s: Stmt, reg: string, labels: ReadonlyMap<string, Cont>, 
       const withBreak = new Map(labels);
       withBreak.set(UNLABELLED_BREAK, rest);
       const body = scanFrom(s.body, reg, 0, withBreak, CLEAR, memo);
-      return body === "read" || hiddenRead(body, s.body, reg, withBreak, memo) ? "read" : "next";
+      return body === "read" ? "read" : "next";
     }
     case "try": {
       // spec 30 `finally`: the finalizer runs on EVERY way out of the block --
@@ -499,7 +499,7 @@ function branchVerdict(s: Stmt, reg: string, labels: ReadonlyMap<string, Cont>, 
       if (s.finalizer !== undefined && s.finalizer.length > 0 && scanFrom(s.finalizer, reg, 0, labels, CLEAR, memo) === "read") return "read";
       const block = scanFrom(s.block, reg, 0, labels, CLEAR, memo);
       const handler = scanFrom(s.handler, reg, 0, labels, rest, memo);
-      if (block === "read" || handler === "read" || hiddenRead(block, s.block, reg, labels, memo)) return "read";
+      if (block === "read" || handler === "read") return "read";
       // The handler already scanned `rest`; its `clear` is an escape.
       return handler === "clear" ? "clear" : "next";
     }
@@ -513,26 +513,6 @@ function branchVerdict(s: Stmt, reg: string, labels: ReadonlyMap<string, Cont>, 
     default:
       return "next";
   }
-}
-
-/** gen1-1214 (fixture 1121): a loop body or `try` block is scanned with
- *  `CLEAR` as its continuation, so its `clear` is ambiguous — "fell off the
- *  end" (harmless: the caller carries on with `next`) or "a terminal escape
- *  stopped the scan early" (an inner `try` whose handler `break`s to a label
- *  whose continuation falls off the body), which can hide a read later on
- *  the normal path. Rescanning with falling-off counted as `dead` resolves
- *  the first kind, so any `read` that rescan still finds is real. A
- *  separate memo per rescanned body (fixed root continuation, as `Memo`
- *  requires), shared across the episode. */
-const DEAD: Cont = () => "dead";
-const rescanMemos = new WeakMap<Memo, Map<readonly Stmt[], Memo>>();
-function hiddenRead(v: Verdict, body: readonly Stmt[], reg: string, labels: ReadonlyMap<string, Cont>, memo: Memo): boolean {
-  if (v !== "clear" || identUses(body, reg).reads === 0) return false;
-  let per = rescanMemos.get(memo);
-  if (per === undefined) rescanMemos.set(memo, (per = new Map()));
-  let m2 = per.get(body);
-  if (m2 === undefined) per.set(body, (m2 = new Map()));
-  return scanFrom(body, reg, 0, labels, DEAD, m2) === "read";
 }
 
 /** One statement's verdict: `read` (`reg`'s stale value is read — at top
@@ -605,7 +585,12 @@ function scanFrom(list: readonly Stmt[], reg: string, from: number, labels: Read
     const rest: Cont = () => scanFrom(list, reg, x + 1, labels, after, memo);
     const v = stmtVerdict(list[x]!, reg, labels, rest, memo);
     if (v !== "next") {
-      result = v;
+      // gen3-1214 (fixture 1140): a terminal `clear` is an escape on SOME
+      // path (a `try` whose handler `continue`s, say); the statement may
+      // still fall through on another, so a read later in this list is a
+      // read. A loop body or `try` block turns `clear` into "carry on past
+      // the statement", which would otherwise never see it.
+      result = v === "clear" && rest() === "read" ? "read" : v;
       cache.set(from, result);
       return result;
     }

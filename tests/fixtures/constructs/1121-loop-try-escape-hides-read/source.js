@@ -17,4 +17,4 @@ function g(a, o) {
   for (var y of [f(132, a), o.r]) { r.push(y); for (var z of [f(134, 0), o.p]) r.push(z); }
   return r.join() + ";" + a;
 }
-console.log([g(1, { p: 2, q: null, r: 1 }), g(0, { p: 1, q: 2, r: 3 }), L.join()].join("|"));
+print([g(1, { p: 2, q: null, r: 1 }), g(0, { p: 1, q: 2, r: 3 }), L.join()].join("|"));

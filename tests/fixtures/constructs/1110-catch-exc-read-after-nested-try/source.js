@@ -28,4 +28,4 @@ function assigned(a, o) {
 }
 var out = [];
 for (var o of [0, 1, 2]) out.push(seq(7, o), seq3(10, o), assigned(3, o));
-console.log(out.join("|"));
+print(out.join("|"));
