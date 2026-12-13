@@ -238,6 +238,15 @@ as a plain `PutById` it silently created the global. Test:
 `tests/gate/decompile/huntk-1214-strict-global-store.test.ts` (fixture 1240,
 run under a Hermes VM).
 
+**`DeclareGlobalVar` configurability** (huntk-1214, open). The opcode creates a
+non-configurable global property, so `delete` of a top-level `var` returns
+false; the emitter's `globalThis.x = undefined` is configurable and `delete`
+removes it. Fixture 1241 and the `todo` test
+`tests/gate/decompile/huntk-1214-global-var-not-deletable.test.ts` hold the
+case; the fix (declare through `Object.defineProperty` with
+`configurable: false`) changes every golden's global prologue and overlaps the
+fixture-1230 `__proto__` change, so it is left to the orchestrator.
+
 **Literal buffers** (HBC-FORMAT §6). `NewArrayWithBuffer[Long] dst, sizeHint,
 numElems, bufIdx` → an array literal built from `readLiterals(arrayBuffer,
 bufIdx, numElems)`. For v≤96 `NewObjectWithBuffer` carries key- and value-buffer
