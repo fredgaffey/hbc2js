@@ -26,6 +26,8 @@ import type { Stmt } from "../ast.ts";
 import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
+import type { NameOnlySite } from "./name-only.ts";
+import { nameOnlyRefusal } from "./name-only.ts";
 
 /** One `_fnN` → `to` rename. */
 export interface FnNamingRename {
@@ -41,6 +43,9 @@ export interface FnNamingRename {
  *  order (never empty — `match` returns `null` instead). */
 export interface FnNamingSite {
   readonly renames: readonly FnNamingRename[];
+  /** Spec 05 section 4a: `captures-free-name` candidates that get `.name`
+   *  without a binding (`name-only.ts`). Disjoint from `renames`. */
+  readonly nameOnly: readonly NameOnlySite[];
 }
 
 export type FnNamingMatch = Match<readonly Stmt[], FnNamingSite>;
@@ -356,7 +361,9 @@ function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaratio
   if (!isSafeIdentifier(raw)) return { raw: null, reason: "reserved-word" };
   if (EMITTER_NAME_CLASS_RE.test(raw)) return { raw: null, reason: "emitter-name-class" };
   const hygiene = renameHygiene(facts.scopes(), `_fn${n}`, raw, declaration);
-  if (hygiene !== null) return { raw: null, reason: hygiene };
+  // `captures-free-name` keeps `raw`: the name-only class (section 4a) may
+  // still give the function its `.name` without binding it.
+  if (hygiene !== null) return { raw: hygiene === "captures-free-name" ? raw : null, reason: hygiene };
   return { raw, reason: null };
 }
 
@@ -364,6 +371,9 @@ interface CandidateResult {
   readonly stmtIndex: number;
   readonly n: number;
   readonly result: ClassifyResult;
+  /** Set when the refusal is `captures-free-name` and the name-only class
+   *  (spec 05 section 4a) accepts the candidate instead. */
+  readonly nameOnly?: NameOnlySite;
 }
 
 /** Every `_fnN`-named `func` statement directly in `list`, classified —
@@ -411,7 +421,15 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
   }
   return raw.map((c): CandidateResult => {
     if (c.reason === null && c.raw !== null && (counts.get(c.raw) ?? 0) > 1) {
-      return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: "duplicate-name" } };
+      // Section 4a also takes `duplicate-name`: two functions may share a
+      // `.name` when neither binds it (fixture 931: two `probe` members).
+      const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
+      return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: "duplicate-name" }, ...(nameOnlyRefusal(list, site) === null ? { nameOnly: site } : {}) };
+    }
+    if (c.reason === "captures-free-name" && c.raw !== null) {
+      // Section 4a: route to the name-only class when it accepts the site.
+      const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
+      if (nameOnlyRefusal(list, site) === null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason }, nameOnly: site };
     }
     if (c.reason !== null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason } };
     return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: true, site: { stmtIndex: c.stmtIndex, n: c.n, from: `_fn${c.n}`, to: c.raw! } } };
@@ -430,9 +448,23 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], mod
 export function match(list: readonly Stmt[], ctx: PassContext): FnNamingMatch | null {
   if (list !== ctx.fnBody || ctx.module === undefined) return null;
   const renames: FnNamingRename[] = [];
-  for (const c of classifyAll(list, ctx.fnBody, ctx.module)) if (c.result.ok) renames.push(c.result.site);
-  if (renames.length === 0) return null;
-  return { root: list, nodes: [list], data: { renames }, at: { functionIndex: ctx.functionIndex, offset: renames[0]!.stmtIndex } };
+  const nameOnly: NameOnlySite[] = [];
+  let first = Infinity;
+  for (const c of classifyAll(list, ctx.fnBody, ctx.module)) {
+    if (c.result.ok) renames.push(c.result.site);
+    else if (c.nameOnly !== undefined) nameOnly.push(c.nameOnly);
+    else continue;
+    first = Math.min(first, c.stmtIndex);
+  }
+  if (renames.length === 0 && nameOnly.length === 0) return null;
+  return { root: list, nodes: [list], data: { renames, nameOnly }, at: { functionIndex: ctx.functionIndex, offset: first } };
+}
+
+/** The name-only sites (spec 05 section 4a) `match` would route for the root
+ *  list `list`, recomputed from `list` alone -- `check.ts` uses it to rebuild
+ *  the class's half of the rewrite instead of trusting the match. */
+export function nameOnlySites(list: readonly Stmt[], fnBody: readonly Stmt[], module: ModuleView): readonly NameOnlySite[] {
+  return classifyAll(list, fnBody, module).flatMap((c) => (c.nameOnly === undefined ? [] : [c.nameOnly]));
 }
 
 export { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE };

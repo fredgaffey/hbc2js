@@ -1,0 +1,786 @@
+; hbc2js disassembly of 902-gen-lowered-delegate/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=15 strings=61 globalCodeIndex=0
+function #0 "global"  params=1 frame=21 env=2 flags=exc,dbg  @0x000004c0 size=639
+  .try T1..T2 -> L1 ; handler 0
+  0000  DeclareGlobalVar     s41 "inner"
+  0005  DeclareGlobalVar     s42 "outer"
+  000a  DeclareGlobalVar     s55 "run"
+  000f  DeclareGlobalVar     s44 "toNoThrow"
+  0014  DeclareGlobalVar     s43 "toNoReturn"
+  0019  CreateEnvironment    r2
+  001b  LoadConstUndefined   r4
+  001d  LoadConstUndefined   r1
+  001f  CreateGeneratorClosure r3, r2, f1 "inner"
+  0024  GetGlobalObject      r0
+  0026  PutById              r0, r3, #c1, s41 "inner"
+  002c  CreateGeneratorClosure r3, r2, f3 "outer"
+  0031  PutById              r0, r3, #c2, s42 "outer"
+  0037  CreateClosure        r3, r2, f5 "run"
+  003c  PutById              r0, r3, #c3, s55 "run"
+  0042  CreateGeneratorClosure r3, r2, f6 "toNoThrow"
+  0047  PutById              r0, r3, #c4, s44 "toNoThrow"
+  004d  CreateGeneratorClosure r3, r2, f8 "toNoReturn"
+  0052  PutById              r0, r3, #c5, s43 "toNoReturn"
+  0058  NewArrayWithBuffer   r3, 1, 1, lit@0x0000
+  0060  GetByIdShort         r7, r0, #c1, s55 "run"
+  0065  NewArray             r6, 8
+  0069  PutOwnByIndex        r6, r3, 0
+  006d  NewArrayWithBuffer   r5, 2, 2, lit@0x0003
+  0075  PutOwnByIndex        r6, r5, 1
+  0079  PutOwnByIndex        r6, r3, 2
+  007d  PutOwnByIndex        r6, r3, 3
+  0081  PutOwnByIndex        r6, r3, 4
+  0085  PutOwnByIndex        r6, r3, 5
+  0089  PutOwnByIndex        r6, r3, 6
+  008d  PutOwnByIndex        r6, r3, 7
+  0091  LoadConstString      r5, s36 "next-through"
+  0095  Call3                r5, r7, r4, r5, r6
+  009b  GetByIdShort         r7, r0, #c1, s55 "run"
+  00a0  NewArray             r6, 5
+  00a4  PutOwnByIndex        r6, r3, 0
+  00a8  NewArrayWithBuffer   r5, 2, 2, lit@0x0006
+  00b0  PutOwnByIndex        r6, r5, 1
+  00b4  PutOwnByIndex        r6, r3, 2
+  00b8  PutOwnByIndex        r6, r3, 3
+  00bc  PutOwnByIndex        r6, r3, 4
+  00c0  LoadConstString      r5, s30 "throw@i1"
+  00c4  Call3                r5, r7, r4, r5, r6
+  00ca  GetByIdShort         r7, r0, #c1, s55 "run"
+  00cf  NewArray             r6, 3
+  00d3  PutOwnByIndex        r6, r3, 0
+  00d7  NewArrayWithBuffer   r5, 2, 2, lit@0x0009
+  00df  PutOwnByIndex        r6, r5, 1
+  00e3  PutOwnByIndex        r6, r3, 2
+  00e7  LoadConstString      r5, s21 "return@i1"
+  00eb  Call3                r5, r7, r4, r5, r6
+  00f1  GetByIdShort         r6, r0, #c1, s55 "run"
+  00f6  NewArray             r5, 7
+  00fa  PutOwnByIndex        r5, r3, 0
+  00fe  NewArrayWithBuffer   r7, 2, 2, lit@0x0003
+  0106  PutOwnByIndex        r5, r7, 1
+  010a  PutOwnByIndex        r5, r3, 2
+  010e  PutOwnByIndex        r5, r3, 3
+  0112  PutOwnByIndex        r5, r3, 4
+  0116  NewArrayWithBuffer   r7, 2, 2, lit@0x0006
+  011e  PutOwnByIndex        r5, r7, 5
+  0122  PutOwnByIndex        r5, r3, 6
+  0126  LoadConstString      r3, s19 "throw@array"
+  012a  Call3                r3, r6, r4, r3, r5
+  0130  NewObject            r3
+  0132  TryGetById           r5, r0, #c2, s57 "Symbol"
+  0138  GetByIdShort         r6, r5, #c3, s49 "iterator"
+  013d  CreateClosure        r5, r2, f10 ""
+  0142  PutOwnByVal          r3, r5, r6, 1
+  0147  CreateClosure        r6, r2, f11 "next"
+  014c  LoadConstString      r5, s50 "next"
+  0150  PutOwnByVal          r3, r6, r5, 1
+  0155  CreateClosure        r7, r2, f12 "return"
+  015a  LoadConstString      r6, s51 "return"
+  015e  PutOwnByVal          r3, r7, r6, 1
+  0163  StoreToEnvironment   r2, 0, r3
+  0167  GetByIdShort         r3, r0, #c4, s44 "toNoThrow"
+  016c  Call1                r10, r3, r4
+  0170  Mov                  r1, r10
+  0173  TryGetById           r6, r0, #c5, s58 "print"
+  0179  TryGetById           r8, r0, #c6, s56 "JSON"
+  017f  GetByIdShort         r7, r8, #c7, s60 "stringify"
+  0184  GetByIdShort         r9, r10, #c8, s50 "next"
+  0189  LoadConstString      r3, s6 "a"
+  018d  Call2                r3, r9, r10, r3
+  0192  Call2                r3, r7, r8, r3
+  0197  Call2                r3, r6, r4, r3
+T1:
+  019c  Mov                  r7, r1
+  019f  GetByIdShort         r6, r7, #c9, s52 "throw"
+  01a4  LoadConstString      r3, s32 "x"
+  01a8  Call2                r3, r6, r7, r3
+T2:
+  01ad  Jmp                  L2
+L1:
+  01af  Catch                r6
+  01b1  TryGetById           r7, r0, #c5, s58 "print"
+  01b7  TryGetById           r3, r0, #c10, s47 "TypeError"
+  01bd  InstanceOf           r6, r6, r3
+  01c1  LoadConstString      r3, s13 "no-throw delegate"
+  01c5  Call3                r3, r7, r4, r3, r6
+L2:
+  01cb  TryGetById           r3, r0, #c5, s58 "print"
+  01d1  TryGetById           r7, r0, #c6, s56 "JSON"
+  01d7  GetByIdShort         r6, r7, #c7, s60 "stringify"
+  01dc  Mov                  r8, r1
+  01df  GetByIdShort         r1, r8, #c8, s50 "next"
+  01e4  Call1                r1, r1, r8
+  01e8  Call2                r1, r6, r7, r1
+  01ed  Call2                r1, r3, r4, r1
+  01f2  NewObject            r1
+  01f4  TryGetById           r3, r0, #c2, s57 "Symbol"
+  01fa  GetByIdShort         r6, r3, #c3, s49 "iterator"
+  01ff  CreateClosure        r3, r2, f13 ""
+  0204  PutOwnByVal          r1, r3, r6, 1
+  0209  CreateClosure        r3, r2, f14 "next"
+  020e  PutOwnByVal          r1, r3, r5, 1
+  0213  StoreToEnvironment   r2, 1, r1
+  0217  GetByIdShort         r1, r0, #c11, s43 "toNoReturn"
+  021c  Call1                r7, r1, r4
+  0220  TryGetById           r3, r0, #c5, s58 "print"
+  0226  TryGetById           r5, r0, #c6, s56 "JSON"
+  022c  GetByIdShort         r2, r5, #c7, s60 "stringify"
+  0231  GetByIdShort         r1, r7, #c8, s50 "next"
+  0236  Call1                r1, r1, r7
+  023a  Call2                r2, r2, r5, r1
+  023f  TryGetById           r6, r0, #c6, s56 "JSON"
+  0245  GetByIdShort         r5, r6, #c7, s60 "stringify"
+  024a  GetByIdShort         r8, r7, #c12, s51 "return"
+  024f  LoadConstString      r1, s38 "rv"
+  0253  Call2                r1, r8, r7, r1
+  0258  Call2                r1, r5, r6, r1
+  025d  TryGetById           r6, r0, #c6, s56 "JSON"
+  0263  GetByIdShort         r5, r6, #c7, s60 "stringify"
+  0268  GetByIdShort         r0, r7, #c8, s50 "next"
+  026d  Call1                r0, r0, r7
+  0271  Call2                r0, r5, r6, r0
+  0276  Call4                r0, r3, r4, r2, r1, r0
+  027d  Ret                  r0
+
+function #1 "inner"  params=2 frame=1 env=0 flags=nc  @0x0000073f size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f2 "?anon_0_inner"
+  0007  Ret                  r0
+
+function #2 "?anon_0_inner"  params=2 frame=14 env=0 flags=exc,dbg  @0x00000748 size=207
+  .try T1..T2 -> L5 ; handler 0
+  .try T1..T2 -> L8 ; handler 1
+  .try T3..T4 -> L8 ; handler 2
+  0000  StartGenerator
+  0001  LoadParam            r4, 1
+  0004  ResumeGenerator      r0, r1
+  0007  JmpTrueLong          L9, r1
+T1:
+  000d  LoadConstString      r1, s22 "i1"
+  0011  SaveGenerator        L1
+  0013  Ret                  r1
+L1:
+  0015  ResumeGenerator      r1, r2
+  0018  JmpTrue              L4, r2
+  001b  GetByIdShort         r3, r4, #c1, s59 "push"
+  0020  LoadConstString      r2, s7 "a="
+  0024  Add                  r2, r2, r1
+  0028  Call2                r2, r3, r4, r2
+  002d  LoadConstString      r2, s23 "i2"
+  0031  SaveGenerator        L2
+  0033  Ret                  r2
+L2:
+  0035  ResumeGenerator      r2, r3
+  0038  JmpTrue              L3, r3
+T2:
+  003b  GetByIdShort         r5, r4, #c1, s59 "push"
+  0040  LoadConstString      r3, s25 "inner finally"
+  0044  Call2                r3, r5, r4, r3
+  0049  LoadConstString      r3, s27 "iret"
+  004d  CompleteGenerator
+  004e  Ret                  r3
+L3:
+  0050  GetByIdShort         r5, r4, #c1, s59 "push"
+  0055  LoadConstString      r3, s25 "inner finally"
+  0059  Call2                r3, r5, r4, r3
+  005e  CompleteGenerator
+  005f  Ret                  r2
+L4:
+  0061  GetByIdShort         r3, r4, #c1, s59 "push"
+  0066  LoadConstString      r2, s25 "inner finally"
+  006a  Call2                r2, r3, r4, r2
+  006f  CompleteGenerator
+  0070  Ret                  r1
+T3:
+L5:
+  0072  Catch                r3
+  0074  GetByIdShort         r2, r4, #c1, s59 "push"
+  0079  LoadConstString      r1, s2 "inner caught "
+  007d  Add                  r1, r1, r3
+  0081  Call2                r1, r2, r4, r1
+  0086  LoadConstString      r1, s24 "icatch"
+  008a  SaveGenerator        L6
+  008c  Ret                  r1
+L6:
+  008e  ResumeGenerator      r1, r2
+  0091  JmpTrue              L7, r2
+T4:
+  0094  GetByIdShort         r3, r4, #c1, s59 "push"
+  0099  LoadConstString      r2, s25 "inner finally"
+  009d  Call2                r2, r3, r4, r2
+  00a2  LoadConstString      r2, s28 "iret2"
+  00a6  CompleteGenerator
+  00a7  Ret                  r2
+L7:
+  00a9  GetByIdShort         r3, r4, #c1, s59 "push"
+  00ae  LoadConstString      r2, s25 "inner finally"
+  00b2  Call2                r2, r3, r4, r2
+  00b7  CompleteGenerator
+  00b8  Ret                  r1
+L8:
+  00ba  Catch                r1
+  00bc  GetByIdShort         r3, r4, #c1, s59 "push"
+  00c1  LoadConstString      r2, s25 "inner finally"
+  00c5  Call2                r2, r3, r4, r2
+  00ca  Throw                r1
+L9:
+  00cc  CompleteGenerator
+  00cd  Ret                  r0
+
+function #3 "outer"  params=2 frame=1 env=0 flags=nc  @0x00000817 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f4 "?anon_0_outer"
+  0007  Ret                  r0
+
+function #4 "?anon_0_outer"  params=2 frame=28 env=0 flags=exc,dbg  @0x00000820 size=593
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L2 ; handler 1
+  .try T5..T6 -> L12 ; handler 2
+  .try T7..T8 -> L12 ; handler 3
+  0000  StartGenerator
+  0001  LoadParam            r8, 1
+  0004  LoadConstString      r15, s31 "iterator.next() did not return a…"
+  0008  LoadConstString      r14, s52 "throw"
+  000c  LoadConstUndefined   r3
+  000e  LoadConstString      r4, s51 "return"
+  0012  LoadConstString      r5, s33 "iterator.return() did not return…"
+  0016  LoadConstString      r13, s34 "iterator.throw() did not return …"
+  001a  ResumeGenerator      r0, r1
+  001d  JmpTrueLong          L21, r1
+  0023  GetGlobalObject      r6
+  0025  GetByIdShort         r1, r6, #c1, s41 "inner"
+  002a  Call2                r2, r1, r3, r8
+  002f  TryGetById           r1, r6, #c2, s57 "Symbol"
+  0035  GetByIdShort         r1, r1, #c3, s49 "iterator"
+  003a  GetByVal             r1, r2, r1
+  003e  Call1                r9, r1, r2
+  0042  LoadConstString      r2, s29 "iterator is not an object"
+  0046  Mov                  r20, r9
+  0049  Mov                  r19, r2
+  004c  CallBuiltin          r1, b40 "ensureObject", 3
+  0050  GetByIdShort         r17, r9, #c4, s50 "next"
+  0055  LoadConstUndefined   r16
+L1:
+  0057  Mov                  r7, r16
+  005a  Call2                r7, r17, r9, r7
+  005f  Mov                  r20, r7
+  0062  Mov                  r19, r15
+  0065  CallBuiltin          r10, b40 "ensureObject", 3
+  0069  Mov                  r1, r7
+  006c  GetByIdShort         r10, r7, #c5, s53 "done"
+  0071  JmpTrueLong          L9, r10
+T1:
+  0077  CallBuiltin          r10, b43 "generatorSetDelegated", 1
+  007b  SaveGenerator        L3
+  007d  Ret                  r7
+T2:
+L2:
+  007f  Catch                r10
+  0081  Mov                  r20, r9
+  0084  Mov                  r19, r14
+  0087  CallBuiltin          r7, b41 "getMethod", 3
+  008b  JStrictEqual         L7, r7, r3
+  008f  Call2                r7, r7, r9, r10
+  0094  Mov                  r20, r7
+  0097  Mov                  r19, r13
+  009a  CallBuiltin          r10, b40 "ensureObject", 3
+  009e  GetByIdShort         r10, r7, #c5, s53 "done"
+  00a3  JmpTrue              L6, r10
+  00a6  CallBuiltin          r10, b43 "generatorSetDelegated", 1
+  00aa  SaveGenerator        L3
+  00ac  Ret                  r7
+T3:
+L3:
+  00ae  ResumeGenerator      r10, r12
+  00b1  Mov                  r16, r10
+  00b4  Mov                  r11, r12
+  00b7  JmpFalse             L1, r11
+  00ba  Mov                  r16, r10
+T4:
+  00bd  Mov                  r20, r9
+  00c0  Mov                  r19, r4
+  00c3  CallBuiltin          r18, b41 "getMethod", 3
+  00c7  JStrictEqual         L5, r18, r3
+  00cb  Mov                  r11, r16
+  00ce  Call2                r11, r18, r9, r11
+  00d3  Mov                  r20, r11
+  00d6  Mov                  r19, r5
+  00d9  CallBuiltin          r18, b40 "ensureObject", 3
+  00dd  GetByIdShort         r18, r11, #c5, s53 "done"
+  00e2  JmpTrue              L4, r18
+  00e5  CallBuiltin          r18, b43 "generatorSetDelegated", 1
+  00e9  SaveGenerator        L3
+  00eb  Ret                  r11
+L4:
+  00ed  GetByIdShort         r11, r11, #c6, s54 "value"
+  00f2  CompleteGenerator
+  00f3  Ret                  r11
+L5:
+  00f5  CompleteGenerator
+  00f6  Ret                  r10
+L6:
+  00f8  Mov                  r1, r7
+  00fb  Jmp                  L9
+L7:
+  00fd  Mov                  r20, r9
+  0100  Mov                  r19, r4
+  0103  CallBuiltin          r7, b41 "getMethod", 3
+  0107  JStrictEqual         L8, r7, r3
+  010b  Call1                r20, r7, r9
+  010f  Mov                  r19, r5
+  0112  CallBuiltin          r7, b40 "ensureObject", 3
+L8:
+  0116  LoadConstString      r20, s26 "yield* delegate must have a .thr…"
+  011a  CallBuiltin          r7, b42 "throwTypeError", 2
+  011e  CompleteGenerator
+  011f  Ret                  r3
+L9:
+  0121  GetByIdShort         r9, r1, #c6, s54 "value"
+  0126  GetByIdShort         r7, r8, #c7, s59 "push"
+  012b  LoadConstString      r1, s10 "r="
+  012f  Add                  r1, r1, r9
+  0133  Call2                r1, r7, r8, r1
+  0138  LoadConstString      r1, s37 "o-after"
+  013c  SaveGenerator        L10
+  013e  Ret                  r1
+L10:
+  0140  ResumeGenerator      r1, r7
+  0143  JmpTrueLong          L20, r7
+  0149  NewArrayWithBuffer   r7, 2, 2, lit@0x000c
+  0151  TryGetById           r6, r6, #c2, s57 "Symbol"
+  0157  GetByIdShort         r6, r6, #c3, s49 "iterator"
+  015c  GetByVal             r6, r7, r6
+  0160  Call1                r6, r6, r7
+  0164  Mov                  r20, r6
+  0167  Mov                  r19, r2
+  016a  CallBuiltin          r2, b40 "ensureObject", 3
+  016e  GetByIdShort         r12, r6, #c4, s50 "next"
+  0173  LoadConstUndefined   r11
+L11:
+  0175  Mov                  r7, r11
+  0178  Call2                r7, r12, r6, r7
+  017d  Mov                  r20, r7
+  0180  Mov                  r19, r15
+  0183  CallBuiltin          r8, b40 "ensureObject", 3
+  0187  Mov                  r2, r7
+  018a  GetByIdShort         r8, r7, #c5, s53 "done"
+  018f  JmpTrueLong          L19, r8
+T5:
+  0195  CallBuiltin          r8, b43 "generatorSetDelegated", 1
+  0199  SaveGenerator        L13
+  019b  Ret                  r7
+T6:
+L12:
+  019d  Catch                r8
+  019f  Mov                  r20, r6
+  01a2  Mov                  r19, r14
+  01a5  CallBuiltin          r7, b41 "getMethod", 3
+  01a9  JStrictEqual         L17, r7, r3
+  01ad  Call2                r7, r7, r6, r8
+  01b2  Mov                  r20, r7
+  01b5  Mov                  r19, r13
+  01b8  CallBuiltin          r8, b40 "ensureObject", 3
+  01bc  GetByIdShort         r8, r7, #c5, s53 "done"
+  01c1  JmpTrue              L16, r8
+  01c4  CallBuiltin          r8, b43 "generatorSetDelegated", 1
+  01c8  SaveGenerator        L13
+  01ca  Ret                  r7
+T7:
+L13:
+  01cc  ResumeGenerator      r8, r10
+  01cf  Mov                  r11, r8
+  01d2  Mov                  r9, r10
+  01d5  JmpFalse             L11, r9
+  01d8  Mov                  r11, r8
+T8:
+  01db  Mov                  r20, r6
+  01de  Mov                  r19, r4
+  01e1  CallBuiltin          r16, b41 "getMethod", 3
+  01e5  JStrictEqual         L15, r16, r3
+  01e9  Mov                  r9, r11
+  01ec  Call2                r9, r16, r6, r9
+  01f1  Mov                  r20, r9
+  01f4  Mov                  r19, r5
+  01f7  CallBuiltin          r16, b40 "ensureObject", 3
+  01fb  GetByIdShort         r16, r9, #c5, s53 "done"
+  0200  JmpTrue              L14, r16
+  0203  CallBuiltin          r16, b43 "generatorSetDelegated", 1
+  0207  SaveGenerator        L13
+  0209  Ret                  r9
+L14:
+  020b  GetByIdShort         r9, r9, #c6, s54 "value"
+  0210  CompleteGenerator
+  0211  Ret                  r9
+L15:
+  0213  CompleteGenerator
+  0214  Ret                  r8
+L16:
+  0216  Mov                  r2, r7
+  0219  Jmp                  L19
+L17:
+  021b  Mov                  r20, r6
+  021e  Mov                  r19, r4
+  0221  CallBuiltin          r4, b41 "getMethod", 3
+  0225  JStrictEqual         L18, r4, r3
+  0229  Call1                r20, r4, r6
+  022d  Mov                  r19, r5
+  0230  CallBuiltin          r4, b40 "ensureObject", 3
+L18:
+  0234  LoadConstString      r20, s26 "yield* delegate must have a .thr…"
+  0238  CallBuiltin          r4, b42 "throwTypeError", 2
+  023c  CompleteGenerator
+  023d  Ret                  r3
+L19:
+  023f  GetByIdShort         r2, r2, #c6, s54 "value"
+  0244  LoadConstString      r2, s20 "oret"
+  0248  CompleteGenerator
+  0249  Ret                  r2
+L20:
+  024b  CompleteGenerator
+  024c  Ret                  r1
+L21:
+  024e  CompleteGenerator
+  024f  Ret                  r0
+
+function #5 "run"  params=3 frame=34 env=0 flags=exc,dbg  @0x00000a71 size=276
+  .try T1..T2 -> L2 ; handler 0
+  0000  LoadParam            r16, 2
+  0003  LoadConstZero        r15
+  0005  LoadConstUInt8       r14, 1
+  0008  LoadConstString      r13, s4 "!"
+  000c  GetGlobalObject      r2
+  000e  LoadConstString      r12, s8 "="
+  0012  LoadConstUndefined   r0
+  0014  LoadConstString      r11, s47 "TypeError"
+  0018  LoadConstUndefined   r10
+  001a  LoadConstUndefined   r6
+  001c  LoadConstUndefined   r1
+  001e  LoadConstUndefined   r7
+  0020  LoadConstUndefined   r8
+  0022  LoadConstUndefined   r9
+  0024  NewArray             r3, 0
+  0028  GetByIdShort         r4, r2, #c1, s42 "outer"
+  002d  Call2                r6, r4, r0, r3
+  0032  NewArray             r1, 0
+  0036  LoadConstZero        r7
+  0038  GetByIdShort         r4, r16, #c2, s46 "length"
+  003d  JNotLessLong         L5, r15, r4
+L1:
+  0044  Mov                  r4, r7
+  0047  GetByVal             r5, r16, r4
+  004b  GetByVal             r8, r5, r15
+  004f  GetByVal             r4, r16, r4
+  0053  GetByVal             r9, r4, r14
+T1:
+  0057  Mov                  r17, r1
+  005a  GetByIdShort         r5, r17, #c3, s59 "push"
+  005f  Mov                  r4, r8
+  0062  Add                  r18, r4, r12
+  0066  TryGetById           r20, r2, #c4, s56 "JSON"
+  006c  GetByIdShort         r19, r20, #c5, s60 "stringify"
+  0071  Mov                  r22, r6
+  0074  GetByVal             r21, r22, r4
+  0078  Mov                  r4, r9
+  007b  Call2                r4, r21, r22, r4
+  0080  Call2                r4, r19, r20, r4
+  0085  Add                  r4, r18, r4
+  0089  Call2                r4, r5, r17, r4
+T2:
+  008e  Jmp                  L4
+L2:
+  0090  Catch                r19
+  0092  Mov                  r10, r19
+  0095  Mov                  r17, r1
+  0098  GetByIdShort         r5, r17, #c3, s59 "push"
+  009d  Mov                  r4, r8
+  00a0  Add                  r18, r4, r13
+  00a4  TryGetById           r4, r2, #c6, s47 "TypeError"
+  00aa  InstanceOf           r19, r19, r4
+  00ae  Mov                  r4, r11
+  00b1  JmpTrue              L3, r19
+  00b4  TryGetById           r20, r2, #c7, s45 "String"
+  00ba  Mov                  r19, r10
+  00bd  Call2                r4, r20, r0, r19
+L3:
+  00c2  Add                  r4, r18, r4
+  00c6  Call2                r4, r5, r17, r4
+L4:
+  00cb  Mov                  r4, r7
+  00ce  Inc                  r5, r4
+  00d1  Mov                  r7, r5
+  00d4  GetByIdShort         r4, r16, #c2, s46 "length"
+  00d9  JLessLong            L1, r5, r4
+L5:
+  00e0  TryGetById           r5, r2, #c8, s58 "print"
+  00e6  Mov                  r4, r1
+  00e9  GetByIdShort         r2, r4, #c9, s48 "join"
+  00ee  LoadConstString      r1, s3 " "
+  00f2  Call2                r25, r2, r4, r1
+  00f7  GetByIdShort         r2, r3, #c9, s48 "join"
+  00fc  LoadConstString      r1, s5 ","
+  0100  Call2                r23, r2, r3, r1
+  0105  LoadParam            r26, 1
+  0108  LoadConstString      r24, s40 "|"
+  010c  LoadConstUndefined   r27
+  010e  Call                 r1, r5, 5
+  0112  Ret                  r0
+
+function #6 "toNoThrow"  params=1 frame=1 env=0 flags=nc  @0x00000b85 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f7 "?anon_0_toNoThrow"
+  0007  Ret                  r0
+
+function #7 "?anon_0_toNoThrow"  params=1 frame=25 env=0 flags=exc,dbg  @0x00000b8e size=291
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L2 ; handler 1
+  0000  StartGenerator
+  0001  LoadConstString      r14, s31 "iterator.next() did not return a…"
+  0005  LoadConstString      r13, s52 "throw"
+  0009  LoadConstUndefined   r1
+  000b  LoadConstString      r3, s51 "return"
+  000f  LoadConstString      r4, s33 "iterator.return() did not return…"
+  0013  LoadConstString      r12, s34 "iterator.throw() did not return …"
+  0017  ResumeGenerator      r0, r2
+  001a  JmpTrueLong          L10, r2
+  0020  GetEnvironment       r2, 1
+  0023  LoadFromEnvironment  r5, r2, 0
+  0027  GetGlobalObject      r2
+  0029  TryGetById           r2, r2, #c1, s57 "Symbol"
+  002f  GetByIdShort         r2, r2, #c2, s49 "iterator"
+  0034  GetByVal             r2, r5, r2
+  0038  Call1                r5, r2, r5
+  003c  LoadConstString      r16, s29 "iterator is not an object"
+  0040  Mov                  r17, r5
+  0043  CallBuiltin          r2, b40 "ensureObject", 3
+  0047  GetByIdShort         r11, r5, #c3, s50 "next"
+  004c  LoadConstUndefined   r10
+L1:
+  004e  Mov                  r6, r10
+  0051  Call2                r6, r11, r5, r6
+  0056  Mov                  r17, r6
+  0059  Mov                  r16, r14
+  005c  CallBuiltin          r7, b40 "ensureObject", 3
+  0060  Mov                  r2, r6
+  0063  GetByIdShort         r7, r6, #c4, s53 "done"
+  0068  JmpTrueLong          L9, r7
+T1:
+  006e  CallBuiltin          r7, b43 "generatorSetDelegated", 1
+  0072  SaveGenerator        L3
+  0074  Ret                  r6
+T2:
+L2:
+  0076  Catch                r7
+  0078  Mov                  r17, r5
+  007b  Mov                  r16, r13
+  007e  CallBuiltin          r6, b41 "getMethod", 3
+  0082  JStrictEqual         L7, r6, r1
+  0086  Call2                r6, r6, r5, r7
+  008b  Mov                  r17, r6
+  008e  Mov                  r16, r12
+  0091  CallBuiltin          r7, b40 "ensureObject", 3
+  0095  GetByIdShort         r7, r6, #c4, s53 "done"
+  009a  JmpTrue              L6, r7
+  009d  CallBuiltin          r7, b43 "generatorSetDelegated", 1
+  00a1  SaveGenerator        L3
+  00a3  Ret                  r6
+T3:
+L3:
+  00a5  ResumeGenerator      r7, r9
+  00a8  Mov                  r10, r7
+  00ab  Mov                  r8, r9
+  00ae  JmpFalse             L1, r8
+  00b1  Mov                  r10, r7
+T4:
+  00b4  Mov                  r17, r5
+  00b7  Mov                  r16, r3
+  00ba  CallBuiltin          r15, b41 "getMethod", 3
+  00be  JStrictEqual         L5, r15, r1
+  00c2  Mov                  r8, r10
+  00c5  Call2                r8, r15, r5, r8
+  00ca  Mov                  r17, r8
+  00cd  Mov                  r16, r4
+  00d0  CallBuiltin          r15, b40 "ensureObject", 3
+  00d4  GetByIdShort         r15, r8, #c4, s53 "done"
+  00d9  JmpTrue              L4, r15
+  00dc  CallBuiltin          r15, b43 "generatorSetDelegated", 1
+  00e0  SaveGenerator        L3
+  00e2  Ret                  r8
+L4:
+  00e4  GetByIdShort         r8, r8, #c5, s54 "value"
+  00e9  CompleteGenerator
+  00ea  Ret                  r8
+L5:
+  00ec  CompleteGenerator
+  00ed  Ret                  r7
+L6:
+  00ef  Mov                  r2, r6
+  00f2  Jmp                  L9
+L7:
+  00f4  Mov                  r17, r5
+  00f7  Mov                  r16, r3
+  00fa  CallBuiltin          r3, b41 "getMethod", 3
+  00fe  JStrictEqual         L8, r3, r1
+  0102  Call1                r17, r3, r5
+  0106  Mov                  r16, r4
+  0109  CallBuiltin          r3, b40 "ensureObject", 3
+L8:
+  010d  LoadConstString      r17, s26 "yield* delegate must have a .thr…"
+  0111  CallBuiltin          r3, b42 "throwTypeError", 2
+  0115  CompleteGenerator
+  0116  Ret                  r1
+L9:
+  0118  GetByIdShort         r2, r2, #c5, s54 "value"
+  011d  CompleteGenerator
+  011e  Ret                  r1
+L10:
+  0120  CompleteGenerator
+  0121  Ret                  r0
+
+function #8 "toNoReturn"  params=1 frame=1 env=0 flags=nc  @0x00000cb1 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f9 "?anon_0_toNoReturn"
+  0007  Ret                  r0
+
+function #9 "?anon_0_toNoReturn"  params=1 frame=26 env=0 flags=exc,dbg  @0x00000cba size=307
+  .try T1..T2 -> L2 ; handler 0
+  .try T3..T4 -> L2 ; handler 1
+  0000  StartGenerator
+  0001  LoadConstString      r15, s31 "iterator.next() did not return a…"
+  0005  LoadConstString      r14, s52 "throw"
+  0009  LoadConstUndefined   r1
+  000b  LoadConstString      r4, s51 "return"
+  000f  LoadConstString      r5, s33 "iterator.return() did not return…"
+  0013  LoadConstString      r13, s34 "iterator.throw() did not return …"
+  0017  ResumeGenerator      r0, r2
+  001a  JmpTrueLong          L10, r2
+  0020  GetEnvironment       r2, 1
+  0023  LoadFromEnvironment  r6, r2, 1
+  0027  GetGlobalObject      r2
+  0029  TryGetById           r3, r2, #c1, s57 "Symbol"
+  002f  GetByIdShort         r3, r3, #c2, s49 "iterator"
+  0034  GetByVal             r3, r6, r3
+  0038  Call1                r6, r3, r6
+  003c  LoadConstString      r17, s29 "iterator is not an object"
+  0040  Mov                  r18, r6
+  0043  CallBuiltin          r3, b40 "ensureObject", 3
+  0047  GetByIdShort         r12, r6, #c3, s50 "next"
+  004c  LoadConstUndefined   r11
+L1:
+  004e  Mov                  r7, r11
+  0051  Call2                r7, r12, r6, r7
+  0056  Mov                  r18, r7
+  0059  Mov                  r17, r15
+  005c  CallBuiltin          r8, b40 "ensureObject", 3
+  0060  Mov                  r3, r7
+  0063  GetByIdShort         r8, r7, #c4, s53 "done"
+  0068  JmpTrueLong          L9, r8
+T1:
+  006e  CallBuiltin          r8, b43 "generatorSetDelegated", 1
+  0072  SaveGenerator        L3
+  0074  Ret                  r7
+T2:
+L2:
+  0076  Catch                r8
+  0078  Mov                  r18, r6
+  007b  Mov                  r17, r14
+  007e  CallBuiltin          r7, b41 "getMethod", 3
+  0082  JStrictEqual         L7, r7, r1
+  0086  Call2                r7, r7, r6, r8
+  008b  Mov                  r18, r7
+  008e  Mov                  r17, r13
+  0091  CallBuiltin          r8, b40 "ensureObject", 3
+  0095  GetByIdShort         r8, r7, #c4, s53 "done"
+  009a  JmpTrue              L6, r8
+  009d  CallBuiltin          r8, b43 "generatorSetDelegated", 1
+  00a1  SaveGenerator        L3
+  00a3  Ret                  r7
+T3:
+L3:
+  00a5  ResumeGenerator      r8, r10
+  00a8  Mov                  r11, r8
+  00ab  Mov                  r9, r10
+  00ae  JmpFalse             L1, r9
+  00b1  Mov                  r11, r8
+T4:
+  00b4  Mov                  r18, r6
+  00b7  Mov                  r17, r4
+  00ba  CallBuiltin          r16, b41 "getMethod", 3
+  00be  JStrictEqual         L5, r16, r1
+  00c2  Mov                  r9, r11
+  00c5  Call2                r9, r16, r6, r9
+  00ca  Mov                  r18, r9
+  00cd  Mov                  r17, r5
+  00d0  CallBuiltin          r16, b40 "ensureObject", 3
+  00d4  GetByIdShort         r16, r9, #c4, s53 "done"
+  00d9  JmpTrue              L4, r16
+  00dc  CallBuiltin          r16, b43 "generatorSetDelegated", 1
+  00e0  SaveGenerator        L3
+  00e2  Ret                  r9
+L4:
+  00e4  GetByIdShort         r9, r9, #c5, s54 "value"
+  00e9  CompleteGenerator
+  00ea  Ret                  r9
+L5:
+  00ec  CompleteGenerator
+  00ed  Ret                  r8
+L6:
+  00ef  Mov                  r3, r7
+  00f2  Jmp                  L9
+L7:
+  00f4  Mov                  r18, r6
+  00f7  Mov                  r17, r4
+  00fa  CallBuiltin          r4, b41 "getMethod", 3
+  00fe  JStrictEqual         L8, r4, r1
+  0102  Call1                r18, r4, r6
+  0106  Mov                  r17, r5
+  0109  CallBuiltin          r4, b40 "ensureObject", 3
+L8:
+  010d  LoadConstString      r18, s26 "yield* delegate must have a .thr…"
+  0111  CallBuiltin          r4, b42 "throwTypeError", 2
+  0115  CompleteGenerator
+  0116  Ret                  r1
+L9:
+  0118  GetByIdShort         r4, r3, #c5, s54 "value"
+  011d  TryGetById           r3, r2, #c6, s58 "print"
+  0123  LoadConstString      r2, s39 "unreached"
+  0127  Call3                r2, r3, r1, r2, r4
+  012d  CompleteGenerator
+  012e  Ret                  r1
+L10:
+  0130  CompleteGenerator
+  0131  Ret                  r0
+
+function #10 ""  params=1 frame=1 env=0 flags=none  @0x00000ded size=4
+  0000  LoadThisNS           r0
+  0002  Ret                  r0
+
+function #11 "next"  params=2 frame=2 env=0 flags=dbg  @0x00000df1 size=25
+  0000  LoadConstString      r1, s12 "n"
+  0004  LoadParam            r0, 1
+  0007  Add                  r1, r1, r0
+  000b  NewObject            r0
+  000d  PutNewOwnByIdShort   r0, r1, s54 "value"
+  0011  LoadConstFalse       r1
+  0013  PutNewOwnByIdShort   r0, r1, s53 "done"
+  0017  Ret                  r0
+
+function #12 "return"  params=2 frame=11 env=0 flags=dbg  @0x00000e0a size=36
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c1, s58 "print"
+  0008  LoadConstUndefined   r1
+  000a  LoadConstString      r0, s35 "noThrow.return called"
+  000e  Call2                r0, r2, r1, r0
+  0013  NewObject            r0
+  0015  LoadParam            r1, 1
+  0018  PutNewOwnByIdShort   r0, r1, s54 "value"
+  001c  LoadConstTrue        r1
+  001e  PutNewOwnByIdShort   r0, r1, s53 "done"
+  0022  Ret                  r0
+
+function #13 ""  params=1 frame=1 env=0 flags=none  @0x00000ded size=4
+  0000  LoadThisNS           r0
+  0002  Ret                  r0
+
+function #14 "next"  params=1 frame=1 env=0 flags=none  @0x00000e2e size=12
+  0000  NewObjectWithBuffer  r0, 2, 2, lit@0x0000, lit@0x0000
+  000a  Ret                  r0

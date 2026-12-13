@@ -126,6 +126,41 @@ as a free global (`{ probe: function () { return probe; } }`), and the
 unsafe names of accessors (`get x`, printed as accessors already) and of
 generator inner functions (`?anon_0_*`).
 
+**4a. Name-only rewrite (fix-closure-identity-2, `captures-free-name`).**
+*Problem:* a function whose bytecode name the body reads as another binding
+(`{ JSON: function (v) { return JSON.stringify(v); } }`, a global `probe`)
+cannot be alpha-renamed, so it keeps `.name` `_fnN`. *Choice:* give it the
+name without a binding, through ES NamedEvaluation of an object-literal
+property: an expression `function _fnN(p) {...}` becomes
+`{raw: function (p) {...}}.raw`; a root declaration becomes
+`var _fnN = {raw: function (p) {...}}.raw;`, keeping its `_fnN` binding and
+moved to the end of the root list's leading run of `func`/`comment`/
+`directive` statements, so it is initialised before anything that could read
+it (the declaration was hoisted). SetFunctionName defines `.name` with the
+attributes Hermes gives every function name (non-writable, non-enumerable,
+configurable) and needs no global. Refused: an expression that refers to its
+own `_fnN` (its only binding is removed), the key `__proto__` (a
+`__proto__: v` literal sets the prototype), a non-IdentifierName, the
+emitter name classes; a reserved word is a valid key and is allowed. The
+checker (`nameOnlyCheck`, `name-only.ts`) re-derives every refusal on
+`before`, requires `freeNames` unchanged (no binding added or removed),
+every moved `var` preceded only by preamble statements, and undoing the
+class (wrapper to named function, `var` to declaration) to print as
+`before` up to the order of the restored root declarations. *Rejected:*
+`Object.defineProperty(_fnN, "name", {value: raw})` -- exact too, but it
+reads the global `Object`, which an earlier rename in an enclosing function
+could have captured, needs a separate statement per function, and reads
+worse than the literal. Wiring (land3-1213): `classifyAll` routes a
+`captures-free-name` or `duplicate-name` candidate whose `nameOnlyRefusal` is
+`null` to the class (both refusals are about a *binding*, which the class never
+introduces; fixture 931 has two members both named `probe`). The match carries
+`renames` and `nameOnly` side by side; `rewrite` applies the name-only sites
+first, then the alpha-renames. `check` dispatches on the class: it recomputes
+the name-only sites from `before` (`nameOnlySites`, never read off the match),
+rebuilds that half and holds it to `nameOnlyCheck`, and requires the rest of
+the difference to `after` to pass the ordinary rename checker. Fixtures 880 and
+931 print every source `.name` at v84-v99 with passes on.
+
 **R4b — name from the assignment site.** When `raw` is empty (anonymous) and the
 root list contains exactly one statement of the form `X.key = _fnN` (a `member`
 write with `computed:false`) or `{k:"init", name:key, value: ident _fnN}`, and

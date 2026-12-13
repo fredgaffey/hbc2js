@@ -1,0 +1,98 @@
+; hbc2js disassembly of 940-register-copy-tdz/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=16 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x00000180 size=187
+  0000  LoadConstUndefined   r1
+  0002  CreateClosure        r2, r1, f2 "Pair"
+  0007  GetGlobalObject      r3
+  0009  TryGetById           r5, r3, #c0, s8 "globalThis"
+  000f  NewArray             r4, 3
+  0013  CreateClosure        r6, r1, f1 "viaGlobal"
+  0018  DefineOwnInDenseArray r4, r6, 0
+  001c  DefineOwnInDenseArray r4, r2, 1
+  0020  CreateClosure        r6, r1, f3 "pick"
+  0025  DefineOwnInDenseArray r4, r6, 2
+  0029  PutByIdStrict        r5, r4, #c0, s10 "fns940"
+  002f  GetByIdShort         r2, r2, #c1, s13 "prototype"
+  0034  NewObjectWithParent  r2, r2
+  0037  LoadConstUInt8       r0, 1
+  003a  PutByIdStrict        r2, r0, #c1, s14 "x"
+  0040  LoadConstUInt8       r0, 2
+  0043  PutByIdStrict        r2, r0, #c2, s15 "y"
+  0049  TryGetById           r6, r3, #c2, s11 "print"
+  004f  GetByIdShort         r5, r2, #c3, s14 "x"
+  0054  GetByIdShort         r4, r2, #c4, s15 "y"
+  0059  LoadConstString      r2, s3 "pair"
+  005d  Call4                r2, r6, r1, r2, r5, r4
+  0064  TryGetById           r5, r3, #c2, s11 "print"
+  006a  TryGetById           r2, r3, #c5, s7 "String"
+  0070  LoadConstUInt8       r0, 9
+  0073  Call2                r4, r2, r1, r0
+  0078  LoadConstUInt8       r0, 40
+  007b  LoadConstString      r2, s4 "pick"
+  007f  Call4                r2, r5, r1, r2, r0, r4
+  0086  CreateFunctionEnvironment r2, 1
+  0089  LoadConstUInt8       r0, 5
+  008c  StoreNPToEnvironment r2, 0, r0
+  0090  TryGetById           r4, r3, #c6, s9 "Promise"
+  0096  CreateThisForNew     r3, r4, 1
+  009a  CreateClosure        r9, r2, f5 ""
+  009f  Mov                  r10, r3
+  00a2  Construct            r2, r4, 2
+  00a6  SelectObject         r4, r3, r2
+  00aa  GetByIdShort         r3, r4, #c7, s12 "then"
+  00af  CreateClosure        r2, r1, f4 ""
+  00b4  Call2                r2, r3, r4, r2
+  00b9  Ret                  r1
+
+function #1 "viaGlobal"  params=2 frame=12 env=0 flags=strict,dbg,overflowed  @0x0000023b size=40
+  0000  CreateFunctionEnvironment r0, 1
+  0003  LoadParam            r1, 1
+  0006  StoreToEnvironment   r0, 0, r1
+  000a  GetGlobalObject      r1
+  000c  TryGetById           r2, r1, #c0, s9 "Promise"
+  0012  CreateThisForNew     r1, r2, 1
+  0016  CreateClosure        r3, r0, f5 ""
+  001b  Mov                  r4, r1
+  001e  Construct            r0, r2, 2
+  0022  SelectObject         r0, r1, r0
+  0026  Ret                  r0
+
+function #2 "Pair"  params=3 frame=3 env=0 flags=strict,dbg,overflowed  @0x00000263 size=25
+  0000  LoadParam            r2, 0
+  0003  LoadParam            r1, 1
+  0006  PutByIdStrict        r2, r1, #c0, s14 "x"
+  000c  LoadParam            r1, 2
+  000f  PutByIdStrict        r2, r1, #c1, s15 "y"
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #3 "pick"  params=4 frame=13 env=0 flags=strict,dbg,overflowed  @0x0000027c size=31
+  0000  LoadParam            r3, 1
+  0003  LoadParam            r2, 2
+  0006  LoadParam            r1, 3
+  0009  JGreater             L1, r2, r1
+  000d  LoadConstUndefined   r0
+  000f  Call2                r1, r3, r0, r1
+  0014  Jmp                  L2
+L1:
+  0016  LoadConstUndefined   r0
+  0018  Call2                r1, r3, r0, r2
+L2:
+  001d  Ret                  r1
+
+function #4 ""  params=2 frame=14 env=0 flags=strict,dbg,overflowed  @0x0000029b size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s11 "print"
+  0008  LoadConstString      r2, s5 "promise"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0
+
+function #5 ""  params=2 frame=12 env=0 flags=strict,dbg,overflowed  @0x000002b4 size=19
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r2, r1, 0
+  0007  LoadConstUndefined   r0
+  0009  LoadParam            r1, 1
+  000c  Call2                r1, r1, r0, r2
+  0011  Ret                  r0

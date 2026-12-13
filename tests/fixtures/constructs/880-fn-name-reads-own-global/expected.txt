@@ -1,0 +1,4 @@
+decl: JSON [1,"a"]
+probe: probe global-probe
+expr: Math 5 true
+attrs: false false true

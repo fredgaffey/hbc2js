@@ -12,6 +12,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { mapStmts } from "../ast.ts";
 import type { FnNamingMatch } from "./match.ts";
+import { nameOnlyRewrite } from "./name-only.ts";
 
 /** Renames every occurrence of each key of `mapping` to its value — the
  *  `func` statement's own name (root-level or nested) and every
@@ -46,5 +47,9 @@ export function renameIdent(list: readonly Stmt[], from: string, to: string): re
 }
 
 export function rewrite(m: FnNamingMatch): readonly Stmt[] {
-  return renameIdents(m.root, new Map(m.data.renames.map((r) => [r.from, r.to])));
+  // Name-only sites first (spec 05 section 4a), then the alpha-renames: the
+  // two touch disjoint `_fnN`s, and check.ts rebuilds the first half from
+  // `before` and checks the second as a pure rename of it.
+  const named = m.data.nameOnly.length === 0 ? m.root : nameOnlyRewrite(m.root, m.data.nameOnly);
+  return m.data.renames.length === 0 ? named : renameIdents(named, new Map(m.data.renames.map((r) => [r.from, r.to])));
 }

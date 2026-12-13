@@ -1,0 +1,117 @@
+; hbc2js disassembly of 880-fn-name-reads-own-global/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=5 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=23 env=0 flags=dbg,overflowed  @0x00000220 size=374
+  0000  DeclareGlobalVar     s10 "probe"
+  0005  DeclareGlobalVar     s7 "codec"
+  000a  DeclareGlobalVar     s18 "reader"
+  000f  DeclareGlobalVar     s19 "makeAll"
+  0014  DeclareGlobalVar     s14 "all"
+  0019  DeclareGlobalVar     s8 "d"
+  001e  GetGlobalObject      r4
+  0020  LoadConstUndefined   r2
+  0022  CreateClosure        r5, r2, f1 "makeAll"
+  0027  PutByIdLoose         r4, r5, #c0, s19 "makeAll"
+  002d  LoadConstString      r5, s5 "global-probe"
+  0031  PutByIdLoose         r4, r5, #c1, s10 "probe"
+  0037  NewObjectWithBuffer  r5, sh0(numProps=1), lit@0x0000
+  003d  CreateClosure        r6, r2, f2 "JSON"
+  0042  PutOwnBySlotIdx      r5, r6, 0
+  0046  PutByIdLoose         r4, r5, #c2, s7 "codec"
+  004c  NewObjectWithBuffer  r5, sh1(numProps=1), lit@0x0000
+  0052  CreateClosure        r6, r2, f3 "probe"
+  0057  PutOwnBySlotIdx      r5, r6, 0
+  005b  PutByIdLoose         r4, r5, #c3, s18 "reader"
+  0061  GetByIdShort         r5, r4, #c0, s19 "makeAll"
+  0066  Call1                r5, r5, r2
+  006a  PutByIdLoose         r4, r5, #c4, s14 "all"
+  0070  TryGetById           r8, r4, #c1, s21 "print"
+  0076  GetByIdShort         r5, r4, #c2, s7 "codec"
+  007b  GetByIdShort         r5, r5, #c3, s11 "JSON"
+  0080  GetByIdShort         r7, r5, #c4, s15 "name"
+  0085  GetByIdShort         r9, r4, #c2, s7 "codec"
+  008a  GetByIdShort         r6, r9, #c3, s11 "JSON"
+  008f  NewArrayWithBuffer   r5, 2, 2, lit@0x0001
+  0097  Call2                r6, r6, r9, r5
+  009c  LoadConstString      r5, s2 "decl:"
+  00a0  Call4                r5, r8, r2, r5, r7, r6
+  00a7  TryGetById           r8, r4, #c1, s21 "print"
+  00ad  GetByIdShort         r5, r4, #c5, s18 "reader"
+  00b2  GetByIdShort         r5, r5, #c6, s10 "probe"
+  00b7  GetByIdShort         r7, r5, #c4, s15 "name"
+  00bc  GetByIdShort         r6, r4, #c5, s18 "reader"
+  00c1  GetByIdShort         r5, r6, #c6, s10 "probe"
+  00c6  Call1                r6, r5, r6
+  00ca  LoadConstString      r5, s6 "probe:"
+  00ce  Call4                r5, r8, r2, r5, r7, r6
+  00d5  TryGetById           r8, r4, #c1, s21 "print"
+  00db  GetByIdShort         r5, r4, #c7, s14 "all"
+  00e0  GetByIndex           r5, r5, 0
+  00e4  GetByIdShort         r7, r5, #c4, s15 "name"
+  00e9  GetByIdShort         r6, r4, #c7, s14 "all"
+  00ee  GetByIndex           r5, r6, 1
+  00f2  LoadConstUInt8       r0, 5
+  00f5  LoadConstUInt8       r1, 2
+  00f8  Call3                r12, r5, r6, r1, r0
+  00fe  GetByIdShort         r5, r4, #c7, s14 "all"
+  0103  GetByIndex           r10, r5, 0
+  0107  GetByIdShort         r5, r4, #c7, s14 "all"
+  010c  GetByIndex           r9, r5, 1
+  0110  LoadConstString      r14, s3 "expr:"
+  0114  StrictNeq            r11, r10, r9
+  0118  LoadConstUndefined   r15
+  011a  Mov                  r13, r7
+  011d  Call                 r5, r8, 5
+  0121  TryGetById           r8, r4, #c8, s13 "Object"
+  0127  GetByIdShort         r7, r8, #c9, s17 "getOwnPropertyDescriptor"
+  012c  GetByIdShort         r5, r4, #c2, s7 "codec"
+  0131  GetByIdShort         r6, r5, #c3, s11 "JSON"
+  0136  LoadConstString      r5, s15 "name"
+  013a  Call3                r5, r7, r8, r6, r5
+  0140  PutByIdLoose         r4, r5, #c5, s8 "d"
+  0146  TryGetById           r8, r4, #c1, s21 "print"
+  014c  GetByIdShort         r5, r4, #c10, s8 "d"
+  0151  GetByIdShort         r13, r5, #c11, s24 "writable"
+  0156  GetByIdShort         r5, r4, #c10, s8 "d"
+  015b  GetByIdShort         r12, r5, #c12, s16 "enumerable"
+  0160  GetByIdShort         r4, r4, #c10, s8 "d"
+  0165  GetByIdShort         r11, r4, #c13, s9 "configurable"
+  016a  LoadConstString      r14, s1 "attrs:"
+  016e  LoadConstUndefined   r15
+  0170  Call                 r4, r8, 5
+  0174  Ret                  r4
+
+function #1 "makeAll"  params=1 frame=17 env=0 flags=dbg,overflowed  @0x00000396 size=39
+  0000  NewArray             r5, 0
+  0004  LoadConstUndefined   r4
+  0006  LoadConstUInt8       r1, 1
+  0009  LoadConstUInt8       r2, 2
+  000c  LoadConstZero        r0
+L1:
+  000e  GetByIdShort         r7, r5, #c0, s22 "push"
+  0013  CreateClosure        r6, r4, f4 "Math"
+  0018  Call2                r6, r7, r5, r6
+  001d  AddN                 r0, r0, r1
+  0021  JLessN               L1, r0, r2
+  0025  Ret                  r5
+
+function #2 "JSON"  params=2 frame=12 env=0 flags=dbg,overflowed  @0x000003bd size=23
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c0, s11 "JSON"
+  0008  GetByIdShort         r1, r2, #c1, s23 "stringify"
+  000d  LoadParam            r0, 1
+  0010  Call2                r0, r1, r2, r0
+  0015  Ret                  r0
+
+function #3 "probe"  params=1 frame=1 env=0 flags=dbg,overflowed  @0x000003d4 size=9
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c0, s10 "probe"
+  0007  Ret                  r0
+
+function #4 "Math"  params=3 frame=14 env=0 flags=dbg,overflowed  @0x000003dd size=27
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r3, r0, #c0, s12 "Math"
+  0008  GetByIdShort         r2, r3, #c1, s20 "max"
+  000d  LoadParam            r1, 2
+  0010  LoadParam            r0, 1
+  0013  Call3                r0, r2, r3, r0, r1
+  0019  Ret                  r0

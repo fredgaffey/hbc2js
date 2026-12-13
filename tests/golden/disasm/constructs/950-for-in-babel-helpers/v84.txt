@@ -1,0 +1,333 @@
+; hbc2js disassembly of 950-for-in-babel-helpers/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=8 strings=50 globalCodeIndex=0
+function #0 "global"  params=1 frame=21 env=0 flags=dbg  @0x000003c8 size=520
+  0000  DeclareGlobalVar     s41 "mod"
+  0005  DeclareGlobalVar     s20 "ns"
+  000a  DeclareGlobalVar     s18 "_getRequireWildcardCache"
+  000f  DeclareGlobalVar     s32 "_interopRequireWildcard"
+  0014  DeclareGlobalVar     s24 "_objectWithoutPropertiesLoose"
+  0019  DeclareGlobalVar     s31 "_extendsImpl"
+  001e  DeclareGlobalVar     s39 "countEnumerable"
+  0023  CreateEnvironment    r2
+  0025  LoadConstUInt8       r6, 1
+  0028  LoadConstUInt8       r1, 2
+  002b  LoadConstTrue        r8
+  002d  CreateClosure        r3, r2, f1 "_getRequireWildcardCache"
+  0032  GetGlobalObject      r0
+  0034  PutById              r0, r3, #c1, s18 "_getRequireWildcardCache"
+  003a  CreateClosure        r3, r2, f3 "_interopRequireWildcard"
+  003f  PutById              r0, r3, #c2, s32 "_interopRequireWildcard"
+  0045  CreateClosure        r3, r2, f4 "_objectWithoutPropertiesLoose"
+  004a  PutById              r0, r3, #c3, s24 "_objectWithoutPropertiesLoose"
+  0050  CreateClosure        r3, r2, f5 "_extendsImpl"
+  0055  PutById              r0, r3, #c4, s31 "_extendsImpl"
+  005b  CreateClosure        r3, r2, f6 "countEnumerable"
+  0060  PutById              r0, r3, #c5, s39 "countEnumerable"
+  0066  NewObjectWithBuffer  r3, 3, 3, lit@0x0000, lit@0x0000
+  0070  PutById              r0, r3, #c6, s41 "mod"
+  0076  TryGetById           r7, r0, #c1, s30 "Object"
+  007c  GetByIdShort         r5, r7, #c2, s42 "defineProperty"
+  0081  GetByIdShort         r4, r0, #c3, s41 "mod"
+  0086  NewObject            r3
+  0088  PutNewOwnByIdShort   r3, r8, s40 "enumerable"
+  008c  CreateClosure        r2, r2, f7 "get"
+  0091  PutNewOwnByIdShort   r3, r2, s19 "get"
+  0095  LoadConstString      r2, s22 "g"
+  0099  Call4                r2, r5, r7, r4, r2, r3
+  00a0  GetByIdShort         r4, r0, #c4, s32 "_interopRequireWildcard"
+  00a5  GetByIdShort         r2, r0, #c3, s41 "mod"
+  00aa  LoadConstUndefined   r3
+  00ac  Call2                r2, r4, r3, r2
+  00b1  PutById              r0, r2, #c7, s20 "ns"
+  00b7  TryGetById           r8, r0, #c5, s35 "print"
+  00bd  TryGetById           r5, r0, #c1, s30 "Object"
+  00c3  GetByIdShort         r4, r5, #c6, s43 "keys"
+  00c8  GetByIdShort         r2, r0, #c7, s20 "ns"
+  00cd  Call2                r4, r4, r5, r2
+  00d2  GetByIdShort         r2, r4, #c8, s44 "sort"
+  00d7  Call1                r5, r2, r4
+  00db  GetByIdShort         r4, r5, #c9, s16 "join"
+  00e0  LoadConstString      r2, s0 ","
+  00e4  Call2                r12, r4, r5, r2
+  00e9  GetByIdShort         r2, r0, #c7, s20 "ns"
+  00ee  GetByIdShort         r11, r2, #c10, s22 "g"
+  00f3  GetByIdShort         r2, r0, #c7, s20 "ns"
+  00f8  GetByIdShort         r9, r2, #c11, s33 "default"
+  00fd  GetByIdShort         r2, r0, #c3, s41 "mod"
+  0102  LoadConstString      r13, s10 "wild:"
+  0106  StrictEq             r10, r9, r2
+  010a  LoadConstUndefined   r14
+  010c  Call                 r2, r8, 5
+  0110  TryGetById           r5, r0, #c5, s35 "print"
+  0116  GetByIdShort         r4, r0, #c4, s32 "_interopRequireWildcard"
+  011b  NewObjectWithBuffer  r2, 2, 2, lit@0x0004, lit@0x000d
+  0125  Call2                r2, r4, r3, r2
+  012a  GetByIdShort         r4, r2, #c12, s48 "x"
+  012f  LoadConstString      r2, s3 "esm:"
+  0133  Call3                r2, r5, r3, r2, r4
+  0139  TryGetById           r5, r0, #c5, s35 "print"
+  013f  GetByIdShort         r4, r0, #c4, s32 "_interopRequireWildcard"
+  0144  LoadConstUInt8       r2, 5
+  0147  Call2                r2, r4, r3, r2
+  014c  GetByIdShort         r4, r2, #c11, s33 "default"
+  0151  LoadConstString      r2, s8 "prim:"
+  0155  Call3                r2, r5, r3, r2, r4
+  015b  TryGetById           r5, r0, #c5, s35 "print"
+  0161  TryGetById           r7, r0, #c13, s29 "JSON"
+  0167  GetByIdShort         r4, r7, #c14, s21 "stringify"
+  016c  GetByIdShort         r9, r0, #c15, s24 "_objectWithoutPropertiesLoose"
+  0171  NewObjectWithBuffer  r8, 3, 3, lit@0x0007, lit@0x0000
+  017b  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  0183  Call3                r2, r9, r3, r8, r2
+  0189  Call2                r4, r4, r7, r2
+  018e  LoadConstString      r2, s9 "rest:"
+  0192  Call3                r2, r5, r3, r2, r4
+  0198  TryGetById           r4, r0, #c5, s35 "print"
+  019e  TryGetById           r5, r0, #c13, s29 "JSON"
+  01a4  GetByIdShort         r2, r5, #c14, s21 "stringify"
+  01a9  GetByIdShort         r9, r0, #c16, s31 "_extendsImpl"
+  01ae  NewObject            r8
+  01b0  LoadConstZero        r7
+  01b2  PutNewOwnByIdShort   r8, r7, s49 "z"
+  01b6  NewObject            r7
+  01b8  PutNewOwnByIdShort   r7, r6, s23 "a"
+  01bc  NewObject            r6
+  01be  PutNewOwnByIdShort   r6, r1, s36 "b"
+  01c2  LoadConstNull        r11
+  01c4  LoadConstUndefined   r14
+  01c6  Mov                  r13, r8
+  01c9  Mov                  r12, r7
+  01cc  Mov                  r10, r6
+  01cf  Call                 r1, r9, 5
+  01d3  Call2                r2, r2, r5, r1
+  01d8  LoadConstString      r1, s4 "extends:"
+  01dc  Call3                r1, r4, r3, r1, r2
+  01e2  TryGetById           r2, r0, #c5, s35 "print"
+  01e8  GetByIdShort         r1, r0, #c17, s39 "countEnumerable"
+  01ed  NewObjectWithBuffer  r0, 3, 3, lit@0x000b, lit@0x0000
+  01f7  Call2                r1, r1, r3, r0
+  01fc  LoadConstString      r0, s2 "count:"
+  0200  Call3                r0, r2, r3, r0, r1
+  0206  Ret                  r0
+
+function #1 "_getRequireWildcardCache"  params=2 frame=13 env=2 flags=dbg  @0x000005d0 size=115
+  0000  CreateEnvironment    r1
+  0002  GetGlobalObject      r0
+  0004  GetByIdShort         r2, r0, #c1, s26 "WeakMap"
+  0009  LoadConstString      r3, s5 "function"
+  000d  TypeOf               r2, r2
+  0010  JStrictNotEqual      L1, r3, r2
+  0014  LoadConstUndefined   r2
+  0016  StoreNPToEnvironment r1, 0, r2
+  001a  StoreNPToEnvironment r1, 1, r2
+  001e  TryGetById           r3, r0, #c1, s26 "WeakMap"
+  0024  GetByIdShort         r4, r3, #c2, s45 "prototype"
+  0029  CreateThis           r4, r4, r3
+  002d  Mov                  r6, r4
+  0030  Construct            r3, r3, 1
+  0034  SelectObject         r3, r4, r3
+  0038  StoreToEnvironment   r1, 0, r3
+  003c  TryGetById           r3, r0, #c1, s26 "WeakMap"
+  0042  GetByIdShort         r4, r3, #c2, s45 "prototype"
+  0047  CreateThis           r4, r4, r3
+  004b  Mov                  r6, r4
+  004e  Construct            r3, r3, 1
+  0052  SelectObject         r3, r4, r3
+  0056  StoreToEnvironment   r1, 1, r3
+  005a  CreateClosure        r1, r1, f2 "_getRequireWildcardCache"
+  005f  PutById              r0, r1, #c1, s18 "_getRequireWildcardCache"
+  0065  LoadParam            r0, 1
+  0068  Call2                r0, r1, r2, r0
+  006d  Ret                  r0
+L1:
+  006f  LoadConstNull        r0
+  0071  Ret                  r0
+
+function #2 "_getRequireWildcardCache"  params=2 frame=3 env=0 flags=none  @0x00000643 size=21
+  0000  GetEnvironment       r1, 0
+  0003  LoadParam            r0, 1
+  0006  JmpTrue              L1, r0
+  0009  LoadFromEnvironment  r0, r1, 0
+  000d  Jmp                  L2
+L1:
+  000f  LoadFromEnvironment  r0, r1, 1
+L2:
+  0013  Ret                  r0
+
+function #3 "_interopRequireWildcard"  params=3 frame=27 env=0 flags=dbg  @0x00000658 size=287
+  0000  LoadParam            r1, 1
+  0003  LoadParam            r2, 2
+  0006  LoadConstUndefined   r3
+  0008  LoadConstString      r12, s33 "default"
+  000c  GetGlobalObject      r11
+  000e  LoadConstNull        r10
+  0010  JmpTrue              L1, r2
+  0013  JmpFalse             L1, r1
+  0016  GetByIdShort         r0, r1, #c1, s11 "__esModule"
+  001b  JmpFalse             L1, r0
+  001e  Ret                  r1
+L1:
+  0020  JStrictEqualLong     L12, r10, r1
+  0027  TypeOf               r4, r1
+  002a  LoadConstString      r0, s7 "object"
+  002e  JStrictEqual         L2, r0, r4
+  0032  LoadConstString      r0, s5 "function"
+  0036  JStrictNotEqualLong  L12, r0, r4
+L2:
+  003d  GetByIdShort         r0, r11, #c2, s18 "_getRequireWildcardCache"
+  0042  Call2                r2, r0, r3, r2
+  0047  JmpFalse             L3, r2
+  004a  GetByIdShort         r0, r2, #c3, s13 "has"
+  004f  Call2                r0, r0, r2, r1
+  0054  JmpTrueLong          L11, r0
+L3:
+  005a  NewObjectWithParent  r0, r10
+  005d  TryGetById           r4, r11, #c4, s30 "Object"
+  0063  GetByIdShort         r9, r4, #c5, s42 "defineProperty"
+  0068  JmpFalse             L4, r9
+  006b  TryGetById           r4, r11, #c4, s30 "Object"
+  0071  GetByIdShort         r9, r4, #c6, s27 "getOwnPropertyDescriptor"
+L4:
+  0076  Mov                  r7, r1
+  0079  LoadConstUndefined   r3
+  007b  GetPNameList         r8, r7, r6, r5
+  0080  JmpUndefined         L9, r8
+L5:
+  0083  GetNextPName         r4, r8, r7, r6, r5
+  0089  JmpUndefined         L9, r4
+  008c  Mov                  r16, r4
+  008f  JStrictEqual         L5, r12, r16
+  0093  NewObject            r13
+  0095  GetByIdShort         r14, r13, #c7, s14 "hasOwnProperty"
+  009a  GetByIdShort         r13, r14, #c8, s37 "call"
+  009f  Call3                r13, r13, r14, r1, r16
+  00a5  JmpFalse             L5, r13
+  00a8  LoadConstNull        r13
+  00aa  JmpFalse             L6, r9
+  00ad  TryGetById           r15, r11, #c4, s30 "Object"
+  00b3  GetByIdShort         r14, r15, #c6, s27 "getOwnPropertyDescriptor"
+  00b8  Call3                r13, r14, r15, r1, r16
+L6:
+  00be  JmpFalse             L7, r13
+  00c1  GetByIdShort         r14, r13, #c9, s19 "get"
+  00c6  JmpTrue              L8, r14
+  00c9  GetByIdShort         r14, r13, #c10, s25 "set"
+  00ce  JmpTrue              L8, r14
+L7:
+  00d1  GetByVal             r14, r1, r16
+  00d5  PutByVal             r0, r16, r14
+  00d9  Mov                  r3, r13
+  00dc  Jmp                  L5
+L8:
+  00de  TryGetById           r15, r11, #c4, s30 "Object"
+  00e4  GetByIdShort         r14, r15, #c5, s42 "defineProperty"
+  00e9  Call4                r14, r14, r15, r0, r16, r13
+  00f0  Mov                  r3, r13
+  00f3  Jmp                  L5
+L9:
+  00f5  PutById              r0, r1, #c1, s33 "default"
+  00fb  JmpFalse             L10, r2
+  00fe  GetByIdShort         r3, r2, #c10, s25 "set"
+  0103  Call3                r3, r3, r2, r1, r0
+L10:
+  0109  Ret                  r0
+L11:
+  010b  GetByIdShort         r0, r2, #c9, s19 "get"
+  0110  Call2                r0, r0, r2, r1
+  0115  Ret                  r0
+L12:
+  0117  NewObject            r0
+  0119  PutNewOwnByIdShort   r0, r1, s33 "default"
+  011d  Ret                  r0
+
+function #4 "_objectWithoutPropertiesLoose"  params=3 frame=20 env=0 flags=dbg  @0x00000777 size=87
+  0000  LoadParam            r7, 1
+  0003  LoadParam            r6, 2
+  0006  LoadConstNull        r0
+  0008  JEqual               L3, r0, r7
+  000c  NewObject            r0
+  000e  Mov                  r4, r7
+  0011  GetPNameList         r5, r4, r3, r2
+  0016  JmpUndefined         L2, r5
+L1:
+  0019  GetNextPName         r1, r5, r4, r3, r2
+  001f  JmpUndefined         L2, r1
+  0022  Mov                  r9, r1
+  0025  NewObject            r8
+  0027  GetByIdShort         r10, r8, #c1, s14 "hasOwnProperty"
+  002c  GetByIdShort         r8, r10, #c2, s37 "call"
+  0031  Call3                r8, r8, r10, r7, r9
+  0037  JmpFalse             L1, r8
+  003a  GetByIdShort         r8, r6, #c3, s17 "includes"
+  003f  Call2                r8, r8, r6, r9
+  0044  JmpTrue              L1, r8
+  0047  GetByVal             r8, r7, r9
+  004b  PutByVal             r0, r9, r8
+  004f  Jmp                  L1
+L2:
+  0051  Ret                  r0
+L3:
+  0053  NewObject            r0
+  0055  Ret                  r0
+
+function #5 "_extendsImpl"  params=2 frame=24 env=0 flags=dbg  @0x000007ce size=106
+  0000  LoadParam            r0, 1
+  0003  LoadConstUInt8       r5, 1
+  0006  LoadConstUndefined   r3
+  0008  GetArgumentsLength   r1, r3
+  000b  LoadConstUndefined   r4
+  000d  Mov                  r2, r5
+  0010  JNotLess             L4, r2, r1
+L1:
+  0014  GetArgumentsPropByVal r11, r2, r3
+  0018  Mov                  r9, r11
+  001b  Mov                  r1, r4
+  001e  Mov                  r4, r1
+  0021  GetPNameList         r10, r9, r8, r7
+  0026  JmpUndefined         L3, r10
+L2:
+  0029  Mov                  r4, r1
+  002c  GetNextPName         r6, r10, r9, r8, r7
+  0032  JmpUndefined         L3, r6
+  0035  Mov                  r12, r6
+  0038  NewObject            r13
+  003a  GetByIdShort         r14, r13, #c1, s14 "hasOwnProperty"
+  003f  GetByIdShort         r13, r14, #c2, s37 "call"
+  0044  Call3                r13, r13, r14, r11, r12
+  004a  Mov                  r1, r12
+  004d  JmpFalse             L2, r13
+  0050  GetByVal             r13, r11, r12
+  0054  PutByVal             r0, r12, r13
+  0058  Mov                  r1, r12
+  005b  Jmp                  L2
+L3:
+  005d  AddN                 r2, r2, r5
+  0061  GetArgumentsLength   r1, r3
+  0064  JLess                L1, r2, r1
+L4:
+  0068  Ret                  r0
+
+function #6 "countEnumerable"  params=2 frame=18 env=0 flags=dbg  @0x00000838 size=66
+  0000  LoadConstZero        r7
+  0002  LoadConstString      r6, s1 "_"
+  0006  NewArray             r0, 0
+  000a  LoadParam            r4, 1
+  000d  GetPNameList         r5, r4, r3, r2
+  0012  JmpUndefined         L2, r5
+L1:
+  0015  GetNextPName         r1, r5, r4, r3, r2
+  001b  JmpUndefined         L2, r1
+  001e  Mov                  r9, r1
+  0021  GetByIdShort         r8, r9, #c1, s38 "charAt"
+  0026  Call2                r8, r8, r9, r7
+  002b  JStrictEqual         L1, r8, r6
+  002f  GetByIdShort         r8, r0, #c2, s46 "push"
+  0034  Call2                r8, r8, r0, r9
+  0039  Jmp                  L1
+L2:
+  003b  GetByIdShort         r0, r0, #c3, s12 "length"
+  0040  Ret                  r0
+
+function #7 "get"  params=1 frame=1 env=0 flags=none  @0x0000087a size=5
+  0000  LoadConstUInt8       r0, 7
+  0003  Ret                  r0

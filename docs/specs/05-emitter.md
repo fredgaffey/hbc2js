@@ -109,6 +109,29 @@ expression rebuilding are stage-B passes in spec 07 — they turn 40 lines of
 `rN = …` into one expression, and they are where readability actually comes from.
 Do not attempt them in M4.
 
+**Register declarations at HBC 84: `var`, not `let` (tdzlet-1213).** hermesc
+0.8 (HBC 84) guards every read of a `let` or `const` binding with
+`ThrowIfEmpty`, even where no read can fall in the TDZ: `let r = a; return
+r(1)` compiles to `LoadParam; ThrowIfEmpty; Call`, `var r = a` without the
+check. v90, v94, v96, v98 and v99 hermesc emit no check for either form (probed
+with and without `-O`; `let` and `var` give byte-identical function bodies
+there). So the stage-B finaliser (`hoistRegisterInits`, F26) prints the
+register prologue and the inits it hoists as `var` when the module is HBC < 90
+and as `let` otherwise. Soundness: both sit in the function's own top-level
+statement list, the prologue before any statement and each hoisted init only
+where no earlier top-level statement mentions the name, so no read is ever
+in the TDZ; registers are never read from a nested function (captures go
+through environment slots), so the per-iteration-binding difference between
+`let` and `var` is never observable; and a top-level `let` that would clash
+with a parameter or function declaration is already a SyntaxError, so `var`
+legalises nothing that compiled before. Environment slots (`_e<env>_<slot>`)
+keep `let`: closures do read those, and inside loops the per-iteration binding
+is the semantics. Rejected: `const` (v84 TDZ-checks it too) and printing
+`var` at every version (it would churn every v90+ golden for no bytecode
+difference). Functions no stage-B rung touched keep their `let r0…rN;`
+prologue, which still recompiles with checks at v84. Fixture 940; fixture 760
+`viaGlobal` is now round-trip exact at v84.
+
 ---
 
 ## 4. Statement lowering

@@ -568,8 +568,9 @@ the same DEX pass. Row: `{"key":"API_URL","value":"https://...",
 always plain ARSC data, so that channel either produces a real value or no row
 at all — never `"unresolved"`. A `BuildConfig` field's value lives in
 `static_values` when it is a compile-time constant; when it is not (only ever
-assigned in `<clinit>`, a method body the minimal parser does not read — spec
-27 §1.2's documented gap) the row is still emitted with `value:"unresolved"`,
+assigned in `<clinit>`) spec 27 §L10's bounded `<clinit>` evaluator supplies
+it as `resolvedBy:"dex-clinit"` when that body is straight-line constants;
+otherwise (§1.2's documented gap) the row is still emitted with `value:"unresolved"`,
 `resolvedBy:"none"` — the key is a real, honest fact even when the value is
 not. `resolvedBy:"baksmali"` is reserved for the optional external oracle
 (§1.2); v1 never sets it.

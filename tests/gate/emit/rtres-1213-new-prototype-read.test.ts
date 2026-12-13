@@ -38,7 +38,7 @@ test("rtres-1213: a folded `new` does not also print its CreateThis prototype re
   }
 });
 
-test("rtres-1213: `make` recompiles to identical normalised bytecode", (t) => {
+test("rtres-1213: `make` and `viaGlobal` recompile to identical normalised bytecode", (t) => {
   for (const v of VERSIONS) {
     const hc = findHermesc(v);
     if (hc === null) return t.skip(`hermesc v${v} not available`);
@@ -50,9 +50,9 @@ test("rtres-1213: `make` recompiles to identical normalised bytecode", (t) => {
     const want = normaliseModule(parseHbc(orig), { strong: true });
     const got = new Set(normaliseModule(parseHbc(c.bytes), { strong: true }));
     const out = code(v);
-    // (`viaGlobal` keeps a separate gap: its `let r2 = Promise` recompiles
-    // with a TDZ `ThrowIfEmpty`; only the prototype read is pinned for it.)
-    for (const n of ["make"]) {
+    // (`viaGlobal`'s `let r2 = Promise` recompiled with a v84 TDZ
+    // `ThrowIfEmpty` until tdzlet-1213 printed it as `var` there.)
+    for (const n of ["make", "viaGlobal"]) {
       const m = new RegExp(`// fn#(\\d+) "${n}"`).exec(out);
       assert.ok(m !== null, `v${v}: no header for ${n}`);
       assert.ok(got.has(want[Number(m[1])]!), `v${v} ${n} not round-trip exact`);

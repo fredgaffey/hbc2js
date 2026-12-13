@@ -1,0 +1,4 @@
+plain: 3 true
+counter: 2
+tools: 42 function 0
+box: 9 0

@@ -12,7 +12,8 @@ import { nativeMethodKey, nativeTypeKey } from "../name-overlay/id.ts";
 import { emptyManifest, looksLikeAxml, manifestFromAxml, parseAxml } from "./axml.ts";
 import { looksLikeArsc, parseArsc, resourceRows } from "./arsc.ts";
 import { labelReactModuleParty } from "./classify-party.ts";
-import { parseDex } from "./dex.ts";
+import { parseDex, type DexClass, type DexImage, type DexMethod } from "./dex.ts";
+import { evalClinitStatics, evalConstStringReturn } from "./dex-code.ts";
 import { buildEnvRows, isBuildConfigClass, type BuildConfigField } from "./env.ts";
 import { buildReactModules } from "./react-modules.ts";
 import {
@@ -110,6 +111,35 @@ export function dexEntryNames(names: readonly string[]): string[] {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** spec 27 §L2 + §L10: a `getName()`'s constant return. The fixed 6-byte
+ *  pattern (`dex.ts`) first; when that does not match, the bounded §L10
+ *  evaluator (`evalConstStringReturn`) — still `null` when it refuses. Only
+ *  `getName` is evaluated; every other method keeps the pattern result. */
+function constStringReturnOf(bytes: Uint8Array, image: DexImage, m: DexMethod): string | null | undefined {
+  if (m.constStringReturn !== null || m.name !== "getName" || m.codeOff === undefined) return m.constStringReturn;
+  const r = evalConstStringReturn(bytes, image, m.codeOff);
+  return r.ok ? r.value : null;
+}
+
+/** spec 27 §L6 + §L10: a BuildConfig class's static fields, each with its
+ *  `static_values` literal and (when the class's `<clinit>` evaluates as a
+ *  whole) the constant `<clinit>` stores into it. */
+function buildConfigFieldsOf(bytes: Uint8Array, image: DexImage, c: DexClass): BuildConfigField[] {
+  const clinit = c.methods.find((m) => m.name === "<clinit>" && m.direct);
+  const stored = new Map<string, unknown>();
+  if (clinit?.codeOff !== undefined) {
+    const r = evalClinitStatics(bytes, image, clinit.codeOff);
+    if (r.ok) for (const a of r.value) if (a.field.class === c.name) stored.set(a.field.name, a.value);
+  }
+  return c.staticFields.map((f) => ({
+    className: c.name,
+    name: f.name,
+    type: f.type,
+    ...(f.value === undefined ? {} : { value: f.value }),
+    ...(stored.has(f.name) ? { clinitValue: stored.get(f.name) } : {}),
+  }));
+}
+
 /** Build every native table from a container. Pure: same bytes, same rows
  *  (§4.1) — no clock, no environment, no external tool. */
 export function buildNativeTables(container: NativeContainer): NativeTables {
@@ -130,11 +160,7 @@ export function buildNativeTables(container: NativeContainer): NativeTables {
     const image = parseDex(bytes);
     image.strings.forEach((s, i) => strings.push({ i, s, dex: dexIndex }));
     for (const c of image.classes) {
-      if (isBuildConfigClass(c.name)) {
-        for (const f of c.staticFields) {
-          buildConfigFields.push({ className: c.name, name: f.name, type: f.type, ...(f.value === undefined ? {} : { value: f.value }) });
-        }
-      }
+      if (isBuildConfigClass(c.name)) buildConfigFields.push(...buildConfigFieldsOf(bytes, image, c));
       classes.push({
         key: nativeTypeKey(c.name),
         name: c.name,
@@ -146,6 +172,7 @@ export function buildNativeTables(container: NativeContainer): NativeTables {
         dex: dexIndex,
       });
       for (const m of c.methods) {
+        const constStringReturn = constStringReturnOf(bytes, image, m);
         methods.push({
           key: nativeMethodKey(c.name, m.name, m.proto),
           class: nativeTypeKey(c.name),
@@ -154,7 +181,7 @@ export function buildNativeTables(container: NativeContainer): NativeTables {
           access: m.access,
           annotations: m.annotations.map((a) => ({ type: a.type, elements: a.elements })),
           dex: dexIndex,
-          ...(m.constStringReturn === undefined ? {} : { constStringReturn: m.constStringReturn }),
+          ...(constStringReturn === undefined ? {} : { constStringReturn }),
         });
       }
     }

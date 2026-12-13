@@ -34,6 +34,7 @@ import type { Expr, Stmt } from "../ast.ts";
 import { identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, storeLiveAfter, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { brandSymbolName, foldMethods, methodFns } from "./methods.ts";
+import { ownerClassOfPrivateName } from "./owner.ts";
 
 export interface PrivateFieldsGroup {
   /** Display name (with the leading `#`) of every candidate this rung
@@ -134,16 +135,6 @@ export function findCandidates(before: readonly Stmt[], pick: (e: Expr) => strin
     inRegister.delete(store.value.name); // one hop only
   }
   return out;
-}
-
-/** The one recovered `class` node in `before`, class-recover's own head
- *  shape (an assignment or `let`-init whose value is `k:"class"`) -- found
- *  generically so this rung does not need to re-derive class-recover's own
- *  group. `null` when there is none, or more than one (ambiguous). */
-export function findClass(before: readonly Stmt[]): ClassExpr | null {
-  const found: ClassExpr[] = [];
-  walk(before, { expr: (e) => { if (e.k === "class") found.push(e); } });
-  return found.length === 1 ? found[0]! : null;
 }
 
 export function ctorBody(cls: ClassExpr): readonly Stmt[] | null {
@@ -528,6 +519,23 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
       // a `continue`, a `break` or the code after the loop. So every
       // iteration starts with exactly the aliases held here, and they are
       // also what holds after the loop.
+      // A for-in / for-of (now recovered with `continue`s, spec 21) is the same
+      // loop shape: `right` runs once before it, `left` is written on every
+      // iteration (so an alias it writes refuses by rule (i)).
+      if (s.k === "for-in" || s.k === "for-of") {
+        const fs = s;
+        if (bodyHasTry || [...aliases].some((n) => identUses([fs], n).writes > 0)) { escaped = true; out.push(fs); continue; }
+        const right = processExpr(fs.right, aliases, regs, null);
+        const loopRegs = new Map([...regs].filter(([n]) => identUses([fs], n).writes === 0));
+        const installsBefore = installs;
+        loopDepth++;
+        const inner = fold(fs.body, aliases, loopRegs, fs);
+        loopDepth--;
+        if (installs !== installsBefore) escaped = true;
+        out.push({ ...fs, right, body: inner.stmts });
+        regs = loopRegs;
+        continue;
+      }
       if (s.k === "while" || s.k === "do-while" || s.k === "for") {
         if (bodyHasTry || [...aliases].some((n) => identUses([s], n).writes > 0) || (s.k === "for" && s.init !== null)) { escaped = true; out.push(s); continue; }
         // Register values (`list = this`) the loop rewrites hold only on the
@@ -664,9 +672,10 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
       const f = frames[d]!;
       const rest = f.stmts.slice(f.at + 1);
       if (f.loop !== null) {
-        const l = f.loop as Extract<Stmt, { k: "while" | "do-while" | "for" }>;
+        const l = f.loop as Extract<Stmt, { k: "while" | "do-while" | "for" | "for-in" | "for-of" }>;
         const heads: Stmt[] = [];
-        if (l.test !== undefined) heads.push({ k: "expr", expr: l.test });
+        if (l.k === "for-in" || l.k === "for-of") heads.push({ k: "expr", expr: l.left });
+        else if ((l.k === "for" || l.k === "while" || l.k === "do-while") && l.test !== undefined) heads.push({ k: "expr", expr: l.test });
         if (l.k === "for" && l.update !== null) heads.push({ k: "expr", expr: l.update });
         const circle = [...rest, ...heads, ...f.stmts.slice(0, f.at)];
         if (mentions(circle)) return false;
@@ -843,9 +852,19 @@ function redeclare(body: readonly Stmt[], droppedInits: readonly string[]): read
  *  Exported for `tools/passes/private-fields-refusals.ts`, which needs the
  *  final arbiter (R-PF1 below) to classify a refusal honestly. */
 export function foldOne(before: readonly Stmt[], candidate: PrivateFieldCandidate, scope?: FoldScope): readonly Stmt[] | null {
+  return foldOneClass(before, candidate, scope)?.tree ?? null;
+}
+
+/** `foldOne`, also handing back the class node it rebuilt: after the fold no
+ *  statement mentions the name's slot any more, so a caller (`./methods.ts`)
+ *  cannot find the owner again by slot (spec 24 section 12(c)). The class is
+ *  the OWNER of the private name (`ownerClassOfPrivateName`), not "the only
+ *  class in the frame". */
+export function foldOneClass(before: readonly Stmt[], candidate: PrivateFieldCandidate, scope?: FoldScope): { readonly tree: readonly Stmt[]; readonly cls: ClassExpr } | null {
   const { envName, displayName, regName } = candidate;
-  const cls = findClass(before);
-  if (cls === null) return null;
+  const owned = ownerClassOfPrivateName(before, envName);
+  if (!("owner" in owned)) return null;
+  const cls = owned.owner;
   const ctor = ctorBody(cls);
   if (ctor === null) return null;
 
@@ -944,7 +963,8 @@ export function foldOne(before: readonly Stmt[], candidate: PrivateFieldCandidat
     const u = surviving.get(n)!;
     return u.reads + u.writes + u.nested === 0;
   }));
-  return mapped.map((st) => (st.k === "decl" ? { ...st, names: st.names.filter((n) => !dead.has(n)) } : st)).filter((st) => !(st.k === "decl" && st.names.length === 0));
+  const tree = mapped.map((st) => (st.k === "decl" ? { ...st, names: st.names.filter((n) => !dead.has(n)) } : st)).filter((st) => !(st.k === "decl" && st.names.length === 0));
+  return { tree, cls: newCls };
 }
 
 /** Is `name` mentioned anywhere in the function body OUTSIDE the matched

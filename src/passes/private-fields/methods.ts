@@ -21,7 +21,8 @@
 // below); `before` is then untouched and the field fold proceeds as before.
 import type { Expr, Stmt } from "../ast.ts";
 import { identUses, identUsesMany, isHelperCall, mapStmts, walk } from "../ast.ts";
-import { ctorBody, ENV_SLOT, findCandidates, findClass, foldOne, hasOwnCall, registerReadReached, simpleStore } from "./match.ts";
+import { ownerClassOfPrivateName } from "./owner.ts";
+import { ctorBody, ENV_SLOT, findCandidates, foldOneClass, hasOwnCall, registerReadReached, simpleStore } from "./match.ts";
 import type { FoldScope } from "./match.ts";
 
 type ClassExpr = Extract<Expr, { k: "class" }>;
@@ -103,8 +104,20 @@ export function foldMethods(before: readonly Stmt[], scope?: FoldScope, outerFns
   }
   if (methods.length === 0) return null;
   const refuse = (refused: string, detail: string): MethodsOutcome => ({ refused, detail });
-  const cls = findClass(before);
-  if (cls === null) return refuse(PM_REFUSAL.noClass, "no single recovered class in scope");
+  // Spec 24 section 12(c): the class the methods move into is the owner of
+  // the brand -- the one brand candidate (named after its class) whose slot
+  // `ownerClassOfPrivateName` places in a class of that name. One class in
+  // the frame is taken as-is, as before, and the brand checks below apply.
+  const cls = (() => {
+    const owners = findCandidates(before, brandSymbolName).filter((c) => ENV_SLOT.test(c.envName)).flatMap((c) => {
+      const o = ownerClassOfPrivateName(before, c.envName);
+      return "owner" in o && (o.owner.name === null || o.owner.name === c.displayName) ? [o.owner] : [];
+    });
+    if (owners.length === 1) return owners[0]!;
+    const only = ownerClassOfPrivateName(before, "");
+    return "owner" in only ? only.owner : null;
+  })();
+  if (cls === null) return refuse(PM_REFUSAL.noClass, "no recovered class owns the brand in scope");
   if (ctorBody(cls) === null) return refuse(PM_REFUSAL.noCtor, "class has no constructor member");
 
   if (methods.length !== fns.size) {
@@ -172,9 +185,10 @@ export function foldMethods(before: readonly Stmt[], scope?: FoldScope, outerFns
   // without them (the labelled block itself stays, by identity).
   const brandScope = outerFns !== undefined && scope?.fnBody !== undefined
     ? { ...scope, fnBody: scope.fnBody.filter((s) => !(s.k === "func" && fnNames.has(s.name))) } : scope;
-  const folded = foldOne(tree2, { envName: brand.envName, displayName: display, regName: brand.regName, brand: true }, brandScope);
-  if (folded === null || countPrivateMembers(folded, display) !== before3) return refuse(PM_REFUSAL.brandEscape, `brand ${brand.envName} has a use the brand fold does not place`);
-  const cls3 = findClass(folded)!;
+  const foldedOut = foldOneClass(tree2, { envName: brand.envName, displayName: display, regName: brand.regName, brand: true }, brandScope);
+  const folded = foldedOut?.tree ?? null;
+  if (foldedOut === null || folded === null || countPrivateMembers(folded, display) !== before3) return refuse(PM_REFUSAL.brandEscape, `brand ${brand.envName} has a use the brand fold does not place`);
+  const cls3 = foldedOut.cls;
   const cls4: ClassExpr = { ...cls3, members: cls3.members.filter((m) => !(m.kind === "field" && m.key.k === "lit" && m.key.text === display)) };
   const tree4 = mapStmts(folded, (st) => st, (e) => (e === cls3 ? cls4 : e));
   // (4) the slots' declarations.

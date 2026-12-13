@@ -346,7 +346,8 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
     // reload: the last element's parameter reload, then `return`.
     assert.doesNotMatch(fn("reload"), /new Array\(4\)/);
     // liveTemp: `x` is read after the literal — its definition survives.
-    assert.match(fn("liveTemp"), /^\s*let \w+ = \w+ \* 2;$/m);
+    // (HBC 84 prints register inits as `var`: spec 05 section 3, tdzlet-1213.)
+    assert.match(fn("liveTemp"), version === "v84" ? /^\s*var \w+ = \w+ \* 2;$/m : /^\s*let \w+ = \w+ \* 2;$/m);
   });
 }
 

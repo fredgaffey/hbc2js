@@ -1,0 +1,404 @@
+; hbc2js disassembly of 906-gen-lowered-loop/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=11 strings=46 globalCodeIndex=0
+function #0 "global"  params=1 frame=20 env=0 flags=dbg  @0x0000032c size=710
+  0000  DeclareGlobalVar     s31 "counterLoop"
+  0005  DeclareGlobalVar     s34 "whileTrue"
+  000a  DeclareGlobalVar     s32 "nested"
+  000f  DeclareGlobalVar     s30 "afterLoop"
+  0014  DeclareGlobalVar     s45 "show"
+  0019  DeclareGlobalVar     s33 "drive"
+  001e  CreateEnvironment    r1
+  0020  CreateGeneratorClosure r2, r1, f1 "counterLoop"
+  0025  GetGlobalObject      r0
+  0027  PutById              r0, r2, #c1, s31 "counterLoop"
+  002d  CreateGeneratorClosure r2, r1, f3 "whileTrue"
+  0032  PutById              r0, r2, #c2, s34 "whileTrue"
+  0038  CreateGeneratorClosure r2, r1, f5 "nested"
+  003d  PutById              r0, r2, #c3, s32 "nested"
+  0043  CreateGeneratorClosure r2, r1, f7 "afterLoop"
+  0048  PutById              r0, r2, #c4, s30 "afterLoop"
+  004e  CreateClosure        r2, r1, f9 "show"
+  0053  PutById              r0, r2, #c5, s45 "show"
+  0059  CreateClosure        r1, r1, f10 "drive"
+  005e  PutById              r0, r1, #c6, s33 "drive"
+  0064  GetByIdShort         r5, r0, #c1, s33 "drive"
+  0069  GetByIdShort         r1, r0, #c2, s31 "counterLoop"
+  006e  LoadConstUndefined   r4
+  0070  LoadConstUInt8       r9, 3
+  0073  Call2                r3, r1, r4, r9
+  0078  NewArray             r2, 5
+  007c  NewArrayWithBuffer   r1, 1, 1, lit@0x0000
+  0084  PutOwnByIndex        r2, r1, 0
+  0088  NewArrayWithBuffer   r1, 2, 2, lit@0x0002
+  0090  PutOwnByIndex        r2, r1, 1
+  0094  NewArrayWithBuffer   r1, 1, 1, lit@0x0000
+  009c  PutOwnByIndex        r2, r1, 2
+  00a0  NewArrayWithBuffer   r1, 2, 2, lit@0x0005
+  00a8  PutOwnByIndex        r2, r1, 3
+  00ac  NewArrayWithBuffer   r1, 1, 1, lit@0x0000
+  00b4  PutOwnByIndex        r2, r1, 4
+  00b8  LoadConstString      r1, s31 "counterLoop"
+  00bc  Call4                r1, r5, r4, r1, r3, r2
+  00c3  GetByIdShort         r6, r0, #c1, s33 "drive"
+  00c8  GetByIdShort         r2, r0, #c2, s31 "counterLoop"
+  00cd  LoadConstZero        r1
+  00cf  Call2                r5, r2, r4, r1
+  00d4  NewArray             r3, 2
+  00d8  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  00e0  PutOwnByIndex        r3, r2, 0
+  00e4  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  00ec  PutOwnByIndex        r3, r2, 1
+  00f0  LoadConstString      r2, s14 "counterLoop-0"
+  00f4  Call4                r2, r6, r4, r2, r5, r3
+  00fb  GetByIdShort         r6, r0, #c1, s33 "drive"
+  0100  GetByIdShort         r2, r0, #c2, s31 "counterLoop"
+  0105  Call2                r5, r2, r4, r9
+  010a  NewArray             r3, 3
+  010e  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  0116  PutOwnByIndex        r3, r2, 0
+  011a  NewArrayWithBuffer   r2, 2, 2, lit@0x0008
+  0122  PutOwnByIndex        r3, r2, 1
+  0126  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  012e  PutOwnByIndex        r3, r2, 2
+  0132  LoadConstString      r2, s24 "counterLoop-throw"
+  0136  Call4                r2, r6, r4, r2, r5, r3
+  013d  GetByIdShort         r6, r0, #c1, s33 "drive"
+  0142  GetByIdShort         r2, r0, #c3, s34 "whileTrue"
+  0147  Call1                r5, r2, r4
+  014b  NewArray             r3, 5
+  014f  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  0157  PutOwnByIndex        r3, r2, 0
+  015b  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  0163  PutOwnByIndex        r3, r2, 1
+  0167  NewArrayWithBuffer   r2, 2, 2, lit@0x000b
+  016f  PutOwnByIndex        r3, r2, 2
+  0173  NewArrayWithBuffer   r2, 2, 2, lit@0x0012
+  017b  PutOwnByIndex        r3, r2, 3
+  017f  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  0187  PutOwnByIndex        r3, r2, 4
+  018b  LoadConstString      r2, s34 "whileTrue"
+  018f  Call4                r2, r6, r4, r2, r5, r3
+  0196  GetByIdShort         r6, r0, #c1, s33 "drive"
+  019b  GetByIdShort         r2, r0, #c3, s34 "whileTrue"
+  01a0  Call1                r5, r2, r4
+  01a4  NewArray             r3, 3
+  01a8  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  01b0  PutOwnByIndex        r3, r2, 0
+  01b4  NewArrayWithBuffer   r2, 2, 2, lit@0x0015
+  01bc  PutOwnByIndex        r3, r2, 1
+  01c0  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  01c8  PutOwnByIndex        r3, r2, 2
+  01cc  LoadConstString      r2, s18 "whileTrue-return"
+  01d0  Call4                r2, r6, r4, r2, r5, r3
+  01d7  TryGetById           r6, r0, #c4, s43 "print"
+  01dd  TryGetById           r7, r0, #c5, s39 "JSON"
+  01e3  GetByIdShort         r5, r7, #c6, s37 "stringify"
+  01e8  GetByIdShort         r2, r0, #c7, s32 "nested"
+  01ed  LoadConstUInt8       r3, 2
+  01f0  Call3                r11, r2, r4, r3, r3
+  01f6  NewArray             r2, 0
+  01fa  Mov                  r12, r2
+  01fd  LoadConstZero        r10
+  01ff  CallBuiltin          r8, b49 "arraySpread", 4
+  0203  Call2                r5, r5, r7, r2
+  0208  TryGetById           r8, r0, #c5, s39 "JSON"
+  020e  GetByIdShort         r7, r8, #c6, s37 "stringify"
+  0213  GetByIdShort         r2, r0, #c7, s32 "nested"
+  0218  Call3                r11, r2, r4, r1, r9
+  021e  NewArray             r2, 0
+  0222  Mov                  r12, r2
+  0225  CallBuiltin          r9, b49 "arraySpread", 4
+  0229  Call2                r2, r7, r8, r2
+  022e  Call3                r2, r6, r4, r5, r2
+  0234  GetByIdShort         r6, r0, #c1, s33 "drive"
+  0239  GetByIdShort         r2, r0, #c8, s30 "afterLoop"
+  023e  Call2                r5, r2, r4, r3
+  0243  NewArray             r3, 5
+  0247  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  024f  PutOwnByIndex        r3, r2, 0
+  0253  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  025b  PutOwnByIndex        r3, r2, 1
+  025f  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  0267  PutOwnByIndex        r3, r2, 2
+  026b  NewArrayWithBuffer   r2, 2, 2, lit@0x0018
+  0273  PutOwnByIndex        r3, r2, 3
+  0277  NewArrayWithBuffer   r2, 1, 1, lit@0x0000
+  027f  PutOwnByIndex        r3, r2, 4
+  0283  LoadConstString      r2, s30 "afterLoop"
+  0287  Call4                r2, r6, r4, r2, r5, r3
+  028e  GetByIdShort         r3, r0, #c1, s33 "drive"
+  0293  GetByIdShort         r0, r0, #c8, s30 "afterLoop"
+  0298  Call2                r2, r0, r4, r1
+  029d  NewArray             r1, 2
+  02a1  NewArrayWithBuffer   r0, 1, 1, lit@0x0000
+  02a9  PutOwnByIndex        r1, r0, 0
+  02ad  NewArrayWithBuffer   r0, 2, 2, lit@0x001b
+  02b5  PutOwnByIndex        r1, r0, 1
+  02b9  LoadConstString      r0, s11 "afterLoop-0"
+  02bd  Call4                r0, r3, r4, r0, r2, r1
+  02c4  Ret                  r0
+
+function #1 "counterLoop"  params=2 frame=1 env=0 flags=nc  @0x000005f2 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f2 "?anon_0_counterLoop"
+  0007  Ret                  r0
+
+function #2 "?anon_0_counterLoop"  params=2 frame=11 env=0 flags=dbg  @0x000005fb size=82
+  0000  StartGenerator
+  0001  LoadParam            r8, 1
+  0004  LoadConstString      r1, s0 ""
+  0008  LoadConstUndefined   r6
+  000a  LoadConstString      r5, s5 "."
+  000e  LoadConstUInt8       r4, 1
+  0011  ResumeGenerator      r0, r2
+  0014  JmpTrue              L6, r2
+  0017  Mov                  r3, r1
+  001a  Mov                  r2, r3
+  001d  LoadConstZero        r7
+  001f  JNotLess             L4, r7, r8
+L1:
+  0023  SaveGenerator        L2
+  0025  Ret                  r7
+L2:
+  0027  ResumeGenerator      r1, r9
+  002a  JmpTrue              L5, r9
+  002d  ThrowIfEmpty         r10, r1
+  0030  Mov                  r9, r5
+  0033  JStrictEqual         L3, r10, r6
+  0037  Mov                  r9, r1
+L3:
+  003a  Add                  r3, r3, r9
+  003e  AddN                 r7, r7, r4
+  0042  Mov                  r2, r3
+  0045  JLess                L1, r7, r8
+L4:
+  0049  CompleteGenerator
+  004a  Ret                  r2
+L5:
+  004c  CompleteGenerator
+  004d  Ret                  r1
+L6:
+  004f  CompleteGenerator
+  0050  Ret                  r0
+
+function #3 "whileTrue"  params=1 frame=1 env=0 flags=nc  @0x0000064d size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f4 "?anon_0_whileTrue"
+  0007  Ret                  r0
+
+function #4 "?anon_0_whileTrue"  params=1 frame=9 env=0 flags=dbg  @0x00000656 size=71
+  0000  StartGenerator
+  0001  LoadConstString      r5, s1 "stop"
+  0005  LoadConstUndefined   r4
+  0007  LoadConstUInt8       r2, 1
+  000a  ResumeGenerator      r0, r1
+  000d  LoadConstZero        r6
+  000f  JmpTrue              L6, r1
+L1:
+  0012  Mov                  r3, r6
+  0015  SaveGenerator        L2
+  0017  Ret                  r3
+L2:
+  0019  ResumeGenerator      r1, r7
+  001c  JmpTrue              L5, r7
+  001f  ThrowIfEmpty         r7, r1
+  0022  JStrictEqual         L4, r7, r5
+  0026  Mov                  r7, r2
+  0029  JStrictEqual         L3, r1, r4
+  002d  Mov                  r7, r1
+L3:
+  0030  Add                  r6, r3, r7
+  0034  Jmp                  L1
+L4:
+  0036  LoadConstString      r2, s2 "stopped at "
+  003a  Add                  r2, r2, r3
+  003e  CompleteGenerator
+  003f  Ret                  r2
+L5:
+  0041  CompleteGenerator
+  0042  Ret                  r1
+L6:
+  0044  CompleteGenerator
+  0045  Ret                  r0
+
+function #5 "nested"  params=3 frame=1 env=0 flags=nc  @0x0000069d size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f6 "?anon_0_nested"
+  0007  Ret                  r0
+
+function #6 "?anon_0_nested"  params=3 frame=12 env=0 flags=dbg  @0x000006a6 size=102
+  0000  StartGenerator
+  0001  LoadParam            r9, 1
+  0004  LoadParam            r8, 2
+  0007  LoadConstZero        r7
+  0009  LoadConstUInt8       r6, 1
+  000c  LoadConstString      r5, s7 ":"
+  0010  LoadConstString      r4, s26 "row"
+  0014  ResumeGenerator      r0, r1
+  0017  JmpTrue              L9, r1
+  001a  LoadConstZero        r3
+  001c  JNotLess             L6, r7, r9
+L1:
+  0020  Add                  r10, r3, r5
+  0024  LoadConstZero        r2
+  0026  JNotLess             L4, r2, r8
+L2:
+  002a  Add                  r1, r10, r2
+  002e  SaveGenerator        L3
+  0030  Ret                  r1
+L3:
+  0032  ResumeGenerator      r1, r11
+  0035  JmpTrue              L8, r11
+  0038  AddN                 r2, r2, r6
+  003c  JLess                L2, r2, r8
+L4:
+  0040  Add                  r2, r4, r3
+  0044  SaveGenerator        L5
+  0046  Ret                  r2
+L5:
+  0048  ResumeGenerator      r2, r10
+  004b  JmpTrue              L7, r10
+  004e  AddN                 r3, r3, r6
+  0052  JLess                L1, r3, r9
+L6:
+  0056  LoadConstString      r3, s28 "grid"
+  005a  CompleteGenerator
+  005b  Ret                  r3
+L7:
+  005d  CompleteGenerator
+  005e  Ret                  r2
+L8:
+  0060  CompleteGenerator
+  0061  Ret                  r1
+L9:
+  0063  CompleteGenerator
+  0064  Ret                  r0
+
+function #7 "afterLoop"  params=2 frame=1 env=0 flags=nc  @0x0000070c size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f8 "?anon_0_afterLoop"
+  0007  Ret                  r0
+
+function #8 "?anon_0_afterLoop"  params=2 frame=6 env=0 flags=dbg  @0x00000715 size=66
+  0000  StartGenerator
+  0001  LoadParam            r4, 1
+  0004  LoadConstUInt8       r2, 1
+  0007  ResumeGenerator      r0, r1
+  000a  JmpTrue              L7, r1
+  000d  LoadConstZero        r3
+  000f  JNotLess             L3, r3, r4
+L1:
+  0013  SaveGenerator        L2
+  0015  Ret                  r3
+L2:
+  0017  ResumeGenerator      r1, r5
+  001a  JmpTrue              L6, r5
+  001d  AddN                 r3, r3, r2
+  0021  JLess                L1, r3, r4
+L3:
+  0025  LoadConstString      r2, s10 "after"
+  0029  SaveGenerator        L4
+  002b  Ret                  r2
+L4:
+  002d  ResumeGenerator      r2, r3
+  0030  JmpTrue              L5, r3
+  0033  ThrowIfEmpty         r3, r2
+  0036  CompleteGenerator
+  0037  Ret                  r3
+L5:
+  0039  CompleteGenerator
+  003a  Ret                  r2
+L6:
+  003c  CompleteGenerator
+  003d  Ret                  r1
+L7:
+  003f  CompleteGenerator
+  0040  Ret                  r0
+
+function #9 "show"  params=2 frame=12 env=0 flags=dbg  @0x00000757 size=65
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  TryGetById           r2, r0, #c1, s38 "Error"
+  000b  InstanceOf           r2, r1, r2
+  000f  JmpTrue              L1, r2
+  0012  TryGetById           r2, r0, #c2, s35 "String"
+  0018  LoadConstUndefined   r0
+  001a  Call2                r2, r2, r0, r1
+  001f  LoadConstString      r0, s6 "value:"
+  0023  Add                  r0, r0, r2
+  0027  Jmp                  L2
+L1:
+  0029  GetByIdShort         r3, r1, #c3, s41 "name"
+  002e  LoadConstString      r2, s7 ":"
+  0032  Add                  r2, r3, r2
+  0036  GetByIdShort         r1, r1, #c4, s42 "message"
+  003b  Add                  r0, r2, r1
+L2:
+  003f  Ret                  r0
+
+function #10 "drive"  params=4 frame=28 env=0 flags=exc,dbg  @0x00000798 size=223
+  .try T1..T2 -> L2 ; handler 0
+  0000  LoadParam            r13, 2
+  0003  LoadParam            r12, 3
+  0006  LoadConstZero        r11
+  0008  LoadConstUInt8       r10, 1
+  000b  LoadConstString      r9, s4 "!"
+  000f  GetGlobalObject      r2
+  0011  LoadConstUndefined   r0
+  0013  LoadConstString      r8, s8 "="
+  0017  LoadConstEmpty       r3
+  0019  Mov                  r6, r3
+  001c  Mov                  r7, r3
+  001f  NewArray             r1, 0
+  0023  LoadConstZero        r5
+  0025  GetByIdShort         r3, r12, #c1, s36 "length"
+  002a  JNotLessLong         L4, r11, r3
+L1:
+  0031  Mov                  r3, r5
+  0034  GetByVal             r4, r12, r3
+  0038  GetByVal             r6, r4, r11
+  003c  GetByVal             r3, r12, r3
+  0040  GetByVal             r7, r3, r10
+T1:
+  0044  Mov                  r14, r1
+  0047  GetByIdShort         r4, r14, #c2, s44 "push"
+  004c  Mov                  r3, r6
+  004f  ThrowIfEmpty         r15, r3
+  0052  Add                  r15, r15, r8
+  0056  TryGetById           r17, r2, #c3, s39 "JSON"
+  005c  GetByIdShort         r16, r17, #c4, s37 "stringify"
+  0061  GetByVal             r18, r13, r3
+  0065  Mov                  r3, r7
+  0068  ThrowIfEmpty         r3, r3
+  006b  Call2                r3, r18, r13, r3
+  0070  Call2                r3, r16, r17, r3
+  0075  Add                  r3, r15, r3
+  0079  Call2                r3, r4, r14, r3
+T2:
+  007e  Jmp                  L3
+L2:
+  0080  Catch                r16
+  0082  Mov                  r14, r1
+  0085  GetByIdShort         r4, r14, #c2, s44 "push"
+  008a  Mov                  r3, r6
+  008d  ThrowIfEmpty         r3, r3
+  0090  Add                  r15, r3, r9
+  0094  GetByIdShort         r3, r2, #c5, s45 "show"
+  0099  Call2                r3, r3, r0, r16
+  009e  Add                  r3, r15, r3
+  00a2  Call2                r3, r4, r14, r3
+L3:
+  00a7  Mov                  r3, r5
+  00aa  AddN                 r4, r3, r10
+  00ae  Mov                  r5, r4
+  00b1  GetByIdShort         r3, r12, #c1, s36 "length"
+  00b6  JLessLong            L1, r4, r3
+L4:
+  00bd  TryGetById           r3, r2, #c6, s43 "print"
+  00c3  Mov                  r4, r1
+  00c6  GetByIdShort         r2, r4, #c7, s40 "join"
+  00cb  LoadConstString      r1, s3 " "
+  00cf  Call2                r2, r2, r4, r1
+  00d4  LoadParam            r1, 1
+  00d7  Call3                r1, r3, r0, r1, r2
+  00dd  Ret                  r0

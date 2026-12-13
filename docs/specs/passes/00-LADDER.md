@@ -351,6 +351,14 @@ region's membership. Row 18 still lists what is unpinned (action codes > 2,
 try-nesting histogram of generators in the RN template bundle; confirm the
 driver-function shape for async (row 19) so `async-recovery` shares the
 matcher.
+*Spec:* [`37-gen-lowered.md`](37-gen-lowered.md) (2026-12-13, not yet
+implemented) pins the measured v98/v99 shape (identical at both versions):
+four per-function env slots (status, resume index, handler index, thrown
+value), the source `try` as a handler-index slot plus a `while (true)` re-dispatch
+rather than a bytecode region, `finally` bodies duplicated into every
+`.return()` arm, and `yield*` as an inlined delegation loop. Fixtures 900-903
+and `tests/gate/passes/gen-lowered.test.ts` (acceptance cases `todo`) are
+its evidence; the Hermes v98/v99 VMs agree with Node on all four.
 
 ### 5.3 `jsx-recover` (D20)
 *Hard:* the callee is never a name — Metro gives `(0, r.jsx)(T, {…})` with `r`
@@ -385,6 +393,10 @@ exists, so PL-06 refuses the rung today.
 *Evidence:* a row from the `.obf` variants at 94 and 99 describing the
 accessor's bytecode shape; a whitelist of the decoder shapes we will evaluate;
 a measured count of decodable sites in the hardened tier.
+*Status (2026-12-13):* spec 36 written; the pure decoder core
+(`src/passes/string-array-decode/decoders.ts`, whitelisted none/base64/rc4
+families with the accessor's cache modelled, no code execution) is tested;
+the bytecode matcher and row R20 are queued as skipped acceptance tests.
 
 ---
 

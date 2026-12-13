@@ -1,0 +1,45 @@
+d 1
+d 2
+decl 1:2
+next 1
+d 1
+d 2
+decl 1:2
+next 1
+next 2
+d 2
+return 2
+decl 10:2
+d 3
+d 4
+param 3:4
+next 1
+next 2
+d 4
+param 10:4
+d 5
+declRest 5 []
+next 1
+next 2
+next 3
+next 4
+declRest 10 [,30]
+d 6
+d 7
+peek 6 7
+captured 6:7
+next 1
+next 2
+d 7
+return 2
+peek 10 7
+captured 10:7
+d 8
+finally
+guarded boom 3 8:undefined
+finally
+no throw 1:2
+next 1
+next 2
+finally
+guarded boom 3 10:undefined

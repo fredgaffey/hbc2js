@@ -5,6 +5,7 @@ import type { Stmt } from "../ast.ts";
 import { effectSequence, freeNames, parses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { buildAfter, match, viewAfter, viewOf } from "./match.ts";
+import { isPrototypeReadResidue } from "./residue.ts";
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   // 3. Independent re-derivation: recompute the group from `before` by
@@ -68,6 +69,10 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     if (s.k === "func" && g.movedNames.includes(s.name)) continue;
     if (s.k !== "expr") return { ok: false, reason: `class-recover deleted statement ${i}, which is not an install it owns` };
     if (s.expr.k === "assign" && s.expr.value.k === "ident" && g.movedNames.includes(s.expr.value.name)) continue;
+    // Spec 24 section 12(a): a dead `<ctor>.prototype;` read, where the
+    // register still holds the constructor (nothing in the group since the
+    // head wrote it). Its one `member-read` effect left with it above.
+    if (i > g.headIndex && isPrototypeReadResidue(s, new Set([g.ctorName])) && !view.slice(g.headIndex + 1, i).some((x) => writesName(x, g.ctorName))) continue;
     const call = s.expr;
     const owned = call.k === "call" && call.callee.k === "member" && !call.callee.computed && call.callee.obj.k === "ident" && call.callee.obj.name === "Object" && call.callee.prop.k === "lit" && (call.callee.prop.text === "defineProperty" || call.callee.prop.text === "setPrototypeOf");
     if (!owned) return { ok: false, reason: `class-recover deleted statement ${i}, which is not an install it owns` };
@@ -87,3 +92,9 @@ function sameStatement(a: Stmt, b: Stmt): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+
+/** A top-level `<name> = ...` store (the only way a group statement writes a
+ *  register; anything else ends the group). */
+function writesName(s: Stmt, name: string): boolean {
+  return s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === name;
+}

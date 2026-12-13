@@ -1,0 +1,12 @@
+next-through next={"value":1,"done":false} next={"value":2,"done":false} next={"value":4,"done":false} next={"value":5,"done":false} next={"value":6,"done":true} next={"done":true} | t0,inner finally,outer finally
+return@1 next={"value":1,"done":false} return={"value":5,"done":false} next={"value":"R","done":true} next={"done":true} | t0,outer finally
+return@2 next={"value":1,"done":false} next={"value":2,"done":false} return={"value":5,"done":false} next={"value":"R","done":true} next={"done":true} | t0,inner finally,outer finally
+throw@2 next={"value":1,"done":false} next={"value":2,"done":false} throw={"value":3,"done":false} next={"value":4,"done":false} next={"value":5,"done":false} next={"value":6,"done":true} next={"done":true} | t0,inner catch X,inner finally,outer finally
+return@3 next={"value":1,"done":false} next={"value":2,"done":false} throw={"value":3,"done":false} return={"value":5,"done":false} next={"value":"R","done":true} next={"done":true} | t0,inner catch X,inner finally,outer finally
+throw@3 next={"value":1,"done":false} next={"value":2,"done":false} throw={"value":3,"done":false} throw={"value":5,"done":false} next!Y next={"done":true} | t0,inner catch X,inner finally,outer finally
+throw@4 next={"value":1,"done":false} next={"value":2,"done":false} next={"value":4,"done":false} throw={"value":5,"done":false} next!X next={"done":true} | t0,inner finally,outer finally
+return@5 next={"value":1,"done":false} next={"value":2,"done":false} next={"value":4,"done":false} next={"value":5,"done":false} return={"value":"R","done":true} next={"done":true} | t0,inner finally,outer finally
+throw@5 next={"value":1,"done":false} next={"value":2,"done":false} next={"value":4,"done":false} next={"value":5,"done":false} throw!X next={"done":true} | t0,inner finally,outer finally
+override-next next={"value":"o1","done":false} next={"value":"from finally","done":true} next={"done":true} | 
+override-return next={"value":"o1","done":false} return={"value":"from finally","done":true} next={"done":true} | 
+override-throw next={"value":"o1","done":false} throw={"value":"from finally","done":true} next={"done":true} | 

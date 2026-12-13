@@ -821,9 +821,13 @@ expression, no `Object.defineProperty` on a value with no class provenance, no
 
 ### 3.3 Writer
 
-Replaces the group with one `classdecl` statement at the position of (1), with
-members in the order the installs appeared, and deletes the moved `func`
-declarations. Every surviving sub-expression — each method body, each computed
+Substitutes a `class` *expression* for the constructor value in the head
+statement's assignment (1) (`r6 = class Name { ... };`), with members in the
+order the installs appeared, and deletes the moved `func` declarations. It is
+an expression, not a `classdecl` statement, because the constructor value is
+register-bound and later statements read that register (`_e0_1 = r6;`); a
+declaration would drop the binding. The AST's `classdecl` node prints but no
+rung emits it (amendment below; docs/BUGS.md Resolved, re-triage 2026-12-13). Every surviving sub-expression — each method body, each computed
 key, the super value — is carried over `===`-identical, never rebuilt, which
 is what lets the checker compare by identity.
 
@@ -1296,3 +1300,110 @@ R-C3 has no measured site left in the construct corpus. Fixture
 830-class-prototype-store-not-a-head, `tests/gate/passes/class-recover-prototype-head.test.ts`
 (no class-recover refusal on 830, none `group-interrupted` on 33/78, T2 under
 the Hermes VM with passes none and on).
+
+## 12. Base classes: owner-picked private names, no `no-members` (2026-12-13, design)
+
+**Status.** Design plus pure helpers (classbase-1213); wired by
+classbase2-1213 (see "Wiring landed" at the end of this section). The 22 `no-members` refusals left by
+section 11 are all base classes (fixtures 64, 67, 80, 81, 111, 201, 332, 342,
+343). Two things keep them: the member scan stops too early on static-only
+classes, and lifting the refusal for constructor-only base classes cost fixture
+81 its `#x` fold (section 11).
+
+**(a) The prototype-read residue.** When nothing keeps the prototype live,
+hermesc gives the class-creation instruction one register for both
+destinations (section 1.4). Since F24-3 the emitter keeps that prototype read
+as a bare statement after the head: `let Base2 = Base; Base2.prototype;
+Object.defineProperty(Base2, "make", {...});` (fixture 67, both classes;
+fixture 890's `Tools`). The member scan breaks on any expression statement that
+is not an install, so it never sees the statics after it, and the group
+refuses `no-members`. The fix is for the scan to absorb (delete) a statement for
+which `isPrototypeReadResidue(s, ctorAliases)` holds
+(`src/passes/class-recover/residue.ts`): a non-computed `.prototype` read of a
+register holding the constructor, with nothing else in the statement. This is
+sound because a class constructor's `prototype` is an own, non-writable,
+non-configurable data property, so the read runs no code and cannot throw.
+Deleting it removes one `member-read` effect. The **checker obligation**: the
+section 3.4 deletion list (`check.ts`, "not an install it owns") accepts a
+deleted statement only if the same predicate holds over the group's constructor
+aliases. Effect obligation 2 already drops the deleted statement's effects
+through `g.deleted`. A residue outside the group span, such as fixture 67's
+second `Base2.prototype;` after the `print`, stays where it is.
+
+**(b) `no-members` lifted for base classes.** A base class whose group
+installs nothing (`class A { constructor(a) {...} }`) is raised like section
+11's derived one. The site's provenance (F24-2) and the constructor's `ctor`
+role (R-C2) separate it from an ES5 look-alike. Obligation 1 (undo) and
+obligation 4 (constructor identity) are unchanged. `no-members` remains
+defined, but nothing should produce it. The acceptance metric is `no-members`
+22 -> 0 over the v98/v99 construct builds; any survivor is named in the
+integration report together with the refusal it moves to.
+
+**(c) private-fields picks the owner.** `findClass` returns a class only when
+the frame holds exactly one. Once (b) lands, 81's bare `A` sits beside `B`, and
+`#x` would stop folding. A private name is lexically scoped to one class body.
+hermesc creates it in the enclosing frame (`_e0_0 = __hbc_privName("#x")`,
+section 1.7.3). Every member reads it through that env slot, and the owner's
+constructor installs the field or brand (`__hbc_privAdd(this, <slot>, ...)`).
+`ownerClassOfPrivateName(stmts, slot)` (`src/passes/private-fields/owner.ts`)
+returns the owner, or one of these refusals:
+
+* a single class in the frame is returned as-is. This is today's behaviour,
+  and `foldOne` still applies every per-name refusal to it.
+* otherwise the owner is the one **outermost** class (one not nested inside
+  another class) whose subtree mentions the slot. Reads in nested closures
+  count, because member bodies are nested functions. A class nested in the
+  owner's member body does not compete with the owner.
+* R-PF-O1 `no-class`: the frame has no class. R-PF-O2 `no-owner`: no
+  outermost class mentions the slot. R-PF-O3 `ambiguous-owner`: two or more
+  sibling classes do, a shape lexical scoping does not produce, so it is never
+  guessed. R-PF-O4 `owner-without-install`: the owner's constructor never reads
+  the slot. A static private name is the known case, installed on the
+  constructor from the frame. It stays unfolded until it has its own measured
+  shape.
+
+Wiring: `foldOne` replaces `findClass(before)` with the owner for
+`candidate.envName`. `methods.ts` picks the owner by the brand's slot.
+Its post-fold lookup (`findClass(folded)!`) cannot find the class again by
+slot, because the fold deleted every slot reference. Instead, `foldOne` should
+hand back the class node it rebuilt. R-PF1 (the defining-frame escape) is
+unchanged and still per name. In fixture 890, hermesc inlines `new Counter()`
+into the frame (`__hbc_privAdd(create3, r4, 0)`), so `#n` keeps its
+`__hbc_privName("#n")` shape while `Box`'s `#v` folds. The **checker
+obligation** for private-fields is unchanged (`check.ts`): it verifies the class
+the fold rebuilt, and that class is now the owner instead of the only class.
+
+**Rejected.** Folding a private name into every class in the frame that mentions
+it, or into the nearest class head before the creation store. The first breaks
+lexical scoping. The second depends on statement order, which nothing guarantees: hermesc
+hoists name creations and inlines constructions into the frame (fixture 890),
+and no fixture measures the order as an invariant.
+
+**Tests.** Pure: `tests/gate/passes/classbase-1213-helpers.test.ts`.
+Acceptance, all `todo` ("needs compute lane") until the wiring lands:
+`tests/gate/passes/class-recover-base.test.ts`. For fixture 67: `class Base`,
+`static make(`, `class Super`, and no `Object.defineProperty(`. For fixture 81:
+`class A {`, with `#x = 1;` / `this.#x` still folded. For the new fixture
+890-base-classes-private-owner: all four classes raised, `static twice(`, Box's
+`this.#v` folded, and `#n` refused by R-PF1. All three fixtures must also pass
+T2 under the Hermes VM with passes none and on.
+
+**Wiring landed (classbase2-1213).** `match.ts` deletes a residue its member
+scan meets (12(a)); `check.ts` accepts that deletion only after the head, when
+`isPrototypeReadResidue` holds over `{ctorName}` and no group statement since
+the head wrote that register. The `no-members` refusal is gone (12(b)).
+private-fields' `findClass` is removed. `foldOneClass` folds each name into
+`ownerClassOfPrivateName`'s owner and returns the rebuilt class, which
+`methods.ts` uses for the brand (12(c)). `methods.ts` picks its class as the
+owner of the one brand candidate named after its owner, or the frame's only
+class as before. Fixture 890 exposed two latent bugs, fixed here. First,
+private-fields' checker judged `parses(after)` standalone, so any labelled-block
+list holding `break L0` was refused; it now uses `parsesInContextOf`. Second,
+`deriveEnclosingContext` collected labels from nested function and class-member
+bodies, so a method's own `L0:` hid the frame's free `L0`. It now reads only
+same-frame statements (`stmtLists`), tested in
+`tests/gate/passes/classbase2-1213.test.ts`. Over the v98/v99 construct
+builds, comparing before and after: `no-members` refusals 30 -> 0, which
+includes fixtures 791, 792 and 890 added after the count of 22 above; `= class`
+heads 154 -> 184; folded `#name` member declarations 48 -> 68; and
+`__hbc_privName("` calls left 61 -> 41.

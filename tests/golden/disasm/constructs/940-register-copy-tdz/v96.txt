@@ -1,0 +1,111 @@
+; hbc2js disassembly of 940-register-copy-tdz/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=8 strings=16 globalCodeIndex=0
+function #0 "global"  params=1 frame=9 env=0 flags=dbg  @0x000001bc size=15
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r1, r0, f1 ""
+  0007  LoadConstUndefined   r0
+  0009  Call1                r1, r1, r0
+  000d  Ret                  r0
+
+function #1 ""  params=1 frame=20 env=0 flags=strict,dbg  @0x000001cb size=181
+  0000  CreateEnvironment    r1
+  0002  CreateClosure        r3, r1, f2 "viaGlobal"
+  0007  CreateClosure        r5, r1, f4 "Pair"
+  000c  CreateClosure        r8, r1, f5 "pick"
+  0011  GetGlobalObject      r2
+  0013  TryGetById           r4, r2, #c1, s8 "globalThis"
+  0019  NewArray             r0, 3
+  001d  PutOwnByIndex        r0, r3, 0
+  0021  PutOwnByIndex        r0, r5, 1
+  0025  PutOwnByIndex        r0, r8, 2
+  0029  PutById              r4, r0, #c1, s10 "fns940"
+  002f  GetByIdShort         r0, r5, #c2, s13 "prototype"
+  0034  CreateThis           r4, r0, r5
+  0038  LoadConstUInt8       r12, 1
+  003b  LoadConstUInt8       r7, 2
+  003e  Mov                  r13, r4
+  0041  Mov                  r11, r7
+  0044  Construct            r0, r5, 3
+  0048  SelectObject         r0, r4, r0
+  004c  TryGetById           r9, r2, #c3, s11 "print"
+  0052  GetByIdShort         r6, r0, #c4, s14 "x"
+  0057  GetByIdShort         r5, r0, #c5, s15 "y"
+  005c  LoadConstUndefined   r0
+  005e  LoadConstString      r4, s3 "pair"
+  0062  Call4                r4, r9, r0, r4, r6, r5
+  0069  TryGetById           r6, r2, #c3, s11 "print"
+  006f  CreateClosure        r9, r1, f6 ""
+  0074  LoadConstUInt8       r5, 3
+  0077  LoadConstUInt8       r4, 4
+  007a  Call4                r5, r8, r0, r9, r5, r4
+  0081  TryGetById           r4, r2, #c6, s7 "String"
+  0087  LoadConstUInt8       r2, 9
+  008a  Call4                r4, r8, r0, r4, r2, r7
+  0091  LoadConstString      r2, s4 "pick"
+  0095  Call4                r2, r6, r0, r2, r5, r4
+  009c  LoadConstUInt8       r2, 5
+  009f  Call2                r3, r3, r0, r2
+  00a4  GetByIdShort         r2, r3, #c7, s12 "then"
+  00a9  CreateClosure        r1, r1, f7 ""
+  00ae  Call2                r1, r2, r3, r1
+  00b3  Ret                  r0
+
+function #2 "viaGlobal"  params=2 frame=11 env=1 flags=strict,dbg  @0x00000280 size=44
+  0000  CreateEnvironment    r0
+  0002  LoadParam            r1, 1
+  0005  StoreToEnvironment   r0, 0, r1
+  0009  GetGlobalObject      r1
+  000b  TryGetById           r2, r1, #c1, s9 "Promise"
+  0011  GetByIdShort         r1, r2, #c2, s13 "prototype"
+  0016  CreateThis           r1, r1, r2
+  001a  CreateClosure        r3, r0, f3 ""
+  001f  Mov                  r4, r1
+  0022  Construct            r0, r2, 2
+  0026  SelectObject         r0, r1, r0
+  002a  Ret                  r0
+
+function #3 ""  params=2 frame=11 env=0 flags=strict,dbg  @0x000002ac size=19
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r2, r0, 0
+  0007  LoadParam            r1, 1
+  000a  LoadConstUndefined   r0
+  000c  Call2                r1, r1, r0, r2
+  0011  Ret                  r0
+
+function #4 "Pair"  params=3 frame=2 env=0 flags=strict,dbg  @0x000002bf size=25
+  0000  LoadParam            r1, 0
+  0003  LoadParam            r0, 1
+  0006  PutById              r1, r0, #c1, s14 "x"
+  000c  LoadParam            r0, 2
+  000f  PutById              r1, r0, #c2, s15 "y"
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #5 "pick"  params=4 frame=12 env=0 flags=strict,dbg  @0x000002d8 size=31
+  0000  LoadParam            r3, 1
+  0003  LoadParam            r2, 2
+  0006  LoadParam            r1, 3
+  0009  JGreater             L1, r2, r1
+  000d  LoadConstUndefined   r0
+  000f  Call2                r0, r3, r0, r1
+  0014  Jmp                  L2
+L1:
+  0016  LoadConstUndefined   r1
+  0018  Call2                r0, r3, r1, r2
+L2:
+  001d  Ret                  r0
+
+function #6 ""  params=2 frame=2 env=0 flags=strict,dbg  @0x000002f7 size=12
+  0000  LoadParam            r1, 1
+  0003  LoadConstUInt8       r0, 10
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0
+
+function #7 ""  params=2 frame=13 env=0 flags=strict,dbg  @0x00000303 size=25
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r3, r0, #c1, s11 "print"
+  0008  LoadConstUndefined   r0
+  000a  LoadConstString      r2, s5 "promise"
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0
