@@ -66,3 +66,17 @@ test("incdec-1213: fixture 920 decompiles Inc/Dec to `++`/`--`, no typeof-bigint
     assert.match(out, /--\w+;/);
   }
 });
+
+// land2-1213 gate (env-slot-order 71-env-slot-captured-index v94/v96): a copy
+// `t = x; ++t` stores `t` twice. For a register that is free, but an env slot
+// gets two StoreToEnvironment (the slot-order sequence changes) and a global
+// gets two PutById (a setter runs twice). Those targets keep the expansion;
+// `++x` on the slot itself is still one load, one Inc, one store.
+test("land2-1213: an env-slot or global target of a copy keeps the expansion, never `t = x; ++t`", () => {
+  const env: Expr = { k: "ident", name: "_e1_1", env: true };
+  const glob: Expr = { k: "ident", name: "g", global: true };
+  assert.match(print([exprStmt(asg(env, incdec("x", "++")))]), /^_e1_1 = typeof x === "bigint"/);
+  assert.match(print([exprStmt(asg(glob, incdec("x", "--")))]), /^g = typeof x === "bigint"/);
+  assert.match(print([exprStmt({ k: "call", callee: id("f"), args: [asg(env, incdec("x", "++"))] })]), /^f\(_e1_1 = typeof x/);
+  assert.equal(print([exprStmt(asg(env, incdec("_e1_1", "++")))]), "++_e1_1;");
+});

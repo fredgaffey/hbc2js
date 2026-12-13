@@ -1,0 +1,121 @@
+; hbc2js disassembly of 970-closure-naming-hoisted-neighbour/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=8 globalCodeIndex=0
+function #0 "global"  params=1 frame=20 env=0 flags=dbg,overflowed  @0x00000118 size=91
+  0000  DeclareGlobalVar     s5 "owner"
+  0005  GetGlobalObject      r5
+  0007  LoadConstUndefined   r4
+  0009  CreateClosure        r6, r4, f1 "owner"
+  000e  PutByIdLoose         r5, r6, #c0, s5 "owner"
+  0014  TryGetById           r8, r5, #c0, s6 "print"
+  001a  GetByIdShort         r6, r5, #c1, s5 "owner"
+  001f  LoadConstUInt8       r1, 20
+  0022  LoadConstUInt8       r2, 10
+  0025  LoadConstUInt8       r0, 1
+  0028  Call4                r6, r6, r4, r0, r2, r1
+  002f  LoadConstUInt8       r0, 5
+  0032  Call2                r7, r6, r4, r0
+  0037  GetByIdShort         r5, r5, #c1, s5 "owner"
+  003c  LoadConstInt         r3, -1
+  0042  Call4                r5, r5, r4, r3, r2, r1
+  0049  Call2                r6, r5, r4, r0
+  004e  LoadConstString      r5, s3 "owner:"
+  0052  Call4                r5, r8, r4, r5, r7, r6
+  0059  Ret                  r5
+
+function #1 "owner"  params=4 frame=12 env=0 flags=strict,dbg,overflowed  @0x00000173 size=67
+  0000  CreateFunctionEnvironment r1, 5
+  0003  LoadParam            r0, 1
+  0006  StoreToEnvironment   r1, 0, r0
+  000a  CreateClosure        r0, r1, f2 "v"
+  000f  StoreToEnvironment   r1, 3, r0
+  0013  CreateClosure        r0, r1, f3 "k"
+  0018  StoreToEnvironment   r1, 4, r0
+  001c  LoadParam            r0, 2
+  001f  StoreToEnvironment   r1, 1, r0
+  0023  LoadParam            r0, 3
+  0026  StoreToEnvironment   r1, 2, r0
+  002a  NewArray             r0, 0
+  002e  GetByIdShort         r2, r0, #c0, s7 "push"
+  0033  CreateClosure        r1, r1, f4 "child"
+  0038  Call2                r1, r2, r0, r1
+  003d  GetByIndex           r0, r0, 0
+  0041  Ret                  r0
+
+function #2 "v"  params=1 frame=5 env=0 flags=strict,dbg,overflowed  @0x000001b6 size=34
+  0000  GetParentEnvironment r3, 0
+  0003  CreateTopLevelEnvironment r2, 1
+  0009  LoadFromEnvironment  r4, r3, 0
+  000d  LoadConstZero        r0
+  000f  Greater              r1, r4, r0
+  0013  StoreNPToEnvironment r2, 0, r1
+  0017  CreateClosure        r2, r2, f5 "v"
+  001c  StoreToEnvironment   r3, 3, r2
+  0020  Ret                  r1
+
+function #3 "k"  params=2 frame=14 env=0 flags=strict,dbg,overflowed  @0x000001d8 size=47
+  0000  GetParentEnvironment r4, 0
+  0003  LoadParam            r2, 1
+  0006  LoadConstUInt8       r1, 100
+  0009  JLessN               L1, r1, r2
+  000d  LoadFromEnvironment  r3, r4, 1
+  0011  LoadConstUInt8       r0, 2
+  0014  MulN                 r0, r2, r0
+  0018  Add                  r3, r0, r3
+  001c  Jmp                  L2
+L1:
+  001e  LoadFromEnvironment  r4, r4, 4
+  0022  LoadConstZero        r0
+  0024  SubN                 r1, r2, r1
+  0028  Call2                r3, r4, r0, r1
+L2:
+  002d  Ret                  r3
+
+function #4 "child"  params=2 frame=19 env=0 flags=strict,dbg,overflowed  @0x00000207 size=129
+  0000  GetParentEnvironment r4, 0
+  0003  LoadParam            r6, 1
+  0006  LoadFromEnvironment  r5, r4, 3
+  000a  LoadConstUndefined   r3
+  000c  Call1                r5, r5, r3
+  0010  JmpTrue              L1, r5
+  0013  LoadFromEnvironment  r5, r4, 2
+  0017  Sub                  r7, r6, r5
+  001b  Jmp                  L2
+L1:
+  001d  LoadFromEnvironment  r5, r4, 1
+  0021  Add                  r7, r6, r5
+L2:
+  0025  LoadConstUInt8       r2, 100
+  0028  JGreater             L3, r6, r2
+  002c  LoadConstUInt8       r0, 2
+  002f  Mul                  r0, r6, r0
+  0033  LoadFromEnvironment  r5, r4, 1
+  0037  Add                  r5, r0, r5
+  003b  Jmp                  L6
+L3:
+  003d  Sub                  r0, r6, r2
+  0041  JLessN               L4, r2, r0
+  0045  LoadFromEnvironment  r8, r4, 1
+  0049  LoadConstUInt8       r1, 2
+  004c  MulN                 r1, r0, r1
+  0050  Add                  r8, r1, r8
+  0054  Jmp                  L5
+L4:
+  0056  LoadFromEnvironment  r9, r4, 4
+  005a  LoadConstZero        r1
+  005c  SubN                 r0, r0, r2
+  0060  Call2                r8, r9, r1, r0
+L5:
+  0065  Mov                  r5, r8
+L6:
+  0068  Add                  r5, r7, r5
+  006c  LoadConstUInt8       r0, 3
+  006f  Sub                  r0, r6, r0
+  0073  LoadFromEnvironment  r4, r4, 2
+  0077  Add                  r4, r0, r4
+  007b  Add                  r4, r5, r4
+  007f  Ret                  r4
+
+function #5 "v"  params=1 frame=2 env=0 flags=strict  @0x00000288 size=9
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r0, r1, 0
+  0007  Ret                  r0

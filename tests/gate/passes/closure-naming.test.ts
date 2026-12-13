@@ -169,8 +169,11 @@ function exactNames(fixture: string, v: number, skip: readonly string[]): Set<st
   return exact;
 }
 
-test("closure-naming: a rename never costs round-trip identity (env slot order kept; fixtures 860, 910, 912)", (t) => {
-  for (const fixture of ["860-closure-naming-decl-alias", "910-closure-naming-escape-call", "912-closure-naming-try-block"]) {
+// Fixture 970 (cnhoist-1213): a renamed closure called `k` -- the AST's own
+// kind key -- kept its inner name, so its renamed self-reference bound to the
+// function-expression name and the recompile gained an environment slot.
+test("closure-naming: a rename never costs round-trip identity (env slot order kept; fixtures 860, 910, 912, 970)", (t) => {
+  for (const fixture of ["860-closure-naming-decl-alias", "910-closure-naming-escape-call", "912-closure-naming-try-block", "970-closure-naming-hoisted-neighbour"]) {
     for (const v of [84, 94, 96, 98, 99]) {
       const off = exactNames(fixture, v, ["closure-naming"]);
       if (off === null) return void t.skip(`hermesc v${v} not available`);
@@ -179,4 +182,15 @@ test("closure-naming: a rename never costs round-trip identity (env slot order k
       assert.deepEqual(lost, [], `${fixture} v${v}: closure-naming lost round-trip identity`);
     }
   }
+});
+
+// Fixture 970 (cnhoist-1213): the inner-name decision must be identifier
+// exact; a JSON text search matched the `"k"` kind key of every AST node.
+import { identIn } from "../../../src/passes/closure-naming/match.ts";
+test("closure-naming: a closure named `k` keeps its inner name only for a real `k` reference (fixture 970)", () => {
+  const fn = (body: unknown[]) => ({ k: "func", name: "k", params: [], body }) as unknown as Parameters<typeof identIn>[0];
+  const ret = (e: unknown) => ({ k: "return", arg: e });
+  assert.equal(identIn(fn([ret({ k: "ident", name: "_e1_5" })]), "k"), false);
+  assert.equal(identIn(fn([ret({ k: "ident", name: "k" })]), "k"), true);
+  assert.equal(identIn(fn([ret({ k: "member", obj: { k: "ident", name: "o" }, prop: { k: "lit", text: "k" }, computed: false })]), "k"), false);
 });

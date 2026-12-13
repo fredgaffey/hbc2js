@@ -193,7 +193,10 @@ function operandTypeToken(op: Instruction["operands"][number]): string {
  *  full Python-repr reimplementation): append `.0` exactly when JS's own
  *  string form is a bare integer with no `.`/`e`, which is what distinguishes
  *  the two representations for every value this corpus exercises. */
-function formatHermesDecDouble(value: number): string {
+export function formatHermesDecDouble(value: number): string {
+  // Python's repr spells the non-finite values `nan`/`inf`/`-inf` (fixture 920).
+  if (Number.isNaN(value)) return "nan";
+  if (!Number.isFinite(value)) return value > 0 ? "inf" : "-inf";
   const s = String(value);
   return /[.e]/i.test(s) ? s : `${s}.0`;
 }

@@ -8,7 +8,7 @@ import type { BasicBlock } from "../cfg/types.ts";
 import { isEnvCreate } from "../cfg/env-graph.ts";
 import { writtenRegisters } from "../cfg/reg-effects.ts";
 import type { Expr, Stmt } from "./ast.ts";
-import { assign, bin, call, id, lit, member, num, un, UNDEF } from "./ast.ts";
+import { assign, bin, call, envId, id, lit, member, num, un, UNDEF } from "./ast.ts";
 import { resolveBuiltin } from "./builtins.ts";
 import { arrayFromBuffer, bigIntLiteral, objectFromBuffers, objectKeys, regExpExpr, stringLiteral } from "./literals.ts";
 import { EXC_VALUE, envSlot, envViewHandle, fnName, GEN_DONE, GEN_IS_RETURN, GEN_SENT, GEN_STATE, isSafePropertyName, quote, reg, SCRATCH } from "./names.ts";
@@ -946,7 +946,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         f.useHelper("__hbc_env_load");
         return set(V(insn, 0), call(id("__hbc_env_load"), [through, num(V(insn, 2))]));
       }
-      return set(V(insn, 0), env === null ? unresolvedEnvMarker("load", V(insn, 2)) : id(envSlot(env, V(insn, 2))));
+      return set(V(insn, 0), env === null ? unresolvedEnvMarker("load", V(insn, 2)) : envId(envSlot(env, V(insn, 2))));
     }
     case "StoreToEnvironment":
     case "StoreToEnvironmentL":
@@ -968,7 +968,7 @@ export function lowerInstruction(f: FunctionEmitter, insn: Instruction, index: n
         return;
       }
       if (env === null) out.push({ k: "expr", expr: unresolvedEnvMarker("store", V(insn, 1)) });
-      else out.push(assign(id(envSlot(env, V(insn, 1))), RG(insn, 2)));
+      else out.push(assign(envId(envSlot(env, V(insn, 1))), RG(insn, 2)));
       return;
     }
     case "GetEnvironment":

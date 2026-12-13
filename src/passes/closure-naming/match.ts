@@ -9,7 +9,7 @@
 // by the owner, of a named closure; no copies/factories/unresolved
 // accesses) is `ModuleView.closureSlotNames` (src/analysis/closure-slots.ts).
 import type { Expr, Stmt } from "../ast.ts";
-import { isSafeIdentifier, walkFrame } from "../ast.ts";
+import { isSafeIdentifier, walk, walkFrame } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 
@@ -54,6 +54,19 @@ function mentions(body: readonly Stmt[], n: string, skip: ReadonlySet<object>, s
     }
     if ((typeof v === "string" && k !== "text" && v === n) || (k === "k" && v === "raw")) hit = true;
     return v;
+  });
+  return hit;
+}
+
+/** Does function `f` read or write identifier `name` (params' defaults
+ *  included)? Exact, unlike `namesIn`: a node kind or object key equal to
+ *  `name` does not count (fixture 970: a closure named `k`, the AST's kind
+ *  key). An opaque `raw` statement counts, conservatively. */
+export function identIn(f: Expr & { k: "func" }, name: string): boolean {
+  let hit = false;
+  walk([{ k: "expr", expr: f } as Stmt], {
+    expr: (e) => void (e.k === "ident" && e.name === name && (hit = true)),
+    stmt: (t) => void (t.k === "raw" && (hit = true)),
   });
   return hit;
 }
@@ -301,6 +314,10 @@ export function classify(body: readonly Stmt[], ctx: PassContext): readonly ({ r
       // v3: no hoisted declaration; the closure may be an expression at the store.
       const form = stored === c.name ? "no-declaration" : exprForm(body, last, store, stored, c.name, ctx.fnParams?.names ?? []);
       if (typeof form === "string") return fail(form === "alias-store" && stored !== FUNC && aliasOf(body, last, stored, c.name) ? "no-declaration" : form);
+      // A function that reads both its own name and the slot: keeping the
+      // inner name rebinds the renamed slot reads to it, dropping it rebinds
+      // the own-name reads to the slot; either changes the recompile.
+      if (identIn(form.fn, c.name) && identIn(form.fn, c.slotName)) return fail("nested-occurrence");
       if (!body.some((s) => s.k === "decl" && s.names.includes(c.slotName))) return fail("no-slot-decl");
       const escape = escapes(body, path, c.slotName);
       if (escape !== null) return fail(escape);

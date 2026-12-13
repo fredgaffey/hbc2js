@@ -254,7 +254,7 @@ function calleeBase(list: readonly Stmt[], fnBody: readonly Stmt[], ctx: PassCon
 }
 
 /** One kind-C step on a sequence's elements, or null. */
-function fillSeq(exprs: readonly Expr[], dead: (reg: string) => boolean, fns: ReadonlySet<string>): Expr | null {
+function fillSeq(exprs: readonly Expr[], dead: (reg: string) => boolean, fns: ReadonlySet<string>, fnName: (n: number) => string | undefined): Expr | null {
   for (let k = 0; k + 1 < exprs.length; k++) {
     const d = exprs[k]!;
     if (d.k !== "assign" || d.target.k !== "ident" || !isRegisterName(d.target.name) || d.value.k !== "object") continue;
@@ -272,8 +272,22 @@ function fillSeq(exprs: readonly Expr[], dead: (reg: string) => boolean, fns: Re
     const at = lit.props.flatMap((p, i) => (!("k" in p) && !p.computed && p.key === key ? [i] : []));
     if (at.length !== 1) continue;
     const regs: string[] = [];
-    if (!inert(st.value, fns, regs) || regs.includes(reg)) continue;
-    const props = lit.props.map((p, i) => (i === at[0] ? { key, computed: false, value: st.value } : p));
+    let value: Expr = st.value;
+    if (value.k === "func") {
+      // land2-1213 (clospos-1213 emits a closure created in a branch at its
+      // site): `rN.key = function _fnN() {...}` fills the slot like any inert
+      // value, since creating a closure is unobservable. Only when N's
+      // bytecode name is the key, which an anonymous function in that slot
+      // gets too, and the body never names the function, so it drops.
+      const n = value.name === null ? null : /^_fn(\d+)$/.exec(value.name);
+      if (value.name !== null && (n === null || fnName(Number(n[1])) !== key)) continue;
+      if (value.name !== null) {
+        const u = identUses(value.body, value.name);
+        if (u.reads + u.writes + u.nested !== 0) continue;
+        value = { ...value, name: null };
+      }
+    } else if (!inert(st.value, fns, regs) || regs.includes(reg)) continue;
+    const props = lit.props.map((p, i) => (i === at[0] ? { key, computed: false, value } : p));
     const filled: Expr = { ...d, value: { ...lit, props } };
     return { k: "seq", exprs: [...exprs.slice(0, k), filled, ...exprs.slice(k + 2)] };
   }
@@ -290,7 +304,13 @@ function slotFill(list: readonly Stmt[], fnBody: readonly Stmt[], ctx: PassConte
     if (s.k !== "expr" && s.k !== "init" && s.k !== "return") continue;
     let hasSeq = false;
     let nested = false;
-    walk([s], { expr: (e) => { if (e.k === "seq") hasSeq = true; else if (e.k === "func" || e.k === "class") nested = true; } });
+    // A function expression that is itself a slot-fill value
+    // (`rN.key = function () {...}` directly in a sequence) is allowed when
+    // its body holds no sequence the fold could reach into (land2-1213).
+    const fills = new Set<Expr>();
+    walk([s], { expr: (e) => { if (e.k === "seq") for (const x of e.exprs) if (x.k === "assign" && x.target.k === "member" && x.value.k === "func") fills.add(x.value); } });
+    walk([s], { expr: (e) => { if (e.k === "seq") hasSeq = true; else if ((e.k === "func" && !fills.has(e)) || e.k === "class") nested = true; } });
+    for (const fe of fills) walk((fe as Extract<Expr, { k: "func" }>).body, { expr: (e) => { if (e.k === "seq" || e.k === "func" || e.k === "class") nested = true; } });
     if (!hasSeq || nested) continue;
     fns ??= stableFunctionNames(fnBody);
     const f = fns;
@@ -303,7 +323,7 @@ function slotFill(list: readonly Stmt[], fnBody: readonly Stmt[], ctx: PassConte
     let done = false;
     const next = mapStmts([s], (x) => x, (e) => {
       if (done || e.k !== "seq") return e;
-      const r = fillSeq(e.exprs, dead, f);
+      const r = fillSeq(e.exprs, dead, f, (n) => ctx.module?.functionName(n));
       if (r === null) return e;
       done = true;
       return r;
