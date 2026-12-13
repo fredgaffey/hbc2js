@@ -144,9 +144,12 @@ where P may hold a setter or a getter-only `a`), or whose key is
 which `o.__proto__ = v` would turn into a prototype change), is printed as an
 all-true `Object.defineProperty`. `NewObjectWithBufferAndParent` prints as
 the literal `{__proto__: P, k: ...}` (the keys are defines, and a primitive P
-falls back to `Object.prototype` exactly as the VM does), except a class
-constructor's field-seeded allocation (parent read as `<x>.prototype`), which
-keeps the `Object.assign(Object.create(...), {...})` shape ctor-this rewrites.
+falls back to `Object.prototype` exactly as the VM does). There is no
+exception for a class constructor's field seed: it also prints as
+`{__proto__: <x>.prototype, k: v}` defines, and ctor-this folds it into
+`Object.defineProperties(this, Object.getOwnPropertyDescriptors({...}))`. An
+inlined `new C()` and a user `{__proto__: X.prototype, k: v}` literal likewise
+print as defines (never `Object.assign`, which would run a setter on `X.prototype`).
 A numeric key in the key buffer is its property name, `String(n)`: hermesc
 stores `{[-0]: v}` as the number -0, whose key is `"0"`, not `-0` as a
 literal would print.
