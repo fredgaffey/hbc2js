@@ -10,42 +10,53 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
-import { LivenessUnknownList, livenessStrayQueries, resetLivenessStrayQueries, setLivenessStrict } from "../../../src/passes/liveness.ts";
+import { LivenessUnknownList, livenessFramedQueries, livenessStrayQueries, resetLivenessStrayQueries, setLivenessStrict } from "../../../src/passes/liveness.ts";
 import { repoRoot } from "../../support/paths.ts";
 
 const CONSTRUCTS = join(repoRoot(), "tests/fixtures/constructs");
 
-/** Every fixture using `#private` syntax (private-fields, LV2's migrated
- *  rung) plus every 6th other fixture, v99 plain binary. */
-function sample(): string[] {
+/** v99: every fixture using `#private` syntax (private-fields, LV2's migrated
+ *  rung) plus every 6th other fixture. v84/v94/v96 (prelanding-liveness 3a,
+ *  opcode-era generators: sameFrame resume lists): every fixture with a
+ *  generator or async function, plus the `#private` ones. Plain binaries. */
+function sample(v: number): string[] {
   const out: string[] = [];
   readdirSync(CONSTRUCTS).sort().forEach((name, n) => {
     const src = join(CONSTRUCTS, name, "source.js");
-    if (!existsSync(join(CONSTRUCTS, name, "v99.hbc")) || !existsSync(src)) return;
-    if (/#[A-Za-z_$]/.test(readFileSync(src, "utf8")) || n % 6 === 0) out.push(name);
+    if (!existsSync(join(CONSTRUCTS, name, `v${v}.hbc`)) || !existsSync(src)) return;
+    const text = readFileSync(src, "utf8");
+    if (/#[A-Za-z_$]/.test(text) || (v === 99 ? n % 6 === 0 : /function\s*\*|async /.test(text))) out.push(name);
   });
   return out;
 }
 
-test("liveness sentinel (c): zero stray (unknown-list) queries over a construct-corpus sample, strict mode", () => {
-  const names = sample();
-  const strays: string[] = [];
-  setLivenessStrict(true);
-  try {
-    for (const name of names) {
-      resetLivenessStrayQueries();
-      try {
-        decompile(readFileSync(join(CONSTRUCTS, name, "v99.hbc")), { resolveV98Ambiguity: true });
-      } catch (e) {
-        if (e instanceof LivenessUnknownList) strays.push(`${name}: threw`);
-        // any other decompile failure is not this sentinel's business
+for (const [v, min] of [[99, 60], [96, 30], [94, 30], [84, 30]] as const) {
+  test(`liveness sentinel (c): zero stray (unknown-list, stale-key, non-root fnBody) queries over a construct-corpus sample, strict mode, v${v}`, () => {
+    const t0 = performance.now();
+    const names = sample(v);
+    const strays: string[] = [];
+    let framed = 0;
+    setLivenessStrict(true);
+    try {
+      for (const name of names) {
+        resetLivenessStrayQueries();
+        try {
+          decompile(readFileSync(join(CONSTRUCTS, name, `v${v}.hbc`)), { resolveV98Ambiguity: true });
+        } catch (e) {
+          if (e instanceof LivenessUnknownList) strays.push(`${name}: threw`);
+          // any other decompile failure is not this sentinel's business
+        }
+        if (livenessStrayQueries() !== 0) strays.push(`${name}: ${livenessStrayQueries()} stray`);
+        framed += livenessFramedQueries();
       }
-      if (livenessStrayQueries() !== 0) strays.push(`${name}: ${livenessStrayQueries()} stray`);
+    } finally {
+      setLivenessStrict(false);
+      resetLivenessStrayQueries();
     }
-  } finally {
-    setLivenessStrict(false);
-    resetLivenessStrayQueries();
-  }
-  assert.ok(names.length >= 60, `sample too small: ${names.length}`);
-  assert.deepEqual(strays, []);
-});
+    console.log(`liveness sentinel v${v}: ${names.length} fixtures, ${framed} framed queries, ${Math.round(performance.now() - t0)} ms`);
+    assert.ok(names.length >= min, `sample too small: ${names.length}`);
+    // The root check ran: queries were made inside the driver with a known frame.
+    if (v === 99) assert.ok(framed > 0, "no liveness query ran inside the driver: the sentinel is vacuous");
+    assert.deepEqual(strays, []);
+  });
+}

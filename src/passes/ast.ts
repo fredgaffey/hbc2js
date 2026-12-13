@@ -1264,6 +1264,17 @@ export interface AstInterpose {
 }
 
 export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtListPass[], base: Omit<PassContext, "applied" | "structured" | "parentOf" | "fnBody">, interpose?: AstInterpose): AstApplyResult {
+  // The liveness module's frame root (strict-mode check only; restored on
+  // every exit, including a re-entrant call or a crash).
+  const prevFrame = setLivenessFrame(null);
+  try {
+    return applyAstPassesIn(fnBody, passes, base, interpose);
+  } finally {
+    setLivenessFrame(prevFrame);
+  }
+}
+
+function applyAstPassesIn(fnBody: readonly Stmt[], passes: readonly StmtListPass[], base: Omit<PassContext, "applied" | "structured" | "parentOf" | "fnBody">, interpose?: AstInterpose): AstApplyResult {
   const applied: AppliedRecord[] = [];
   const abandoned: AbandonedRecord[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -1300,6 +1311,7 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
         overBudget = true;
         break;
       }
+      setLivenessFrame(current);
       const ctx: PassContext = { ...base, applied: appliedNames, fnBody: current, refuse };
       const site = firstAstMatch(current, pass, ctx, refused);
       if (site === null) break;
@@ -1321,6 +1333,7 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
       applied.push({ pass: pass.name, at: match.at });
       firedHere = true;
     }
+    setLivenessFrame(null);
     for (const [reason, sites] of refusals) {
       diagnostics.push({ severity: "info", code: "W_PASS_REFUSED", message: `pass ${pass.name} refused ${sites.size} site(s): ${reason}`, context: { pass: pass.name, reason, count: sites.size } });
     }
@@ -1820,4 +1833,5 @@ export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Ex
 
 // Register liveness module (landing LV1, src/passes/liveness.ts); rungs import it from here (D12a).
 export { edit, liveAfter, regDeadAfter, regDeadAfterTail, regThrowLive, uses, type LiveViolation, type LiveViolationKind } from "./liveness.ts";
+import { setLivenessFrame } from "./liveness.ts";
 // Its test switches (setLivenessStrict, livenessStrayQueries, ...) are not rung API: tests import ./liveness.ts directly.

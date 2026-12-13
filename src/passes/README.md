@@ -197,6 +197,18 @@ First caller (LV2): private-fields' `deadAfter` (match) asks `regDeadAfter`
 directly, and `deletedStoreLiveAfterGuard` (check) re-keys each deleted store
 to the statement liveness is asked after and takes `edit(...)`'s `store-live`
 violation; private-fields no longer imports `storeLiveAfter`.
+Pre-landing fixes (prelanding-liveness): the corpus differential's oracle is
+`tests/support/liveness-legacy.ts`, a frozen copy of the pre-item-2 formulas
+(`storeLiveAfter`'s two-step rule and its own `exceptionLiveRegisters`), so a
+change to `liveAfterTail` fails it; a deliberate rule change updates that copy
+in the same commit. Strict mode also counts two more strays: an `edit`
+`deleted` key that is not a statement of `fnBody`'s frame (the legacy helpers
+skip it, reading "no violation"), and, inside `applyAstPasses` (which names its
+per-iteration snapshot via `setLivenessFrame`), a `fnBody` that is neither that
+snapshot nor a nested function's body (a stale snapshot, a same-frame
+sub-list). The stray sentinel runs v99 plus the generator/async fixtures at
+v84/v94/v96 (~3 s; only the two private-fields sites query today, so the
+opcode-era runs guard future migrations).
 
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)
 

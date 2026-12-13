@@ -1,7 +1,7 @@
 // Landing LV1 of the liveness plan: the liveness module (src/passes/liveness.ts,
 // re-exported from src/passes/ast.ts) and its sentinels. (a) an edge-case
 // table, one row per November liveaudit shape; (b) a corpus differential:
-// the module's answers equal the legacy helpers' on every stage-B body of the
+// the module's answers equal the frozen pre-item-2 formulas' on every stage-B body of the
 // construct corpus at v99; (e) no exported query takes an options/edge-subset
 // parameter (B's safety typing). The ratchet (d) is liveness-ratchet.test.ts.
 import { test } from "node:test";
@@ -23,9 +23,10 @@ import {
   storeLiveAfter,
   uses,
 } from "../../../src/passes/ast.ts";
-import { LivenessUnknownList, livenessStrayQueries, resetLivenessStrayQueries, setLivenessStrict } from "../../../src/passes/liveness.ts";
+import { LivenessUnknownList, livenessFramedQueries, livenessStrayQueries, resetLivenessStrayQueries, setLivenessFrame, setLivenessStrict } from "../../../src/passes/liveness.ts";
 import { jsToStmts } from "../../support/js-to-stmts.ts";
 import { livenessCorpus } from "../../support/liveness-corpus.ts";
+import { legacyExceptionLiveRegisters, legacyStoreLiveAfter } from "../../support/liveness-legacy.ts";
 import { repoRoot } from "../../support/paths.ts";
 
 /** The list and index of the site store `r1 = 777;`. */
@@ -91,6 +92,57 @@ test("liveness: an unknown list (a slice copy) counts as a stray query, and thro
   try {
     assert.throws(() => regDeadAfter(body, copy, i, "r1"), LivenessUnknownList);
   } finally {
+    setLivenessStrict(false);
+    resetLivenessStrayQueries();
+  }
+});
+
+// prelanding-liveness 3d: `edit`'s `deleted` keys are statements of `fnBody`'s
+// frame. A key that is not (a structural copy, a statement of an older
+// snapshot) is skipped by deletedStoreLive/exceptionLiveDeletion, i.e. "no
+// violation": the checker-side twin of L1. Counted like an unknown list;
+// strict mode throws. The answer outside strict mode is unchanged.
+test("liveness edit: a deleted-map key not in fnBody's frame counts as a stray query, and throws in strict mode", () => {
+  const body = jsToStmts("try { r1 = 777; f(); r1 = 2; } catch (e) { g(r1); }");
+  const { list, i } = site(body);
+  const stale = new Map([[structuredClone(list[i]!), "r1"]]);
+  resetLivenessStrayQueries();
+  try {
+    assert.deepEqual(edit(body, body, body, new Map([[list[i]!, "r1"]])).map((v) => v.kind), ["store-live", "throw-live-deletion"]);
+    assert.equal(livenessStrayQueries(), 0, "a key of the frame is not stray");
+    assert.deepEqual(edit(body, body, body, stale), [], "legacy answer for a stale key: no violation (unchanged)");
+    assert.equal(livenessStrayQueries(), 1, "the stale key is counted");
+    setLivenessStrict(true);
+    assert.throws(() => edit(body, body, body, stale), LivenessUnknownList);
+  } finally {
+    setLivenessStrict(false);
+    resetLivenessStrayQueries();
+  }
+});
+
+// prelanding-liveness 3c: inside the driver (setLivenessFrame), strict mode
+// also requires `fnBody` to be the frame root or a nested function's body: a
+// stale snapshot or a same-frame sub-list passed as "fnBody" is stray even
+// when `list` is reachable from it.
+test("liveness frame root: a stale snapshot or a sub-list as fnBody is stray in strict mode; a nested function body is not", () => {
+  const body = jsToStmts("if (r2) { r1 = 777; g(function () { r3 = 1; return r3; }); } return r1;");
+  const { list, i } = site(body);
+  const stale = jsToStmts("if (r2) { r1 = 777; } return r1;");
+  const nested = list.flatMap((s) => (s.k === "expr" && s.expr.k === "call" ? s.expr.args : [])).find((a) => a.k === "func");
+  assert.ok(nested !== undefined && nested.k === "func");
+  resetLivenessStrayQueries();
+  setLivenessStrict(true);
+  const prev = setLivenessFrame(body);
+  try {
+    assert.equal(regDeadAfter(body, list, i, "r1"), false);
+    assert.equal(regDeadAfter(nested.body, nested.body, 0, "r3"), false, "a nested function's body is a frame root");
+    assert.throws(() => regDeadAfter(list, list, i, "r1"), LivenessUnknownList, "a same-frame sub-list as fnBody");
+    assert.throws(() => regDeadAfter(stale, site(stale).list, i, "r1"), LivenessUnknownList, "a stale snapshot as fnBody");
+    assert.equal(livenessFramedQueries(), 4);
+    setLivenessFrame(null);
+    assert.equal(regDeadAfter(list, list, i, "r1"), true, "outside the driver there is no root check (legacy answer)");
+  } finally {
+    setLivenessFrame(prev);
     setLivenessStrict(false);
     resetLivenessStrayQueries();
   }
@@ -167,7 +219,7 @@ test("liveness module: one copy of the all-edges rule (liveAfterTail)", () => {
   assert.match(body.slice(0, body.indexOf("\n}")), /return liveAfterTail\(fnBody, list, list\.slice\(i \+ 1\)\)\.has\(reg\);/);
 });
 
-test("liveness differential: module answers equal the legacy helpers on every construct-corpus stage-B body (v99)", () => {
+test("liveness differential: module answers equal the frozen pre-item-2 formulas on every construct-corpus stage-B body (v99)", () => {
   const t0 = performance.now();
   const corpus = livenessCorpus(99);
   let queries = 0;
@@ -183,10 +235,13 @@ test("liveness differential: module answers equal the legacy helpers on every co
           const set = liveAfter(body, list, i);
           for (const r of written) {
             queries++;
-            const legacy = !storeLiveAfter(body, list, i, r);
+            // Oracle: the FROZEN pre-item-2 formulas (tests/support/liveness-legacy.ts),
+            // not storeLiveAfter, which now calls the same liveAfterTail (finding 1).
+            const legacy = !legacyStoreLiveAfter(body, list, i, r);
             const dead = regDeadAfter(body, list, i, r);
-            if (dead !== legacy || set.has(r) === dead || regDeadAfterTail(body, list, list.slice(i + 1), r) !== dead || regThrowLive(body, list, r) !== exceptionLiveRegisters(body, list).has(r)) {
-              mismatches.push(`${fixture} fn#${functionIndex} ${r}@${i}: module=${dead} legacy=${legacy}`);
+            const throwLive = legacyExceptionLiveRegisters(body, list).has(r);
+            if (dead !== legacy || !storeLiveAfter(body, list, i, r) !== legacy || set.has(r) === dead || regDeadAfterTail(body, list, list.slice(i + 1), r) !== dead || regThrowLive(body, list, r) !== throwLive || exceptionLiveRegisters(body, list).has(r) !== throwLive) {
+              mismatches.push(`${fixture} fn#${functionIndex} ${r}@${i}: module=${dead} legacy=${legacy} throwLive=${regThrowLive(body, list, r)} legacyThrowLive=${throwLive}`);
             }
           }
         }

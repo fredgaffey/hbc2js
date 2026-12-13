@@ -33,6 +33,7 @@ import {
   newlyLiveOnEntry,
   registerUses,
   stmtLists,
+  walk,
   type IdentUses,
 } from "./ast-walk.ts";
 
@@ -88,9 +89,61 @@ export function livenessStrayQueries(): number {
 
 export function resetLivenessStrayQueries(): void {
   stray = 0;
+  framed = 0;
+}
+
+function strayQuery(): void {
+  stray++;
+  if (strict) throw new LivenessUnknownList();
+}
+
+// Frame roots (prelanding-liveness 3c). `applyAstPasses` (./ast.ts) names its
+// per-iteration snapshot here; in strict mode every query's `fnBody` must be
+// that snapshot or the body of a function nested in it (a class constructor,
+// a callback: a frame of its own), never a stale snapshot or a same-frame
+// sub-list passed as "fnBody" (both too eagerly "dead", like an unknown list).
+// Checked in strict mode only, so production pays one assignment per site.
+let frame: readonly Stmt[] | null = null;
+const rootsMemo = new WeakMap<readonly Stmt[], ReadonlySet<readonly Stmt[]>>();
+
+/** Driver hook (not on the facade): the frame root rungs are matching in,
+ *  or `null` outside the driver (no check). Returns the previous value. */
+export function setLivenessFrame(root: readonly Stmt[] | null): readonly Stmt[] | null {
+  const prev = frame;
+  frame = root;
+  return prev;
+}
+
+let framed = 0;
+
+/** Strict-mode queries made inside the driver (frame root known) since the
+ *  last reset: the sentinel's proof that the root check ran at all. */
+export function livenessFramedQueries(): number {
+  return framed;
+}
+
+function checkRoot(fnBody: readonly Stmt[]): void {
+  if (!strict || frame === null) return;
+  framed++;
+  if (fnBody === frame) return;
+  let roots = rootsMemo.get(frame);
+  if (roots === undefined) {
+    const out = new Set<readonly Stmt[]>([frame]);
+    walk(frame, {
+      expr: (e) => {
+        if (e.k === "func" && e.sameFrame !== true) out.add(e.body);
+      },
+      stmt: (t) => {
+        if (t.k === "func") out.add(t.body);
+      },
+    });
+    rootsMemo.set(frame, (roots = out));
+  }
+  if (!roots.has(fnBody)) strayQuery();
 }
 
 function checkKnown(fnBody: readonly Stmt[], list: readonly Stmt[]): void {
+  checkRoot(fnBody);
   if (list === fnBody) return;
   let known = knownMemo.get(fnBody);
   if (known === undefined) {
@@ -98,8 +151,30 @@ function checkKnown(fnBody: readonly Stmt[], list: readonly Stmt[]): void {
     knownMemo.set(fnBody, known);
   }
   if (known.has(list)) return;
-  stray++;
-  if (strict) throw new LivenessUnknownList();
+  strayQuery();
+}
+
+const frameStmtsMemo = new WeakMap<readonly Stmt[], ReadonlySet<Stmt>>();
+
+/** prelanding-liveness 3d: every key of `edit`'s `deleted` map must be a
+ *  statement of `fnBody`'s frame. The legacy helpers skip a key they cannot
+ *  find (a structural copy, an older snapshot's statement), which reads as
+ *  "no violation": the checker-side twin of an unknown list, counted the same
+ *  way (one stray per call); strict mode throws. */
+function checkDeletedKeys(fnBody: readonly Stmt[], deleted: ReadonlyMap<Stmt, string>): void {
+  if (deleted.size === 0) return;
+  let stmts = frameStmtsMemo.get(fnBody);
+  if (stmts === undefined) {
+    const out = new Set<Stmt>();
+    for (const l of stmtLists(fnBody, { sameFrame: true })) for (const t of l) out.add(t);
+    frameStmtsMemo.set(fnBody, (stmts = out));
+  }
+  for (const k of deleted.keys()) {
+    if (!stmts.has(k)) {
+      strayQuery();
+      return;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -171,6 +246,7 @@ export function edit(fnBody: readonly Stmt[], before: readonly Stmt[], after: re
   push("exposed", newlyLiveOnEntry(before, after));
   push("throw-live-drop", droppedExceptionLiveWrite(fnBody, before, after));
   if (deleted !== undefined) {
+    checkDeletedKeys(fnBody, deleted);
     push("store-live", deletedStoreLive(fnBody, deleted));
     push("throw-live-deletion", exceptionLiveDeletion(fnBody, deleted));
   }
