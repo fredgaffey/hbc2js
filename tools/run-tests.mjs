@@ -14,10 +14,11 @@
 // Env: HBC2JS_RERUN=off (no rerun), HBC2JS_RERUN_MAX (5), HBC2JS_RERUN_WALL_MS (20 min),
 // HBC2JS_STATE_DIR, HBC2JS_RUN_TESTS_FILES (comma/newline list replacing the gate globs).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { cpus, homedir, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { runGuarded } from "./test/run-guarded.mjs";
+import { defaultStateDir, pruneByAge } from "./test/state-dir.mjs";
 import { classify, exactTitlePattern, parseJsonl, loadEvidence, planRerun, readVerdict, rerunPassed, slotsBusyCores, verdictProblem } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
@@ -61,19 +62,18 @@ if (dry) {
   process.exit(0);
 }
 
-const stateDir = process.env.HBC2JS_STATE_DIR || join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "hbc2js");
+const gitCommon = spawnSync("git", ["rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 10_000 });
+const stateDir = defaultStateDir({ env: process.env, cwd: process.cwd(), gitCommonDir: gitCommon.status === 0 ? gitCommon.stdout.trim() : null, home: homedir() });
 const git = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 });
 const sha = git.status === 0 ? git.stdout.trim() : "nosha";
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
 const runId = `${sha.slice(0, 12)}-${stamp}-${process.pid}`;
 const runDir = join(stateDir, "runs", runId);
 const t0 = Date.now();
-// Keep the newest 20 run dirs (raw outcomes); the reports in gate-reports/ are kept.
-try {
-  const runsRoot = join(stateDir, "runs");
-  const old = readdirSync(runsRoot).map((n) => ({ n, m: statSync(join(runsRoot, n)).mtimeMs })).sort((a, b) => b.m - a.m).slice(19);
-  for (const { n } of old) rmSync(join(runsRoot, n), { recursive: true, force: true });
-} catch { /* first run */ }
+// Prune by age, never by count (concurrent gates): run dirs (raw outcomes) after 24 h unless their
+// pid is alive, gate reports after 30 days.
+pruneByAge(join(stateDir, "runs"), { maxAgeMs: 24 * 3600_000 });
+pruneByAge(join(stateDir, "gate-reports"), { maxAgeMs: 30 * 24 * 3600_000 });
 // Load evidence (finding 5): a passing rerun is load-flaky only if the failing stage's sampled load
 // exceeded the core count. busy_cores from a fresh HBC2JS_SLOTS_FILE (default ~/hbc2js/wt/slots.json,
 // a local scheduler's output) when present, else os.loadavg. Sampled at stage start, every 10 s, end.
