@@ -263,8 +263,15 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
   funcMarks = opts.onFunctionRange !== undefined ? [] : undefined;
   originMarks = opts.onStmtLine !== undefined ? [] : undefined;
   inlineRecords = collecting ? [] : undefined;
+  const savedList = listDemotions;
   try {
-    for (const s of body) printStmt(s, 0, out, opts);
+    // The program list is a statement list too: a top-level arrow after an
+    // executable statement would lose `function` hoisting (TDZ).
+    const demoted = arrowListDemotions(body);
+    for (const s of body) {
+      listDemotions = demoted;
+      printStmt(s, 0, out, opts);
+    }
     if (collecting) {
       // Prefix sum: `lineStart[i]` = 1-based physical line of `out[i]`'s
       // first character (§2.7's line-tracking hook, see `PrintOptions` doc).
@@ -323,6 +330,7 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
     inlineRecords = savedInline;
     plainLineMemo = savedMemo;
     arrowSink = savedSink;
+    listDemotions = savedList;
   }
   return out.join("\n") + "\n";
 }

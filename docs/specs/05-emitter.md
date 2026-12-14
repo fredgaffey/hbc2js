@@ -828,7 +828,10 @@ One ES module, this order:
   (fixture 1870). The printer keeps `function` and reports `W_ARROW_DEMOTED`
   when the printed body names its own frame or itself, or when a `const`
   would follow an executable statement of its body or redeclare a name there.
-  Shorthand methods are non-constructible only from v98 (`docs/HBC-FORMAT.md`
+  The program's top-level list is checked the same way as a function body
+  (`tests/gate/emit/arrow-form-unit.test.ts`). At v84 the VM also gives an
+  arrow an own `prototype`; the printed arrow recompiles to exactly that, so
+  1870 is known-divergent from Node at 84 only. Shorthand methods are non-constructible only from v98 (`docs/HBC-FORMAT.md`
   3.3a), so they become arrows there only. Lexical `this` is still read from
   the env slot hermesc stored it in (landing 2, the `lexical-this` rung).
 
