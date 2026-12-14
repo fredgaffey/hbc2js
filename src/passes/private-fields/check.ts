@@ -10,7 +10,7 @@
 // third form to diff against), so this checker does not need
 // `effectSequence`.
 import type { Stmt } from "../ast.ts";
-import { freeNames, parsesInContextOf, stmtLists, storeLiveAfter, walk } from "../ast.ts";
+import { edit, freeNames, parsesInContextOf, stmtLists, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { ctorBody, foldAll, hasOwnCall, simpleStore } from "./match.ts";
 
@@ -145,6 +145,10 @@ function droppedBrandStoreLive(before: readonly Stmt[], after: readonly Stmt[]):
  *  register name, so this obligation now sees fixture 480's guard). */
 function deletedStoreLiveAfterGuard(body: readonly Stmt[], deleted: ReadonlyMap<Stmt, string>, kept: ReadonlySet<string>): string | null {
   if (deleted.size === 0) return null;
+  // Liveness LV2: re-key each deleted store to the statement liveness is
+  // asked after (the store itself, or the deleted guard right after it) and
+  // ask the module's checker oracle, `store-live` kind only.
+  const askAfter = new Map<Stmt, string>();
   for (const list of stmtLists(body, { sameFrame: true })) {
     for (let i = 0; i < list.length; i++) {
       const reg = deleted.get(list[i]!);
@@ -156,8 +160,8 @@ function deletedStoreLiveAfterGuard(body: readonly Stmt[], deleted: ReadonlyMap<
         walk(next.then, { expr: (x) => { if (x.k === "ident" && x.name === reg) mentioned = true; } });
         if (!mentioned) from = i + 1;
       }
-      if (storeLiveAfter(body, list, from, reg)) return reg;
+      askAfter.set(list[from]!, reg);
     }
   }
-  return null;
+  return edit(body, body, body, askAfter).find((v) => v.kind === "store-live")?.reg ?? null;
 }
