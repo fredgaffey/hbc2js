@@ -232,6 +232,18 @@ the driver call them and native `await` not; the Hermes VM runs its own
 under Node rather than the bytecode under Hermes. This is the same D14 class as
 every native-construct recovery (spec 25 at v<=96 already makes it).
 
+**Mixing recovered functions with shells (measured, the one divergence the
+prototype hit).** Recovery makes a function tick-exact; the original shell
+`return await <driver>` settles one job late. Each alone was "correct-ish",
+but a program with one of each reorders their continuations: fixture 28 at
+v98/v99 (`guarded` keeps the shell for its try/catch, `unguarded` is
+recovered) printed `guarded resolved` one line late, and fixture 1700's
+await-less `noAwait` (shell) printed `r6 8` after jobs it precedes in Node.
+Fix: this branch merges hunt11-1214's tick-exact shell (`__hbc_b_spawnAsync.drive`
+stepped by a native `await` loop, fixture 1100), after which both shapes
+settle like the source and every fixture passes. **Recovery must not land
+without that shell fix**; the two are one landing.
+
 **Fall back whenever unsure:** every AR-L refusal, every spec 37 refusal, and
 any `yield*`/argument-less `yield` returns the export-boot L1 shell, which is
 correct by construction.
@@ -275,7 +287,26 @@ correct by construction.
 * Integration window (not low-compute): `equiv --hbc` on the v99 VM for
   1700/1701; rn-template boot proof (spec 33) to confirm no new divergence.
 
-## 9. Next steps
+## 9. Prototype status (2026-12-14)
+
+Recovered at v98/v99 (fixtures 1700, 27, 28 `unguarded`): straight-line
+awaits with parameters, `await` in an `if` arm, `await` in a `for` loop
+(spec 37 3.3(c) `while (true)` form), an uncaught rejection at an `await`,
+`await` of non-promise values. Refused, shell kept (1700/1701/28): `try`
+around `await` (`not-straight-line`, handler slot), a closure in the body
+(AR-L3), an await-less async function (spec 37 analyse `protocol-shape`: no
+dispatch), object-literal async methods (not a `func` statement site). A
+default parameter makes `yield-recovery` keep the factory a plain function
+(not a `function*` shell), so this rung never sees it. Equivalence: 1700,
+1701, 27, 28 reproduce `expected.txt` under Node at v84/94/96/98/99
+(`tests/gate/passes/async-recovery-lowered.test.ts`).
+
+Output is readable in structure but keeps hbc2js names (`_e1_0` params,
+`_e4_1` locals, leftover `rN` temporaries and dead `x = undefined` slot
+initialisers); `var-naming`/`reg-split` run before this rung on the body, so
+a follow-up should rerun naming on the recovered function.
+
+## 10. Next steps
 
 1. Async step 3: handler slots without C3 (try/catch, try/finally around
    `await`).

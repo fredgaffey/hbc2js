@@ -227,14 +227,20 @@ test("async-recovery keeps 28-async-await-error's await inside its try (R-Y7)", 
   assert.match(on, /try \{[\s\S]*await /);
 });
 
-test("async-recovery at v98/v99 (R-A4, inner still lowered) keeps the driver but makes the stub an async function (BUGS export-boot L1)", () => {
+// asyncrec-1214 (docs/design-async-recovery.md): at v98/v99 an async function
+// whose lowered body spec 37's rebuild proves is recovered to `await`s and
+// loses its driver call; the rest (28's `guarded`: a try around an await)
+// keep the shell. 27 has one async function, 28 two (one recovered).
+test("async-recovery at v98/v99: lowered bodies the rebuild proves become awaits; the rest keep the driver in an async shell (BUGS export-boot L1)", () => {
+  const recovered: Record<string, number> = { "27-async-await-basic": 1, "28-async-await-error": 1 };
   for (const version of ["v98", "v99"] as const) {
     for (const fixture of ASYNC_FIXTURES) {
       const on = js(fixture, version);
       const off = js(fixture, version, ["async-recovery"]);
-      assert.equal(count(on, SPAWN), count(off, SPAWN), `${fixture} ${version}: the driver call is kept while the inner body is still lowered`);
+      assert.equal(count(off, SPAWN) - count(on, SPAWN), recovered[fixture], `${fixture} ${version}: one driver call per recovered async function is gone`);
+      assert.equal(count(on, /\bawait /g) - count(on, /await __hbc_d\.value/g), fixture === "27-async-await-basic" ? 3 : 1, `${fixture} ${version}: the recovered awaits`);
       assert.doesNotMatch(off, /async function /, `${fixture} ${version}: without the rung there is no async function`);
-      assert.equal(count(on, /async function /g), count(on, /= __hbc_b_spawnAsync\.drive\(/g), `${fixture} ${version}: every async shell steps the driver itself (fixture 1100)`);
+      assert.equal(count(on, /async function /g), count(on, /= __hbc_b_spawnAsync\.drive\(/g) + recovered[fixture]!, `${fixture} ${version}: every async function not recovered is a shell that steps the driver itself (fixture 1100)`);
       assert.ok(count(on, /async function /g) > 0, `${fixture} ${version}: the stub is an async function (its prototype is AsyncFunction.prototype)`);
     }
   }

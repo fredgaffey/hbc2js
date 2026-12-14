@@ -59,13 +59,16 @@ for (const v of [98, 99] as const) {
   test(`asyncrec 1700 v${v}: every async function is rebuilt with await, no driver, no state machine`, (t) => {
     const code = decompiled("1700-async-lowered-recover", v);
     if (code === null) return t.skip(`v${v} not compiled`);
-    const awaits: Record<string, number> = { withParams: 1, branchy: 1, loopy: 1, rejects: 1, plainValue: 2, noAwait: 0 };
+    const awaits: Record<string, number> = { withParams: 1, branchy: 1, loopy: 1, rejects: 1, plainValue: 2 };
     for (const [name, n] of Object.entries(awaits)) {
       const f = fnText(code, name);
       assert.match(f, new RegExp(`async function ${name}\\(`));
       for (const bad of ["__hbc_b_spawnAsync", "__hbc_makeGeneratorLowered", "yield", "__pc", "done:"]) assert.ok(!f.includes(bad), `${name}: ${bad} left:\n${f}`);
       assert.equal((f.match(/\bawait\b/g) ?? []).length, n, `${name} awaits:\n${f}`);
     }
+    // An await-less async function has no dispatch (spec 37 analyse refuses
+    // protocol-shape "no index-slot read"): it keeps the shell, still async.
+    assert.match(fnText(code, "noAwait"), /async function noAwait\([\s\S]*__hbc_b_spawnAsync/);
   });
 
   test(`asyncrec 27 v${v}: sequence is rebuilt with three awaits`, (t) => {
@@ -80,7 +83,9 @@ for (const v of [98, 99] as const) {
     const code = decompiled("1701-async-lowered-fallback", v);
     if (code === null) return t.skip(`v${v} not compiled`);
     for (const name of ["caught", "fin", "closure", "defaults"]) {
-      assert.match(fnText(code, name), /return await __hbc_b_spawnAsync\(/, `${name} should keep the shell`);
+      const f = fnText(code, name);
+      assert.match(f, /__hbc_makeGeneratorLowered\(/, `${name} should keep the lowered state machine`);
+      assert.doesNotMatch(f, /\bawait (?!__hbc_d\.value)/, `${name} should have no recovered await:\n${f}`);
     }
   });
 }
