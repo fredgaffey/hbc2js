@@ -18,7 +18,6 @@ import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { McpContext } from "./context.ts";
-import type { McpContextOpts } from "./context.ts";
 import {
   HELP_TOOL_SCHEMA,
   READABILITY_TOOL_SCHEMAS,
@@ -44,10 +43,6 @@ import { Hbc2jsError } from "../errors.ts";
 import { VERSION } from "../version.ts";
 import { isPlainObject, labelAll, withEvidence } from "../agent/evidence.ts";
 import type { EvidenceLabel } from "../agent/evidence.ts";
-
-export interface McpServerOpts extends McpContextOpts {
-  readonly readability?: ReadabilityContext;
-}
 
 export interface ToolDef {
   readonly description: string;

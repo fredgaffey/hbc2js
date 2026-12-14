@@ -6,8 +6,8 @@
 //
 // Pure Node: the container is read by `src/native/zip.ts`, not by `unzip(1)`
 // (spec 27 §L1 "no native binaries in the core path"). Read-only, local-only.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { nativeMethodKey, nativeTypeKey } from "../name-overlay/id.ts";
 import { emptyManifest, looksLikeAxml, manifestFromAxml, parseAxml } from "./axml.ts";
 import { looksLikeArsc, parseArsc, resourceRows } from "./arsc.ts";
@@ -55,30 +55,6 @@ export function openApk(apkPath: string): NativeContainer {
     read(name: string): Uint8Array | null {
       for (const e of dir) if (e.name === name) return readZipEntry(bytes, e);
       return null;
-    },
-  };
-}
-
-export function openExtractedDir(root: string): NativeContainer {
-  const files: string[] = [];
-  const walk = (d: string): void => {
-    for (const ent of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const p = join(d, ent.name);
-      if (ent.isDirectory()) walk(p);
-      else if (ent.isFile()) files.push(relative(root, p).split(sep).join("/"));
-    }
-  };
-  walk(root);
-  // The container sha of a directory is the sha of its sorted path+sha list:
-  // recomputable, and it changes whenever any input file changes (§4.5).
-  const digestInput = files.map((f) => `${f} ${sha256Hex(new Uint8Array(readFileSync(join(root, f))))}`).join("\n");
-  return {
-    label: root,
-    sha256: sha256Hex(digestInput),
-    list: () => [...files],
-    read(name: string): Uint8Array | null {
-      const p = join(root, ...name.split("/"));
-      return existsSync(p) && statSync(p).isFile() ? new Uint8Array(readFileSync(p)) : null;
     },
   };
 }
