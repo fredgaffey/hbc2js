@@ -131,6 +131,21 @@ test("T-budget-1: startBudget = units × calibQuiet × max ŝ over [start, end] 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("T-budget-1b: ŝ unknown (no runner file, unseeded) and loaded -> skip with reason; quiet -> still enforced", () => {
+  const budgets = { x: { units: 1, why: "test" } };
+  const env = { HBC2JS_CALIB_QUIET: "0" }; // unseeded, no HBC2JS_SLOWDOWN_FILE
+  const run = (elapsed: number, busy: () => string | false) => {
+    let now = 1000;
+    const b = startBudget("x", { env, budgets, now: () => now, spot: () => 100, busy });
+    now += elapsed;
+    return b.end();
+  };
+  assert.equal(run(90, () => "1-min load 20.0 > 8").skipped, undefined, "within budget: no skip");
+  const r = run(500, () => "1-min load 20.0 > 8");
+  assert.match(r.skipped ?? "", /ŝ unknown: 1-min load 20.0 > 8/, "over budget under load: skipped with the reason");
+  assert.throws(() => run(500, () => false), (e: BudgetError) => e.code === "ERR_HBC2JS_BUDGET", "over budget on a quiet machine: enforced");
+});
+
 function runFixture(name: string, extraEnv: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-l2-"));
   const slow = join(dir, "slowdown.jsonl");

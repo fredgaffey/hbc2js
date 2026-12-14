@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { calibQuietFromEnv, calibSample, capFromEnv, maxSlowdownBetween, readSamples, slowdown } from "../../tools/test/calib.mjs";
 import { repoRoot } from "./paths.ts";
+import { tooBusyForTiming } from "./tiers.ts";
 
 export const BUDGET_CODE = "ERR_HBC2JS_BUDGET";
 type Env = Record<string, string | undefined>;
@@ -50,8 +51,10 @@ function unitsOf(id: string, budgets: Budgets): number {
   return b.units;
 }
 
-export interface BudgetOpts { env?: Env; budgets?: Budgets; now?: () => number; spot?: () => number }
-export interface BudgetResult { elapsedMs: number; budgetMs: number; slowdown: number; calibQuiet: number | null }
+export interface BudgetOpts { env?: Env; budgets?: Budgets; now?: () => number; spot?: () => number;
+  /** Load judgement for the unseeded, outside-the-runner case (default: the old load1 rule). */
+  busy?: () => string | false }
+export interface BudgetResult { elapsedMs: number; budgetMs: number; slowdown: number; calibQuiet: number | null; skipped?: string }
 
 export function startBudget(id: string, opts: BudgetOpts = {}): { end(addMs?: number): BudgetResult } {
   const env = opts.env ?? process.env;
@@ -80,6 +83,13 @@ export function startBudget(id: string, opts: BudgetOpts = {}): { end(addMs?: nu
         else s = slowdown({ calibMs: Math.max(startCalib!, endCalib), calibQuiet: quiet, cap: capFromEnv(env) });
       }
       const budgetMs = units * (quiet ?? 100) * s;
+      if (elapsedMs > budgetMs && !file && calibQuietFromEnv(env) == null) {
+        // ŝ is unknowable here (no runner sampler, no seeded calibQuiet): the two spot samples can both
+        // be quiet while the work in between was not. Over budget on a loaded machine is a skip with the
+        // reason (counted as perf-skipped-under-load); over budget on a quiet one is still a failure.
+        const why = (opts.busy ?? (() => tooBusyForTiming(0)))();
+        if (why) return { elapsedMs, budgetMs, slowdown: s, calibQuiet: quiet, skipped: `budget "${id}" over (${Math.round(elapsedMs)} > ${Math.round(budgetMs)} ms), ŝ unknown: ${why}` };
+      }
       if (elapsedMs > budgetMs) throw new BudgetError(id, elapsedMs, budgetMs, s, quiet);
       return { elapsedMs, budgetMs, slowdown: s, calibQuiet: quiet };
     },
