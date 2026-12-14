@@ -15,10 +15,11 @@ import { directImports as directIn, helperDefs, legacyImports, negThrowLiveUses 
 // LV3 (prelanding-liveness 4): the counter now also sees arrow / function-
 // expression helpers and the odd names (unreadAfter, readAfterEnclosingHandler,
 // tryDA, rewrittenLater) and reads legacy names through `import * as` and
-// `export {..} from`: 26 -> 36 helpers, imports unchanged at 39. Re-pinned,
-// not a regression.
+// `export {..} from`: 26 -> 36 helpers. LV4 then migrated 6 rung sites to
+// regThrowLive: legacy imports 39 -> 34 (helpers stay 36 under the new
+// scanner). Re-pinned, not a regression.
 const PRIVATE_HELPERS = 36;
-const LEGACY_IMPORTS = 39;
+const LEGACY_IMPORTS = 34;
 // prelanding-liveness 4: rungs reach liveness only through ../ast.ts (D12a).
 // Any import of ../ast-walk.ts or ../liveness.ts (named, `* as`, re-export,
 // dynamic) bypasses LEGACY_IMPORTS; pinned at 0.
@@ -27,7 +28,8 @@ const DIRECT_IMPORTS = 0;
 // only", an edge-subset answer; each use must sit next to the site's own
 // normal-path proof. Counted over all of src/passes; only goes down unless a
 // migration reviews the new site and raises it with the reason.
-const NEG_THROW_LIVE = 0;
+// 1: object-literal-arg deadAfterUse (LV4), paired with rewrittenLater, D-a's
+XX
 
 const LEGACY = [
   "exceptionLiveRegisters", "continuationAfter", "liveOnEntry", "storeLiveAfter", "newlyLiveOnEntry",

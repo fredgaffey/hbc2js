@@ -4,7 +4,7 @@
 // marked `fromNewArray` — `src/emit/lower.ts`) followed by a contiguous run
 // of own-index defines into `rN` at indices exactly `0..k-1`, and folds the
 // run back into one array literal at the definition.
-import { exceptionLiveRegisters, firstReadOrder, hoistCrossesLiveThrow, identUses, isPure, isRegisterName, mapExpr, mapPattern, opcodeAt, originOf, registerUses } from "../ast.ts";
+import { firstReadOrder, hoistCrossesLiveThrow, identUses, isPure, isRegisterName, mapExpr, mapPattern, opcodeAt, originOf, regThrowLive, registerUses } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -459,7 +459,7 @@ export function substituteOnce(v: Expr, rX: string, e: Expr): Expr | null {
  * exception region, only the old one-statement `rX = E; reg[next] = rX`
  * form (nothing between the write and the store can throw) is free; any
  * other chain needs every elided temporary to be unread by every enclosing
- * handler/finalizer (`exceptionLiveRegisters`).
+ * handler/finalizer (`regThrowLive`).
  */
 export function absorbChain(list: readonly Stmt[], j: number, reg: string, next: number, ctx: PassContext): { readonly element: Expr; readonly store: number } | null {
   const defs: { readonly reg: string; readonly value: Expr }[] = [];
@@ -478,8 +478,9 @@ export function absorbChain(list: readonly Stmt[], j: number, reg: string, next:
   const noHandlers = hasNoHandlers(ctx);
   if (!noHandlers && !(defs.length === 1 && st.value.k === "ident" && st.value.name === defs[0]!.reg)) {
     if (ctx.fnBody === undefined) return null;
-    const live = exceptionLiveRegisters(ctx.fnBody, list);
-    if (defs.some((d) => live.has(d.reg))) return null;
+    // Exception edge only; the normal path is deadAfter per temp below.
+    const fnBody = ctx.fnBody;
+    if (defs.some((d) => regThrowLive(fnBody, list, d.reg))) return null;
   }
   let v: Expr = st.value;
   for (let p = defs.length - 1; p >= 0; p--) {
