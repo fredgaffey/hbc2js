@@ -130,7 +130,9 @@ body list). Trees are immutable, so recording them is free; production never
 sets it, so output cannot change (pinned by `tests/gate/passes/observe.test.ts`).
 The per-function context bases are built by `stageAContext` / `stageBContext`
 in `src/passes/index.ts`, which the hooks and the single-rung test harness both
-call, so tests never assemble a `PassContext` of their own. `observe` never crosses
+call, so tests never assemble a `PassContext` of their own; the harness also
+takes its emit hooks from `decompilePassHooks` (`src/decompile.ts`), the same
+builder `decompile` uses, so a serial run and the harness cannot drift. `observe` never crosses
 the worker boundary: `analyseModuleParallel` strips it from the options it
 posts to the stage-A workers (a function would throw `DataCloneError`), and
 `stageAPassHook` never reuses pool results for an observed run, so an observed

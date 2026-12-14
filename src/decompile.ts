@@ -136,6 +136,29 @@ export function prepareModule(bytes: Uint8Array, opts: DecompileOptions = {}): P
   return { module, forced, analysis };
 }
 
+/**
+ * The stage-A (`passes`) and stage-B (`astPasses`) emit hooks `decompile`
+ * hands `emitModule`, before timing wrappers. With `stageAResults` the stage-A
+ * hook splices the precomputed result for each covered function (see
+ * `decompile`). The single-rung test harness (`tests/support/rung.ts`) builds
+ * its hooks here too, so it cannot drift from a real serial decompile.
+ */
+export function decompilePassHooks(analysis: ModuleAnalysis, passes: PassPipelineOptions | undefined, stageAResults?: ReadonlyMap<number, StageAResult>) {
+  const ordinaryPasses = passHook(analysis, passes);
+  const passesHook =
+    stageAResults === undefined
+      ? ordinaryPasses
+      : (fn: StructuredFunction, cfg: FunctionCfg) => {
+          const r = stageAResults.get(cfg.functionIndex);
+          if (r === undefined) return ordinaryPasses(fn, cfg);
+          return {
+            fn: { ...fn, root: r.root, labels: r.labels, dispatchVars: r.dispatchVars, duplicatedBlocks: r.duplicatedBlocks, stats: r.stats },
+            diagnostics: r.diagnostics,
+          };
+        };
+  return { passes: passesHook, astPasses: astPassHook(analysis, passes) };
+}
+
 export function decompile(bytes: Uint8Array, opts: DecompileOptions = {}): DecompileResult {
   const timings = timingsEnabled();
   const t0 = timings ? performance.now() : 0;
@@ -173,19 +196,7 @@ export function decompile(bytes: Uint8Array, opts: DecompileOptions = {}): Decom
   // for any index the pool did not cover (should never happen in practice;
   // defensive, not a silent partial-result path — `decompileParallel` awaits
   // full coverage before calling this).
-  const stageA = opts.stageAResults;
-  const ordinaryPasses = passHook(analysis, opts.passes);
-  const passesHook =
-    stageA === undefined
-      ? ordinaryPasses
-      : (fn: StructuredFunction, cfg: FunctionCfg) => {
-          const r = stageA.get(cfg.functionIndex);
-          if (r === undefined) return ordinaryPasses(fn, cfg);
-          return {
-            fn: { ...fn, root: r.root, labels: r.labels, dispatchVars: r.dispatchVars, duplicatedBlocks: r.duplicatedBlocks, stats: r.stats },
-            diagnostics: r.diagnostics,
-          };
-        };
+  const { passes: passesHook, astPasses: rawAstPasses } = decompilePassHooks(analysis, opts.passes, opts.stageAResults);
   let structureAndStageAMs = 0;
   let stageBMs = 0;
   const timedPassesHook = !timings
@@ -196,7 +207,6 @@ export function decompile(bytes: Uint8Array, opts: DecompileOptions = {}): Decom
         structureAndStageAMs += performance.now() - a;
         return out;
       };
-  const rawAstPasses = astPassHook(analysis, opts.passes);
   const timedAstPasses = !timings
     ? rawAstPasses
     : (fn: Parameters<typeof rawAstPasses>[0], cfg: FunctionCfg) => {

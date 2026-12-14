@@ -17,7 +17,7 @@
 // every rung at once); there is no disk cache yet.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decompile, prepareModule } from "../../src/decompile.ts";
+import { decompile, decompilePassHooks, prepareModule } from "../../src/decompile.ts";
 import type { ModuleAnalysis } from "../../src/cfg/index.ts";
 import type { FunctionCfg } from "../../src/cfg/types.ts";
 import type { Stmt as AstStmt } from "../../src/emit/ast.ts";
@@ -25,7 +25,7 @@ import { printProgram } from "../../src/emit/print.ts";
 import type { Diagnostic } from "../../src/errors.ts";
 import { applyAstPasses } from "../../src/passes/ast.ts";
 import { applyPasses } from "../../src/passes/driver.ts";
-import { astPassHook, passHook, stageAContext, stageBContext, type PassPipelineOptions } from "../../src/passes/index.ts";
+import { stageAContext, stageBContext, type PassPipelineOptions } from "../../src/passes/index.ts";
 import { gateAllows } from "../../src/passes/ladder.ts";
 import { buildModuleView, type ModuleView } from "../../src/passes/tree.ts";
 import type { AbandonedRecord, AppliedRecord, Pass, RungObservation } from "../../src/passes/types.ts";
@@ -162,8 +162,7 @@ function snapshot(bytes: Uint8Array, optIn: readonly string[]): Snapshot {
   const passOpts: PassPipelineOptions = { ...(optIn.length > 0 ? { optIn } : {}), observe: (p) => seen.push({ p, run, cfg: current!.cfg, ...(current!.fnNode !== undefined ? { fnNode: current!.fnNode } : {}) }) };
   // The same hooks `decompile` builds for a serial run (no timings, no
   // stageAResults), wrapped only to know which function/cfg is in flight.
-  const aHook = passHook(analysis, passOpts);
-  const bHook = astPassHook(analysis, passOpts);
+  const { passes: aHook, astPasses: bHook } = decompilePassHooks(analysis, passOpts);
   decompile(bytes, {
     prepared,
     passes: passOpts,
