@@ -25,8 +25,10 @@ const base = (fixture: string, version: string): string =>
 const count = (s: string, re: RegExp): number => (s.match(re) ?? []).length;
 
 // The driver, spec 25 section 1.6. Also matches the helper *definition*, so a
-// site count is the match count minus one.
-const SPAWN = /__hbc_b_spawnAsync/g;
+// site count is the match count minus one. The helper's own
+// `__hbc_b_spawnAsync.drive = ...` line (the async shell's stepper, fixture
+// 1100) is part of that one definition, not a site.
+const SPAWN = /__hbc_b_spawnAsync(?!\.drive = )/g;
 const MAKE = /__hbc_makeGenerator\(/g;
 const LOWERED = /__hbc_makeGeneratorLowered\(/g;
 const THIS_COERCION = /this === null \|\| this === undefined \? globalThis : Object\(this\)/g;
@@ -232,7 +234,7 @@ test("async-recovery at v98/v99 (R-A4, inner still lowered) keeps the driver but
       const off = js(fixture, version, ["async-recovery"]);
       assert.equal(count(on, SPAWN), count(off, SPAWN), `${fixture} ${version}: the driver call is kept while the inner body is still lowered`);
       assert.doesNotMatch(off, /async function /, `${fixture} ${version}: without the rung there is no async function`);
-      assert.equal(count(on, /async function /g), count(on, /return await /g), `${fixture} ${version}: every async shell returns await <driver>`);
+      assert.equal(count(on, /async function /g), count(on, /= __hbc_b_spawnAsync\.drive\(/g), `${fixture} ${version}: every async shell steps the driver itself (fixture 1100)`);
       assert.ok(count(on, /async function /g) > 0, `${fixture} ${version}: the stub is an async function (its prototype is AsyncFunction.prototype)`);
     }
   }
@@ -338,4 +340,26 @@ test("async-1130: R-A1 still refuses the driver shape under a callee that is not
   const r = recover(renamed) as { ok: boolean; reason?: string };
   assert.equal(r.ok, false, "a driver resolved by anything but its name is never trusted (R-A1)");
   assert.equal(r.reason, "driver-name");
+});
+
+// hunt11-1214 (fixture 1100): the async shell (BUGS export-boot L1) must
+// settle on the source's microtask. `return await <spawnAsync promise>` gave
+// the outer promise one extra tick, so a rejection before the first await (a
+// throwing default parameter at any version, any throw at v98/v99) and a plain
+// `return v` landed after a concurrent `.then` chain's first link.
+test("hunt11-1214: the async shell settles on the source's microtask (fixture 1100, every version)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const expected = readFileSync(join(CONSTRUCTS, "1100-async-shell-settle-tick", "expected.txt"), "utf8");
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-1100-"));
+  try {
+    for (const version of ALL_VERSIONS) {
+      const file = join(dir, `${version}.cjs`);
+      writeFileSync(file, `var print = console.log;\n${js("1100-async-shell-settle-tick", version)}`);
+      assert.equal(execFileSync(process.execPath, [file], { encoding: "utf8" }), expected, `${version}: settle order`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

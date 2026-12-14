@@ -119,8 +119,40 @@ function asyncShell(stub: FuncStmt, driver: string): Recovered | null {
   if (driver !== "__hbc_b_spawnAsync") return null;
   const last = stub.body[stub.body.length - 1];
   if (last === undefined || last.k !== "return" || last.arg === null) return null;
-  const ret: Stmt = { k: "return", arg: { k: "await", arg: last.arg } };
-  return { ok: true, awaits: 0, fn: { k: "func", name: stub.name, params: stub.params, async: true, body: [...stub.body.slice(0, -1), ret] } };
+  let head = stub.body.slice(0, -1);
+  const shell = (body: readonly Stmt[]): Recovered => ({ ok: true, awaits: 0, fn: { k: "func", name: stub.name, params: stub.params, async: true, body } });
+  // The driver call is either returned directly or (v84 register form)
+  // staged into the register the `return` reads; recover() has already
+  // proved the call is the driver's and that register is read only there.
+  let call: Expr = last.arg;
+  if (call.k === "ident") {
+    const name = call.name;
+    const j = head.findLastIndex((s) => asAssign(s)?.name === name);
+    const staged = j >= 0 ? asAssign(head[j]!)!.value : null;
+    if (staged !== null && staged.k === "call") {
+      call = staged;
+      head = [...head.slice(0, j), ...head.slice(j + 1)];
+    }
+  }
+  if (call.k !== "call") return shell([...head, { k: "return", arg: { k: "await", arg: last.arg } }]);
+  // hunt11-1214 (fixture 1100): `return await <driver promise>` settles the
+  // shell one microtask after the driver, so a throw or a value before the
+  // first await landed a tick late. The shell steps the generator itself and
+  // awaits each yielded value, which is exactly the source's own schedule.
+  const d: Expr = { k: "ident", name: "__hbc_d" };
+  const method = (name: string, args: readonly Expr[]): Expr => ({ k: "call", callee: { k: "member", obj: d, prop: { k: "lit", text: name }, computed: false }, args });
+  const field = (name: string): Expr => ({ k: "member", obj: d, prop: { k: "lit", text: name }, computed: false });
+  return shell([
+    ...head,
+    { k: "init", kind: "const", name: "__hbc_d", value: { ...call, callee: { k: "member", obj: call.callee, prop: { k: "lit", text: "drive" }, computed: false } } },
+    {
+      k: "while",
+      label: null,
+      test: { k: "unary", op: "!", arg: field("done") },
+      body: [{ k: "try", block: [{ k: "expr", expr: method("next", [{ k: "await", arg: field("value") }]) }], param: "__hbc_e", handler: [{ k: "expr", expr: method("throw", [{ k: "ident", name: "__hbc_e" }]) }] }],
+    },
+    { k: "return", arg: method("result", []) },
+  ]);
 }
 
 /**
