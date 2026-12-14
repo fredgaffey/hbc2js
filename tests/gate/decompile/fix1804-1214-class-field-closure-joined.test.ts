@@ -19,7 +19,7 @@ const run = (code: string): string => {
   runInNewContext(code, { print });
   return lines.join("\n") + "\n";
 };
-for (const fixture of ["1804-public-field-decl-fn-name", "1850-class-field-closure-identity-inlined-ctor"]) {
+for (const fixture of ["1804-public-field-decl-fn-name", "1850-class-field-closure-identity-inlined-ctor", "1851-field-class-methods-statics-inlined-ctor", "1852-field-class-extends-inlined-ctor"]) {
   const dir = join(repoRoot(), "tests", "fixtures", "constructs", fixture);
   for (const v of [98, 99]) {
     const bytes = (): Uint8Array => new Uint8Array(readFileSync(join(dir, `v${v}.hbc`)));
