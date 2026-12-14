@@ -1,0 +1,379 @@
+; hbc2js disassembly of 1100-async-shell-settle-tick/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=27 strings=39 globalCodeIndex=0
+function #0 "global"  params=1 frame=16 env=0 flags=dbg  @0x000003f0 size=349
+  0000  DeclareGlobalVar     s32 "L"
+  0005  DeclareGlobalVar     s34 "T"
+  000a  DeclareGlobalVar     s26 "early"
+  000f  DeclareGlobalVar     s24 "bodyThrow"
+  0014  DeclareGlobalVar     s28 "plain"
+  0019  DeclareGlobalVar     s27 "oneAwait"
+  001e  DeclareGlobalVar     s25 "caught"
+  0023  CreateEnvironment    r0
+  0025  CreateClosure        r2, r0, f1 "T"
+  002a  GetGlobalObject      r1
+  002c  PutById              r1, r2, #c1, s34 "T"
+  0032  CreateAsyncClosure   r2, r0, f2 "early"
+  0037  PutById              r1, r2, #c2, s26 "early"
+  003d  CreateAsyncClosure   r2, r0, f5 "bodyThrow"
+  0042  PutById              r1, r2, #c3, s24 "bodyThrow"
+  0048  CreateAsyncClosure   r2, r0, f8 "plain"
+  004d  PutById              r1, r2, #c4, s28 "plain"
+  0053  CreateAsyncClosure   r2, r0, f11 "oneAwait"
+  0058  PutById              r1, r2, #c5, s27 "oneAwait"
+  005e  CreateAsyncClosure   r2, r0, f14 "caught"
+  0063  PutById              r1, r2, #c6, s25 "caught"
+  0069  NewArray             r2, 0
+  006d  PutById              r1, r2, #c7, s32 "L"
+  0073  GetByIdShort         r2, r1, #c1, s26 "early"
+  0078  LoadConstUndefined   r4
+  007a  Call1                r5, r2, r4
+  007e  GetByIdShort         r3, r5, #c2, s38 "then"
+  0083  LoadConstNull        r6
+  0085  CreateClosure        r2, r0, f17 ""
+  008a  Call3                r2, r3, r5, r6, r2
+  0090  GetByIdShort         r3, r1, #c3, s24 "bodyThrow"
+  0095  LoadConstUInt8       r2, 1
+  0098  Call2                r5, r3, r4, r2
+  009d  GetByIdShort         r3, r5, #c2, s38 "then"
+  00a2  CreateClosure        r2, r0, f18 ""
+  00a7  Call3                r2, r3, r5, r6, r2
+  00ad  GetByIdShort         r3, r1, #c4, s28 "plain"
+  00b2  LoadConstUInt8       r2, 2
+  00b5  Call2                r5, r3, r4, r2
+  00ba  GetByIdShort         r3, r5, #c2, s38 "then"
+  00bf  CreateClosure        r2, r0, f19 ""
+  00c4  Call2                r2, r3, r5, r2
+  00c9  GetByIdShort         r3, r1, #c5, s27 "oneAwait"
+  00ce  LoadConstUInt8       r2, 3
+  00d1  Call2                r5, r3, r4, r2
+  00d6  GetByIdShort         r3, r5, #c2, s38 "then"
+  00db  CreateClosure        r2, r0, f20 ""
+  00e0  Call2                r2, r3, r5, r2
+  00e5  GetByIdShort         r3, r1, #c6, s25 "caught"
+  00ea  LoadConstUInt8       r2, 4
+  00ed  Call2                r4, r3, r4, r2
+  00f2  GetByIdShort         r3, r4, #c2, s38 "then"
+  00f7  CreateClosure        r2, r0, f21 ""
+  00fc  Call2                r2, r3, r4, r2
+  0101  TryGetById           r2, r1, #c7, s33 "Promise"
+  0107  GetByIdShort         r1, r2, #c8, s31 "resolve"
+  010c  Call1                r3, r1, r2
+  0110  GetByIdShort         r2, r3, #c2, s38 "then"
+  0115  CreateClosure        r1, r0, f22 ""
+  011a  Call2                r3, r2, r3, r1
+  011f  GetByIdShort         r2, r3, #c2, s38 "then"
+  0124  CreateClosure        r1, r0, f23 ""
+  0129  Call2                r3, r2, r3, r1
+  012e  GetByIdShort         r2, r3, #c2, s38 "then"
+  0133  CreateClosure        r1, r0, f24 ""
+  0138  Call2                r3, r2, r3, r1
+  013d  GetByIdShort         r2, r3, #c2, s38 "then"
+  0142  CreateClosure        r1, r0, f25 ""
+  0147  Call2                r2, r2, r3, r1
+  014c  GetByIdShort         r1, r2, #c2, s38 "then"
+  0151  CreateClosure        r0, r0, f26 ""
+  0156  Call2                r0, r1, r2, r0
+  015b  Ret                  r0
+
+function #1 "T"  params=2 frame=1 env=0 flags=dbg  @0x0000054d size=5
+  0000  LoadParam            r0, 1
+  0003  Throw                r0
+
+function #2 "early"  params=1 frame=15 env=0 flags=dbg,nc  @0x00000552 size=30
+  0000  LoadConstUndefined   r4
+  0002  LoadConstUndefined   r0
+  0004  ReifyArguments       r0
+  0006  Mov                  r3, r0
+  0009  GetBuiltinClosure    r2, b52 "spawnAsync"
+  000c  CreateEnvironment    r0
+  000e  CreateGeneratorClosure r1, r0, f3 "?anon_0_early"
+  0013  LoadThisNS           r0
+  0015  Call4                r0, r2, r4, r1, r0, r3
+  001c  Ret                  r0
+
+function #3 "?anon_0_early"  params=1 frame=9 env=0 flags=dbg,nc  @0x00000570 size=18
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f4 "?anon_0_?anon_0_early"
+  0007  GetByIdShort         r1, r0, #c1, s29 "next"
+  000c  Call1                r1, r1, r0
+  0010  Ret                  r0
+
+function #4 "?anon_0_?anon_0_early"  params=1 frame=14 env=0 flags=dbg  @0x00000582 size=51
+  0000  StartGenerator
+  0001  LoadParam            r2, 1
+  0004  ResumeGenerator      r0, r1
+  0007  JmpTrue              L4, r1
+  000a  LoadConstUndefined   r1
+  000c  JStrictNotEqual      L1, r2, r1
+  0010  GetGlobalObject      r4
+  0012  GetByIdShort         r5, r4, #c1, s34 "T"
+  0017  LoadConstString      r4, s20 "param"
+  001b  Call2                r2, r5, r1, r4
+L1:
+  0020  SaveGenerator        L2
+  0022  Ret                  r1
+L2:
+  0024  ResumeGenerator      r1, r3
+  0027  JmpTrue              L3, r3
+  002a  CompleteGenerator
+  002b  Ret                  r2
+L3:
+  002d  CompleteGenerator
+  002e  Ret                  r1
+L4:
+  0030  CompleteGenerator
+  0031  Ret                  r0
+
+function #5 "bodyThrow"  params=2 frame=15 env=0 flags=dbg,nc  @0x000005b5 size=30
+  0000  LoadConstUndefined   r4
+  0002  LoadConstUndefined   r0
+  0004  ReifyArguments       r0
+  0006  Mov                  r3, r0
+  0009  GetBuiltinClosure    r2, b52 "spawnAsync"
+  000c  CreateEnvironment    r0
+  000e  CreateGeneratorClosure r1, r0, f6 "?anon_0_bodyThrow"
+  0013  LoadThisNS           r0
+  0015  Call4                r0, r2, r4, r1, r0, r3
+  001c  Ret                  r0
+
+function #6 "?anon_0_bodyThrow"  params=2 frame=1 env=0 flags=nc  @0x000005d3 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f7 "?anon_0_?anon_0_bodyThrow"
+  0007  Ret                  r0
+
+function #7 "?anon_0_?anon_0_bodyThrow"  params=2 frame=12 env=0 flags=dbg  @0x000005dc size=38
+  0000  StartGenerator
+  0001  ResumeGenerator      r0, r1
+  0004  JmpTrue              L1, r1
+  0007  GetGlobalObject      r1
+  0009  GetByIdShort         r3, r1, #c1, s34 "T"
+  000e  LoadConstString      r2, s5 "body"
+  0012  LoadParam            r1, 1
+  0015  Add                  r2, r2, r1
+  0019  LoadConstUndefined   r1
+  001b  Call2                r2, r3, r1, r2
+  0020  CompleteGenerator
+  0021  Ret                  r1
+L1:
+  0023  CompleteGenerator
+  0024  Ret                  r0
+
+function #8 "plain"  params=2 frame=15 env=0 flags=dbg,nc  @0x00000602 size=30
+  0000  LoadConstUndefined   r4
+  0002  LoadConstUndefined   r0
+  0004  ReifyArguments       r0
+  0006  Mov                  r3, r0
+  0009  GetBuiltinClosure    r2, b52 "spawnAsync"
+  000c  CreateEnvironment    r0
+  000e  CreateGeneratorClosure r1, r0, f9 "?anon_0_plain"
+  0013  LoadThisNS           r0
+  0015  Call4                r0, r2, r4, r1, r0, r3
+  001c  Ret                  r0
+
+function #9 "?anon_0_plain"  params=2 frame=1 env=0 flags=nc  @0x00000620 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f10 "?anon_0_?anon_0_plain"
+  0007  Ret                  r0
+
+function #10 "?anon_0_?anon_0_plain"  params=2 frame=3 env=0 flags=dbg  @0x00000629 size=24
+  0000  StartGenerator
+  0001  ResumeGenerator      r0, r1
+  0004  JmpTrue              L1, r1
+  0007  LoadConstString      r2, s23 "v"
+  000b  LoadParam            r1, 1
+  000e  Add                  r1, r2, r1
+  0012  CompleteGenerator
+  0013  Ret                  r1
+L1:
+  0015  CompleteGenerator
+  0016  Ret                  r0
+
+function #11 "oneAwait"  params=2 frame=15 env=0 flags=dbg,nc  @0x00000641 size=30
+  0000  LoadConstUndefined   r4
+  0002  LoadConstUndefined   r0
+  0004  ReifyArguments       r0
+  0006  Mov                  r3, r0
+  0009  GetBuiltinClosure    r2, b52 "spawnAsync"
+  000c  CreateEnvironment    r0
+  000e  CreateGeneratorClosure r1, r0, f12 "?anon_0_oneAwait"
+  0013  LoadThisNS           r0
+  0015  Call4                r0, r2, r4, r1, r0, r3
+  001c  Ret                  r0
+
+function #12 "?anon_0_oneAwait"  params=2 frame=1 env=0 flags=nc  @0x0000065f size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f13 "?anon_0_?anon_0_oneAwait"
+  0007  Ret                  r0
+
+function #13 "?anon_0_?anon_0_oneAwait"  params=2 frame=3 env=0 flags=dbg  @0x00000668 size=37
+  0000  StartGenerator
+  0001  ResumeGenerator      r0, r1
+  0004  JmpTrue              L3, r1
+  0007  LoadParam            r1, 1
+  000a  SaveGenerator        L1
+  000c  Ret                  r1
+L1:
+  000e  ResumeGenerator      r1, r2
+  0011  JmpTrue              L2, r2
+  0014  LoadConstString      r2, s2 "!"
+  0018  Add                  r2, r1, r2
+  001c  CompleteGenerator
+  001d  Ret                  r2
+L2:
+  001f  CompleteGenerator
+  0020  Ret                  r1
+L3:
+  0022  CompleteGenerator
+  0023  Ret                  r0
+
+function #14 "caught"  params=2 frame=15 env=0 flags=dbg,nc  @0x0000068d size=30
+  0000  LoadConstUndefined   r4
+  0002  LoadConstUndefined   r0
+  0004  ReifyArguments       r0
+  0006  Mov                  r3, r0
+  0009  GetBuiltinClosure    r2, b52 "spawnAsync"
+  000c  CreateEnvironment    r0
+  000e  CreateGeneratorClosure r1, r0, f15 "?anon_0_caught"
+  0013  LoadThisNS           r0
+  0015  Call4                r0, r2, r4, r1, r0, r3
+  001c  Ret                  r0
+
+function #15 "?anon_0_caught"  params=2 frame=1 env=0 flags=nc  @0x000006ab size=9
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f16 "?anon_0_?anon_0_caught"
+  0007  Ret                  r0
+
+function #16 "?anon_0_?anon_0_caught"  params=2 frame=12 env=0 flags=exc,dbg  @0x000006b4 size=62
+  .try T1..T2 -> L3 ; handler 0
+  0000  StartGenerator
+  0001  ResumeGenerator      r0, r2
+  0004  JmpTrue              L4, r2
+  0007  LoadParam            r1, 1
+T1:
+  000a  GetGlobalObject      r2
+  000c  TryGetById           r3, r2, #c1, s33 "Promise"
+  0012  GetByIdShort         r2, r3, #c2, s37 "reject"
+  0017  Call2                r1, r2, r3, r1
+  001c  SaveGenerator        L1
+  001e  Ret                  r1
+L1:
+  0020  ResumeGenerator      r1, r2
+  0023  JmpTrue              L2, r2
+T2:
+  0026  LoadConstUndefined   r2
+  0028  CompleteGenerator
+  0029  Ret                  r2
+L2:
+  002b  CompleteGenerator
+  002c  Ret                  r1
+L3:
+  002e  Catch                r2
+  0030  LoadConstString      r1, s8 "c"
+  0034  Add                  r1, r1, r2
+  0038  CompleteGenerator
+  0039  Ret                  r1
+L4:
+  003b  CompleteGenerator
+  003c  Ret                  r0
+
+function #17 ""  params=2 frame=12 env=0 flags=dbg  @0x000006f2 size=32
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r3, s21 "rej-"
+  0010  LoadParam            r0, 1
+  0013  Add                  r0, r3, r0
+  0017  Call2                r0, r1, r2, r0
+  001c  LoadConstUndefined   r0
+  001e  Ret                  r0
+
+function #18 ""  params=2 frame=12 env=0 flags=dbg  @0x000006f2 size=32
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r3, s21 "rej-"
+  0010  LoadParam            r0, 1
+  0013  Add                  r0, r3, r0
+  0017  Call2                r0, r1, r2, r0
+  001c  LoadConstUndefined   r0
+  001e  Ret                  r0
+
+function #19 ""  params=2 frame=12 env=0 flags=dbg  @0x00000712 size=32
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r3, s19 "ok-"
+  0010  LoadParam            r0, 1
+  0013  Add                  r0, r3, r0
+  0017  Call2                r0, r1, r2, r0
+  001c  LoadConstUndefined   r0
+  001e  Ret                  r0
+
+function #20 ""  params=2 frame=12 env=0 flags=dbg  @0x00000712 size=32
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r3, s19 "ok-"
+  0010  LoadParam            r0, 1
+  0013  Add                  r0, r3, r0
+  0017  Call2                r0, r1, r2, r0
+  001c  LoadConstUndefined   r0
+  001e  Ret                  r0
+
+function #21 ""  params=2 frame=12 env=0 flags=dbg  @0x00000712 size=32
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r3, s19 "ok-"
+  0010  LoadParam            r0, 1
+  0013  Add                  r0, r3, r0
+  0017  Call2                r0, r1, r2, r0
+  001c  LoadConstUndefined   r0
+  001e  Ret                  r0
+
+function #22 ""  params=1 frame=11 env=0 flags=dbg  @0x00000732 size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r0, s9 "t1"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #23 ""  params=1 frame=11 env=0 flags=dbg  @0x0000074b size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r0, s14 "t2"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #24 ""  params=1 frame=11 env=0 flags=dbg  @0x00000764 size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r0, s17 "t3"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #25 ""  params=1 frame=11 env=0 flags=dbg  @0x0000077d size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c1, s32 "L"
+  0007  GetByIdShort         r1, r2, #c2, s36 "push"
+  000c  LoadConstString      r0, s22 "t4"
+  0010  Call2                r0, r1, r2, r0
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #26 ""  params=1 frame=12 env=0 flags=dbg  @0x00000796 size=36
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c1, s30 "print"
+  0008  GetByIdShort         r3, r0, #c2, s32 "L"
+  000d  GetByIdShort         r1, r3, #c3, s35 "join"
+  0012  LoadConstString      r0, s1 " "
+  0016  Call2                r1, r1, r3, r0
+  001b  LoadConstUndefined   r0
+  001d  Call2                r1, r2, r0, r1
+  0022  Ret                  r0
