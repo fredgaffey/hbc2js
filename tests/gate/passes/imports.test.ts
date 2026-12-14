@@ -95,7 +95,18 @@ test("D12a rerun: a `rerunOf` entry is a registered self-contained pass's own ma
   assert.deepEqual(reruns.map((p) => p.name), ["spread-rest-class", "call-shape-late"]);
 });
 
-test("D12a import boundary: a pass reaches only the framework and src/structure's public IR", () => {
+// Exact cross-pass edges allowed, each with its reason and its removal condition.
+// async-recovery's v98/v99 lowered path (docs/design-async-recovery.md, approach B) reuses
+// spec 37's pure analysis/rebuild. gen-lowered is NOT a registered pass (DISABLED_PASSES)
+// and itself imports only the framework (../ast.ts), so the D12a promise (read one spec
+// plus the framework) still holds. Remove these when gen-lowered registers as a rung:
+// that landing deletes async-recovery's lowered path (design doc, next step 6).
+const D12A_EXCEPTIONS = new Set([
+  "async-recovery/lowered.ts imports ../gen-lowered/analyse.ts",
+  "async-recovery/lowered.ts imports ../gen-lowered/rebuild.ts",
+]);
+
+function boundaryViolations(): string[] {
   const violations: string[] = [];
   for (const dir of passDirs()) {
     const dirAbs = join(passesDir, dir);
@@ -103,7 +114,20 @@ test("D12a import boundary: a pass reaches only the framework and src/structure'
       for (const spec of violationsIn(dirAbs, readFileSync(join(dirAbs, file), "utf8"))) violations.push(`${dir}/${file} imports ${spec}`);
     }
   }
+  return violations;
+}
+
+test("D12a import boundary: a pass reaches only the framework and src/structure's public IR", () => {
+  const violations = boundaryViolations().filter((v) => !D12A_EXCEPTIONS.has(v));
   assert.deepEqual(violations, [], `a pass may import only ${[...ALLOWED].join(", ")} plus its own siblings — put anything else in src/passes/tree.ts or src/passes/ast.ts`);
+});
+
+test("D12a exceptions are still needed and still justified", () => {
+  // A stale exception would silently widen the boundary: each must match a real import,
+  // and its target must still be an unregistered pass.
+  const actual = new Set(boundaryViolations());
+  for (const e of D12A_EXCEPTIONS) assert.ok(actual.has(e), `D12a exception no longer needed, remove it: ${e}`);
+  assert.ok(DISABLED_PASSES.has("gen-lowered"), "gen-lowered registered as a rung: remove async-recovery's lowered path and the D12a exceptions");
 });
 
 // review M5-pass-1 F1: the boundary check must catch every one of these five
