@@ -1,6 +1,8 @@
 # 37 — Types as a layer: TypeScript-checked output (`--emit ts`)
 
-**Status: experiment run 2026-12-14, verdict NO-GO (§12).** Nothing in §8
+**Status: experiment run 2026-12-14. Bug detector: NO-GO (§12.3).
+AI readability tier: conditional GO, with the misleading rate not yet
+established (§12.7).** Nothing in §8
 is built. §6 was the experiment to run *before* any build; its results, the
 commands, and the per-criterion verdicts are in §12. The classifier and the
 measuring scripts are kept as the negative result (`tools/types/`).
@@ -855,7 +857,7 @@ TS2353 ×34, TS2304 ×32, TS2538 ×25, TS2349 ×22 and TS2367 ×17.
 | 3 coverage | `C` with library types ≥ 35%, or rank-3 headroom ≥ 15 points | `C` = **7.8%**, with no library types attached (see below). Headroom ≤ **11.0** points | **FAIL** |
 | PARTIAL GO | (1) holds, (3) fails | (1) fails | not met |
 | NO-GO | `Y = 0` and `P_D < 5%` on E1 and E2 | 0 / 0% on both | **met** |
-| AI sub-gate | ≥ 25% verified, rejection ≤ 50%, `M` ≤ 5% | E2-AI **not run** | not measured |
+| AI sub-gate | ≥ 25% verified, rejection ≤ 50%, `M` ≤ 5% | run later the same day | see §12.7 |
 
 ### 12.4 What could not be measured as written
 
@@ -885,9 +887,9 @@ Each item gives the closest substitute used. No threshold was changed.
   hide a D as A. Checked by hand: every A-labelled TS2304/TS2552 row names
   an identifier the fixture source leaves undeclared on purpose
   (`noSuchGlobal210`, `Late310`, `Gone310`, `IDBKeyRange`, …).
-- **E2-AI.** Not run. The NO-GO makes the AI sub-gate moot, because there
-  is no emitter to feed. It would also need model spend, and the §4.2-2
-  probe does not exist.
+- **E2-AI.** This was not run with E1/E2. It was then run as the deciding
+  experiment for a separate goal, an AI-typed *readability* tier, and the
+  results are in §12.7.
 - **`moduleDetection: "force"`** was added to the §3.2 tsconfig. Without it,
   checkJs puts script-shaped files in one global scope and reports
   cross-file redeclarations that do not exist at runtime.
@@ -915,3 +917,122 @@ These are kept as leads, not as reasons to build:
 - **If this is revisited,** the precondition is that substitution actually
   happens. RN must come from `node_modules` before criterion 3 can be
   measured as intended.
+
+### 12.7 E2-AI: Haiku types as a readability tier
+
+**The goal changed after §12.3.** The owner wants types that make the
+output easier and safer to work with, built by an AI. The bug-detector NO-GO
+stands. This section judges only the §6.3 **AI sub-gate**, treated as the
+GO/NO-GO for a *readability tier*: `suggest-types` plus the static gate,
+with the types emitted as JSDoc.
+
+**Verdict: conditional GO.** Both static criteria pass with wide margins.
+The misleading rate `M` was 0 wrong out of 22 positions that could be
+measured. That sample is too small to establish `M ≤ 2%`. Its 95% upper
+bound (rule of three) is about 14%. `M` must be measured on a larger truth
+set before the tier is promoted from dimmed to normal (§4.3).
+
+**Commands.** All were run on the E2 export `T` (§12.2). `W` is the work dir.
+1. **Sample.** `node tools/types/e2-ai.ts sample T W` found 2,772
+   functions whose every parameter is `any` after tsc. The sample is the 9
+   app/unclassified ones (module factories and the app component), then a
+   shuffle (seed 1214) of the 1,331 *named* vendored functions of at most 80
+   lines. That gives 200 functions and **391 `any` positions**.
+   - Deviation: spec 28 scope is `src/` first-party code, but this app has
+     only 9 such functions, so 191 of the sample are vendored RN/React
+     functions.
+2. **Suggest.** `node tools/types/e2-ai.ts suggest W --jobs 4` runs Haiku
+   through the claude CLI with spec 28's exact argv (`claudeCliArgs`:
+   `claude -p --model haiku --output-format json --tools ""
+   --no-session-persistence --system-prompt …`), on the owner's plan.
+   - Each call carries 10 functions, with each function's source capped at
+     80 lines. The prompt is in the script: built-in types only, `any` when
+     unsure, JSON out.
+   - 20 calls in 2 min 06 s. All 20 parsed on the first attempt, so no retry
+     was needed. All 200 functions were answered.
+3. **Static gate (§4.2-1).** `node tools/types/e2-ai.ts gate T W`. It
+   inserts `/** @param {T} p */` before each function (same line, so line
+   numbers do not move) in a copy of `T`, runs tsc, and rejects the function
+   that owns each new diagnostic. Then it repeats until the diagnostic
+   multiset does not grow (2 rounds).
+   - A new diagnostic is attributed to the innermost annotated function
+     that contains it. Failing that, to a `_fnN`/`fn#N` named on its line.
+     Failing that, to the annotated signature that the message prints
+     (`Type '(a1: Function) => …'`).
+   - The first version of the script fell back to "every annotated function
+     in the file". That rejected 82 functions for 11 diagnostics, because
+     two diagnostics sat in RN's renderer modules, which hold many sampled
+     functions. The signature match brought it to 5.
+4. **Coverage.** `node tools/types/measure.ts W/TA`, the annotated,
+   gate-passed tree.
+5. **Truth (`M`).** There were two ground truths, both mechanical. No
+   model judges a type.
+   - **(a) RN's Flow-typed sources.** `node tools/types/e2-ai.ts truth T W`.
+     A sampled function is matched when exactly one Flow-annotated
+     definition with the same name and arity exists in
+     `node_modules/react-native/Libraries` (754 names indexed). Then each
+     AI type is compared with that parameter's Flow type.
+   - **(b) Metro's factory signature for the module factories.**
+     `node tools/types/e2-ai-factory-truth.ts <E2 root>`. The truth is
+     `(global, require, importDefault, importAll, module, exports,
+     dependencyMap)`, which is `object, Function, Function, Function,
+     object, object, number[]`.
+   - The comparison in both cases is `tools/types/type-kinds.ts`, a
+     kind-level judge (number / string / boolean / function / array /
+     object / any). A named type it cannot resolve (`PressEvent`,
+     `TaskProvider`) is *unmeasurable*, never counted as right.
+   - **ok** means the AI type is a supertype of the truth. **narrow** means
+     they overlap but it is not a supertype. **wrong** means they are
+     disjoint (§4.4's definition). `M_spec` counts wrong; `M_strict` counts
+     narrow and wrong.
+   - **The dynamic gate (§4.2-2) was not measured.** The `typeProbe` hook
+     does not exist, and the lane was low-compute (no Hermes VM boot). So
+     no type here is `ai-verified` in the §4.2 sense. The counts below are
+     *static-pass*, which the sub-gate allows when the dynamic gate is not
+     measured.
+
+| Measure | Value |
+|---|---|
+| `any` positions in the sample | 391 (200 functions) |
+| Haiku proposed a non-`any` type | 231 positions (59.1%); the rest abstained with `any` |
+| static-pass | **223 positions = 57.0% of the `any` positions** (139 functions) |
+| static rejection rate | **8 / 231 = 3.5%** (5 of 144 functions). The causes were 2 TS2339 (a shape too narrow for a later property read), 2 TS2322 (a callback typed with a parameter where the slot is `() => void`) and 1 TS2353 (`StyleSheet.create` argument typed `number[]`) |
+| dynamic rejection rate | not measured (no probe) |
+| `C` (§5.3), all bindings | 7.8% → **8.2%** (3,668 → 3,848 of 46,759). The sample is 200 of 2,772 eligible functions; if the same rate held for all of them, about +5 points (an extrapolation, not measured) |
+| diagnostics after the gate | 1,124, unchanged by construction |
+| `M`, Flow truth (a) | 17 functions matched, 20 positions, **13 measurable: ok 13, narrow 0, wrong 0** (7 unmeasurable: named Flow types) |
+| `M`, factory truth (b) | 6 factories, 11 proposed, 9 static-pass: **ok 9, narrow 0, wrong 0** |
+| `M` combined | **0 / 22 = 0%** (`M_spec` and `M_strict`); 95% upper bound about 13.6% |
+| tokens, 200 functions | input 321,269 (40 uncached + 321,229 cache-creation, 0 cache reads), output 48,786. `total_cost_usd` as the CLI reports it is $0.0886 (on the plan, not billed) |
+| **tokens per 1,000 functions** | **≈ 1.61M input + 0.24M output = 1.85M**. Spec 28's naming run was ~3.16M in and ~240k out for 327 one-function calls, about 10.4M per 1,000, so this is about 5.6× cheaper, because of 10 functions per call. Output tokens are about 4× the visible answer text, so the CLI's count includes hidden reasoning |
+
+**Readability-tier verdict per AI sub-gate criterion.** No threshold was
+changed.
+
+| Criterion | Threshold | Measured | Verdict |
+|---|---|---|---|
+| share of sampled `any` positions typed | ≥ 25% verified, or static-pass when the dynamic gate is not measured | 57.0% static-pass | **pass** |
+| static rejection rate | ≤ 50% | 3.5% | **pass** |
+| misleading rate `M` | ≤ 5% where measurable (§4.4 target ≤ 2%) | 0 / 22 = 0%, 95% bound ≈ 14% | **pass on the point estimate; ≤ 2% not established** |
+| tokens per 1,000 functions (record only) | against spec 28 | 1.85M vs about 10.4M | recorded |
+
+**What GO means here, and what must come first.** Build `suggest-types` and
+the static gate as an **opt-in readability tier**. Its JSDoc is labelled
+`ai-suggested` with `verifiedBy: "static-only"`, and it stays *dimmed*
+(§4.3) until `M` is established. Before the tier is shown undimmed:
+- **A truth set of at least about 150 measurable positions.** That would
+  bound `M ≤ 2%` at 95% if there are 0 wrong.
+  - Route 1: map vendored modules to their RN source file (deps
+    ownership + file), instead of matching by name and arity, which caught
+    only 17 / 200 functions.
+  - Route 2: resolve Flow type aliases in `type-kinds.ts`, which would
+    recover the 7 unmeasurable rows.
+- **Or the dynamic gate.** That means the `typeProbe` boot run (§4.2-2),
+  which is the spec's own verification.
+
+The static gate was cheap and selective. Its cost is one tsc over the tree
+per round, 2 rounds at about 15–35 s each under load.
+
+The kind judge (`tools/types/type-kinds.ts`) is unit-tested in
+`tests/gate/tools/types-kinds.test.ts` and was mutation-checked with 30
+mutants.
