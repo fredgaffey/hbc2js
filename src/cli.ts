@@ -3586,7 +3586,9 @@ String-table entries matching <regex>, each with the function ids whose bytecode
 Metro module ids. Decode-only, no decompile: seconds on a real app. Then read a function with
   hbc2js decompile <in.hbc> --fn N        (or --module M --json for a whole module)
 Example: hbc2js find-string app.hbc 'https?://' ; hbc2js find-string app.hbc 'advertising|deviceid' -i
-Not seen: strings used only inside object/array literal buffers or string switch tables.`,
+A string used only in an object/array literal shows fns=- and literal-in=N (function N builds the
+literal; JSON: bufferFns). fns=- alone is a data-only reference (e.g. a string switch table).
+For a whole privacy/tracking overview in one command: hbc2js privacy-report app.apk`,
   info: `Usage: hbc2js --info <in.hbc> [--json] [--verify] [--layout=<A..E>] [--opcode-table=<id>]
        hbc2js info <in.hbc> [--json] ...
 Header/layout/section info (version, function and string counts); no decompile, instant on any bundle.`,

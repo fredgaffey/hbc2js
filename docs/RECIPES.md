@@ -38,6 +38,24 @@ hbc2js info app/assets/index.android.bundle            # instant: HBC version, f
 
 ## 1. Privacy / network audit: which hosts and URLs, and which functions use them
 
+**One command first:**
+```sh
+hbc2js privacy-report app.apk --out report.md     # or a bare bundle; --json for machines
+```
+It decodes the bytecode (no decompile, no network) and reports: app facts;
+network endpoints grouped by host, each URL with the functions that load it
+(or build an object literal holding it), its Metro module and the npm package
+that owns the module; SDKs (crash reporting, analytics, ads, attribution, A/B,
+push) with the evidence behind each; device-identifier APIs, flagging an
+identifier and an endpoint in the same function or an identifier query
+parameter (`?uniqueId=`); manifest permissions; and the `decompile --fn N`
+commands that would settle intent. It says what it searched and what it did
+not (Java/native code, runtime-built strings); absence of a finding is not
+proof of no tracking. `--all` adds string-only URLs and documentation links;
+`--no-deps` skips package identification. Spec: docs/specs/37-privacy-report.md.
+
+The manual steps behind it, for questions the report doesn't answer:
+
 The fast path needs no decompile. `find-string` decodes the bytecode (no
 decompile) and lists each matching string-table entry with the functions that
 load it and their Metro modules:
@@ -50,10 +68,11 @@ grep -oE '"https?://[^/":]+' urls.txt | sed 's/"//' | sort | uniq -c | sort -rn
 # SDK / tracking / identifier APIs
 hbc2js find-string "$B" 'getUniqueId|AdvertisingId|getIpAddress|sentry|amplitude|mixpanel|crashlytics' -i
 ```
-It misses strings used only inside object/array literal buffers (for example a
-config object `{dsn: "https://..."}`): such a string is listed with `fns=-`.
-Plain `strings`/`grep` on the bundle confirms it exists; to locate it, use an
-`init` project (`query string-grep`, below), which reads the decompiled literals.
+A string used only inside an object/array literal (for example a config object
+`{dsn: "https://..."}`) is listed with `fns=-` and `literal-in=N`: function N
+builds the literal. `fns=-` with no `literal-in` is a data-only reference (no
+function loads it, e.g. a string-switch case); to locate it, use an `init`
+project (`query string-grep`, below), which reads the decompiled literals.
 
 Then read only the functions that matter, each in seconds:
 ```sh

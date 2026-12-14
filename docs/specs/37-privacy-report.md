@@ -1,0 +1,44 @@
+# 37. privacy-report: one-command privacy / tracking check
+
+**Problem.** "Does this app track me, and where does it send data?" took a
+sequence of commands (`find-string`, `deps`, `unzip`, manual grep) or a
+whole-bundle decompile (minutes, gigabytes). New users started with the
+decompile.
+
+**Choice.** `hbc2js privacy-report <app.apk|bundle> [--json] [--out f] [--all] [--no-deps]`
+answers from decode-only evidence:
+- one bytecode decode pass (`findStringUses`, shared with `find-string`) for
+  URL/host literals, SDK native-module names and identifier API/field names,
+  with the functions that load each string **and** the functions that build an
+  object/array literal from a buffer holding it (`{dsn: "https://..."}`), and
+  their Metro modules;
+- `deps` (offline) for module ownership (npm package per Metro module) and the
+  React Native version; `--no-deps` skips it;
+- the APK's `lib/*/*.so` names and manifest permissions (`analyzeApk`: aapt
+  when on PATH, else a heuristic string scan, labelled as such);
+- a small curated SDK table (`src/privacy/signatures.ts`: packages, native
+  module names, `.so` names, host suffixes) and identifier table.
+
+Each URL is classified `code` / `literal` / `string-only` (no function or
+literal buffer references it: a data-only reference) / `link-or-doc`
+(documentation hosts, links inside prose). The default text view shows hosts
+with code or literal use; the rest are counted (`--all`, `--json` list them).
+An identifier name and an endpoint URL in the same function (or an identifier
+query parameter such as `?uniqueId=` in the URL) is a high-signal flow. SDK
+confidence: high with two independent evidence kinds (or a signature match /
+`.so`), medium with one, low for weak evidence (generic names, string-only
+hosts, deps hints derived from the same strings). Every report states what was
+searched and what was not, and never says "no tracking". "Needs a closer look"
+lists `hbc2js decompile <bundle> --fn N` commands for the functions that would
+settle intent. Nothing is sent over the network.
+
+**Rejected.** Building the report on an `init` project (`secrets hosts`,
+`query`): exact callers and data flow, but a whole-bundle decompile first,
+which is the cost this command exists to avoid. The project route stays the
+follow-up for call-graph questions.
+
+**Acceptance.** `tests/gate/privacy/privacy-report.test.ts` (synthetic
+fixture `tests/fixtures/privacy/app.js`, compiled with `tools/hermesc/v96`:
+fetch URLs, a Sentry-like init with a DSN in an object literal, a device-id
+read appended to a URL, a doc link; plus a synthetic APK built in the test).
+A real 30 MB app must finish in well under 3 minutes.
