@@ -75,7 +75,7 @@ const SAMPLES: Record<SchemaId, Record<string, unknown>> = {
       { id: 0, start: 10, end: 40, name: "f", metroModuleId: 3, hbcFunctionId: null },
       { id: 1, start: 50, end: 90, name: null, metroModuleId: null, hbcFunctionId: 7 },
     ],
-    covered: "1:1,1:0",
+    covered: "0,1,1",
   },
 };
 

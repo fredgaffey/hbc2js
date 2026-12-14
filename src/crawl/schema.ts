@@ -5,6 +5,7 @@
 // records), sha256 fields must be 64 lowercase hex, and enums are closed. `validate*()` returns a
 // list of `$.path: message` errors (empty = valid). `writeArtifact` validates and serialises with a
 // fixed layout; `readArtifact` parses and validates.
+import { rleError } from "./coverage/rle.ts";
 
 export const SCHEMA_IDS = [
   "ui-crawl/1", "equiv-crawl/1", "mock-templates/1", "state-seed/1", "state-snapshot/1", "coverage/1",
@@ -126,7 +127,8 @@ export interface Coverage {
   functionCount: number;
   hbcFunctionCount: number | null;
   map: CoverageFn[];
-  /** run-length encoded covered bitmap (codec: src/crawl/coverage/rle.ts, T08) */
+  /** run-length encoded covered bitmap, bit N = map[N] ran; canonical, functionCount bits
+   *  (format and codec: src/crawl/shared/rle.js, T08) */
   covered: string;
 }
 
@@ -304,6 +306,8 @@ const coverage = all(
     covered: str,
   }),
   when((v) => !Array.isArray(v["map"]) || v["map"].length === v["functionCount"], "map length must equal functionCount"),
+  when((v) => typeof v["covered"] !== "string" || typeof v["functionCount"] !== "number" || rleError(v["covered"], v["functionCount"]) === null,
+    "covered must be the canonical RLE of functionCount bits (src/crawl/shared/rle.js)"),
   when((v) => !Array.isArray(v["map"]) || v["map"].every((f, i) => !isObj(f) || f["id"] === i), "map ids must be 0..n-1 in order"),
 );
 
