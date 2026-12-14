@@ -11,7 +11,7 @@
 //       the global function owns no environment. When it does, closures the
 //       global function creates OUTSIDE the family can share its environment
 //       slots (and be global-property call sites), which the scoped analysis
-//       does not see: there the scoped text may differ (9 of ~4200 construct
+//       does not see: there the scoped text may differ (7 of ~4200 construct
 //       functions, all more conservative, e.g. `Reflect.apply` kept) and is
 //       only required to parse;
 //   (b) COST: the number of CFGs a scoped run builds does not grow with the

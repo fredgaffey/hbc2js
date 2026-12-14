@@ -317,4 +317,8 @@ export interface ModuleAnalysis {
   /** How many CFGs this analysis has built so far (a deterministic cost
    *  metric for tests). Only `analyseModule`'s own analyses have it. */
   builtCfgCount?(): number;
+  /** Scoped analysis only: a scoped analysis of `fn`'s family in the same
+   *  module, reusing this one's whole-bundle scan (a census that must read a
+   *  function outside this family -- babel-async's helper module -- uses it). */
+  rescope?(fn: number): ModuleAnalysis;
 }

@@ -102,6 +102,16 @@ export interface AnalysisPreset {
    *  `envGraph` preset, saves most of it. Only meaningful with `envGraph`:
    *  building the env graph decodes everything anyway. */
   readonly releaseDecoded?: boolean;
+  /** Scoped analysis: the whole-bundle scan another scoped analysis of the
+   *  same module already did (`ModuleAnalysis.rescope`), so it is not redone. */
+  readonly scan?: ScopeScan;
+}
+
+/** The transient whole-bundle pass a scoped analysis starts with. */
+interface ScopeScan {
+  readonly family: FunctionFamilies;
+  readonly envCreates: ReadonlyMap<number, readonly EnvCreateSite[]>;
+  readonly kinds: readonly FunctionKindInfo[];
 }
 
 /** Testing hook: `HBC2JS_INJECT_CFG_FAILURE=<fn>[,<fn>...]` makes those
@@ -141,14 +151,15 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
   const indices: number[] = [];
   let kinds: readonly FunctionKindInfo[];
   let envOutside: ReadonlyMap<number, readonly EnvCreateSite[]> | undefined;
+  let scan: ScopeScan | undefined;
   const scopeTo = opts.scopeTo;
   if (scopeTo !== undefined && Number.isInteger(scopeTo) && scopeTo >= 0 && scopeTo < mod.functions.length && scopeTo !== mod.header.globalCodeIndex) {
     // fn-fast-1214: one transient pass over every function (decode, note its
     // function-operand edges, drop it), then keep only the target's family.
-    const family = new FunctionFamilies(mod.functions.length);
-    const envCreates = new Map<number, readonly EnvCreateSite[]>();
+    const family = preset?.scan?.family ?? new FunctionFamilies(mod.functions.length);
+    const envCreates = new Map<number, readonly EnvCreateSite[]>(preset?.scan?.envCreates);
     const globalIndex = mod.header.globalCodeIndex;
-    kinds = classifyFunctions(
+    kinds = preset?.scan?.kinds ?? classifyFunctions(
       mod,
       (i) => decodeCache.get(i) ?? decodeFunction(mod, i),
       (i, fn) => {
@@ -165,6 +176,7 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
         }
       },
     );
+    scan = { family, envCreates: new Map(envCreates), kinds };
     const members = family.membersOf(scopeTo);
     members.add(globalIndex);
     scope = members;
@@ -225,6 +237,10 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
     decoded,
     ...(scope !== undefined ? { scope } : {}),
     builtCfgCount: (): number => cfgBuilt,
+    ...(scan !== undefined ? { rescope: (fn: number): ModuleAnalysis => {
+            const { onScope: _quiet, ...rest } = opts;
+            return analyseModule(mod, { ...rest, scopeTo: fn }, { scan: scan! });
+          } } : {}),
     options: { strictEnv, maxBlocks, checkInvariants },
     diagnostics,
     releaseCaches(): void {

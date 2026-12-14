@@ -99,7 +99,19 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   const thisFree = new Map<number, boolean>();
   const freeFn = (f: number): boolean => {
     let v = thisFree.get(f);
-    if (v === undefined) thisFree.set(f, (v = fns[f] !== undefined && isThisFree(fns[f]!)));
+    if (v === undefined) {
+      // A scoped analysis skipped `f` above when it is outside the family
+      // (e.g. a closure the global function creates); read it on demand.
+      let body = fns[f];
+      if (body === undefined && analysis.scope !== undefined && f >= 0 && f < mod.functions.length) {
+        try {
+          body = analysis.decoded(f);
+        } catch {
+          body = undefined;
+        }
+      }
+      thisFree.set(f, (v = body !== undefined && isThisFree(body)));
+    }
     return v;
   };
   const insAt = new Map<number, Map<number, Instruction>>();
