@@ -179,7 +179,8 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   const seed = opts.seed ?? 0;
   const vm = opts.vm ?? pickBootVm(exportDir);
   const traceOpts = { seed, firstNative: HOST_NATIVE_CAP, lowerFrom: exportDir, ...(vm !== undefined ? { vm } : {}), ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) };
-  const projOpts = (mask?: ReadonlySet<number>): ProjectOptions => ({ firstNative: opts.firstNative ?? DEFAULT_PROJECTED_NATIVE, ...(mask !== undefined ? { mask } : {}) });
+  // \`host\` (the shared plan, below): JSI-global stub calls are counted too.
+  const projOpts = (mask?: ReadonlySet<number>): ProjectOptions => ({ firstNative: opts.firstNative ?? DEFAULT_PROJECTED_NATIVE, plan: host, ...(mask !== undefined ? { mask } : {}) });
   const mask = substitutedIds(exportDir);
   // §1: the export side is compiled with the pinned hermesc (prelude
   // prepended first) and run with `hermes -b`; source mode without one. An

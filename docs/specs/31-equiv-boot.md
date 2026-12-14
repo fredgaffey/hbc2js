@@ -286,6 +286,19 @@ hand-kept copy: it is the set of literal names the prelude records through
 `nativeGate()` (`nativeEntryPoints(buildPrelude(...))`), pinned equal to the
 pre-BH4 literal (`tests/gate/harness/boot-host-project.test.ts`).
 
+**JSI-global calls are counted (Fred, 14 Dec 2026).** Before this, calls on
+JSI-global stubs (`__reanimatedModuleProxy.*`, `NitroModulesProxy.*`, an
+installed `getStringMMKV()`, `expo.*`) were recorded but never projected, so
+an export that skipped or reordered them inside a factory read EQUIVALENT.
+Given the shared host plan, `project()` now projects such a call made inside
+a tracked factory as `jsi <fn> <args...>`: its root (before the first `.` or
+`(`) is a startup global the plan serves as a stub, or a global an installer
+defines (`{lib}` templates match any library name; `jsiGlobalMatcher`). JSI
+entries have their own `--first-native` window, so the `native` entries and
+their window are exactly as before: on any trace, dropping the `jsi` entries
+gives the pre-counting projection (pinned). A verdict can therefore change
+only where the two sides' JSI calls really differ.
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no

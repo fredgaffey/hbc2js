@@ -5,7 +5,8 @@
 // a hand-kept copy (boothost-A finding 4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NATIVE_FNS, isNativeFn, nativeEntryPoints, project, throwScan } from "../../../src/harness/boot-host/project.ts";
+import { NATIVE_FNS, isNativeFn, jsiGlobalMatcher, nativeEntryPoints, project, throwScan } from "../../../src/harness/boot-host/project.ts";
+import { planFromManifest } from "../../../src/harness/boot-host/index.ts";
 import { projectBootTrace, observeRun } from "../../../src/harness/export-boot.ts";
 import { bootTrace } from "../../../src/harness/boot-equiv.ts";
 import { nodeVmEngine } from "../../support/node-vm-engine.ts";
@@ -73,4 +74,70 @@ test("project() over a real prelude run (Node-vm engine): a factory's native cal
   const t = bootTrace(src, { engine: nodeVmEngine() });
   assert.equal(t.reachedEnd, true, t.why ?? "");
   assert.deepEqual(project(t.trace).projection, ["enter 0", "native nativeModuleProxy.get Foo", "native nativeModule.Foo.bar", "exit 0"]);
+});
+
+// JSI-global counting (Fred, 14 Dec: project() COUNTS calls on JSI-global
+// stubs). With the host plan, a call on a stub the plan installs as a JSI
+// global (a startup stub, an installer's global, `{lib}` templates included)
+// made inside a tracked factory projects as `jsi <fn> <args>`. Verdict
+// identity: the `native` entries and their firstNative window are untouched
+// (JSI calls have their own window), so the projection without JSI entries
+// is exactly the pre-counting projection.
+const PLAN = planFromManifest({ schema: "native-manifest/1", modules: {}, jsiGlobals: ["__reanimatedModuleProxy"], jsiValues: { _REANIMATED_VERSION_CPP: "3.3.0" }, installGlobals: ["getStringMMKV"] } as never);
+const JT = [
+  call("__reanimatedModuleProxy.scheduleOnUI"),
+  P("enter", 1),
+  call("__reanimatedModuleProxy.scheduleOnUI", ['"w"']),
+  call("turboModule.A.get"),
+  call("__workletsModuleProxy.x"),
+  call("getStringMMKV()"),
+  call("expo.modules.Font.load"),
+  call("NitroModulesProxy.createHybridObject", ['"H"']),
+  call("_REANIMATED_VERSION_CPP.x"),
+  call("nativeFabricUIManager.createNode"),
+  call("__ModuleProxy.x"),
+  call("x__reanimatedModuleProxy.y"),
+  P("enter", 2),
+  call("getStringMMKV()"),
+  P("exit", 2),
+  P("exit", 1),
+  call("getStringMMKV()"),
+];
+
+test("JSI-global counting: calls on plan JSI stubs inside a tracked factory project as `jsi`", () => {
+  assert.deepEqual(project(JT, { plan: PLAN }).projection, [
+    "enter 1", "jsi __reanimatedModuleProxy.scheduleOnUI w", "native turboModule.A.get", "jsi __workletsModuleProxy.x", "jsi getStringMMKV()",
+    "jsi expo.modules.Font.load", "jsi NitroModulesProxy.createHybridObject H", "enter 2", "jsi getStringMMKV()", "exit 2", "exit 1",
+  ]);
+  assert.deepEqual(project(JT, { plan: PLAN, mask: new Set([2]) }).projection.filter((e) => e.startsWith("jsi getString")), ["jsi getStringMMKV()", "jsi getStringMMKV()"]);
+  assert.deepEqual(project(JT, { plan: PLAN, mask: new Set([1, 2]) }).projection, []);
+});
+
+test("JSI-global counting: without a plan nothing changes; with one the native entries and their window are identical", () => {
+  assert.deepEqual(project(JT).projection, ["enter 1", "native turboModule.A.get", "enter 2", "exit 2", "exit 1"]);
+  for (const firstNative of [0, 1, 2, 64]) {
+    for (const t of [JT, TRACE]) {
+      const withJsi = project(t, { plan: PLAN, firstNative }).projection;
+      assert.deepEqual(withJsi.filter((e) => !e.startsWith("jsi ")), project(t, { firstNative }).projection, `firstNative ${firstNative}`);
+    }
+  }
+});
+
+test("JSI-global counting: JSI calls have their own firstNative window", () => {
+  assert.deepEqual(project(JT, { plan: PLAN, firstNative: 1 }).projection, ["enter 1", "jsi __reanimatedModuleProxy.scheduleOnUI w", "native turboModule.A.get", "enter 2", "exit 2", "exit 1"]);
+  assert.deepEqual(project(JT, { plan: PLAN, firstNative: 0 }).projection, ["enter 1", "enter 2", "exit 2", "exit 1"]);
+});
+
+test("jsiGlobalMatcher: startup stubs and installer globals (templates too), never json values or unrelated names", () => {
+  const m = jsiGlobalMatcher(PLAN);
+  for (const f of ["__reanimatedModuleProxy()", "__reanimatedModuleProxy.a.b", "__fooModuleProxy.x", "expo.x", "NitroModulesProxy.y", "getStringMMKV()", "getStringMMKV"]) assert.equal(m(f), true, f);
+  for (const f of ["_REANIMATED_VERSION_CPP.x", "__ModuleProxy.x", "__reanimatedModuleProxyX.y", "expox.y", "turboModule.A.b", "nativeFabricUIManager.x", "getStringMMKVx()", "__d"]) assert.equal(m(f), false, f);
+  assert.equal(jsiGlobalMatcher(planFromManifest(null))("getStringMMKV()"), false);
+});
+
+test("JSI-global counting over a real prelude run (Node-vm engine, planned host)", () => {
+  const src = `__HBC_BOOT_PROBE__("enter", 0); __reanimatedModuleProxy.scheduleOnUI(1); __HBC_BOOT_PROBE__("exit", 0, {});`;
+  const t = bootTrace(src, { engine: nodeVmEngine(), host: PLAN });
+  assert.equal(t.reachedEnd, true, t.bootError?.message ?? t.why ?? "");
+  assert.deepEqual(project(t.trace, { plan: PLAN }).projection, ["enter 0", "jsi __reanimatedModuleProxy.scheduleOnUI", "exit 0"]);
 });

@@ -6,6 +6,7 @@
 // silently dropped by a hand-kept copy (boothost-A finding 4).
 import { buildPrelude } from "../boot-equiv.ts";
 import type { Trace, TraceRecord } from "../trace.ts";
+import type { HostPlan } from "./facts.ts";
 
 export const PROBE_FN = "__HBC_BOOT_PROBE__";
 
@@ -46,6 +47,10 @@ export interface ProjectOptions {
   readonly mask?: ReadonlySet<number>;
   /** Keep at most this many projected native calls. */
   readonly firstNative?: number;
+  /** The host plan both sides booted under. Given: calls on the JSI-global
+   *  stubs it installs are projected too (`jsi <fn> <args...>`, Fred 14 Dec),
+   *  in their own firstNative window so the `native` entries are unchanged. */
+  readonly plan?: HostPlan;
 }
 
 /** §3 B2: what the run window produced on one side. */
@@ -77,10 +82,34 @@ function recordsOf(trace: AnyTrace): readonly Rec[] {
   return (Array.isArray(trace) ? trace : (trace as Trace).records) as readonly Rec[];
 }
 
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Whether a recorded call's fn is a call on a JSI-global stub of `plan`:
+ *  its root (the text before the first \`.\` or \`(\`) is a startup global
+ *  served as a stub, or a global an installer defines (\`{lib}\` names match
+ *  any library name). JSON-valued globals never record calls. */
+export function jsiGlobalMatcher(plan: HostPlan): (fn: string) => boolean {
+  const names = new Set<string>();
+  const templates: RegExp[] = [];
+  const add = (n: string): void => {
+    if (n.includes("{lib}")) templates.push(new RegExp(`^${n.split("{lib}").map(escapeRe).join("[A-Za-z]+")}$`));
+    else names.add(n);
+  };
+  for (const s of plan.startup) if ("stub" in s.value) add(s.name);
+  for (const f of plan.installers) for (const i of f.installs) add(i.name);
+  return (fn) => {
+    const root = fn.split(/[.(]/, 1)[0]!;
+    return names.has(root) || templates.some((t) => t.test(root));
+  };
+}
+
 /** §3: the boot projection. Entries are `enter <id>`, `exit <id>`,
  *  `throw <id>`, `registerComponent <key>`, and `native <fn> <args...>` for
  *  a native interaction made while a tracked, unmasked factory is on the
- *  stack. Raw Metro `__d`/`__r`, out-of-factory calls, log text, timers and
+ *  stack (and, given the host plan, `jsi <fn> <args...>` for a call on a
+ *  JSI-global stub). Raw Metro `__d`/`__r`, out-of-factory calls, log text, timers and
  *  timings never appear. */
 export function projectRecords(trace: AnyTrace, opts: ProjectOptions = {}): string[] {
   const records = recordsOf(trace);
@@ -90,6 +119,8 @@ export function projectRecords(trace: AnyTrace, opts: ProjectOptions = {}): stri
   const stack: { id: number; masked: boolean }[] = [];
   let tracked = 0;
   let natives = 0;
+  let jsis = 0;
+  const isJsi = opts.plan !== undefined ? jsiGlobalMatcher(opts.plan) : (): boolean => false;
   for (const r of records) {
     if (r.k !== "call" || typeof r.fn !== "string") continue;
     const args = r.args ?? [];
@@ -117,6 +148,9 @@ export function projectRecords(trace: AnyTrace, opts: ProjectOptions = {}): stri
     if (tracked > 0 && isNativeFn(r.fn) && natives < cap) {
       natives++;
       out.push(["native", r.fn, ...args.map(plain)].join(" "));
+    } else if (tracked > 0 && !isNativeFn(r.fn) && isJsi(r.fn) && jsis < cap) {
+      jsis++;
+      out.push(["jsi", r.fn, ...args.map(plain)].join(" "));
     }
   }
   return out;
