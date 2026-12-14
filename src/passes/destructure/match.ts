@@ -43,101 +43,14 @@
 // `non-register-target`) and the 3-argument rest form.
 import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
 import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, liveOnEntry, mapStmts, walk } from "../ast.ts";
-import type { Match, PassContext } from "../types.ts";
-
-export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
-
-// ---------------------------------------------------------------------------
-// Shared statement-shape recognisers.
-// ---------------------------------------------------------------------------
-
-function isIdent(e: Expr): e is Extract<Expr, { k: "ident" }> {
-  return e.k === "ident";
-}
-function isUndefLit(e: Expr): boolean {
-  return e.k === "lit" && e.text === "undefined";
-}
-/** `target = value` where `target` is a bare identifier. */
-function asIdentAssign(s: Stmt): { readonly name: string; readonly value: Expr } | null {
-  if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident") return null;
-  return { name: s.expr.target.name, value: s.expr.value };
-}
-/** `ident = undefined` — a reset. */
-function isResetStmt(s: Stmt): boolean {
-  const a = asIdentAssign(s);
-  return a !== null && isUndefLit(a.value);
-}
-/** `ident = otherIdent` — a register copy. */
-function asCopy(s: Stmt): { readonly to: string; readonly from: string } | null {
-  const a = asIdentAssign(s);
-  if (a === null || !isIdent(a.value)) return null;
-  return { to: a.name, from: a.value.name };
-}
-/** `ident = call(...)`, `call.callee` an `ident`. */
-function asCallAssign(s: Stmt): { readonly to: string; readonly callee: string; readonly args: readonly Expr[] } | null {
-  const a = asIdentAssign(s);
-  if (a === null || a.value.k !== "call" || a.value.callee.k !== "ident") return null;
-  return { to: a.name, callee: a.value.callee.name, args: a.value.args };
-}
-/** `ident = tmp[N]` (a destructured tuple-return read). */
-function asTupleRead(s: Stmt, tmp: string, index: 0 | 1): string | null {
-  const a = asIdentAssign(s);
-  if (a === null || a.value.k !== "member" || !a.value.computed || a.value.obj.k !== "ident" || a.value.obj.name !== tmp) return null;
-  if (a.value.prop.k !== "lit" || a.value.prop.text !== String(index)) return null;
-  return a.name;
-}
-/** `if (test) { break label } ` with an empty else and single-statement then. */
-function asTailBreakGuard(s: Stmt, label: string): Expr | null {
-  if (s.k !== "if" || s.else.length !== 0 || s.then.length !== 1) return null;
-  const br = s.then[0]!;
-  if (br.k !== "break" || br.label !== label) return null;
-  return s.test;
-}
+import type { PassContext } from "../types.ts";
+import type { ArrayElement, ArrayPatternSite, DestructureMatch, DestructureSite, ObjectPatternSite, ObjectPropSite, ObjectRestSite, StageCopy } from "./sites.ts";
+import { asCallAssign, asCopy, asIdentAssign, asTailBreakGuard, asTupleRead, cannotThrow, collapseDefault, isDeadFrom, isIdent, isResetStmt, isUndefLit } from "./shapes.ts";
+export type { ArrayPatternSite, DestructureMatch, DestructureSite, ObjectPatternSite, ObjectPropSite, ObjectRestSite, RefuseReason, StageCopy } from "./sites.ts";
 
 // ---------------------------------------------------------------------------
 // A — array pattern.
 // ---------------------------------------------------------------------------
-
-interface ArrayElement {
-  /** Present iff this is a hole (§2.3, BUGS.md 2026-09-02) — an elided
-   *  position (`[a, , c]`'s middle slot): the iterator was still advanced
-   *  (an observable step happened) but nothing was ever bound to it, and
-   *  `target`/`init` are absent. */
-  readonly hole?: true;
-  readonly target?: string; // absent iff `hole`
-  readonly init?: Expr; // §2.2: a per-element default, direct-commit only
-  /** §2.4/§8.1: the trailing `...target` rest element. */
-  readonly rest?: true;
-}
-
-export interface ArrayPatternSite {
-  readonly kind: "array";
-  readonly startIndex: number;
-  /** Index one past the last consumed statement (the close block, if any). */
-  readonly endIndex: number;
-  readonly source: Expr;
-  readonly elements: readonly ArrayElement[];
-  readonly rIter: string;
-  readonly rNextFn: string;
-  /** Sweep 2026-11-29 `:copy` sentinel: undefined-sentinel registers whose
-   *  only write (hermesc's `LoadConstUndefined`, hoisted into the run) the
-   *  rewrite deletes although code outside the run still reads them. The
-   *  writer re-emits `u = undefined` for each, just before the pattern. */
-  readonly restore: readonly string[];
-  /** §8.7: stage registers a header copied into a captured slot (`_e0_0 =
-   *  r7`) and that code after the run still reads. The slot is written
-   *  nowhere else in the function, so the writer re-emits `r7 = _e0_0` just
-   *  after the pattern. Absent when empty. */
-  readonly copies?: readonly StageCopy[];
-  /** §8.3: statements the anchor block ran before `__hbc_iterBegin`
-   *  (unrelated loads, TDZ checks) — peeled out of the label verbatim; the
-   *  writer re-emits them, in order, before the pattern. */
-  readonly lead?: readonly Stmt[];
-  /** §8.11: the run's tries share the close tail after the labelled block
-   *  at this index of the matched list; indices above are into
-   *  `inlineSharedTail(list, shared).list`, which the writer rewrites. */
-  readonly shared?: number;
-}
 
 /** Consumes the shared "iterNext -> value, new-iterator -> done" tail that
  *  both the prologue block and every later element block end with, starting
@@ -636,21 +549,6 @@ function parseCloseBlock(body: readonly Stmt[], label: string, doneFinal: Readon
   return { resolvedPrevTarget };
 }
 
-/** True if `reg` is not read anywhere in `list` from index `fromIdx` onward
- *  before it is next redefined (or is never redefined again at all) — i.e.
- *  the value most recently written to `reg` (just before `fromIdx`) is
- *  provably dead. Same defUse-based reasoning as the §4 precondition 7
- *  state-escapes check below, scoped to one register instead of the whole
- *  state-registers set: the load-bearing distinction (BUGS.md 2026-09-02)
- *  between a hole (§2.3, dead) and a direct-commit element whose own raw
- *  register *is* the real, later-read target (`firstTwo`'s `p`/`q`). */
-function isDeadFrom(list: readonly Stmt[], fromIdx: number, reg: string): boolean {
-  // #37732: only an unconditional redefinition kills (`liveOnEntry`); the
-  // first def in pre-order may sit in an `if` arm (a throwing path's scratch
-  // reuse) while the normal path still reads the element's register.
-  return !liveOnEntry(list.slice(fromIdx)).has(reg);
-}
-
 /** Resolves the *previous* iteration's staged raw value (`prevStage`, from
  *  block `k`) now that we know whether the *current* position's own block —
  *  or, once the element scan is over, the close block — committed it via a
@@ -672,7 +570,6 @@ function isDeadFrom(list: readonly Stmt[], fromIdx: number, reg: string): boolea
 export function isCopyStmt(s: Stmt | undefined, to: string, from: string): boolean {
   return s !== undefined && s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident" && s.expr.target.name === to && s.expr.value.k === "ident" && s.expr.value.name === from;
 }
-export interface StageCopy { readonly reg: string; readonly from: string }
 function headStage(stages: StageCopy[], prevStage: string, el: ArrayElement): ArrayElement {
   if (el.hole !== true && el.target !== undefined && el.target !== prevStage) stages.push({ reg: prevStage, from: el.target });
   return el;
@@ -1778,24 +1675,6 @@ function runWriteEscapes(run: readonly Stmt[], afterLive: ReadonlySet<string>, e
 // O — object pattern.
 // ---------------------------------------------------------------------------
 
-export interface ObjectPropSite {
-  readonly key: string;
-  readonly target: string;
-  readonly init?: Expr;
-}
-export interface ObjectRestSite {
-  readonly excludedKeys: readonly string[];
-  readonly target: string;
-}
-export interface ObjectPatternSite {
-  readonly kind: "object";
-  readonly startIndex: number;
-  readonly endIndex: number;
-  readonly source: Expr;
-  readonly props: readonly ObjectPropSite[];
-  readonly rest: ObjectRestSite | null;
-}
-
 /** `rT = rSrc.key` — a plain (unconditional) property read. */
 function asPlainRead(s: Stmt, rSrc: string): { readonly target: string; readonly key: string } | null {
   const a = asIdentAssign(s);
@@ -1811,33 +1690,6 @@ function propKeyOf(text: string): string {
     /* fall through */
   }
   return text;
-}
-
-/** §8.10 (destr2-1213): a default lowered WITHOUT an abrupt-close try
- *  (every v84-v96 default; HBC 98+ wrap the ones that may throw) must not
- *  throw, or the recovered pattern would close the iterator where the
- *  bytecode does not. Conservative: a literal, `undefined`, `this`, or a
- *  read of a decompiler register (`rN`/`aN`, hoisted, never in TDZ). Calls,
- *  property gets, `new`, operators and every other identifier refuse. */
-function cannotThrow(e: Expr): boolean {
-  if (e.k === "lit" || e.k === "this") return true;
-  if (e.k !== "ident" || e.global === true) return false;
-  return e.name === "undefined" || /^[ra]\d+$/.test(e.name);
-}
-
-/** Collapses the default body (between the guard and the tail `break`) into
- *  one `Expr` — the same shape `default-params`' `collapseToInit` accepts:
- *  a run of plain `expr` statements folded into a leading `seq`, the last
- *  one assigning the guarded register. */
-function collapseDefault(stmts: readonly Stmt[], rT: string): Expr | null {
-  if (stmts.length === 0) return null;
-  const last = stmts[stmts.length - 1]!;
-  const a = asIdentAssign(last);
-  if (a === null || a.name !== rT) return null;
-  const lead = stmts.slice(0, -1);
-  if (!lead.every((s) => s.k === "expr")) return null;
-  if (lead.length === 0) return a.value;
-  return { k: "seq", exprs: [...lead.map((s) => (s as Extract<Stmt, { k: "expr" }>).expr), a.value] };
 }
 
 /** Tries to parse one labeled block as a run of leading plain reads off
@@ -1986,9 +1838,6 @@ function matchObject(list: readonly Stmt[], startIndex: number, fnBody: readonly
 // ---------------------------------------------------------------------------
 // Driver entry point.
 // ---------------------------------------------------------------------------
-
-export type DestructureSite = ArrayPatternSite | ObjectPatternSite;
-export type DestructureMatch = Match<readonly Stmt[], DestructureSite>;
 
 /** Idempotence (PL-08): a `destructure` output statement contains none of
  *  the raw idiom's anchors, so re-scanning it never matches again. */
