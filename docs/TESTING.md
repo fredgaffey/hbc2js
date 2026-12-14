@@ -486,6 +486,19 @@ child-process spawns), not by assertions. What is shared or overlapped:
   (`os.tmpdir()` on Linux). Invalidation is automatic on any `src/` edit.
 - **Decompile/split cache** (`tests/support/decompiled.ts`): pre-existing; same
   invalidation scheme, `hbc2js-test-decompile-cache-v1`.
+  Single-flight since 2026-12-14: the first process to miss a key holds
+  `<key>.lock` (its pid) and the others wait for its entry; a dead holder's
+  lock is broken. `cachedDecompile` drops a plain `moduleName` from the key
+  (it only names the module in the header comment) and substitutes it back,
+  so the default-options construct-corpus decompile is computed once per run
+  and shared by emit T1, pipeline strictEnv, if-chain, template-literal and
+  the `tools/passes-metrics.mjs` "after" halves (`useSharedDecompile`). The
+  whole-bundle rn-template decompiles in babel-async, async/yield-recovery,
+  env-slot-order, trace-stmt-scan and dep-site-comments go through it too.
+  Not cached on purpose: timing tests (pipeline-speed, and render-module-batch,
+  whose bound is relative to its own split time),
+  tests asserting side effects of the decompile itself (scoped-check), and
+  tool wrappers that read their own bytes (`measureApp`, `measure*Bundle`).
 - **hermes-dec oracle diff** (`tests/gate/oracle/disasm/hermes-dec.test.ts`):
   438 subtests run with `concurrency: 8` over an async oracle spawn
   (`runOracleAsync`); each uses its own output file.
