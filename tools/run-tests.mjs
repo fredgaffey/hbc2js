@@ -13,12 +13,19 @@
 // (`run-tests: REAL FAILURES …` + `report: <json>`) is the authoritative summary.
 // Env: HBC2JS_RERUN=off (no rerun), HBC2JS_RERUN_MAX (5), HBC2JS_RERUN_WALL_MS (20 min),
 // HBC2JS_STATE_DIR, HBC2JS_RUN_TESTS_FILES (comma/newline list replacing the gate globs).
+// Admission (§3.6.4, L4, tools/test/admit.mjs): before the gate stage and before the rerun phase,
+// wait while the machine is overloaded (busy cores / swap rate / memory pressure; loadavg only
+// logged), at most HBC2JS_ADMIT_MAX_WAIT (15 min), then start with reduced --test-concurrency.
+// HBC2JS_ADMIT=off (default under CI) disables; HBC2JS_SLOTS_FILE (default ~/hbc2js/wt/slots.json)
+// is read when fresh; <state>/admission/<pid>.json is published while running.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { cpus, homedir, loadavg } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism, cpus, homedir, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { runGuarded } from "./test/run-guarded.mjs";
 import { defaultStateDir, pruneByAge } from "./test/state-dir.mjs";
+import { admit, admitConfig, describe, makeReader, pruneStaleAdmissions, readSlots, writeAdmissionState } from "./test/admit.mjs";
+import { between, probe } from "./test/mem.mjs";
 import { classify, exactTitlePattern, parseJsonl, loadEvidence, planRerun, readVerdict, rerunPassed, slotsBusyCores, verdictProblem } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
@@ -85,6 +92,38 @@ function sampleLoad(at) {
   return { at, loadavg: loadavg(), busyCores };
 }
 const loadSamples = [sampleLoad("start")];
+// Admission (L4). Readings come from probes (os.cpus ticks + mem.mjs), a fresh slots.json, or
+// HBC2JS_ADMIT_FAKE (test hook: a JSON reading).
+const probe0 = probe();
+const slotsPath = slotsFile;
+const slots0 = readSlots(slotsPath);
+const admitCfg = admitConfig({ env: process.env, cores: cpus().length, slots: slots0?.fresh ? slots0.data : null });
+const readLoad = makeReader({ first: probe0, slotsPath, fake: process.env.HBC2JS_ADMIT_FAKE ? JSON.parse(process.env.HBC2JS_ADMIT_FAKE) : null,
+  sampleMs: Number(process.env.HBC2JS_ADMIT_SAMPLE_MS || 3000) });
+const admission = { config: admitCfg, gate: null, rerun: null };
+const admissionDir = join(stateDir, "admission");
+let admState = null;
+function publishState(state, r) {
+  if (admState?.state !== state) admState = { state, since: new Date().toISOString() };
+  if (!admState.pruned) { pruneStaleAdmissions(admissionDir); admState.pruned = true; }
+  const file = writeAdmissionState(admissionDir, { state, since: admState.since, busyCores: r.busyCores, swapPagesS: r.swapPagesS,
+    load5: r.load5 ?? loadavg()[1], "ŝ": r.slowdown ?? null, worktree: process.cwd() });
+  if (!admState.hooked) { process.on("exit", () => rmSync(file, { force: true })); admState.hooked = true; }
+}
+const sampleOf = (at, r) => ({ at, loadavg: loadavg(), busyCores: r?.busyCores ?? null, swapPagesS: r?.swapPagesS ?? null, pressure: r?.pressure ?? null,
+  availMB: r?.availMB ?? null, swapUsedMB: r?.swapUsedMB ?? null, windowMs: r?.windowMs ?? null, ...(r?.slots ? { slots: r.slots } : {}) });
+async function admitStage(mode, L) {
+  const rec = await admit({ mode, cfg: admitCfg, read: readLoad, L, onState: publishState });
+  if (rec.decision === "off") {
+    if (/unsupported platform/.test(rec.why)) console.log(`admission: off (${rec.why})`);
+    return rec;
+  }
+  loadSamples.push(sampleOf(`${mode}-admission`, rec.reading));
+  const why = rec.reasons.length ? ` (${rec.reasons.join("+")})` : "";
+  const workers = rec.Lprime != null ? `, workers ${L} → ${rec.Lprime}, heavy ${rec.Hprime}` : "";
+  console.log(`admission: ${rec.decision}${why}${mode === "rerun" ? " [rerun]" : ""}, waited ${rec.waitedS} s, ${describe(rec.reading, admitCfg)}${workers}`);
+  return rec;
+}
 const stages = [];
 const groups = []; // all failures, each {stage, …classify() group, attempts}
 const rerunMode = process.env.HBC2JS_RERUN === "off" ? "off" : "on";
@@ -98,7 +137,14 @@ for (const [cmd, a, env, stage] of plan) {
   const dir = join(runDir, stage);
   mkdirSync(dir, { recursive: true });
   const isNodeTest = cmd === process.execPath;
-  const fullArgs = isNodeTest ? [...a.slice(0, NODE_FLAGS.length), ...reporters(join(dir, "outcomes.jsonl")), ...a.slice(NODE_FLAGS.length)] : a;
+  let pre = [];
+  if (stage === "gate") {
+    const given = a.find((x) => x.startsWith("--test-concurrency="));
+    const L = given ? Number(given.split("=")[1]) : Math.max(1, availableParallelism() - 1);
+    admission.gate = await admitStage("gate", L);
+    if (admission.gate.Lprime != null && !given) pre = [`--test-concurrency=${admission.gate.Lprime}`];
+  }
+  const fullArgs = isNodeTest ? [...a.slice(0, NODE_FLAGS.length), ...pre, ...reporters(join(dir, "outcomes.jsonl")), ...a.slice(NODE_FLAGS.length)] : a;
   const stageEnv = { ...env, HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "0" };
   const st = Date.now();
   const samples = [sampleLoad("stage-start")];
@@ -106,7 +152,7 @@ for (const [cmd, a, env, stage] of plan) {
   const r = await run(cmd, fullArgs, stageEnv, stage);
   clearInterval(sampler);
   samples.push(sampleLoad("stage-end"));
-  stages.push({ stage, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st, load: loadEvidence(samples, cores), loadSamples: samples });
+  stages.push({ stage, args: fullArgs, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st, load: loadEvidence(samples, cores), loadSamples: samples });
   const v = isNodeTest ? readOutcomes(dir) : null;
   const found = v ? classify(v.outcomes, readTimeouts(dir)) : [];
   for (const g of found) groups.push({ stage, env, ...g, attempts: [{ durationMs: g.durationMs, leaves: g.leaves }] });
@@ -130,6 +176,7 @@ if (overloaded) console.log(`run-tests: machine overloaded: ${groups.filter((g) 
 const ran = [];
 if (toRerun.length > 0) {
   loadSamples.push(sampleLoad("rerun"));
+  admission.rerun = await admitStage("rerun", 1);
   console.log(`\nrun-tests: rerunning ${toRerun.length} timeout-only failure(s) serially (HBC2JS_RERUN=off disables)`);
   const deadline = Date.now() + rerunWallMs;
   const byFile = new Map();
@@ -171,6 +218,9 @@ const real = groups.filter((g) => !g.loadFlaky);
 const flaky = groups.filter((g) => g.loadFlaky);
 const exitStatus = real.length === 0 ? 0 : (stages.find((s) => s.status !== 0)?.status || 1);
 loadSamples.push(sampleLoad("end"));
+// End sample: busy cores / swap rate averaged over the whole run.
+loadSamples.push(sampleOf("end-average", between(probe0, probe())));
+const admissionWaitedS = (admission.gate?.waitedS ?? 0) + (admission.rerun?.waitedS ?? 0);
 const rel = (f) => (f ? relative(process.cwd(), resolve(f)) : "(stage)");
 const secs = (ms) => (ms == null ? "?" : (ms / 1000).toFixed(1));
 const reportDir = join(stateDir, "gate-reports");
@@ -178,16 +228,16 @@ mkdirSync(reportDir, { recursive: true });
 const reportPath = join(reportDir, `${sha.slice(0, 12)}-${stamp}-${process.pid}.json`);
 const report = {
   version: 1, sha, runId, runDir, argv: args, startedAt: new Date(t0).toISOString(), wallMs: Date.now() - t0, exitStatus,
-  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: 0, admissionWaitedS: 0 },
+  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: 0, admissionWaitedS },
   overloaded, rerun: { mode: rerunMode, max: rerunMax, wallMs: rerunWallMs, ran },
   stages,
   failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, unexplained, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible,
     verdict: loadFlaky ? "load-flaky" : unexplained ? "rerun-passed-unexplained" : "real",
     rerunRatio: g.attempts?.[1]?.durationMs && g.attempts[0]?.durationMs ? +(g.attempts[1].durationMs / g.attempts[0].durationMs).toFixed(3) : null })),
-  cores, slotsFile, load: loadSamples, slowdown: null, pools: null, admission: null, // L2 / L3 / L4
+  cores, slotsFile, load: loadSamples, slowdown: null, pools: null, admission, // L2 / L3
 };
 writeFileSync(reportPath, JSON.stringify(report, null, 1));
-console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load 0 · admission waited 0 s`);
+console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load 0 · admission waited ${admissionWaitedS} s`);
 for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; slowdown n/a)`);
 const why = (g) => (g.unexplained ? `; rerun passed, no load evidence: ${g.loadEvidence.signal} ${g.loadEvidence.peak ?? "n/a"} <= ${g.loadEvidence.cores} cores` : "");
 for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}${why(g)})`);
