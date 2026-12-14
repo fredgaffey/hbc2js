@@ -8,8 +8,6 @@ import type { Registry } from "./actions.ts";
 import { chordStepKeys, type CreateKeymapOptions } from "./keymap.ts";
 
 export const PRESET_NAMES = ["default", "vim", "ghidra"] as const;
-export type PresetName = (typeof PRESET_NAMES)[number];
-
 /** The `ui/keymap.json` shape: which preset, plus chord -> action id
  *  overrides (`null` unbinds a preset chord). */
 export interface KeymapConfig {

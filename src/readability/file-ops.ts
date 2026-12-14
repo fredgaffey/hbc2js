@@ -18,7 +18,7 @@
 //      project's `equiv --hbc` oracle, verdict PASS. DIVERGENT and
 //      INCONCLUSIVE both reject; INCONCLUSIVE is never PASS.
 import type { DatabaseSync } from "node:sqlite";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { hbcVsJsUnderHermes } from "../harness/hbc-equiv.ts";
@@ -442,11 +442,4 @@ export function planFileOp(req: FileOpRequest, opts: FileOpOptions): PlannedFile
     attempt: { op: req.op, accepted: true, proof, detail: oracleResult.why, txId: tx.id, priorTreeHash },
     commit: { tx, priorContents: [...priorContents], removes, next: [...proposal.next] },
   };
-}
-
-/** Copies a tree (used by callers that want a pristine baseline to compare a
- *  revert against). */
-export function copyTree(from: string, to: string): void {
-  mkdirSync(to, { recursive: true });
-  cpSync(from, to, { recursive: true });
 }

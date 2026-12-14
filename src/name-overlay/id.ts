@@ -109,11 +109,6 @@ export function nativeMethodKey(classDescriptor: string, name: string, proto: st
   return nativeKey("method", `${classDescriptor}->${name}${proto}`);
 }
 
-/** `native:str:<dexStringIndex>`. */
-export function nativeStringKey(index: number): string {
-  return nativeKey("str", String(index));
-}
-
 /** `native:res:<pkg>/<type>/<name>`. */
 export function nativeResourceKey(pkg: string, type: string, name: string): string {
   return nativeKey("res", `${pkg}/${type}/${name}`);
@@ -124,9 +119,4 @@ export function nativeResourceKey(pkg: string, type: string, name: string): stri
  *  unguessed identity — never a fabricated name). */
 export function nativeModuleKey(jsNameOrClassDescriptor: string): string {
   return nativeKey("module", jsNameOrClassDescriptor);
-}
-
-/** True for any key in the native namespace (the project store's guard). */
-export function isNativeKey(key: string): boolean {
-  return key.startsWith("native:");
 }
