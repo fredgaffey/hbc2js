@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- `hbc2js privacy-report <app.apk|bundle> [--json] [--out f] [--all] [--no-deps]`:
+  a one-command privacy/tracking check without a decompile (network endpoints by
+  host with function, module and owning npm package; SDKs with evidence; device
+  identifier APIs and identifier-near-endpoint flows; manifest permissions; the
+  `decompile --fn N` commands that settle intent). Spec 37.
+- `find-string` resolves object/array literal buffers: a string used only in a
+  literal shows `literal-in=N` (JSON `bufferFns`), the function that builds it.
 - CLI: `hbc2js help <command>` prints the same text as `<command> --help`.
   `export` without `--instrument=modules` prints a one-line hint that the tree
   is not boot-provable as written. `setup-vm` for v98/v99 installs hermesc only
