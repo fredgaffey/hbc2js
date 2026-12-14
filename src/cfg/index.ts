@@ -126,17 +126,20 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
   const diagnostics: Diagnostic[] = [];
 
   const decodeCache = new Map<number, DecodedFunction>();
+  let scope: ReadonlySet<number> | undefined;
   const decoded = (i: number): DecodedFunction => {
     const hit = decodeCache.get(i);
     if (hit !== undefined) return hit;
     const fn = decodeFunction(mod, i);
-    decodeCache.set(i, fn);
+    // Scoped analysis: a function outside the family (a whole-bundle census
+    // such as babel-async's registration scan reading it) is decoded on
+    // demand and not kept, so memory tracks the family, not the bundle.
+    if (scope === undefined || scope.has(i)) decodeCache.set(i, fn);
     return fn;
   };
 
   const indices: number[] = [];
   let kinds: readonly FunctionKindInfo[];
-  let scope: ReadonlySet<number> | undefined;
   let envOutside: ReadonlyMap<number, readonly EnvCreateSite[]> | undefined;
   const scopeTo = opts.scopeTo;
   if (scopeTo !== undefined && Number.isInteger(scopeTo) && scopeTo >= 0 && scopeTo < mod.functions.length && scopeTo !== mod.header.globalCodeIndex) {
