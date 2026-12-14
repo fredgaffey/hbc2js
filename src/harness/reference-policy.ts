@@ -162,6 +162,14 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // tests/gate/decompile/huntr-1214-helper-vm-semantics.test.ts runs it on the
   // Hermes VM. v84 has no VM and is left unmeasured.
   "1293-array-destructure-fast-path": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
+  // arrows-1214 (design arrows-as-arrows): the v84 VM gives every arrow an own
+  // `prototype` although `new` throws (`"prototype" in f` is true, own names
+  // `length,name,prototype`); v94+ VMs and the language give none. The
+  // decompile prints the arrow as an arrow, which recompiled by hermesc v84
+  // and run on tools/hermesc/v84/hermes reproduces the original trace
+  // byte-for-byte; under Node it follows the language. `function` would be
+  // wrong on both (constructible). Same class as 1130: a VM quirk.
+  "1870-arrow-not-constructible": { 84: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {

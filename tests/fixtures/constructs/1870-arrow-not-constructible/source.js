@@ -39,3 +39,9 @@ probe("plain", plain);
 
 var list = [1, 2, 3].map((x) => x + 1);
 print("map", list.join(","));
+
+// Own-property probe (arrows-as-arrows open item 1): an arrow has no own
+// `prototype`; a printed `function` would.
+print("own", "prototype" in f, Object.getOwnPropertyNames(f).join());
+print("own2", "prototype" in g, Object.getOwnPropertyNames(g).join());
+print("ownm", "prototype" in obj.m, Object.getOwnPropertyNames(obj.m).join());

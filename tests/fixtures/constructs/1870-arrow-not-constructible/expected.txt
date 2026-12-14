@@ -7,3 +7,6 @@ method2 TypeError false 1
 method call 1 8
 plain constructed true 1
 map 2,3,4
+own false length,name
+own2 false length,name
+ownm false length,name

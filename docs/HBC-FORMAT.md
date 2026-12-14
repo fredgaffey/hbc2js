@@ -364,8 +364,15 @@ methods differ: `{ m() {} }` is `prohibitInvoke = 2` (none) at v84, v94 and
 v96 -- `new obj.m()` really succeeds on those VMs -- and `1` only from v98
 on. So the same source prints as `function` at v84-v96 and as an arrow at
 v98/v99, and both are faithful. Also observed: at v84 an arrow still has an
-own `prototype` property (`"prototype" in f` is `true`) although `new`
-throws; v94+ arrows have none.
+own `prototype` property (`"prototype" in f` is `true`, own names
+`length,name,prototype`) although `new` throws; v94+ arrows have none
+(fixture 1870's `own` probe). This is a v84 VM property, not a bytecode
+one, so the arrow form stays at v84 too: the printed arrow, recompiled by
+hermesc v84 and run on the v84 `hermes`, reproduces the original trace
+byte-for-byte, while `function` would be constructible on every engine.
+Under Node the arrow follows the language, so 1870 is registered
+`{ 84: "diverges" }` in `KNOWN_DIVERGENT_FIXTURES`
+(src/harness/reference-policy.ts).
 
 ### 3.4 Verified: v94 function table
 
