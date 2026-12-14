@@ -373,17 +373,23 @@ implementer must not touch that file.
 
 ## 2. Pass placement
 
-```
-yield-recovery: { stage: "B", catalogue: [17],
-                  after:  ["expr-rebuild", "global-access", "call-shape"],
-                  before: ["fn-naming", "reg-split", "var-naming"],
-                  versions: (v) => v <= 96 }
+Placement lives in `src/passes/ladder.ts` (each pass object carries only
+`stage: "B"`, its `catalogue` row and its matcher; ordering and gating are the
+ladder entries'):
 
-async-recovery: { stage: "B", catalogue: [19],
-                  after:  ["expr-rebuild", "global-access", "call-shape", "yield-recovery"],
-                  before: ["fn-naming", "reg-split", "var-naming"],
-                  versions: => true }
 ```
+{ pass: yieldRecovery, spec: "passes/25 §1.7",
+  after:  ["expr-rebuild", "global-access", "call-shape"],
+  before: NAMING }                      // ["fn-naming", "reg-split", "var-naming"]
+
+{ pass: asyncRecovery, spec: "passes/25",
+  after:  ["expr-rebuild", "global-access", "call-shape", "yield-recovery"],
+  before: NAMING }
+```
+
+Neither entry has a `gate`: both run at every version. `yield-recovery`'s
+v<=96 state machine has no counterpart at v>=97, where the rung only marks the
+lowered `function*` stub (see the pass's own header comment).
 
 * **`after: ["yield-recovery"]`** is the ladder row's own dependency
   (`after: [yield-recovery, gen-lowered]`), minus `gen-lowered`, which cannot

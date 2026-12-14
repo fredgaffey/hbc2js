@@ -387,9 +387,13 @@ clause of D11, and it should be recorded as such in the catalogue.
 4. **Write `rewrite.ts`.** Emits only the captured shape.
 5. **Write `check.ts`.** Beyond the stage default, assert whatever the rewrite
    assumed (e.g. `while-cond` asserts the header block had no side effects).
-6. **Register it** in `registry.ts` with `after`/`before` constraints. For a
-   stage-B pass, `after: ["expr-rebuild"]` is auto-injected (§5 constraint 5) —
-   declare it anyway, so the dependency is visible in the pass's own source.
+6. **Place it** in `src/passes/ladder.ts`, the one file that says where a
+   rung runs: a `{ pass, why, spec, after, before, gate?, optIn? }` entry in its
+   stage block (`gate` is data, `{ minHbc?, maxHbc?, layouts? }`; the pass
+   object itself carries no ordering fields). `registry.ts` derives `REGISTRY`
+   from it. For a stage-B rung, `after: ["expr-rebuild"]` is auto-injected (§5
+   constraint 5) — declare it anyway, so the dependency is visible in the
+   entry. Regenerate `tests/gate/passes/pass-order.expected` (`ladder 1`).
 7. **Red→green on the fixture**, then **the full gate corpus must stay green** —
    including the `.min` control and, nightly, the `.obf` variants.
 8. **Update the project status's `N/53 recovered` counter.**
