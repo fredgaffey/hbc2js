@@ -24,6 +24,7 @@ import { availableParallelism, cpus, homedir, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runGuarded } from "./test/run-guarded.mjs";
+import { GATE_GLOBS } from "./test/gate-globs.mjs";
 import { defaultStateDir, pruneByAge } from "./test/state-dir.mjs";
 import { admit, admitConfig, describe, makeReader, pruneStaleAdmissions, readSlots, writeAdmissionState } from "./test/admit.mjs";
 import { between, probe } from "./test/mem.mjs";
@@ -37,13 +38,6 @@ import { classify, exactTitlePattern, parseJsonl, loadEvidence, planRerun, readV
 // the fixed 600 s); the preload gives every sync child_process call a default timeout.
 const NODE_FLAGS = ["--import", "./tools/test/preload.mjs", `--test-timeout=${budgetsOn() ? ceilMsFromEnv() : 600000}`];
 
-const GATE_GLOBS = [
-  "tests/gate/**/*.test.ts", "tests/artifact/**/*.test.ts", "tests/project/**/*.test.ts",
-  "tests/projdb/**/*.test.ts", "tests/secrets/**/*.test.ts", "tests/security/**/*.test.ts",
-  "tests/appgen/**/*.test.ts", "tests/mcp/**/*.test.ts", "tests/readability/**/*.test.ts",
-  "tests/workers/**/*.test.ts", "tests/ui-core/**/*.test.ts", "tests/ui-server/**/*.test.ts",
-  "tests/fuzz/spec-consistency.test.ts", "tests/cli/**/*.test.ts", "tests/agent/**/*.test.ts",
-];
 
 // Whole-stage watchdog: each stage runs in its own process group and the group is SIGKILLed
 // (failing the run loudly) after this long. HBC2JS_GATE_STAGE_TIMEOUT_MS overrides all (0 disables).
