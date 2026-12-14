@@ -19,6 +19,7 @@ import { requireOracles } from "../../support/tiers.ts";
 import { decompile } from "../../../src/decompile.ts";
 import { parseHbc } from "../../../src/parse/module.ts";
 import { decodeFunction } from "../../../src/disasm/decode.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 const VERSIONS = [84, 94, 96, 98, 99] as const;
 type Version = (typeof VERSIONS)[number];
@@ -209,7 +210,7 @@ test("rn-template-0.72 v94 fn#224: the captured array (slot 0) is read before th
     t.skip("rn-template-0.72/index.android.hbc not present");
     return;
   }
-  const code = decompile(new Uint8Array(readFileSync(bundle)), { moduleName: "x", functionIndex: 224 }).code;
+  const code = cachedDecompile(new Uint8Array(readFileSync(bundle)), { moduleName: "x", functionIndex: 224 }).code;
   const reads = [...code.matchAll(/=\s*_e46_(\d+)\b/g)].map((m) => Number(m[1]));
   assert.ok(reads.length >= 2, `fn#224 no longer reads two environment-46 slots (bundle or function numbering changed): ${reads.join(",")}`);
   assert.equal(reads[0], 0, `fn#224 reads _e46_${reads[1]} before _e46_0 - the base's load was folded past the index's store-back again`);

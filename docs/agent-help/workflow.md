@@ -1,5 +1,10 @@
 # Workflow: read before write
 
+> This page is the MCP readability-agent loop (naming and rewriting inside a
+> project). For task workflows from a bundle (privacy/network audit, find a
+> feature, modify + rebuild + boot-check, report a bug) use `docs/RECIPES.md`;
+> `hbc2js <command> --help` lists each command's options and verbs.
+
 The loop every hbc2js agent session runs, in order:
 
 1. **Orient.** `get_context(fn)` for the function (or `get_module(module)`

@@ -35,7 +35,10 @@
 // floor below is a regression guard on what this rung actually achieves.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { measureVarNaming } from "../../../tools/passes-metrics.mjs";
+import { measureVarNaming, useSharedDecompile } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
+
+useSharedDecompile(cachedDecompile);
 
 const NAMED_PCT_FLOOR = 10;
 

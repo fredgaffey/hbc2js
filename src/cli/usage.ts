@@ -4,9 +4,26 @@ import { VERSION } from "../version.ts";
 
 export const USAGE = `hbc2js ${VERSION} — Hermes bytecode (HBC) -> JavaScript decompiler
 
+Start here: don't begin with a whole-bundle decompile (10+ min, 8+ GB on a real app). Fast path, seconds each:
+  unzip -o app.apk assets/index.android.bundle -d app && B=app/assets/index.android.bundle
+  hbc2js info $B                                 version, function/string counts
+  hbc2js find-string $B 'https?://|api[.]'       matching strings -> function ids + Metro module ids
+  hbc2js decompile $B --fn N                     read just that function (or --module M --json)
+Common workflows (task recipes: docs/RECIPES.md; per-command help: hbc2js <command> --help):
+  Audit:      find-string as above; hbc2js deps $B (npm packages, by bytecode signature)
+              hbc2js init $B --out proj --progress          (whole-bundle decompile + project db; minutes on a real app)
+              hbc2js secrets scan --artifact proj; hbc2js secrets hosts --artifact proj
+              hbc2js query string-grep "https://" --artifact proj; hbc2js query who-calls N --artifact proj
+              (--artifact is init's --out directory)
+  Read code:  hbc2js decompile $B --fn N                    (one function, seconds on any bundle)
+              hbc2js decompile $B out.js --progress [--lenient-env]   (whole bundle)
+  Modify:     hbc2js export $B --out exp --progress; edit + rebuild; hbc2js equiv --boot $B exp
+  Whole-bundle runs size their own heap and queue on one machine-wide slot (--no-lock skips it).
+
 Usage:
   hbc2js <input.hbc> [out.js]      decompile to JavaScript (specs 03-05)
-  hbc2js decompile <input.hbc> [--fn N]   decompile (whole bundle, or scoped to fn N)
+  hbc2js decompile <input.hbc> [out.js|--out <file>] [--fn N] [--lenient-env] [--progress]
+                                   decompile (whole bundle, or scoped to fn N); see hbc2js decompile --help
   hbc2js --info <input.hbc>        print header/layout/section info and exit
   hbc2js disasm <input.hbc> [options]   disassemble to text (spec 02)
   hbc2js equiv <a.js> <b.js>       execution-trace equivalence (spec 06)
@@ -114,11 +131,11 @@ Options (decompile):
   -o <file>                 write to a file instead of stdout
 
 Memory: decompiling needs roughly 300x the input size in heap (a 10 MB bundle
-  ~3 GB, a 50 MB bundle ~15 GB). Node's default old-space is well under that for
-  anything past ~15 MB, so large bundles need
-    node --max-old-space-size=<MB> $(command -v hbc2js) <in.hbc>
-  hbc2js prints the exact figure before it starts rather than dying in the
-  collector with no explanation.
+  ~3 GB, a 50 MB bundle ~15 GB). When that is more than Node's default, hbc2js
+  re-runs itself with --max-old-space-size sized from the bundle (capped at 75%
+  of RAM) and prints one line with the equivalent command; HBC2JS_HEAP_REEXEC=0
+  turns that off. Whole-bundle runs (decompile, init, export, equiv --boot) queue
+  on ~/.cache/hbc2js/heavy-<n>.lock (HBC2JS_HEAVY_SLOTS, default 1; --no-lock).
 
 Options (--info):
   --layout=<A|B|C|D|E>             force a layout class instead of probing
@@ -187,3 +204,78 @@ hbc2js segregate <split-dir> [outDir]   (docs/specs/08-segregation.md, milestone
                             still land in _unclassified/)
   --json                    machine-readable summary on stdout
 `;
+
+/** Per-command `--help` text (haiku-exp round 1, F7): one table, read by the
+ *  dispatcher in main() for `hbc2js <cmd> --help` and by `hbc2js help <cmd>`.
+ *  Commands not listed here print their own parser's help. */
+export const COMMAND_HELP: Readonly<Record<string, string>> = {
+  decompile: `Usage: hbc2js decompile <in.hbc> [out.js] [options]     (also: hbc2js <in.hbc> [out.js])
+Decompile a whole bundle (or one function) to runnable JavaScript (specs 03-05).
+
+  [out.js] | --out <file> | -o <file>   write here instead of stdout
+  --fn N                    scoped decompile of ONE function (and its nested closures); fast on any bundle
+  --json (--fn N | --module M)   one function/module as a hbc2js-machine/1 reply
+  --lenient-env             don't refuse (E_ENV_UNRESOLVED) when an environment access can't be resolved
+                            statically; emit a loud __hbc_unresolved_env(...) marker per site instead.
+                            Real app bundles usually need this for a whole-bundle decompile.
+  --split <outdir>          per-module project tree + artifact (manifest.json, index/*) instead of one file;
+                            this is what query/secrets --artifact read
+  --progress                progress lines on stderr every ~10 s (default only when stderr is a TTY)
+  --no-lock                 don't queue on the heavy-run slot (~/.cache/hbc2js/heavy-<n>.lock)
+  --jsx | --passes=none | --no-pass <name> | --no-verify | --no-node-check | --stats   (see hbc2js --help)
+
+Large bundles: hbc2js sizes its own heap (re-runs itself with --max-old-space-size, capped at 75% of RAM)
+and whole-bundle runs take one machine-wide slot (HBC2JS_HEAVY_SLOTS, default 1) so parallel runs queue.`,
+  init: `Usage: hbc2js init <bundle.hbc> [--out <dir>] [--progress] [--no-lock] [--lenient-env]
+Decompile the whole bundle into <dir>/src (default <bundle>-project) and create <dir>/project.hbcproj,
+the queryable project database (docs/specs/16-project-db.md). Then:
+  hbc2js query <verb> --artifact <dir> ...      hbc2js secrets <verb> --artifact <dir> ...
+init always renders leniently (unresolved environment accesses become __hbc_unresolved_env markers);
+--lenient-env is accepted for symmetry with decompile. Heap and heavy-slot handling as for decompile.
+Refuses to overwrite an existing project.hbcproj.`,
+  "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]
+String-table entries matching <regex>, each with the function ids whose bytecode loads it and their
+Metro module ids. Decode-only, no decompile: seconds on a real app. Then read a function with
+  hbc2js decompile <in.hbc> --fn N        (or --module M --json for a whole module)
+Example: hbc2js find-string app.hbc 'https?://' ; hbc2js find-string app.hbc 'advertising|deviceid' -i
+Not seen: strings used only inside object/array literal buffers or string switch tables.`,
+  info: `Usage: hbc2js --info <in.hbc> [--json] [--verify] [--layout=<A..E>] [--opcode-table=<id>]
+       hbc2js info <in.hbc> [--json] ...
+Header/layout/section info (version, function and string counts); no decompile, instant on any bundle.`,
+  equiv: `Usage:
+  hbc2js equiv <a.js> <b.js> [--json]                 execution-trace equivalence of two JS files (spec 06)
+  hbc2js equiv --hbc <a.hbc> <b.js> [--json]          Hermes VM (bytecode) vs decompiled JS
+  hbc2js equiv normalise <a.hbc> <b.hbc> [--json]     normalised-disassembly diff (D3)
+  hbc2js equiv --boot <original> <export-dir|b> [--phase register|run] [--horizon-ms N]
+               [--export-exec source|bytecode] [--first-native N] [--seed N] [--vm <path>] [--json] [--progress]
+                                                      whole-bundle boot-trace oracle (spec 31); needs hbc2js setup-vm`,
+  hbcproj: "Usage: hbc2js hbcproj <export|rebuild|verify|status|diff|adopt|restore|install-hooks> [flags]\n(docs/specs/18-project-storage-integrity.md)",
+  name: "Usage: hbc2js name <set|get|revert|search|list|context|llm-fill> (--store <path> | --hbc <input.hbc>) [flags]\nDesign-D naming overlay (docs/RENAME.md)",
+  query: `Usage: hbc2js query <verb> --artifact <dir> [--hbc <input.hbc>] [--json] [--all]
+<dir> is the directory \`hbc2js init <bundle> --out <dir>\` wrote (or a decompile --split / export output). Verbs:
+  fn <N>                          summary of function N (module, name, size, calls)
+  who-calls <N> | calls-from <N>  call graph edges
+  who-calls-by-name --name <s> | <N>
+  string <sid>                    one string-table entry
+  string-uses <sid> [--fn N]      functions that use string <sid>
+  string-grep <text>              strings containing <text>, with the functions that use them
+  global-uses <name>              uses of a global (e.g. fetch, XMLHttpRequest)
+  object-tables [--key k] [--value v]   template-injections
+  native [--fn N] | native modules|module <x>|seams|manifest|resources
+  module <M>                      one Metro module
+  source <N>                      decompiled source of function N`,
+  project: "Usage: hbc2js project <verb> --artifact <dir> …\nThe project store: tags/comments/bookmarks/findings (docs/specs/11-project-store.md)",
+  secrets: `Usage: hbc2js secrets <verb> --artifact <dir> [--json]
+String-secrets indexer (docs/specs/12-string-secrets.md). <dir> is the directory
+\`hbc2js init <bundle> --out <dir>\` wrote (or a decompile --split / export output). Run scan first.
+  scan [--force]                  scan the string table (keys, tokens, URLs, hosts) into findings
+  report                          summary by category and tier
+  list [--category c] [--tier t]  findings
+  show <id>                       one finding with its evidence (which functions use it)
+  hosts                           every host seen in URL strings, with path and function counts
+  paths <host>                    the URL paths seen for one host`,
+  gate: "Usage: hbc2js gate [options]\nRun the gate tier (spec 06 section 7)",
+  sweep: "Usage: hbc2js sweep [options]\nRun the sweep tier (spec 06 section 7)",
+  modules: "Usage: hbc2js modules <in.hbc> [--json] [--offset N] [--limit N]",
+  render: "Usage: hbc2js render --hbc <input.hbc> [--fn N] [--store <path>] [--out <file>]",
+};

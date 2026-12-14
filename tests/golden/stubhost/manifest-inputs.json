@@ -1,0 +1,453 @@
+{
+ "about": "Frozen bundle-shaped inputs for the stub-host sentinel (string literals harvested once from the export-boot tests, 2026-12-14). Additions only.",
+ "inputs": [
+  {
+   "id": "native-manifest#0",
+   "source": "__d(function(g,r,i,a,m,e,d){var t=r(d[0]).TurboModuleRegistry.get('LibOwnModule')},10,[6]);"
+  },
+  {
+   "id": "native-manifest#1",
+   "source": "__d(function(g,r,i,a,m,e,d){var t=r(d[0]).getEnforcing('NeededModule'),x=1},11,[6]);"
+  },
+  {
+   "id": "native-manifest#2",
+   "source": "__d(function(g,r,i,a,m,e,d){var u=t.get(\"ProbeA\")||t.get(\"ProbeB\")||t.get(\"ChainTail\");var l=u},12,[6]);"
+  },
+  {
+   "id": "native-manifest#3",
+   "source": "__d(function(g,r,i,a,m,e,d){var o=(()=>{try{return(0,n.requireNativeModule)('MaybeGo')}catch{return null}})()},13,[6]);"
+  },
+  {
+   "id": "native-manifest#4",
+   "source": "__d(function(g,r,i,a,m,e,d){var s=(0,u.requireOptionalNativeModule)('OptionalUpdates'),o=1},14,[6]);"
+  },
+  {
+   "id": "native-manifest#5",
+   "source": "__d(function(g,r,i,a,m,e,d){var t=(0,r(d[0]).requireOptionalNativeModule)('ExponentConstants')},15,[6]);"
+  },
+  {
+   "id": "native-manifest#6",
+   "source": "__d(function(g,r,i,a,m,e,d){var w=Dimensions.get('window');try{o.TurboModuleRegistry.get('JsiCore')?.installModules()}catch(e){}},16,[6]);"
+  },
+  {
+   "id": "native-manifest#7",
+   "source": "__d(function(g,r,i,a,m,e,d){var k=r(d[0]).get('ActionSheetManager')},17,[6]);"
+  },
+  {
+   "id": "native-manifest#8",
+   "source": "\n    var NM = globalThis.nativeModuleProxy;\n    var dev = NM.EXDevLauncher;\n    var p = dev && dev.manifestString ? JSON.parse(dev.manifestString) : null;\n    var upd = globalThis.__turboModuleProxy(\"OptionalUpdates\");\n    if (upd !== null) throw new Error(\"absent TurboModule must be null\");\n    var pc = NM.PlatformConstants;\n    if (pc === undefined || pc.getConstants().isTesting !== false) throw new Error(\"PlatformConstants constants\");\n    if (pc.isTesting !== false) throw new Error(\"constants readable as properties\");\n    if (typeof pc.someMethod !== \"function\") throw new Error(\"methods stay callable\");\n    if (\"EXDevLauncher\" in NM) throw new Error(\"absent module has no key\");\n  "
+  },
+  {
+   "id": "native-manifest#9",
+   "source": "\n    globalThis.__turboModuleProxy(\"ExpoModulesCore\").installModules();\n    var mods = globalThis.expo.modules;\n    if (mods.OptionalUpdates !== undefined) throw new Error(\"absent expo module must be undefined\");\n    var c = mods.ExponentConstants;\n    if (c === undefined || c.executionEnvironment !== \"bare\" || c.manifest !== null) throw new Error(\"ExponentConstants constants\");\n  "
+  },
+  {
+   "id": "native-manifest#10",
+   "source": "export-boot apps: a library whose absent fallback is a throwing `new Proxy` (linking-error template) is present"
+  },
+  {
+   "id": "native-manifest#11",
+   "source": "__d(function(g,r,i,a,m,e,d){var t=n.NativeModules.KeyCommand?n.NativeModules.KeyCommand:new Proxy({},{get(){throw new Error(o)}});e.default=t},1333,[21]);"
+  },
+  {
+   "id": "native-manifest#12",
+   "source": "__d(function(g,r,i,a,m,e,d){var M=NativeModules.RNFoo ? NativeModules.RNFoo : new Proxy({}, {get() { throw new Error(L) }});},1,[]);"
+  },
+  {
+   "id": "native-manifest#13",
+   "source": "__d(function(g,r,i,a,m,e,d){var M=NativeModules.Probe ? 1 : 2},2,[]);"
+  },
+  {
+   "id": "native-manifest#14",
+   "source": "__d(function(g,r,i,a,m,e,d){var t=o(r(d[1])),n=r(d[2]).NativeModules.BootSplash;e.default={hide:function(){return n.hide()},logoSizeRatio:n.logoSizeRatio||1}},3604,[1]);"
+  },
+  {
+   "id": "native-manifest#15",
+   "source": "__d(function(g,r,i,a,m,e,d){var x=r(d[0]).NativeModules.EXDevLauncher;e.f=function(){return x?x.open():null}},5,[]);"
+  },
+  {
+   "id": "native-manifest#16",
+   "source": "__d(function(g,r,i,a,m,e,d){var y=r(d[0]).NativeModules.Opt;if(y){y.go()}},6,[]);"
+  },
+  {
+   "id": "native-manifest#17",
+   "source": "__d(function(g,r,i,a,m,e,d){var o=r(d[0]),t=o.NativeModules.RNDeviceInfo;if('web'!==o.Platform.OS||(t=r(d[1])),!t&&('android'===o.Platform.OS))throw new Error(\"RNDeviceInfo is null\");e.default=t},1752,[21]);"
+  },
+  {
+   "id": "native-manifest#18",
+   "source": "__d(function(g,r,i,a,m,e,d){var o=t(r(d[2]));if(!o.default)throw new Error(\"@react-native-community/netinfo: NativeModule.RNCNetInfo is null. To fix this issue try these steps\")},2245,[]);"
+  },
+  {
+   "id": "native-manifest#19",
+   "source": "\n    var p = globalThis.__turboModuleProxy(\"IntentAndroid\").getInitialURL();\n    if (p === undefined || typeof p.then !== \"function\") throw new Error(\"getInitialURL must return a Promise\");\n  "
+  },
+  {
+   "id": "native-manifest#20",
+   "source": "export-boot apps: NitroModules.install() installs globalThis.NitroModulesProxy under the stub host"
+  },
+  {
+   "id": "native-manifest#21",
+   "source": "\n    var r = globalThis.__turboModuleProxy(\"NitroModules\").install();\n    if (r != null) throw new Error(\"install must return nothing\");\n    var n = globalThis.NitroModulesProxy;\n    if (n == null) throw new Error(\"NitroModulesProxy missing\");\n    var h = n.createHybridObject(\"NitroFetch\");\n    if (h == null) throw new Error(\"hybrid object missing\");\n  "
+  },
+  {
+   "id": "native-manifest#22",
+   "source": "x.getEnforcing('NitroModules')"
+  },
+  {
+   "id": "native-manifest#23",
+   "source": "requireNativeModule(\"ExpoSQLite\"); requireNativeModule(\"ExponentFileSystem\");"
+  },
+  {
+   "id": "native-manifest#24",
+   "source": "var t=o.NativeModules.RNDeviceInfo;if(!t)throw new Error(\"RNDeviceInfo is null\");"
+  },
+  {
+   "id": "native-manifest#25",
+   "source": "\n    var d = globalThis.nativeModuleProxy.RNDeviceInfo;\n    if (d.appVersion.includes(\"beta\")) throw new Error(\"not a release build\");\n    if (typeof d.buildNumber !== \"string\" || typeof d.isTablet !== \"boolean\") throw new Error(\"constants\");\n  "
+  },
+  {
+   "id": "native-manifest#26",
+   "source": "export-boot apps: getEnforcing on a register named well before the call is required (#37616)"
+  },
+  {
+   "id": "native-manifest#27",
+   "source": "  r5 = r8.getEnforcing(r9);"
+  },
+  {
+   "id": "native-manifest#28",
+   "source": "  r7 = r5.install();"
+  },
+  {
+   "id": "native-manifest#all",
+   "source": "__d(function(g,r,i,a,m,e,d){var t=r(d[0]).TurboModuleRegistry.get('LibOwnModule')},10,[6]);\n__d(function(g,r,i,a,m,e,d){var t=r(d[0]).getEnforcing('NeededModule'),x=1},11,[6]);\n__d(function(g,r,i,a,m,e,d){var u=t.get(\"ProbeA\")||t.get(\"ProbeB\")||t.get(\"ChainTail\");var l=u},12,[6]);\n__d(function(g,r,i,a,m,e,d){var o=(()=>{try{return(0,n.requireNativeModule)('MaybeGo')}catch{return null}})()},13,[6]);\n__d(function(g,r,i,a,m,e,d){var s=(0,u.requireOptionalNativeModule)('OptionalUpdates'),o=1},14,[6]);\n__d(function(g,r,i,a,m,e,d){var t=(0,r(d[0]).requireOptionalNativeModule)('ExponentConstants')},15,[6]);\n__d(function(g,r,i,a,m,e,d){var w=Dimensions.get('window');try{o.TurboModuleRegistry.get('JsiCore')?.installModules()}catch(e){}},16,[6]);\n__d(function(g,r,i,a,m,e,d){var k=r(d[0]).get('ActionSheetManager')},17,[6]);\n\n    var NM = globalThis.nativeModuleProxy;\n    var dev = NM.EXDevLauncher;\n    var p = dev && dev.manifestString ? JSON.parse(dev.manifestString) : null;\n    var upd = globalThis.__turboModuleProxy(\"OptionalUpdates\");\n    if (upd !== null) throw new Error(\"absent TurboModule must be null\");\n    var pc = NM.PlatformConstants;\n    if (pc === undefined || pc.getConstants().isTesting !== false) throw new Error(\"PlatformConstants constants\");\n    if (pc.isTesting !== false) throw new Error(\"constants readable as properties\");\n    if (typeof pc.someMethod !== \"function\") throw new Error(\"methods stay callable\");\n    if (\"EXDevLauncher\" in NM) throw new Error(\"absent module has no key\");\n  \n\n    globalThis.__turboModuleProxy(\"ExpoModulesCore\").installModules();\n    var mods = globalThis.expo.modules;\n    if (mods.OptionalUpdates !== undefined) throw new Error(\"absent expo module must be undefined\");\n    var c = mods.ExponentConstants;\n    if (c === undefined || c.executionEnvironment !== \"bare\" || c.manifest !== null) throw new Error(\"ExponentConstants constants\");\n  \nexport-boot apps: a library whose absent fallback is a throwing `new Proxy` (linking-error template) is present\n__d(function(g,r,i,a,m,e,d){var t=n.NativeModules.KeyCommand?n.NativeModules.KeyCommand:new Proxy({},{get(){throw new Error(o)}});e.default=t},1333,[21]);\n__d(function(g,r,i,a,m,e,d){var M=NativeModules.RNFoo ? NativeModules.RNFoo : new Proxy({}, {get() { throw new Error(L) }});},1,[]);\n__d(function(g,r,i,a,m,e,d){var M=NativeModules.Probe ? 1 : 2},2,[]);\n__d(function(g,r,i,a,m,e,d){var t=o(r(d[1])),n=r(d[2]).NativeModules.BootSplash;e.default={hide:function(){return n.hide()},logoSizeRatio:n.logoSizeRatio||1}},3604,[1]);\n__d(function(g,r,i,a,m,e,d){var x=r(d[0]).NativeModules.EXDevLauncher;e.f=function(){return x?x.open():null}},5,[]);\n__d(function(g,r,i,a,m,e,d){var y=r(d[0]).NativeModules.Opt;if(y){y.go()}},6,[]);\n__d(function(g,r,i,a,m,e,d){var o=r(d[0]),t=o.NativeModules.RNDeviceInfo;if('web'!==o.Platform.OS||(t=r(d[1])),!t&&('android'===o.Platform.OS))throw new Error(\"RNDeviceInfo is null\");e.default=t},1752,[21]);\n__d(function(g,r,i,a,m,e,d){var o=t(r(d[2]));if(!o.default)throw new Error(\"@react-native-community/netinfo: NativeModule.RNCNetInfo is null. To fix this issue try these steps\")},2245,[]);\n\n    var p = globalThis.__turboModuleProxy(\"IntentAndroid\").getInitialURL();\n    if (p === undefined || typeof p.then !== \"function\") throw new Error(\"getInitialURL must return a Promise\");\n  \nexport-boot apps: NitroModules.install() installs globalThis.NitroModulesProxy under the stub host\n\n    var r = globalThis.__turboModuleProxy(\"NitroModules\").install();\n    if (r != null) throw new Error(\"install must return nothing\");\n    var n = globalThis.NitroModulesProxy;\n    if (n == null) throw new Error(\"NitroModulesProxy missing\");\n    var h = n.createHybridObject(\"NitroFetch\");\n    if (h == null) throw new Error(\"hybrid object missing\");\n  \nx.getEnforcing('NitroModules')\nrequireNativeModule(\"ExpoSQLite\"); requireNativeModule(\"ExponentFileSystem\");\nvar t=o.NativeModules.RNDeviceInfo;if(!t)throw new Error(\"RNDeviceInfo is null\");\n\n    var d = globalThis.nativeModuleProxy.RNDeviceInfo;\n    if (d.appVersion.includes(\"beta\")) throw new Error(\"not a release build\");\n    if (typeof d.buildNumber !== \"string\" || typeof d.isTablet !== \"boolean\") throw new Error(\"constants\");\n  \nexport-boot apps: getEnforcing on a register named well before the call is required (#37616)\n  r5 = r8.getEnforcing(r9);\n  r7 = r5.install();"
+  },
+  {
+   "id": "decompiled-native-evidence#0",
+   "source": "__d(function(g,r,i,a,m,e,d){var t,u,l;e:try{t=(u=f.TurboModuleRegistry.get(\"ExpoModulesCore\"))==(t=null)?t:u.installModules();break e}catch(t){l=t}},268,[6]);"
+  },
+  {
+   "id": "decompiled-native-evidence#1",
+   "source": "__d(function(g,r,i,a,m,e,d){var p=(0,u(l[0]).requireNativeModule)(\"ExpoLinking\");return _.default=p,c},960,[269]);"
+  },
+  {
+   "id": "decompiled-native-evidence#2",
+   "source": "__d(function(o,t,u,l,s,c,y){var R,M,L,b;(b=v(N[0])).TurboModuleRegistry?((R=b.TurboModuleRegistry.get(\"PlatformLocalStorage\"))||(L=\"RNC_AsyncSQLiteDBStorage\",R=b.TurboModuleRegistry.get(L)),R||(L=\"RNCAsyncStorage\",R=b.TurboModuleRegistry.get(L)),M=R):((M=b.NativeModules.PlatformLocalStorage)||(M=(R=b.NativeModules).RNC_AsyncSQLiteDBStorage),M=M||(R=b.NativeModules).RNCAsyncStorage),R=!M;if(R)throw new Error(\"[@RNC/AsyncStorage]: NativeModule: AsyncStorage is null.\")},1239,[3]);"
+  },
+  {
+   "id": "decompiled-native-evidence#3",
+   "source": "0.1.2 apps: a decompiled `get(X)==null?…:u.installModules()` installer is required, and any required Expo module implies ExpoModulesCore"
+  },
+  {
+   "id": "decompiled-native-evidence#4",
+   "source": "the decompiled installer shape is evidence"
+  },
+  {
+   "id": "decompiled-native-evidence#5",
+   "source": "requireNativeModule('X') implies ExpoModulesCore"
+  },
+  {
+   "id": "decompiled-native-evidence#6",
+   "source": "0.1.2 apps: an Expo module boots from a decompiled original (installModules reached, expo.modules answers it)"
+  },
+  {
+   "id": "decompiled-native-evidence#7",
+   "source": "\n    var TurboModuleRegistry = { get: function (n) { return globalThis.__turboModuleProxy(n); } };\n    var u, t;\n    t = (u = TurboModuleRegistry.get(\"ExpoModulesCore\")) == (t = null) ? t : u.installModules();\n    var mod = globalThis.expo && globalThis.expo.modules && globalThis.expo.modules.ExpoLinking;\n    if (!mod) throw new Error(\"Cannot find native module 'ExpoLinking'\");\n  "
+  },
+  {
+   "id": "decompiled-native-evidence#8",
+   "source": "__d(function(g,r,i,a,m,e,d){var o=(()=>{try{return n.get(\"ExpoModulesCore\")}catch{return null}})()},5,[]);"
+  },
+  {
+   "id": "decompiled-native-evidence#9",
+   "source": "__d(function(g,r,i,a,m,e,d){var c=(0,r(d[0]).requireOptionalNativeModule)('ExponentConstants')},15,[6]);\n__d(function(g,r,i,a,m,e,d){var x=r(d[0]).default.expoConfig},16,[15]);"
+  },
+  {
+   "id": "decompiled-native-evidence#10",
+   "source": "default.expoConfig"
+  },
+  {
+   "id": "decompiled-native-evidence#11",
+   "source": "__d(function(g,r,i,a,m,e,d){Object.defineProperty(_,\"__esModule\",{value:!0});var c=void 0;_.default=c;var p=(0,t(v[0]).requireOptionalNativeModule)(\"ExponentConstants\");return _.default=p,c},551,[269]);"
+  },
+  {
+   "id": "decompiled-native-evidence#12",
+   "source": "__d(function(g,r,i,a,m,e,d){var O=A[2];O=(0,(O=S(O)).requireOptionalNativeModule)(O=\"ExpoUpdates\"),E=O;return c},552,[269]);"
+  },
+  {
+   "id": "decompiled-native-evidence#13",
+   "source": "0.1.2 apps: the readable whole-file decompile's spec module (`let v = requireOptionalNativeModule(\"X\"); list[\"default\"] = v; return r0; }`) is present"
+  },
+  {
+   "id": "decompiled-native-evidence#14",
+   "source": "function _fn5723(a1, a2, a3, a4, a5, a6, a7) {\n      let list = a6;\n      Object.defineProperty(list, \"__esModule\", {value: true});\n      let r0 = undefined;\n      list[\"default\"] = r0;\n      let requireOptionalNativeModule = a2(a7[0]).requireOptionalNativeModule;\n      let requireOptionalNativeModule2 = requireOptionalNativeModule(\"ExponentConstants\");\n      list[\"default\"] = requireOptionalNativeModule2;\n      return r0;\n    }\n    function _fn5724(a1, a2) { let u = a2(0).requireOptionalNativeModule(\"ExpoUpdates\"); if (u) { u.x(); } return u; }"
+  },
+  {
+   "id": "decompiled-native-evidence#15",
+   "source": "__d(function _fn1240(a1, a2, a3, a4, a5, a6, a7) {\n      let r0, r1, r3, r5, r7, r9;\n      L0: {\n        r5 = a2(a7[0]);\n        if (r5.TurboModuleRegistry) {\n          L1: {\n            r3 = r5.TurboModuleRegistry.get(\"PlatformLocalStorage\");\n            if (r3) {\n              break L1;\n            }\n            r9 = r5.TurboModuleRegistry;\n            r7 = \"RNC_AsyncSQLiteDBStorage\";\n            r3 = r9.get(r7);\n            break L1;\n          }\n          L2: {\n            if (r3) {\n              break L2;\n            }\n            r9 = r5.TurboModuleRegistry;\n            r7 = \"RNCAsyncStorage\";\n            r3 = r9.get(r7);\n            break L2;\n          }\n          r1 = r3;\n          break L0;\n        }\n        L3: {\n          r1 = r5.NativeModules.PlatformLocalStorage;\n          if (r1) {\n            break L3;\n          }\n          r3 = r5.NativeModules;\n          r1 = r3.RNC_AsyncSQLiteDBStorage;\n          break L3;\n        }\n        r1 = r1 || (r3 = r5.NativeModules, r3.RNCAsyncStorage);\n        break L0;\n      }\n      r3 = !r1;\n      a6[\"default\"] = r1;\n    }, 1239, [3]);"
+  },
+  {
+   "id": "decompiled-native-evidence#16",
+   "source": "__d(function _fn5530(a1, a2, a3, a4, a5, a6, a7) {\n    r7 = {};\n    r8 = r4(r8);\n    r8 = r8.version;\n    r7.version = r8;\n    r8 = \"NotifeeApiModule\";\n    r7.nativeModuleName = r8;\n    r11 = 2;\n}, 494, [1]);"
+  },
+  {
+   "id": "decompiled-native-evidence#17",
+   "source": "corpus a06: a library config's nativeModuleName (Invertase NativeModule base) is required; compact `nativeModuleName:\"X\"` too"
+  },
+  {
+   "id": "decompiled-native-evidence#18",
+   "source": "__d(function(g,r,i,a,m,e,d){var c={version:\"7.9.0\",nativeModuleName:\"NotifeeApiModule\"}},494,[]);"
+  },
+  {
+   "id": "decompiled-native-evidence#19",
+   "source": "r8 = \"Other\";\n r7.nativeModuleName = r9;"
+  },
+  {
+   "id": "decompiled-native-evidence#20",
+   "source": "__d(function _fn10954(a1, a2, a3, a4, a5, a6, a7) {\n  let r0, r1, list, NativeModules;\n  L0: {\n    list = a6;\n    NativeModules = a2(a7[0]).NativeModules;\n    r1 = NativeModules.PlatformLocalStorage;\n    if (r1) {\n      break L0;\n    }\n    r1 = NativeModules.RNC_AsyncSQLiteDBStorage;\n    break L0;\n  }\n  L1: {\n    if (r1) {\n      break L1;\n    }\n    r1 = NativeModules.RNCAsyncStorage;\n    break L1;\n  }\n  list[\"default\"] = r1;\n  return r0;\n}, 946, [5]);"
+  },
+  {
+   "id": "decompiled-native-evidence#21",
+   "source": "corpus a08: the tail of a legacy NativeModules.A || .B || .C chain is required; the probes stay absent"
+  },
+  {
+   "id": "decompiled-native-evidence#22",
+   "source": "__d(function(o,t,u,l,s,c,y){var R,M,b;b=v(N[0]);(M=b.NativeModules.PlatformLocalStorage)||(M=(R=b.NativeModules).RNC_AsyncSQLiteDBStorage),M=M||(R=b.NativeModules).RNCAsyncStorage,R=!M;c.default=M},946,[5]);"
+  },
+  {
+   "id": "decompiled-native-evidence#23",
+   "source": "__d(function(g,r,i,a,m,e,d){if(r(d[0]).NativeModules.Foo&&x)y()},1,[]);"
+  },
+  {
+   "id": "decompiled-native-evidence#24",
+   "source": "__d(function _fn1005(a1, a2, a3, a4, a5, a6, a7) {\n      let _e1130_0;\n      let r6 = a6;\n      Object.defineProperty(r6, \"default\", {enumerable: true, get: function get() {\n        // fn#6477 \"get\"\n        \"use strict\";\n        return _e1130_0;\n      }});\n      let r3 = a7[0];\n      let r0 = undefined;\n      let TurboModuleRegistry = a2(r3).TurboModuleRegistry;\n      let get2 = TurboModuleRegistry.get(\"ReactNativeBlobUtil\");\n      _e1130_0 = get2;\n      return r0;\n    }, 1003, [3]);"
+  },
+  {
+   "id": "decompiled-native-evidence#25",
+   "source": "__d(function _fn15378(a1, a2, a3, a4, a5, a6, a7) {\n  L0: {\n    r4 = r4.nativeShouldBeMock;\n    r4 = r4();\n    if (r4) {\n      r1 = r3[\"default\"];\n      break L0;\n    }\n    r1 = r1.NativeModules;\n    r1 = r1.ReanimatedModule;\n    break L0;\n  }\n  list[\"default\"] = r1;\n  return r0;\n}, 1428, [1, 5, 1429, 1430]);"
+  },
+  {
+   "id": "decompiled-native-evidence#26",
+   "source": "corpus a08: a spec module exporting NativeModules.X through a register (reanimated 2) is present"
+  },
+  {
+   "id": "decompiled-native-evidence#27",
+   "source": "__d(function _fn15837(a1, a2, a3, a4, a5, a6, a7) {\n  let r5 = a2;\n  let r2 = a6;\n  let r0 = undefined;\n  Object.defineProperty(r2, \"__esModule\", {value: true});\n  let r3_9 = a1;\n  let r3_10 = r3_9.__reanimatedModuleProxy;\n  _e4868_2 = r3_10;\n  r2.NativeReanimated = r0;\n  return r0;\n}, 1460, [1, 12, 13]);"
+  },
+  {
+   "id": "decompiled-native-evidence#28",
+   "source": "corpus a08: a read JSI global `__<x>ModuleProxy` with no installer in the bundle is in the manifest"
+  },
+  {
+   "id": "decompiled-native-evidence#29",
+   "source": "__reanimatedModuleProxy"
+  },
+  {
+   "id": "decompiled-native-evidence#30",
+   "source": "\n__d(function(g,r,i,a,m,e,d){var R=r(d[0]).NativeModules.ReanimatedModule;R&&R.installTurboModule()},1459,[]);"
+  },
+  {
+   "id": "decompiled-native-evidence#31",
+   "source": "global.__fooModuleProxy = x; y = global.__turboModuleProxy;"
+  },
+  {
+   "id": "decompiled-native-evidence#32",
+   "source": "\n    var proxy = globalThis.__reanimatedModuleProxy;\n    if (proxy === undefined) throw new Error(\"Cannot read property 'installCoreFunctions' of undefined\");\n    proxy.installCoreFunctions(function () {});\n    // reanimated 2.0-2.2 `runOnUI(worklet)` is `makeShareable(worklet)`, then\n    // called (a08's next throw: \"Object is not a function\"): a JSI host value\n    // can be a host function, so the stand-in's results are callable.\n    proxy.makeShareable(function () {})();\n  "
+  },
+  {
+   "id": "decompiled-native-evidence#33",
+   "source": "__reanimatedModuleProxy.installCoreFunctions"
+  },
+  {
+   "id": "decompiled-native-evidence#34",
+   "source": "function _fn6548(a1, a2, a3) {\n  let r0, r1, r3, r4;\n  let _e2980_2;\n  function _fn6551() {\n    // fn#6551 \"get default\"\n    return _e2980_2;\n  }\n  r3 = _fn6551;\n  Object.defineProperty(a2, \"default\", {get: r3, enumerable: true, configurable: true});\n  r1 = a3(91585);\n  r4 = r1.TurboModuleRegistry;\n  r1 = r4.get(\"ScriptManager\");\n  _e2980_2 = r1;\n  return r0;\n}"
+  },
+  {
+   "id": "decompiled-native-evidence#35",
+   "source": "__d(function _fn16000(a1, a2, a3, a4, a5, a6, a7) {\n  const _e1872_0 = globalThis;\n  const _e1872_5 = {NativeModules: nativeModuleProxyShim()};\n  L1: {\n    let r4_2 = _e1872_0.__reanimatedModuleProxy;\n    if (r4_2 !== undefined) {\n      break L1;\n    }\n    let ReanimatedModule = _e1872_5.NativeModules.ReanimatedModule;\n    ReanimatedModule?.installTurboModule();\n  }\n  if (_e1872_0.__reanimatedModuleProxy === undefined) throw new Error(\"[Reanimated] The native part of Reanimated doesn't seem to be initialized.\");\n  globalThis.__reanimatedOk = typeof _e1872_0.__reanimatedModuleProxy.installCoreFunctions;\n}, 1600, []);"
+  },
+  {
+   "id": "decompiled-native-evidence#36",
+   "source": "corpus a15: a lookup stored in a local and installed next statement (reanimated 3) is present"
+  },
+  {
+   "id": "decompiled-native-evidence#37",
+   "source": "ReanimatedModule?.installTurboModule();"
+  },
+  {
+   "id": "decompiled-native-evidence#38",
+   "source": "if (ReanimatedModule == null) {\n      break L1;\n    }\n    ReanimatedModule.installTurboModule();"
+  },
+  {
+   "id": "decompiled-native-evidence#39",
+   "source": "Other?.installTurboModule();"
+  },
+  {
+   "id": "decompiled-native-evidence#40",
+   "source": "corpus a15: with the installer's module present the stub host installs __reanimatedModuleProxy, so reanimated 3 boots"
+  },
+  {
+   "id": "decompiled-native-evidence#41",
+   "source": "\n    var NativeModules = globalThis.nativeModuleProxy;\n    var ReanimatedModule = NativeModules.ReanimatedModule;\n    ReanimatedModule?.installTurboModule();\n    if (globalThis.__reanimatedModuleProxy === undefined) throw new Error(\"[Reanimated] The native part of Reanimated doesn't seem to be initialized.\");\n    globalThis.__reanimatedModuleProxy.installCoreFunctions(function () {});\n  "
+  },
+  {
+   "id": "decompiled-native-evidence#42",
+   "source": "__d(function _fn8772(a1, a2, a3, a4, a5, a6, a7) {\n  let r2 = a6;\n  let r0 = undefined;\n  r2.jsVersion = r0;\n  let r1 = \"3.3.0\";\n  r2.jsVersion = r1;\n  return r0;\n}, 541, []);\n__d(function _fn8770(a1, a2, a3, a4, a5, a6, a7) {\n  let _REANIMATED_VERSION_CPP = globalThis._REANIMATED_VERSION_CPP;\n  if (_REANIMATED_VERSION_CPP === undefined) throw new Error(\"[Reanimated] Couldn't determine the version of the native part of Reanimated.\");\n  if (_REANIMATED_VERSION_CPP !== a2(541).jsVersion) throw new Error(\"[Reanimated] Mismatch between JavaScript part and native part of Reanimated\");\n}, 539, []);"
+  },
+  {
+   "id": "decompiled-native-evidence#43",
+   "source": "corpus a15: reanimated 3's native version global is the bundle's own jsVersion"
+  },
+  {
+   "id": "decompiled-native-evidence#44",
+   "source": "e.jsVersion='3.2.1';var v=global._REANIMATED_VERSION_CPP;"
+  },
+  {
+   "id": "decompiled-native-evidence#45",
+   "source": "var __m = {}; __m.jsVersion = \"3.3.0\";\n    if (globalThis._REANIMATED_VERSION_CPP !== __m.jsVersion) throw new Error(\"[Reanimated] Couldn't determine the version of the native part of Reanimated.\");"
+  },
+  {
+   "id": "decompiled-native-evidence#46",
+   "source": "corpus a21: a lookup written as Reflect.apply(<x>.requireNativeModule, this, [\"X\"]) is required"
+  },
+  {
+   "id": "decompiled-native-evidence#47",
+   "source": "let apply = Reflect.apply(a2(a7[0]).requireNativeModule, r0, [\"ExpoLocalization\"]);\nlet t = Reflect.apply(r1.TurboModuleRegistry.getEnforcing, r2, [\"RNTurbo\"]);\nlet o = Reflect.apply(r3.requireOptionalNativeModule, r0, [\"ExpoMaybe\"]);"
+  },
+  {
+   "id": "decompiled-native-evidence#all",
+   "source": "__d(function(g,r,i,a,m,e,d){var t,u,l;e:try{t=(u=f.TurboModuleRegistry.get(\"ExpoModulesCore\"))==(t=null)?t:u.installModules();break e}catch(t){l=t}},268,[6]);\n__d(function(g,r,i,a,m,e,d){var p=(0,u(l[0]).requireNativeModule)(\"ExpoLinking\");return _.default=p,c},960,[269]);\n__d(function(o,t,u,l,s,c,y){var R,M,L,b;(b=v(N[0])).TurboModuleRegistry?((R=b.TurboModuleRegistry.get(\"PlatformLocalStorage\"))||(L=\"RNC_AsyncSQLiteDBStorage\",R=b.TurboModuleRegistry.get(L)),R||(L=\"RNCAsyncStorage\",R=b.TurboModuleRegistry.get(L)),M=R):((M=b.NativeModules.PlatformLocalStorage)||(M=(R=b.NativeModules).RNC_AsyncSQLiteDBStorage),M=M||(R=b.NativeModules).RNCAsyncStorage),R=!M;if(R)throw new Error(\"[@RNC/AsyncStorage]: NativeModule: AsyncStorage is null.\")},1239,[3]);\n0.1.2 apps: a decompiled `get(X)==null?…:u.installModules()` installer is required, and any required Expo module implies ExpoModulesCore\nthe decompiled installer shape is evidence\nrequireNativeModule('X') implies ExpoModulesCore\n0.1.2 apps: an Expo module boots from a decompiled original (installModules reached, expo.modules answers it)\n\n    var TurboModuleRegistry = { get: function (n) { return globalThis.__turboModuleProxy(n); } };\n    var u, t;\n    t = (u = TurboModuleRegistry.get(\"ExpoModulesCore\")) == (t = null) ? t : u.installModules();\n    var mod = globalThis.expo && globalThis.expo.modules && globalThis.expo.modules.ExpoLinking;\n    if (!mod) throw new Error(\"Cannot find native module 'ExpoLinking'\");\n  \n__d(function(g,r,i,a,m,e,d){var o=(()=>{try{return n.get(\"ExpoModulesCore\")}catch{return null}})()},5,[]);\n__d(function(g,r,i,a,m,e,d){var c=(0,r(d[0]).requireOptionalNativeModule)('ExponentConstants')},15,[6]);\n__d(function(g,r,i,a,m,e,d){var x=r(d[0]).default.expoConfig},16,[15]);\ndefault.expoConfig\n__d(function(g,r,i,a,m,e,d){Object.defineProperty(_,\"__esModule\",{value:!0});var c=void 0;_.default=c;var p=(0,t(v[0]).requireOptionalNativeModule)(\"ExponentConstants\");return _.default=p,c},551,[269]);\n__d(function(g,r,i,a,m,e,d){var O=A[2];O=(0,(O=S(O)).requireOptionalNativeModule)(O=\"ExpoUpdates\"),E=O;return c},552,[269]);\n0.1.2 apps: the readable whole-file decompile's spec module (`let v = requireOptionalNativeModule(\"X\"); list[\"default\"] = v; return r0; }`) is present\nfunction _fn5723(a1, a2, a3, a4, a5, a6, a7) {\n      let list = a6;\n      Object.defineProperty(list, \"__esModule\", {value: true});\n      let r0 = undefined;\n      list[\"default\"] = r0;\n      let requireOptionalNativeModule = a2(a7[0]).requireOptionalNativeModule;\n      let requireOptionalNativeModule2 = requireOptionalNativeModule(\"ExponentConstants\");\n      list[\"default\"] = requireOptionalNativeModule2;\n      return r0;\n    }\n    function _fn5724(a1, a2) { let u = a2(0).requireOptionalNativeModule(\"ExpoUpdates\"); if (u) { u.x(); } return u; }\n__d(function _fn1240(a1, a2, a3, a4, a5, a6, a7) {\n      let r0, r1, r3, r5, r7, r9;\n      L0: {\n        r5 = a2(a7[0]);\n        if (r5.TurboModuleRegistry) {\n          L1: {\n            r3 = r5.TurboModuleRegistry.get(\"PlatformLocalStorage\");\n            if (r3) {\n              break L1;\n            }\n            r9 = r5.TurboModuleRegistry;\n            r7 = \"RNC_AsyncSQLiteDBStorage\";\n            r3 = r9.get(r7);\n            break L1;\n          }\n          L2: {\n            if (r3) {\n              break L2;\n            }\n            r9 = r5.TurboModuleRegistry;\n            r7 = \"RNCAsyncStorage\";\n            r3 = r9.get(r7);\n            break L2;\n          }\n          r1 = r3;\n          break L0;\n        }\n        L3: {\n          r1 = r5.NativeModules.PlatformLocalStorage;\n          if (r1) {\n            break L3;\n          }\n          r3 = r5.NativeModules;\n          r1 = r3.RNC_AsyncSQLiteDBStorage;\n          break L3;\n        }\n        r1 = r1 || (r3 = r5.NativeModules, r3.RNCAsyncStorage);\n        break L0;\n      }\n      r3 = !r1;\n      a6[\"default\"] = r1;\n    }, 1239, [3]);\n__d(function _fn5530(a1, a2, a3, a4, a5, a6, a7) {\n    r7 = {};\n    r8 = r4(r8);\n    r8 = r8.version;\n    r7.version = r8;\n    r8 = \"NotifeeApiModule\";\n    r7.nativeModuleName = r8;\n    r11 = 2;\n}, 494, [1]);\ncorpus a06: a library config's nativeModuleName (Invertase NativeModule base) is required; compact `nativeModuleName:\"X\"` too\n__d(function(g,r,i,a,m,e,d){var c={version:\"7.9.0\",nativeModuleName:\"NotifeeApiModule\"}},494,[]);\nr8 = \"Other\";\n r7.nativeModuleName = r9;\n__d(function _fn10954(a1, a2, a3, a4, a5, a6, a7) {\n  let r0, r1, list, NativeModules;\n  L0: {\n    list = a6;\n    NativeModules = a2(a7[0]).NativeModules;\n    r1 = NativeModules.PlatformLocalStorage;\n    if (r1) {\n      break L0;\n    }\n    r1 = NativeModules.RNC_AsyncSQLiteDBStorage;\n    break L0;\n  }\n  L1: {\n    if (r1) {\n      break L1;\n    }\n    r1 = NativeModules.RNCAsyncStorage;\n    break L1;\n  }\n  list[\"default\"] = r1;\n  return r0;\n}, 946, [5]);\ncorpus a08: the tail of a legacy NativeModules.A || .B || .C chain is required; the probes stay absent\n__d(function(o,t,u,l,s,c,y){var R,M,b;b=v(N[0]);(M=b.NativeModules.PlatformLocalStorage)||(M=(R=b.NativeModules).RNC_AsyncSQLiteDBStorage),M=M||(R=b.NativeModules).RNCAsyncStorage,R=!M;c.default=M},946,[5]);\n__d(function(g,r,i,a,m,e,d){if(r(d[0]).NativeModules.Foo&&x)y()},1,[]);\n__d(function _fn1005(a1, a2, a3, a4, a5, a6, a7) {\n      let _e1130_0;\n      let r6 = a6;\n      Object.defineProperty(r6, \"default\", {enumerable: true, get: function get() {\n        // fn#6477 \"get\"\n        \"use strict\";\n        return _e1130_0;\n      }});\n      let r3 = a7[0];\n      let r0 = undefined;\n      let TurboModuleRegistry = a2(r3).TurboModuleRegistry;\n      let get2 = TurboModuleRegistry.get(\"ReactNativeBlobUtil\");\n      _e1130_0 = get2;\n      return r0;\n    }, 1003, [3]);\n__d(function _fn15378(a1, a2, a3, a4, a5, a6, a7) {\n  L0: {\n    r4 = r4.nativeShouldBeMock;\n    r4 = r4();\n    if (r4) {\n      r1 = r3[\"default\"];\n      break L0;\n    }\n    r1 = r1.NativeModules;\n    r1 = r1.ReanimatedModule;\n    break L0;\n  }\n  list[\"default\"] = r1;\n  return r0;\n}, 1428, [1, 5, 1429, 1430]);\ncorpus a08: a spec module exporting NativeModules.X through a register (reanimated 2) is present\n__d(function _fn15837(a1, a2, a3, a4, a5, a6, a7) {\n  let r5 = a2;\n  let r2 = a6;\n  let r0 = undefined;\n  Object.defineProperty(r2, \"__esModule\", {value: true});\n  let r3_9 = a1;\n  let r3_10 = r3_9.__reanimatedModuleProxy;\n  _e4868_2 = r3_10;\n  r2.NativeReanimated = r0;\n  return r0;\n}, 1460, [1, 12, 13]);\ncorpus a08: a read JSI global `__<x>ModuleProxy` with no installer in the bundle is in the manifest\n__reanimatedModuleProxy\n\n__d(function(g,r,i,a,m,e,d){var R=r(d[0]).NativeModules.ReanimatedModule;R&&R.installTurboModule()},1459,[]);\nglobal.__fooModuleProxy = x; y = global.__turboModuleProxy;\n\n    var proxy = globalThis.__reanimatedModuleProxy;\n    if (proxy === undefined) throw new Error(\"Cannot read property 'installCoreFunctions' of undefined\");\n    proxy.installCoreFunctions(function () {});\n    // reanimated 2.0-2.2 `runOnUI(worklet)` is `makeShareable(worklet)`, then\n    // called (a08's next throw: \"Object is not a function\"): a JSI host value\n    // can be a host function, so the stand-in's results are callable.\n    proxy.makeShareable(function () {})();\n  \n__reanimatedModuleProxy.installCoreFunctions\nfunction _fn6548(a1, a2, a3) {\n  let r0, r1, r3, r4;\n  let _e2980_2;\n  function _fn6551() {\n    // fn#6551 \"get default\"\n    return _e2980_2;\n  }\n  r3 = _fn6551;\n  Object.defineProperty(a2, \"default\", {get: r3, enumerable: true, configurable: true});\n  r1 = a3(91585);\n  r4 = r1.TurboModuleRegistry;\n  r1 = r4.get(\"ScriptManager\");\n  _e2980_2 = r1;\n  return r0;\n}\n__d(function _fn16000(a1, a2, a3, a4, a5, a6, a7) {\n  const _e1872_0 = globalThis;\n  const _e1872_5 = {NativeModules: nativeModuleProxyShim()};\n  L1: {\n    let r4_2 = _e1872_0.__reanimatedModuleProxy;\n    if (r4_2 !== undefined) {\n      break L1;\n    }\n    let ReanimatedModule = _e1872_5.NativeModules.ReanimatedModule;\n    ReanimatedModule?.installTurboModule();\n  }\n  if (_e1872_0.__reanimatedModuleProxy === undefined) throw new Error(\"[Reanimated] The native part of Reanimated doesn't seem to be initialized.\");\n  globalThis.__reanimatedOk = typeof _e1872_0.__reanimatedModuleProxy.installCoreFunctions;\n}, 1600, []);\ncorpus a15: a lookup stored in a local and installed next statement (reanimated 3) is present\nReanimatedModule?.installTurboModule();\nif (ReanimatedModule == null) {\n      break L1;\n    }\n    ReanimatedModule.installTurboModule();\nReanimatedModule?.installTurboModule();\nReanimatedModule?.installTurboModule();\nOther?.installTurboModule();\ncorpus a15: with the installer's module present the stub host installs __reanimatedModuleProxy, so reanimated 3 boots\n\n    var NativeModules = globalThis.nativeModuleProxy;\n    var ReanimatedModule = NativeModules.ReanimatedModule;\n    ReanimatedModule?.installTurboModule();\n    if (globalThis.__reanimatedModuleProxy === undefined) throw new Error(\"[Reanimated] The native part of Reanimated doesn't seem to be initialized.\");\n    globalThis.__reanimatedModuleProxy.installCoreFunctions(function () {});\n  \n__reanimatedModuleProxy.installCoreFunctions\n__d(function _fn8772(a1, a2, a3, a4, a5, a6, a7) {\n  let r2 = a6;\n  let r0 = undefined;\n  r2.jsVersion = r0;\n  let r1 = \"3.3.0\";\n  r2.jsVersion = r1;\n  return r0;\n}, 541, []);\n__d(function _fn8770(a1, a2, a3, a4, a5, a6, a7) {\n  let _REANIMATED_VERSION_CPP = globalThis._REANIMATED_VERSION_CPP;\n  if (_REANIMATED_VERSION_CPP === undefined) throw new Error(\"[Reanimated] Couldn't determine the version of the native part of Reanimated.\");\n  if (_REANIMATED_VERSION_CPP !== a2(541).jsVersion) throw new Error(\"[Reanimated] Mismatch between JavaScript part and native part of Reanimated\");\n}, 539, []);\ncorpus a15: reanimated 3's native version global is the bundle's own jsVersion\ne.jsVersion='3.2.1';var v=global._REANIMATED_VERSION_CPP;\nvar __m = {}; __m.jsVersion = \"3.3.0\";\n    if (globalThis._REANIMATED_VERSION_CPP !== __m.jsVersion) throw new Error(\"[Reanimated] Couldn't determine the version of the native part of Reanimated.\");\ncorpus a21: a lookup written as Reflect.apply(<x>.requireNativeModule, this, [\"X\"]) is required\nlet apply = Reflect.apply(a2(a7[0]).requireNativeModule, r0, [\"ExpoLocalization\"]);\nlet t = Reflect.apply(r1.TurboModuleRegistry.getEnforcing, r2, [\"RNTurbo\"]);\nlet o = Reflect.apply(r3.requireOptionalNativeModule, r0, [\"ExpoMaybe\"]);"
+  },
+  {
+   "id": "stub-host-standins#0",
+   "source": "\n    var legacy = globalThis.nativeModuleProxy.ExponentConstants;\n    var c = Object.assign({}, legacy);\n    var rest = (function (o) { var { appOwnership, ...others } = o; return others; })(legacy);\n    if (c.executionEnvironment !== \"bare\" || rest.executionEnvironment !== \"bare\") throw new Error(\"spread lost constants: \" + JSON.stringify(c));\n    if (Object.keys(legacy).indexOf(\"platform\") < 0) throw new Error(\"keys: \" + Object.keys(legacy));\n    globalThis.__turboModuleProxy(\"ExpoModulesCore\").installModules();\n    var jsi = globalThis.expo.modules.ExponentConstants;\n    if (Object.assign({}, jsi).executionEnvironment !== \"bare\") throw new Error(\"expo.modules spread lost constants\");\n    jsi.platform.android.mutated = 1;\n    if (legacy.platform.android.mutated !== undefined) throw new Error(\"constants shared between stubs\");\n    if (typeof legacy.getConstants !== \"function\" || legacy.getConstants().executionEnvironment !== \"bare\") throw new Error(\"getConstants\");\n  "
+  },
+  {
+   "id": "stub-host-standins#1",
+   "source": "__d(function(g,r,i,a,m,e,d){ if (typeof globalThis.window === \"undefined\") { r1 = {}; } else {\n r3 = r(d[0]).requireNativeModule;\n r1 = r3(\"ExpoFontLoader\"); } },7,[6]);"
+  },
+  {
+   "id": "stub-host-standins#2",
+   "source": "requireNativeModule"
+  },
+  {
+   "id": "stub-host-standins#3",
+   "source": "requireOptionalNativeModule"
+  },
+  {
+   "id": "stub-host-standins#4",
+   "source": "__d(function _fn271(a1, a2, a3, a4, a5, a6, a7) {\n      let r6 = a6;\n      let r4 = \"__esModule\";\n      Object.defineProperty(r6, r4, {value: true});\n      let r5 = Object;\n      let obj = {enumerable: true, get: function get() { return _e337_0; }};\n      let r3 = \"ExpoFetchModule\";\n      r5.defineProperty(r6, r3, obj);\n      let r4_2 = a7[0];\n      let r0 = undefined;\n      let requireNativeModule = a2(r4_2).requireNativeModule;\n      let requireNativeModule2 = requireNativeModule(r3);\n      _e337_0 = requireNativeModule2;\n      return r0;\n}, 269, [270]);"
+  },
+  {
+   "id": "stub-host-standins#5",
+   "source": "bootgaps-1130 a19/a22: requireNativeModule(reg) with the name hoisted statements earlier is rule-3 evidence"
+  },
+  {
+   "id": "stub-host-standins#6",
+   "source": "__d(function _fn8810(a1, a2, a3, a4, a5, a6, a7) {\n      L2: {\n        r5 = r5.NativeModules.ReactLocalization;\n        _e2904_0 = r5;\n        if (r5) {\n          break L2;\n        }\n        r6 = console;\n        r4 = \"Something went wrong initializing the native ReactNativeLocalization module.\\nPlease check your configuration.\\nDid you run 'react-native link'?\";\n        r4 = r6.error(r4);\n        break L2;\n      }\n}, 885, [1]);"
+  },
+  {
+   "id": "stub-host-standins#7",
+   "source": "bootgaps-1130 a23: a NativeModules.X bind whose fallback names the linking step is required"
+  },
+  {
+   "id": "stub-host-standins#8",
+   "source": "requireNativeModule(\"ExpoModulesCore\"); requireNativeModule(\"ExpoLocalization\"); getEnforcing(\"RNLocalize\"); getEnforcing(\"NativePerformanceObserverCxx\"); X"
+  },
+  {
+   "id": "stub-host-standins#9",
+   "source": "\n    globalThis.__turboModuleProxy(\"ExpoModulesCore\").installModules();\n    var L = globalThis.expo.modules.ExpoLocalization;\n    var tags = L.locales.map(function (x) { return x; });\n    if (tags[0] !== \"en-US\" || L.locale !== \"en-US\" || L.isoCurrencyCodes.length < 1) throw new Error(\"expo constants \" + JSON.stringify(tags));\n    if (L.getLocales()[0].languageCode !== \"en\" || L.getCalendars()[0].calendar !== \"gregory\") throw new Error(\"expo getters\");\n    if (globalThis.nativeModuleProxy.ReactLocalization.language.replace(/_/g, \"-\") !== \"en-US\") throw new Error(\"language\");\n    var R = globalThis.__turboModuleProxy(\"RNLocalize\");\n    if (R.getConstants().locales[0].languageTag !== \"en-US\" || R.getLocales()[0].countryCode !== \"US\") throw new Error(\"RNLocalize\");\n    // RN core's PerformanceObserver maps its supported entry types at module eval (a21).\n    if (globalThis.__turboModuleProxy(\"NativePerformanceObserverCxx\").getSupportedPerformanceEntryTypes().map(String).join() !== \"1,2,3\") throw new Error(\"entry types\");\n  "
+  },
+  {
+   "id": "stub-host-standins#10",
+   "source": "\n    var B = nativeModuleProxy.BuildConfigModule;\n    var lang = B && B.APP_LANGUAGE;\n    if (lang !== undefined) throw new TypeError(\"APP_LANGUAGE read \" + typeof lang);\n    var tag = (lang ?? \"en-US\").split(\"-\")[0];\n    if (tag !== \"en\") throw new Error(\"tag \" + tag);\n    if (typeof B.setAppLanguage !== \"function\" || typeof B.URL_v2 !== \"function\") throw new Error(\"methods must stay callable\");\n    if (nativeModuleProxy.SettingsModule.THEME !== \"dark\") throw new Error(\"a manifest constant is still served\");\n  "
+  },
+  {
+   "id": "stub-host-standins#all",
+   "source": "\n    var legacy = globalThis.nativeModuleProxy.ExponentConstants;\n    var c = Object.assign({}, legacy);\n    var rest = (function (o) { var { appOwnership, ...others } = o; return others; })(legacy);\n    if (c.executionEnvironment !== \"bare\" || rest.executionEnvironment !== \"bare\") throw new Error(\"spread lost constants: \" + JSON.stringify(c));\n    if (Object.keys(legacy).indexOf(\"platform\") < 0) throw new Error(\"keys: \" + Object.keys(legacy));\n    globalThis.__turboModuleProxy(\"ExpoModulesCore\").installModules();\n    var jsi = globalThis.expo.modules.ExponentConstants;\n    if (Object.assign({}, jsi).executionEnvironment !== \"bare\") throw new Error(\"expo.modules spread lost constants\");\n    jsi.platform.android.mutated = 1;\n    if (legacy.platform.android.mutated !== undefined) throw new Error(\"constants shared between stubs\");\n    if (typeof legacy.getConstants !== \"function\" || legacy.getConstants().executionEnvironment !== \"bare\") throw new Error(\"getConstants\");\n  \n__d(function(g,r,i,a,m,e,d){ if (typeof globalThis.window === \"undefined\") { r1 = {}; } else {\n r3 = r(d[0]).requireNativeModule;\n r1 = r3(\"ExpoFontLoader\"); } },7,[6]);\nrequireNativeModule\nrequireOptionalNativeModule\n__d(function _fn271(a1, a2, a3, a4, a5, a6, a7) {\n      let r6 = a6;\n      let r4 = \"__esModule\";\n      Object.defineProperty(r6, r4, {value: true});\n      let r5 = Object;\n      let obj = {enumerable: true, get: function get() { return _e337_0; }};\n      let r3 = \"ExpoFetchModule\";\n      r5.defineProperty(r6, r3, obj);\n      let r4_2 = a7[0];\n      let r0 = undefined;\n      let requireNativeModule = a2(r4_2).requireNativeModule;\n      let requireNativeModule2 = requireNativeModule(r3);\n      _e337_0 = requireNativeModule2;\n      return r0;\n}, 269, [270]);\nbootgaps-1130 a19/a22: requireNativeModule(reg) with the name hoisted statements earlier is rule-3 evidence\n__d(function _fn8810(a1, a2, a3, a4, a5, a6, a7) {\n      L2: {\n        r5 = r5.NativeModules.ReactLocalization;\n        _e2904_0 = r5;\n        if (r5) {\n          break L2;\n        }\n        r6 = console;\n        r4 = \"Something went wrong initializing the native ReactNativeLocalization module.\\nPlease check your configuration.\\nDid you run 'react-native link'?\";\n        r4 = r6.error(r4);\n        break L2;\n      }\n}, 885, [1]);\nbootgaps-1130 a23: a NativeModules.X bind whose fallback names the linking step is required\nrequireNativeModule(\"ExpoModulesCore\"); requireNativeModule(\"ExpoLocalization\"); getEnforcing(\"RNLocalize\"); getEnforcing(\"NativePerformanceObserverCxx\"); X\n\n    globalThis.__turboModuleProxy(\"ExpoModulesCore\").installModules();\n    var L = globalThis.expo.modules.ExpoLocalization;\n    var tags = L.locales.map(function (x) { return x; });\n    if (tags[0] !== \"en-US\" || L.locale !== \"en-US\" || L.isoCurrencyCodes.length < 1) throw new Error(\"expo constants \" + JSON.stringify(tags));\n    if (L.getLocales()[0].languageCode !== \"en\" || L.getCalendars()[0].calendar !== \"gregory\") throw new Error(\"expo getters\");\n    if (globalThis.nativeModuleProxy.ReactLocalization.language.replace(/_/g, \"-\") !== \"en-US\") throw new Error(\"language\");\n    var R = globalThis.__turboModuleProxy(\"RNLocalize\");\n    if (R.getConstants().locales[0].languageTag !== \"en-US\" || R.getLocales()[0].countryCode !== \"US\") throw new Error(\"RNLocalize\");\n    // RN core's PerformanceObserver maps its supported entry types at module eval (a21).\n    if (globalThis.__turboModuleProxy(\"NativePerformanceObserverCxx\").getSupportedPerformanceEntryTypes().map(String).join() !== \"1,2,3\") throw new Error(\"entry types\");\n  \n\n    var B = nativeModuleProxy.BuildConfigModule;\n    var lang = B && B.APP_LANGUAGE;\n    if (lang !== undefined) throw new TypeError(\"APP_LANGUAGE read \" + typeof lang);\n    var tag = (lang ?? \"en-US\").split(\"-\")[0];\n    if (tag !== \"en\") throw new Error(\"tag \" + tag);\n    if (typeof B.setAppLanguage !== \"function\" || typeof B.URL_v2 !== \"function\") throw new Error(\"methods must stay callable\");\n    if (nativeModuleProxy.SettingsModule.THEME !== \"dark\") throw new Error(\"a manifest constant is still served\");\n  "
+  },
+  {
+   "id": "repack-boot-gaps#0",
+   "source": "#37612: names read off a global alias near a bridge install() are install-global evidence"
+  },
+  {
+   "id": "repack-boot-gaps#1",
+   "source": "\n    function isLoaded() { let r1 = _e1_2[\"default\"]; return typeof r1.getStringMMKV === \"function\"; }\n    var installed = _e1_2.bridge.install();\n    let r4 = r1.g; r4.setStringMMKV(a1, a2); r4.location; r4.assigned = 1;\n  "
+  },
+  {
+   "id": "repack-boot-gaps#2",
+   "source": "#37612: the stub host's install() returns true and defines the install globals"
+  },
+  {
+   "id": "repack-boot-gaps#3",
+   "source": "\n    if (typeof global.getStringMMKV === \"function\") throw new Error(\"defined before install()\");\n    if (globalThis.nativeModuleProxy.MMKVStorage.install() !== true) throw new Error(\"install() must return true\");\n    if (typeof global.getStringMMKV !== \"function\") throw new Error(\"MMKVStorage bindings not installed\");\n    global.getStringMMKV(\"k\", \"id\");\n  "
+  },
+  {
+   "id": "repack-boot-gaps#4",
+   "source": "#37617: an install global reads like a fresh install's empty store (undefined, not a host stub)"
+  },
+  {
+   "id": "repack-boot-gaps#5",
+   "source": "\n    globalThis.nativeModuleProxy.MMKVStorage.install();\n    var v = global.getStringMMKV(\"k\", \"id\");\n    if (v) JSON.parse(v);\n    if (v !== undefined) throw new Error(\"getter returned \" + typeof v);\n    if (global.setStringMMKV(\"k\", \"v\", \"id\") !== undefined) throw new Error(\"setter returned a value\");\n  "
+  },
+  {
+   "id": "repack-boot-gaps#6",
+   "source": "#37620: an unguarded NativeModules bind in a webpack factory (no __d trailer) is required"
+  },
+  {
+   "id": "repack-boot-gaps#7",
+   "source": "\n          r6 = r3.NativeModules.RNKeychainManager;\n          _e6640_1 = r6;\n          _e6640_2 = Object.freeze((r3 = {ANY: r6.SECURITY_LEVEL_ANY}, r6 = r6.SECURITY_LEVEL_SECURE_HARDWARE, r3.SECURE_HARDWARE = r6, r3));\n          r6 = foo();\n  "
+  },
+  {
+   "id": "repack-boot-gaps#8",
+   "source": "#37621: a NativeModules bind that throws when loosely equal to null is required"
+  },
+  {
+   "id": "repack-boot-gaps#9",
+   "source": "\n            r8 = r4.NativeModules.QuickSQLite;\n            if (r8 == r7) {\n              r2 = Error;\n              r0 = r2.prototype;\n              r12 = \"Base quick-sqlite module not found. Maybe try rebuilding the app.\";\n              throw r12;\n            }\n  "
+  },
+  {
+   "id": "repack-boot-gaps#10",
+   "source": "__d(function(g,r,i,a,m,e,d){var n=r(d[0]).NativeModules.QSq;if(null==n)throw new Error('x');n.install()},1,[]);"
+  },
+  {
+   "id": "repack-boot-gaps#11",
+   "source": "#37622: a global read straight off the webpack global alias near install() is install-global evidence"
+  },
+  {
+   "id": "repack-boot-gaps#12",
+   "source": "\n            r4 = r8.install();\n            if (r4 !== r6) { throw r1; }\n            r6 = r5.g.__QuickSQLiteProxy;\n            if (r6 == r7) { throw r1; }\n            r9 = r5.g.Promise;\n  "
+  },
+  {
+   "id": "repack-boot-gaps#13",
+   "source": "__QuickSQLiteProxy"
+  },
+  {
+   "id": "repack-boot-gaps#all",
+   "source": "#37612: names read off a global alias near a bridge install() are install-global evidence\n\n    function isLoaded() { let r1 = _e1_2[\"default\"]; return typeof r1.getStringMMKV === \"function\"; }\n    var installed = _e1_2.bridge.install();\n    let r4 = r1.g; r4.setStringMMKV(a1, a2); r4.location; r4.assigned = 1;\n  \n#37612: the stub host's install() returns true and defines the install globals\n\n    if (typeof global.getStringMMKV === \"function\") throw new Error(\"defined before install()\");\n    if (globalThis.nativeModuleProxy.MMKVStorage.install() !== true) throw new Error(\"install() must return true\");\n    if (typeof global.getStringMMKV !== \"function\") throw new Error(\"MMKVStorage bindings not installed\");\n    global.getStringMMKV(\"k\", \"id\");\n  \n#37617: an install global reads like a fresh install's empty store (undefined, not a host stub)\n\n    globalThis.nativeModuleProxy.MMKVStorage.install();\n    var v = global.getStringMMKV(\"k\", \"id\");\n    if (v) JSON.parse(v);\n    if (v !== undefined) throw new Error(\"getter returned \" + typeof v);\n    if (global.setStringMMKV(\"k\", \"v\", \"id\") !== undefined) throw new Error(\"setter returned a value\");\n  \n#37620: an unguarded NativeModules bind in a webpack factory (no __d trailer) is required\n\n          r6 = r3.NativeModules.RNKeychainManager;\n          _e6640_1 = r6;\n          _e6640_2 = Object.freeze((r3 = {ANY: r6.SECURITY_LEVEL_ANY}, r6 = r6.SECURITY_LEVEL_SECURE_HARDWARE, r3.SECURE_HARDWARE = r6, r3));\n          r6 = foo();\n  \n#37621: a NativeModules bind that throws when loosely equal to null is required\n\n            r8 = r4.NativeModules.QuickSQLite;\n            if (r8 == r7) {\n              r2 = Error;\n              r0 = r2.prototype;\n              r12 = \"Base quick-sqlite module not found. Maybe try rebuilding the app.\";\n              throw r12;\n            }\n  \n__d(function(g,r,i,a,m,e,d){var n=r(d[0]).NativeModules.QSq;if(null==n)throw new Error('x');n.install()},1,[]);\n#37622: a global read straight off the webpack global alias near install() is install-global evidence\n\n            r4 = r8.install();\n            if (r4 !== r6) { throw r1; }\n            r6 = r5.g.__QuickSQLiteProxy;\n            if (r6 == r7) { throw r1; }\n            r9 = r5.g.Promise;\n  \n__QuickSQLiteProxy"
+  },
+  {
+   "id": "boothost-latent-bugs#0",
+   "source": "r0 = r1.install();"
+  },
+  {
+   "id": "boothost-latent-bugs#1",
+   "source": "r6 = r5.g.__QuickSQLiteProxy;"
+  },
+  {
+   "id": "boothost-latent-bugs#2",
+   "source": "boothost review: installGlobalEvidence does not depend on Node's globalThis"
+  },
+  {
+   "id": "boothost-latent-bugs#all",
+   "source": "r0 = r1.install();\nr6 = r5.g.__QuickSQLiteProxy;\nboothost review: installGlobalEvidence does not depend on Node's globalThis\n__QuickSQLiteProxy"
+  },
+  {
+   "id": "acceptance#0",
+   "source": "__turboModuleProxy"
+  },
+  {
+   "id": "acceptance#all",
+   "source": "__turboModuleProxy\n__turboModuleProxy"
+  }
+ ]
+}

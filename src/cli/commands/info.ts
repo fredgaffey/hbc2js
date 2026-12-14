@@ -32,7 +32,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     if (a === "--help" || a === "-h") help = true;
     else if (a === "--evidence") evidence = true;
     else if (a === "--version" || a === "-v") version = true;
-    else if (a === "--info") info = argv[++i];
+    else if (a === "--info") {
+      if (argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("-")) info = argv[++i];
+    }
     else if (a.startsWith("--layout=")) layout = a.slice("--layout=".length) as LayoutClass;
     else if (a.startsWith("--opcode-table=")) opcodeTable = a.slice("--opcode-table=".length) as OpcodeTableId;
     else if (a === "--verify") verify = true;

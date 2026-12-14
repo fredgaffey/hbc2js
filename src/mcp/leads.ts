@@ -50,6 +50,9 @@ export interface LeadsResult {
    *  still in flight — `computeLeads` itself never sets this; the MCP
    *  `leads`/`security-sinks` resources always answer settled. */
   readonly computing?: boolean;
+  /** Set only by that same wrapper when the worker failed: `groups` is then
+   *  empty because nothing was computed, not because there are no leads. */
+  readonly error?: string;
 }
 
 const PER_CLASS_CAP = 20;

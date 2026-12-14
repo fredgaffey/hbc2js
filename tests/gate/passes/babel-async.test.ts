@@ -6,17 +6,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decompile } from "../../../src/decompile.ts";
 import { parseHbc } from "../../../src/parse/module.ts";
 import { analyseModule } from "../../../src/cfg/index.ts";
 import { babelAsyncSlots } from "../../../src/analysis/babel-async.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 const CONSTRUCTS = join(repoRoot(), "tests", "fixtures", "constructs");
 const VERSIONS = ["v84", "v94", "v96", "v98", "v99"] as const;
 const hbc = (fixture: string, v: string): Uint8Array => readFileSync(join(CONSTRUCTS, fixture, `${v}.hbc`));
 const slots = (bytes: Uint8Array): readonly string[] => [...babelAsyncSlots(analyseModule(parseHbc(bytes), { strictEnv: false }))];
-const js = (bytes: Uint8Array, skip: readonly string[] = []): string => decompile(bytes, { resolveV98Ambiguity: true, passes: skip.length > 0 ? { skip } : {} }).code;
+const js = (bytes: Uint8Array, skip: readonly string[] = []): string => cachedDecompile(bytes, { resolveV98Ambiguity: true, passes: skip.length > 0 ? { skip } : {} }).code;
 const count = (s: string, re: RegExp): number => (s.match(re) ?? []).length;
 const RNT = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc");
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { HelpTopicError, isHelpTopic, loadHelpTopic } from "../../mcp/help.ts";
 import { spawnSync } from "node:child_process";
 import { packageRoot } from "../shared/paths.ts";
+import { COMMAND_HELP } from "../usage.ts";
 
 export function runHelpCmd(argv: readonly string[], helpCommands: readonly string[]): number {
   const topic = argv.find((a) => !a.startsWith("-"));
@@ -13,6 +14,10 @@ export function runHelpCmd(argv: readonly string[], helpCommands: readonly strin
     return 0;
   }
   // `help <command>`: the same text as "<command> --help" (one source of truth).
+  if (topic !== undefined && !isHelpTopic(topic) && Object.hasOwn(COMMAND_HELP, topic)) {
+    process.stdout.write(`${COMMAND_HELP[topic]}\n`);
+    return 0;
+  }
   if (topic !== undefined && !isHelpTopic(topic) && helpCommands.includes(topic)) {
     const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1] as string, topic, "--help"], { stdio: "inherit" });
     return r.status ?? 3;
