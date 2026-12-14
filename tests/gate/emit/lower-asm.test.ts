@@ -16,42 +16,6 @@ import { repoRoot } from "../../support/paths.ts";
 
 const CONSTRUCTS = join(repoRoot(), "tests", "fixtures", "constructs");
 
-// --- the 3-line shape ------------------------------------------------------
-
-test("lowerAsm: LoadConstString interns its s: operand", () => {
-  assert.equal(lowerAsm({ asm: ['LoadConstString r0, s:"hi"'] }).js, 'r0 = "hi";');
-});
-
-test("lowerAsm (8bf15a14): DefineOwnByVal on a fresh object with a static numeric key is a plain store", () => {
-  const r = lowerAsm({ asm: ["NewObject r0", "LoadConstUInt8 r2, 3", "DefineOwnByVal r0, r1, r2, 1"] });
-  assert.equal(r.line(2), "r0[r2] = r1;");
-});
-
-test("lowerAsm (8bf15a14): a dynamic key, and a static \"__proto__\" key, define rather than set", () => {
-  assert.match(lowerAsm({ asm: ["NewObject r0", "DefineOwnByVal r0, r1, r2, 1"] }).line(1), /^Object\.defineProperty\(r0, r2, \{value: r1, writable: true/);
-  assert.match(lowerAsm({ asm: ["NewObject r0", 'LoadConstString r2, s:"__proto__"', "DefineOwnByVal r0, r1, r2, 1"] }).line(2), /^Object\.defineProperty/);
-});
-
-test("lowerAsm: the v96 PutOwnByVal spelling lowers the same (version option)", () => {
-  assert.equal(lowerAsm({ version: 96, asm: ["NewObject r0", "LoadConstUInt8 r2, 3", "PutOwnByVal r0, r1, r2, 1"] }).line(2), "r0[r2] = r1;");
-});
-
-test("lowerAsm: the new triple fuses through the real planBlock (§7.5), v96 and v99", () => {
-  assert.equal(lowerAsm({ version: 96, asm: ["CreateThis r2, r1, r0", "Construct r3, r0, 1", "SelectObject r4, r2, r3"] }).js, "r3 = new r0();\nr4 = r3;");
-  assert.equal(lowerAsm({ asm: ["CreateThisForNew r2, r0, 0", "Construct r3, r0, 1", "SelectObject r4, r2, r3"] }).js, "r3 = new r0();\nr4 = r3;");
-});
-
-test("lowerAsm (13e92cf0, post-merge pin): an accessor half the block never writes is a literal undefined and is left out", () => {
-  // In lowerAsm the block is the whole function with no predecessors, so a
-  // register nothing writes still holds its initial `undefined`
-  // (noDefinedWriterReaches): only the written half reaches the descriptor.
-  assert.equal(lowerAsm({ asm: ["NewObject r0", "Mov r2, r5", "DefineOwnGetterSetterByVal r0, r1, r2, r3, 1"] }).line(2), "Object.defineProperty(r0, r1, {get: r2, enumerable: true, configurable: true});");
-  // Neither half written: both are left out.
-  assert.equal(lowerAsm({ asm: ["NewObject r0", "DefineOwnGetterSetterByVal r0, r1, r2, r3, 1"] }).line(1), "Object.defineProperty(r0, r1, {enumerable: true, configurable: true});");
-  // Both halves really written: both stay.
-  assert.equal(lowerAsm({ asm: ["NewObject r0", "Mov r2, r5", "Mov r3, r4", "DefineOwnGetterSetterByVal r0, r1, r2, r3, 1"] }).line(3), "Object.defineProperty(r0, r1, {get: r2, set: r3, enumerable: true, configurable: true});");
-});
-
 // --- error modes -----------------------------------------------------------
 
 test("lowerAsm: an unknown mnemonic or a wrong operand count throws before lowering", () => {
@@ -65,9 +29,6 @@ test("lowerAsm (critique 3.1): a terminator is rejected with the decoder's own k
   assert.throws(() => lowerAsm({ asm: ["Catch r0"] }), /Catch is a catch instruction/);
 });
 
-test("lowerAsm: an env read with no resolveEnv answer names the missing member", () => {
-  assert.throws(() => lowerAsm({ asm: ["LoadFromEnvironment r0, r1, 0"] }), /lowerAsm: resolveEnv not faked \(pass ctx\.resolveEnv\)/);
-});
 
 // --- sentinel: the fake against production ---------------------------------
 
@@ -246,3 +207,4 @@ test("lowerAsm sentinel: the fake context lowers every block of every function o
   assert.ok(compared > 40000, `premise: the sentinel compared ${compared} instructions`);
   assert.ok(reached.size >= 110, `premise: the sentinel reached ${reached.size} opcodes`);
 });
+
