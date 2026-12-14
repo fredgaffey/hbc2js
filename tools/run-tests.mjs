@@ -26,6 +26,7 @@ import { runGuarded } from "./test/run-guarded.mjs";
 import { defaultStateDir, pruneByAge } from "./test/state-dir.mjs";
 import { admit, admitConfig, describe, makeReader, pruneStaleAdmissions, readSlots, writeAdmissionState } from "./test/admit.mjs";
 import { between, probe } from "./test/mem.mjs";
+import { buildRows, chronic, recordFindings } from "./test/findings-record.mjs";
 import { classify, exactTitlePattern, parseJsonl, loadEvidence, planRerun, readVerdict, rerunPassed, slotsBusyCores, verdictProblem } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout fails any single test after 10 min (slowest legit file ~200s under
@@ -241,5 +242,13 @@ console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.len
 for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; slowdown n/a)`);
 const why = (g) => (g.unexplained ? `; rerun passed, no load evidence: ${g.loadEvidence.signal} ${g.loadEvidence.peak ?? "n/a"} <= ${g.loadEvidence.cores} cores` : "");
 for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}${why(g)})`);
+// L5 (§3.6.5): record load-flaky / rerun-unexplained rows, only into the shared HBC2JS_FINDINGS_DB.
+const findingsDb = process.env.HBC2JS_FINDINGS_DB || undefined;
+const rows = buildRows(report);
+const rec = recordFindings(findingsDb, rows);
+if (!findingsDb) console.log("findings: not recorded (HBC2JS_FINDINGS_DB unset)");
+else if (rec.error) console.log(`findings: DB error, not recorded (${rec.error})`);
+else if (rows.length > 0) console.log(`findings: recorded ${rec.recorded} infra row(s) in ${findingsDb}`);
+for (const c of chronic(findingsDb)) console.log(`CHRONIC load-flaky: ${c.cluster} (n=${c.n}, ${c.shas} commits)`);
 console.log(`report: ${reportPath}`);
 process.exit(exitStatus);
