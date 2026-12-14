@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import ts from "typescript";
 import { claudeCliArgs } from "../../src/workers/backends/claude-cli.ts";
 import { judge } from "./type-kinds.ts";
+import { FlowResolver, cpUpper, effectiveName, flowFunctions, nameAgreement, pair, truthFor } from "./flow-truth.ts";
 
 const [phase, a1, a2] = process.argv.slice(2);
 const SEED = 1214;
@@ -24,15 +25,15 @@ const ours = (sf) => !sf.isDeclarationFile && !sf.fileName.includes("/node_modul
 const isFn = (n) => ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
 const fnLabel = (sf, n) => { const m = /\/\/ fn#(\d+) "([^"]*)"/.exec(sf.text.slice(n.getStart(sf), Math.min(n.end, n.getStart(sf) + 400))); return m ? { fn: Number(m[1]), name: m[2] } : null; };
 
-if (phase === "sample") {
-  const prog = program(a1); const ch = prog.getTypeChecker(); const all = [];
+function scanCandidates(dir) {
+  const prog = program(dir); const ch = prog.getTypeChecker(); const all = [];
   for (const sf of prog.getSourceFiles().filter(ours)) {
     const visit = (n) => {
       if (isFn(n) && n.parameters.length > 0) {
         const lab = fnLabel(sf, n);
         const anyParams = n.parameters.filter((p) => ts.isIdentifier(p.name) && !p.dotDotDotToken && (ch.getTypeAtLocation(p.name).flags & ts.TypeFlags.Any)).map((p) => p.name.text);
         if (lab && anyParams.length === n.parameters.length && n.parameters.every((p) => ts.isIdentifier(p.name))) {
-          const file = relative(a1, sf.fileName); const text = sf.text.slice(n.getStart(sf), n.end);
+          const file = relative(dir, sf.fileName); const text = sf.text.slice(n.getStart(sf), n.end);
           all.push({ file, fn: lab.fn, name: lab.name, start: n.getStart(sf), params: anyParams, lines: text.split("\n").length, app: !file.includes("_vendor/") });
         }
       }
@@ -40,6 +41,11 @@ if (phase === "sample") {
     };
     visit(sf);
   }
+  return all;
+}
+
+if (phase === "sample") {
+  const all = scanCandidates(a1);
   // app code first (spec 28 scope), then named vendor functions of 2..80 lines, seeded shuffle
   const app = all.filter((f) => f.app);
   const pool = all.filter((f) => !f.app && f.name !== "" && f.lines <= 80);
@@ -62,8 +68,9 @@ if (phase === "suggest") {
     const c = spawn("claude", args, { stdio: ["pipe", "pipe", "pipe"] }); let o = "", e = "";
     c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (e += d)); c.on("close", (code) => res({ code, o, e })); c.stdin.end(prompt);
   });
-  const results = new Array(batches.length);
-  let next = 0;
+  const fromIdx = process.argv.includes("--from") ? Number(process.argv[process.argv.indexOf("--from") + 1]) : 0;
+  const results = fromIdx ? JSON.parse(readFileSync(join(work, "suggest.json"), "utf8")).slice(0, fromIdx / 10) : new Array(batches.length);
+  let next = fromIdx / 10;
   async function worker() {
     while (next < batches.length) {
       const bi = next++; const b = batches[bi];
@@ -173,6 +180,65 @@ if (phase === "truth") {
   writeFileSync(join(work, "truth.json"), JSON.stringify(out, null, 1));
   console.log(JSON.stringify({ ...out, detail: undefined }, null, 1));
   for (const r of rows.filter((r) => r.verdict !== "ok")) console.log(`${r.verdict}\t${r.name}(${r.param})\tai=${r.ai}\tsrc=${r.src}\t${r.srcFile}`);
+}
+
+// ---- truth expansion (§12.7 follow-up): module-mapped Flow truth + Metro factory truth ----
+function mapper(exportDir, depsTruth) {
+  const mods = JSON.parse(readFileSync(depsTruth, "utf8")).modules; const R = new FlowResolver(exportDir); const fnCache = new Map(); const textCache = new Map();
+  const text = (p) => { if (!textCache.has(p)) textCache.set(p, existsSync(p) ? readFileSync(p, "utf8") : null); return textCache.get(p); };
+  // returns { fn: FlowFn } or { reason }
+  const pairOf = (f) => {
+    const m = /module_(\d+)\.js$/.exec(f.file); if (!m) return { reason: "no-module-id" };
+    const src = mods[m[1]]?.source; if (!src || !src.startsWith("node_modules/")) return { reason: "no-source-path" };
+    const sp = join(exportDir, src); const st = text(sp); if (st === null) return { reason: "source-missing" };
+    if (!/@flow/.test(st)) return { reason: "source-not-flow" };
+    const dec = text(join(exportDir, f.file)); const agree = nameAgreement(dec, st);
+    if (agree === null || agree < 0.5) return { reason: agree === null ? "module-unverified" : "module-mismatch", src };
+    if (!fnCache.has(sp)) fnCache.set(sp, flowFunctions(sp, st));
+    const name = effectiveName(dec, f.start, f.name);
+    const fn = pair(fnCache.get(sp), name, f.params.length); if (!fn) return { reason: "unpaired", src, name };
+    return { fn, src, name, agree };
+  };
+  return { R, pairOf, text };
+}
+const FACTORY = ["object", "Function", "Function", "Function", "object", "object", "number[]"];
+
+if (phase === "extend") {
+  // extend <exportDir> <oldWork> <newWork> <deps-truth.json> [--max 300]: add vendored functions whose Flow truth is mappable
+  const [exportDir, oldW, newW, depsTruth] = [a1, a2, process.argv[5], process.argv[6]]; const max = Number(process.argv[process.argv.indexOf("--max") + 1] || 300);
+  const old = JSON.parse(readFileSync(join(oldW, "sample.json"), "utf8")); const have = new Set(old.map((f) => f.fn));
+  const { R, pairOf } = mapper(exportDir, depsTruth);
+  const pool = scanCandidates(exportDir).filter((f) => !f.app && !have.has(f.fn) && f.lines <= 80).filter((f) => { const p = pairOf(f); if (!p.fn) return false; return f.params.some((_, i) => { const k = R.kindsOf(p.fn, i); return k !== null && k.size > 0 && !k.has("TOP"); }); });
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const picks = pool.slice(0, max);
+  mkdirSync(newW, { recursive: true });
+  writeFileSync(join(newW, "sample.json"), JSON.stringify([...old, ...picks], null, 1));
+  cpSync(join(oldW, "suggest.json"), join(newW, "suggest.json"));
+  writeFileSync(join(newW, "meta.json"), JSON.stringify({ exportDir, extendedFrom: oldW, oldCount: old.length, mappablePool: pool.length, picked: picks.length }));
+  console.log(`mappable pool=${pool.length} picked=${picks.length} positions=${picks.reduce((s, f) => s + f.params.length, 0)} -> suggest with --from ${old.length}`);
+}
+
+if (phase === "truth2") {
+  // truth2 <exportDir> <work> <deps-truth.json>: M over static-pass positions, Flow truth via module mapping + factory truth
+  const exportDir = a1, work = a2; const props = proposals(work); const live = new Set(JSON.parse(readFileSync(join(work, "gate.json"), "utf8")).live);
+  const { R, pairOf, text } = mapper(exportDir, process.argv[5]); const reasons = {}; const rows = []; const oldN = JSON.parse(readFileSync(join(work, "meta.json"), "utf8")).oldCount ?? props.length;
+  props.forEach((p, idx) => {
+    const origin = idx < oldN ? "orig" : "ext";
+    if (!Object.keys(p.types).length) { reasons.noProposal = (reasons.noProposal ?? 0) + 1; return; }
+    if (!live.has(p.fn)) { reasons.gateRejected = (reasons.gateRejected ?? 0) + 1; return; }
+    if (p.params.length === 7 && new RegExp(`__hbc\\.define\\(_fn${p.fn},`).test(text(join(exportDir, p.file)))) {
+      p.params.forEach((pn, i) => { const ai = p.types[pn]; if (ai) rows.push({ source: "factory", origin, fn: p.fn, name: p.name, param: pn, ai, src: FACTORY[i], ...judge(ai, FACTORY[i]) }); });
+      return;
+    }
+    const pr = pairOf(p); if (!pr.fn) { reasons[pr.reason] = (reasons[pr.reason] ?? 0) + 1; return; }
+    p.params.forEach((pn, i) => { const ai = p.types[pn]; if (ai) rows.push({ source: "flow", origin, fn: p.fn, name: pr.name, param: pn, i, ai, ...truthFor(R, pr.fn, i, ai), srcFile: pr.src, srcDecl: pr.fn.types[i] ? readFileSync(join(exportDir, pr.src), "utf8").slice(pr.fn.types[i].start, pr.fn.types[i].end) : null }); });
+  });
+  const summarize = (rs) => { const m = rs.filter((r) => r.verdict !== "unmeasurable"); const conc = m.filter((r) => r.src !== "mixed"); const w = (xs) => xs.filter((r) => r.verdict === "wrong").length; const nw = (xs) => xs.filter((r) => r.verdict !== "ok").length;
+    return { rows: rs.length, measurable: m.length, concrete: conc.length, ok: m.filter((r) => r.verdict === "ok").length, narrow: m.filter((r) => r.verdict === "narrow").length, wrong: w(m), M_spec_concrete: conc.length ? +(100 * w(conc) / conc.length).toFixed(2) : null, U95_spec_concrete: conc.length ? +(100 * cpUpper(w(conc), conc.length)).toFixed(2) : null, M_strict_concrete: conc.length ? +(100 * nw(conc) / conc.length).toFixed(2) : null, U95_strict_concrete: conc.length ? +(100 * cpUpper(nw(conc), conc.length)).toFixed(2) : null, U95_spec_all: m.length ? +(100 * cpUpper(w(m), m.length)).toFixed(2) : null }; };
+  const out = { funnel: reasons, all: summarize(rows), flow: summarize(rows.filter((r) => r.source === "flow")), factory: summarize(rows.filter((r) => r.source === "factory")), orig: summarize(rows.filter((r) => r.origin === "orig")), ext: summarize(rows.filter((r) => r.origin === "ext")), detail: rows };
+  writeFileSync(join(work, "truth2.json"), JSON.stringify(out, null, 1));
+  console.log(JSON.stringify({ ...out, detail: undefined }, null, 1));
+  for (const r of rows.filter((r) => r.verdict === "wrong" || r.verdict === "narrow")) console.log(`${r.verdict}\t${r.origin}\tfn#${r.fn} ${r.name}(${r.param})\tai=${r.ai}\tsrc=${r.src}\tdecl=${r.srcDecl ?? ""}\t${r.srcFile ?? ""}`);
 }
 
 export function splitTop(s) { const out = []; let d = 0, cur = ""; for (let i = 0; i < s.length; i++) { const c = s[i]; if ("([{<".includes(c)) d++; else if (")]}>".includes(c) && !(c === ">" && s[i - 1] === "=")) d--; if (c === "," && d === 0) { out.push(cur.trim()); cur = ""; } else cur += c; } if (cur.trim()) out.push(cur.trim()); return out.filter((x) => !/^\/\//.test(x)); }
