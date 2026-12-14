@@ -483,8 +483,9 @@ child-process spawns), not by assertions. What is shared or overlapped:
   and shared by emit T1, pipeline strictEnv, if-chain, template-literal and
   the `tools/passes-metrics.mjs` "after" halves (`useSharedDecompile`). The
   whole-bundle rn-template decompiles in babel-async, async/yield-recovery,
-  env-slot-order, trace-stmt-scan, dep-site-comments and render-module-batch
-  go through it too. Not cached on purpose: timing tests (pipeline-speed),
+  env-slot-order, trace-stmt-scan and dep-site-comments go through it too.
+  Not cached on purpose: timing tests (pipeline-speed, and render-module-batch,
+  whose bound is relative to its own split time),
   tests asserting side effects of the decompile itself (scoped-check), and
   tool wrappers that read their own bytes (`measureApp`, `measure*Bundle`).
 - **hermes-dec oracle diff** (`tests/gate/oracle/disasm/hermes-dec.test.ts`):

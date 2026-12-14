@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
+import { splitProject } from "../../../src/split/index.ts";
 import { renderModuleReadable } from "../../../src/split/render-module.ts";
 import { nodeCheck } from "../../../src/decompile.ts";
 import { buildFactoryInfo, computeFnOwnership, computeLexicalParents } from "../../../src/artifact/build.ts";
 import { buildSemanticIndexes } from "../../../src/artifact/semantic-walk.ts";
-import { cachedSplitProject } from "../../support/decompiled.ts";
 
 const RN_TEMPLATE = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.debug.hbc");
 
@@ -15,7 +15,7 @@ test("render-modules batch: one parse serves every selected module, node --check
   const bytes = readFileSync(RN_TEMPLATE);
 
   const t0 = performance.now();
-  const splitResult = cachedSplitProject(bytes, { moduleName: "index.android.debug.hbc" });
+  const splitResult = splitProject(bytes, { moduleName: "index.android.debug.hbc" });
   const parseMs = performance.now() - t0;
 
   // rendersJsx per function, the same walk the artifact writer uses
