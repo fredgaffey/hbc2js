@@ -112,6 +112,11 @@ export function stageAPassHook(analysis: ModuleAnalysis, passes?: PassPipelineOp
  * the exact serial path -- no `Worker` is spawned -- so it is byte-identical
  * to `analyseModule(parseHbc(bytes), opts)` by construction.
  */
+function withoutObserve(passes: PassPipelineOptions): PassPipelineOptions {
+  const { observe: _observe, ...rest } = passes;
+  return rest;
+}
+
 export async function analyseModuleParallel(bytes: Uint8Array, opts: ParallelAnalysisOptions = {}, workers?: number): Promise<ModuleAnalysis> {
   const strictEnv = opts.strictEnv ?? true;
   const module = parseHbc(bytes, opts.opcodeTable !== undefined ? { opcodeTable: opts.opcodeTable } : {});
@@ -124,6 +129,10 @@ export async function analyseModuleParallel(bytes: Uint8Array, opts: ParallelAna
   if (workerCount <= 1 || !(opts.minFunctions !== undefined ? module.functions.length >= minFunctions : wanted)) return analysis;
 
   const indices = module.functions.map((_, i) => i);
+  // `observe` (a function) cannot be structured-cloned into a worker, and an
+  // observed run never reuses the pool's results anyway (`stageAPassHook`
+  // bypasses them), so the workers get the options without it.
+  const passesOpts = opts.passes?.observe === undefined ? opts.passes : withoutObserve(opts.passes);
   const results = await runStageAPool(
     bytes,
     indices,
@@ -132,7 +141,7 @@ export async function analyseModuleParallel(bytes: Uint8Array, opts: ParallelAna
       strictEnv,
       analysis: opts.analysis,
       structureOpts: opts.structure,
-      passesOpts: opts.passes,
+      passesOpts,
     },
     workerCount,
   );

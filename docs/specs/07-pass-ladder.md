@@ -130,7 +130,12 @@ body list). Trees are immutable, so recording them is free; production never
 sets it, so output cannot change (pinned by `tests/gate/passes/observe.test.ts`).
 The per-function context bases are built by `stageAContext` / `stageBContext`
 in `src/passes/index.ts`, which the hooks and the single-rung test harness both
-call, so tests never assemble a `PassContext` of their own.
+call, so tests never assemble a `PassContext` of their own. `observe` never crosses
+the worker boundary: `analyseModuleParallel` strips it from the options it
+posts to the stage-A workers (a function would throw `DataCloneError`), and
+`stageAPassHook` never reuses pool results for an observed run, so an observed
+run always executes the ladder on the main thread (pinned by
+`tests/gate/parallel/stage-a-observe.test.ts`).
 
 **Testing one rung (explicit-ladder H2).** `tests/support/rung.ts` is the
 single-rung harness. `snapshotBefore(rung, { construct, v })` decompiles the

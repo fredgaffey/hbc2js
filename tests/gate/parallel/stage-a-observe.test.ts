@@ -29,3 +29,16 @@ test("an `observe` run through stageAPassHook bypasses the precomputed stage-A r
   assert.ok(seen.some((o) => o.stage === "A" && o.before === "for-header"), "observe saw for-header");
   assert.deepEqual(stageA(seen), stageA(serial));
 });
+
+// Review L-1: `observe` is a function and cannot cross the worker boundary (structured clone). Before
+// the fix, `analyseModuleParallel` posted `opts.passes` verbatim into the worker request and the
+// pool threw an opaque DataCloneError. An observed run never reuses pool results anyway (above), so
+// the pool must not be asked to clone it.
+test("analyseModuleParallel with `observe` set does not throw DataCloneError and the observed run still sees every rung", async () => {
+  const seen: RungObservation[] = [];
+  const passes = { observe: (o: RungObservation) => seen.push(o) };
+  const analysis = await analyseModuleParallel(bytes, { strictEnv: true, minFunctions: 0, passes }, 2);
+  const { forced } = prepareModule(bytes);
+  decompile(bytes, { prepared: { module: analysis.module, forced, analysis }, passes, emit: { passes: stageAPassHook(analysis, passes) } });
+  assert.ok(seen.some((o) => o.stage === "A" && o.before === "for-header"), "observe saw for-header");
+});
