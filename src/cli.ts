@@ -100,7 +100,8 @@ Start here: don't begin with a whole-bundle decompile (10+ min, 8+ GB on a real 
   hbc2js find-string $B 'https?://|api[.]'       matching strings -> function ids + Metro module ids
   hbc2js decompile $B --fn N                     read just that function (or --module M --json)
 Common workflows (task recipes: docs/RECIPES.md; per-command help: hbc2js <command> --help):
-  Audit:      find-string as above; hbc2js deps $B (npm packages, by bytecode signature)
+  Audit:      hbc2js privacy-report app.apk [--json] [--out report.md]   one command: endpoints, SDKs, identifiers, permissions (fast, no decompile)
+              find-string as above; hbc2js deps $B (npm packages, by bytecode signature)
               hbc2js init $B --out proj --progress          (whole-bundle decompile + project db; minutes on a real app)
               hbc2js secrets scan --artifact proj; hbc2js secrets hosts --artifact proj
               hbc2js query string-grep "https://" --artifact proj; hbc2js query who-calls N --artifact proj
@@ -1455,6 +1456,34 @@ async function runInformedDepsCmd(args: DepsArgs): Promise<number> {
     process.stdout.write(formatInformedResultsText(result.results) + "\n");
   }
   return 0;
+}
+
+async function runPrivacyReportCmd(argv: readonly string[]): Promise<number> {
+  const json = argv.includes("--json");
+  const outIdx = argv.indexOf("--out");
+  const out = outIdx >= 0 ? argv[outIdx + 1] : undefined;
+  const input = argv.find((a, i) => !a.startsWith("-") && !(outIdx >= 0 && i === outIdx + 1));
+  if (input === undefined || (outIdx >= 0 && out === undefined)) {
+    process.stderr.write(`${COMMAND_HELP["privacy-report"]}\n`);
+    return 2;
+  }
+  try {
+    const { runPrivacyReport } = await import("./privacy/run.ts");
+    const { formatPrivacyReport } = await import("./privacy/format.ts");
+    const t0 = Date.now();
+    const report = await runPrivacyReport(input, { deps: !argv.includes("--no-deps"), onProgress: (m) => (process.stderr.isTTY || argv.includes("--progress") ? process.stderr.write(`hbc2js privacy-report: ${m}\n`) : undefined) });
+    const text = json ? `${JSON.stringify(report, null, 2)}\n` : formatPrivacyReport(report, { all: argv.includes("--all") });
+    if (out !== undefined) {
+      writeFileSync(out, text);
+      process.stderr.write(`hbc2js privacy-report: wrote ${out} (${((Date.now() - t0) / 1000).toFixed(1)} s)\n`);
+    } else process.stdout.write(text);
+    return 0;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
+    else process.stderr.write(`hbc2js privacy-report: ${message}\n`);
+    return e instanceof Hbc2jsError ? exitCodeFor(e.code) : 3;
+  }
 }
 
 async function runDepsCmd(argv: readonly string[]): Promise<number> {
@@ -3509,7 +3538,7 @@ Same-version VMs for the others: tools/build-hermes-vm.sh <version>.
 /** Subcommands whose own `--help` `help <command>` forwards to. */
 const HELP_COMMANDS: readonly string[] = [
   "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
-  "check-bundle", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
+  "check-bundle", "privacy-report", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
   "hbcproj", "name", "readability", "render", "render-module", "render-modules", "device", "ui-server",
 ];
 
@@ -3541,6 +3570,17 @@ the queryable project database (docs/specs/16-project-db.md). Then:
 init always renders leniently (unresolved environment accesses become __hbc_unresolved_env markers);
 --lenient-env is accepted for symmetry with decompile. Heap and heavy-slot handling as for decompile.
 Refuses to overwrite an existing project.hbcproj.`,
+  "privacy-report": `Usage: hbc2js privacy-report <app.apk|bundle.hbc> [--json] [--out report.md] [--all] [--no-deps]
+Privacy / tracking check without a decompile (seconds to a minute on a real app; no network):
+network endpoints grouped by host (with function and Metro module ids, and the npm package that owns
+the module), SDKs (crash reporting, analytics, ads, attribution, A/B, push) with evidence, device
+identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input), and the exact
+'decompile --fn N' commands that would settle intent. Every item carries its evidence and confidence.
+  --json      the full machine-readable report (schema hbc2js.privacy-report/1)
+  --out FILE  write the report to FILE instead of stdout
+  --all       also list string-only URLs, documentation links and unreferenced identifier names
+  --no-deps   skip npm package identification (faster; module owners not shown)
+Recipe: docs/RECIPES.md section 1.`,
   "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]
 String-table entries matching <regex>, each with the function ids whose bytecode loads it and their
 Metro module ids. Decode-only, no decompile: seconds on a real app. Then read a function with
@@ -3672,6 +3712,12 @@ function main(): void {
   }
   if (argv[0] === "find-string") {
     process.exitCode = runFindString(argv.slice(1));
+    return;
+  }
+  if (argv[0] === "privacy-report") {
+    void runPrivacyReportCmd(argv.slice(1)).then((code) => {
+      process.exitCode = code;
+    });
     return;
   }
   if (argv[0] === "modules") {

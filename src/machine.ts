@@ -12,6 +12,7 @@ import { scanBundleRegistrations } from "./deps/dscan.ts";
 import { decodeFunction } from "./disasm/decode.ts";
 import { ErrorCode, Hbc2jsError } from "./errors.ts";
 import type { Diagnostic } from "./errors.ts";
+import { readLiterals } from "./parse/buffers.ts";
 import { parseHbc } from "./parse/module.ts";
 import type { HbcModule, OpcodeTableId } from "./parse/types.ts";
 import { listOpcodeTableIds } from "./tables/registry.ts";
@@ -339,6 +340,113 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
   }
 }
 
+export interface StringUseRow {
+  readonly sid: number;
+  readonly string: string;
+  /** Functions whose bytecode loads this string (sorted). */
+  readonly fns: readonly number[];
+  /** Metro module ids owning those functions (sorted). */
+  readonly modules: readonly number[];
+  /** Functions that build an object/array literal from a buffer holding this
+   *  string (`NewObjectWithBuffer`/`NewArrayWithBuffer`), e.g. `{dsn: "https://..."}`.
+   *  Their modules are included in `modules`. */
+  readonly bufferFns: readonly number[];
+}
+
+/** String ids an object/array-literal-from-buffer instruction materialises
+ *  (keys and values), or [] when the operands can't be read. */
+function literalBufferStringIds(mod: HbcModule, insn: { readonly name: string; readonly operands: readonly { readonly role: string; readonly value: number }[] }): number[] {
+  const ops = insn.operands;
+  const lit = ops.find((o) => o.role === "literalOffset");
+  if (lit === undefined) return [];
+  const v = mod.header.version;
+  const ids: number[] = [];
+  const take = (buf: Uint8Array, off: number, n: number) => {
+    for (const x of readLiterals(buf, off, n, v).values) if (x.kind === "string") ids.push(x.stringId);
+  };
+  try {
+    if (insn.name.startsWith("NewArrayWithBuffer")) take(mod.literalValueBuffer, ops[ops.length - 1]!.value, ops[2]?.value ?? 0);
+    else if (insn.name.startsWith("NewObjectWithBuffer")) {
+      const shapeOp = ops.find((o) => o.role === "shape");
+      if (shapeOp !== undefined) {
+        const shape = mod.shapes[shapeOp.value];
+        if (shape === undefined) return [];
+        take(mod.objKeyBuffer, shape.keyBufferOffset, shape.numProps);
+        take(mod.literalValueBuffer, lit.value, shape.numProps);
+      } else if (ops.length === 5) {
+        take(mod.objKeyBuffer, ops[3]!.value, ops[2]!.value);
+        take(mod.objValueBuffer, ops[4]!.value, ops[2]!.value);
+      }
+    }
+  } catch {
+    return ids;
+  }
+  return ids;
+}
+
+/** The decode-only core of `find-string` (also used by `privacy-report`):
+ *  every string-table entry for which `test` is true, with the functions that
+ *  load it and their Metro modules. One decode pass over every function; no
+ *  decompile. Strings used only from literal buffers get `fns: []`. */
+export function findStringUses(mod: HbcModule, test: (s: string) => boolean): { rows: StringUseRow[]; undecodable: number; moduleOfFn: Map<number, number>; moduleCount: number } {
+  const matched = new Map<number, string>();
+  for (let sid = 0; sid < mod.strings.count; sid++) {
+    const s = mod.strings.get(sid);
+    if (test(s)) matched.set(sid, s);
+  }
+  const uses = new Map<number, Set<number>>();
+  const bufUses = new Map<number, Set<number>>();
+  let undecodable = 0;
+  if (matched.size > 0) {
+    for (let f = 0; f < mod.functions.length; f++) {
+      let fn;
+      try {
+        fn = decodeFunction(mod, f);
+      } catch {
+        undecodable++;
+        continue;
+      }
+      for (const insn of fn.instructions) {
+        for (const op of insn.operands) {
+          if (op.role === "literalOffset") {
+            for (const sid of literalBufferStringIds(mod, insn)) {
+              if (!matched.has(sid)) continue;
+              let set = bufUses.get(sid);
+              if (set === undefined) bufUses.set(sid, (set = new Set()));
+              set.add(f);
+            }
+            continue;
+          }
+          if (op.role !== "string" || !matched.has(op.value)) continue;
+          let set = uses.get(op.value);
+          if (set === undefined) uses.set(op.value, (set = new Set()));
+          set.add(f);
+        }
+      }
+    }
+  }
+  // Function -> Metro module id, from the global function's registrations.
+  const moduleOfFn = new Map<number, number>();
+  let moduleCount = 0;
+  if (matched.size > 0) {
+    const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+    moduleCount = regs.length;
+    const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+    const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+    for (const [fn, root] of owner) {
+      const id = idOfFactory.get(root);
+      if (id !== undefined) moduleOfFn.set(fn, id);
+    }
+  }
+  const rows = [...matched].map(([sid, string]) => {
+    const fns = [...(uses.get(sid) ?? [])].sort((a, b) => a - b);
+    const bufferFns = [...(bufUses.get(sid) ?? [])].sort((a, b) => a - b);
+    const modules = [...new Set([...fns, ...bufferFns].map((f) => moduleOfFn.get(f)).filter((m): m is number => m !== undefined))].sort((a, b) => a - b);
+    return { sid, string, fns, modules, bufferFns };
+  });
+  return { rows, undecodable, moduleOfFn, moduleCount };
+}
+
 /** `hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]`
  *  (haiku-exp round 1, F10): string-table entries matching <regex>, each with
  *  the functions whose bytecode loads it and those functions' Metro modules.
@@ -366,51 +474,10 @@ export function runFindString(argv: readonly string[]): number {
     const limit = intFlag(argv, "--limit", 500);
     const bytes = readInput(input);
     const mod = parseHbc(bytes);
-    const matched = new Map<number, string>();
-    for (let sid = 0; sid < mod.strings.count; sid++) {
-      const s = mod.strings.get(sid);
-      if (re.test(s)) matched.set(sid, s);
-    }
-    const uses = new Map<number, Set<number>>();
-    let undecodable = 0;
-    if (matched.size > 0) {
-      for (let f = 0; f < mod.functions.length; f++) {
-        let fn;
-        try {
-          fn = decodeFunction(mod, f);
-        } catch {
-          undecodable++;
-          continue;
-        }
-        for (const insn of fn.instructions) {
-          for (const op of insn.operands) {
-            if (op.role !== "string" || !matched.has(op.value)) continue;
-            let set = uses.get(op.value);
-            if (set === undefined) uses.set(op.value, (set = new Set()));
-            set.add(f);
-          }
-        }
-      }
-    }
-    // Function -> Metro module id, from the global function's registrations.
-    const moduleOfFn = new Map<number, number>();
-    if (uses.size > 0) {
-      const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
-      const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
-      const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
-      for (const [fn, root] of owner) {
-        const id = idOfFactory.get(root);
-        if (id !== undefined) moduleOfFn.set(fn, id);
-      }
-    }
-    const all = [...matched].map(([sid, string]) => {
-      const fns = [...(uses.get(sid) ?? [])].sort((a, b) => a - b);
-      const modules = [...new Set(fns.map((f) => moduleOfFn.get(f)).filter((m): m is number => m !== undefined))].sort((a, b) => a - b);
-      return { sid, string, fns, modules };
-    });
+    const { rows: all, undecodable } = findStringUses(mod, (s) => re.test(s));
     const rows = all.slice(0, limit);
     if (!json) {
-      for (const r of rows) process.stdout.write(`s${r.sid}\t${JSON.stringify(r.string)}\tfns=${r.fns.join(",") || "-"}\tmodules=${r.modules.join(",") || "-"}\n`);
+      for (const r of rows) process.stdout.write(`s${r.sid}\t${JSON.stringify(r.string)}\tfns=${r.fns.join(",") || "-"}\tmodules=${r.modules.join(",") || "-"}${r.bufferFns.length > 0 ? `\tliteral-in=${r.bufferFns.join(",")}` : ""}\n`);
       if (all.length > rows.length) process.stderr.write(`hbc2js find-string: ${all.length} matches, showing ${rows.length} (--limit N)\n`);
       if (undecodable > 0) process.stderr.write(`hbc2js find-string: ${undecodable} function(s) could not be decoded and were skipped\n`);
       return 0;
