@@ -29,9 +29,12 @@ const DIRECT_IMPORTS = 0;
 // normal-path proof. Counted over all of src/passes; only goes down unless a
 // migration reviews the new site and raises it with the reason.
 // LV3+4 merge: 1 (object-literal-arg deadAfterUse, paired with rewrittenLater,
-// D-a's normal-path proof) -> 3: the new scanner also sees the multi-line /
-// `if (!(` spellings in array-literal/check.ts and array-literal/match.ts
-// (migrated LV4 sites, normal-path proof in the same condition).
+// D-a's normal-path proof) -> 3: the new scanner also counts two positive
+// bail-outs inside `.some(...)` arrow callbacks (array-literal/check.ts:119,
+// match.ts:483): it treats a call as positive only right after `if (`, `||` or
+// `&&`, so these are false positives; each temp already passed unreadAfter /
+// deadAfter (normal-path proof). The third site, object-literal-arg/match.ts,
+// is a real negation with rewrittenLater in the same condition.
 const NEG_THROW_LIVE = 3;
 
 const LEGACY = [
