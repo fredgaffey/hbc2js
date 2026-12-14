@@ -1,0 +1,1102 @@
+{
+ "tables": "81f0dbf6e6e8d117",
+ "native-manifest#0": {
+  "hash": "71554244deee21ee",
+  "extra": "LibOwnModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#1": {
+  "hash": "ff01c25c669ce449",
+  "extra": "NeededModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#2": {
+  "hash": "4bfa094009e921ce",
+  "extra": "ChainTail",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#3": {
+  "hash": "ac76f2da88a08d09",
+  "extra": "ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#4": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#5": {
+  "hash": "f7f2e1543cb3fc9e",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#6": {
+  "hash": "0fb56170fbe05337",
+  "extra": "JsiCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#7": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#8": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#9": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#10": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#11": {
+  "hash": "eda5caaaffb812b4",
+  "extra": "KeyCommand",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#12": {
+  "hash": "209a44ade17ddbbe",
+  "extra": "RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#13": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#14": {
+  "hash": "71ddacd0c004fa06",
+  "extra": "BootSplash",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#15": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#16": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#17": {
+  "hash": "ef33eb81b64f1621",
+  "extra": "RNDeviceInfo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#18": {
+  "hash": "9f2d22cf8ff92808",
+  "extra": "RNCNetInfo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#19": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#20": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#21": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#22": {
+  "hash": "197e35c80d374bd3",
+  "extra": "NitroModules",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#23": {
+  "hash": "67b8b526cffb092e",
+  "extra": "ExpoModulesCore,ExpoSQLite,ExponentFileSystem",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#24": {
+  "hash": "ef33eb81b64f1621",
+  "extra": "RNDeviceInfo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#25": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#26": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#27": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#28": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#all": {
+  "hash": "cf92e913a2fb5f2c",
+  "extra": "BootSplash,ChainTail,ExpoModulesCore,ExpoSQLite,ExponentConstants,ExponentFileSystem,JsiCore,KeyCommand,LibOwnModule,NeededModule,NitroModules,RNCNetInfo,RNDeviceInfo,RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#0": {
+  "hash": "ac76f2da88a08d09",
+  "extra": "ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#1": {
+  "hash": "3f3fdf0c438474ed",
+  "extra": "ExpoLinking,ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#2": {
+  "hash": "6864cd15b2687722",
+  "extra": "RNCAsyncStorage",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#3": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#4": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#5": {
+  "hash": "be41bb68706729f1",
+  "extra": "ExpoModulesCore,X",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#6": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#7": {
+  "hash": "ac76f2da88a08d09",
+  "extra": "ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#8": {
+  "hash": "ac76f2da88a08d09",
+  "extra": "ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#9": {
+  "hash": "5cf968e33886d86b",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#10": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#11": {
+  "hash": "f7f2e1543cb3fc9e",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#12": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#13": {
+  "hash": "55aa29ab18f891ca",
+  "extra": "X",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#14": {
+  "hash": "f7f2e1543cb3fc9e",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#15": {
+  "hash": "6864cd15b2687722",
+  "extra": "RNCAsyncStorage",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#16": {
+  "hash": "90961631659d673b",
+  "extra": "NotifeeApiModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#17": {
+  "hash": "55aa29ab18f891ca",
+  "extra": "X",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#18": {
+  "hash": "90961631659d673b",
+  "extra": "NotifeeApiModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#19": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#20": {
+  "hash": "6864cd15b2687722",
+  "extra": "RNCAsyncStorage",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#21": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#22": {
+  "hash": "6864cd15b2687722",
+  "extra": "RNCAsyncStorage",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#23": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#24": {
+  "hash": "d27fd130afc56097",
+  "extra": "ReactNativeBlobUtil",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#25": {
+  "hash": "70c0d8c3aef9b461",
+  "extra": "ReanimatedModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#26": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#27": {
+  "hash": "3a0187dd4f1a2251",
+  "extra": "",
+  "jsi": [
+   "__reanimatedModuleProxy"
+  ],
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#28": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#29": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#30": {
+  "hash": "70c0d8c3aef9b461",
+  "extra": "ReanimatedModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#31": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#32": {
+  "hash": "3a0187dd4f1a2251",
+  "extra": "",
+  "jsi": [
+   "__reanimatedModuleProxy"
+  ],
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#33": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#34": {
+  "hash": "8157d8a9efb5d59e",
+  "extra": "ScriptManager",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#35": {
+  "hash": "70c0d8c3aef9b461",
+  "extra": "ReanimatedModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#36": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#37": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#38": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#39": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#40": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#41": {
+  "hash": "70c0d8c3aef9b461",
+  "extra": "ReanimatedModule",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#42": {
+  "hash": "4bda57d562ac1bc3",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.3.0"
+  }
+ },
+ "decompiled-native-evidence#43": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#44": {
+  "hash": "3e128aba80ede7fe",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "decompiled-native-evidence#45": {
+  "hash": "4bda57d562ac1bc3",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.3.0"
+  }
+ },
+ "decompiled-native-evidence#46": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#47": {
+  "hash": "807f90a26752af46",
+  "extra": "ExpoLocalization,RNTurbo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#all": {
+  "hash": "de024b3bfdba4f78",
+  "extra": "ExpoLinking,ExpoLocalization,ExpoModulesCore,ExponentConstants,NotifeeApiModule,RNCAsyncStorage,RNTurbo,ReactNativeBlobUtil,ReanimatedModule,ScriptManager,X",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "stub-host-standins#0": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#1": {
+  "hash": "6c815d15b09fba56",
+  "extra": "ExpoFontLoader",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#2": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#3": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#4": {
+  "hash": "4f59ba773419ef61",
+  "extra": "ExpoFetchModule,ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#5": {
+  "hash": "ac76f2da88a08d09",
+  "extra": "ExpoModulesCore",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#6": {
+  "hash": "b7378fb3d283bd72",
+  "extra": "ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#7": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#8": {
+  "hash": "cbdc17fddb9a10a1",
+  "extra": "ExpoLocalization,ExpoModulesCore,NativePerformanceObserverCxx,RNLocalize",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#9": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#10": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "stub-host-standins#all": {
+  "hash": "5238b367146a3222",
+  "extra": "ExpoFetchModule,ExpoFontLoader,ExpoLocalization,ExpoModulesCore,NativePerformanceObserverCxx,RNLocalize,ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#0": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#1": {
+  "hash": "68de064d68a3345d",
+  "extra": "",
+  "jsi": null,
+  "inst": [
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "repack-boot-gaps#2": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#3": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#4": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#5": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#6": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#7": {
+  "hash": "86408fbb009b68a4",
+  "extra": "RNKeychainManager",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#8": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#9": {
+  "hash": "e3606fcaebf72f6f",
+  "extra": "QuickSQLite",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#10": {
+  "hash": "7f7433aee87bc5af",
+  "extra": "QSq",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#11": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#12": {
+  "hash": "94106edf0368d6d6",
+  "extra": "",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "repack-boot-gaps#13": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#all": {
+  "hash": "8a6e79d08be2bebf",
+  "extra": "QSq,QuickSQLite,RNKeychainManager",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy",
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "boothost-latent-bugs#0": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "boothost-latent-bugs#1": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "boothost-latent-bugs#2": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "boothost-latent-bugs#all": {
+  "hash": "94106edf0368d6d6",
+  "extra": "",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "acceptance#0": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "acceptance#all": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "empty": {
+  "hash": "1cca18e5201fdd86",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "empty+absent-core": {
+  "hash": "1567acc123f34380",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#all+absent-core": {
+  "hash": "70e37f55c85a6793",
+  "extra": "BootSplash,ChainTail,ExpoSQLite,ExponentConstants,ExponentFileSystem,JsiCore,KeyCommand,LibOwnModule,NeededModule,NitroModules,RNCNetInfo,RNDeviceInfo,RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#all+absent-core": {
+  "hash": "cc4a6990f2d7b356",
+  "extra": "ExpoLinking,ExpoLocalization,ExponentConstants,NotifeeApiModule,RNTurbo,ReactNativeBlobUtil,ReanimatedModule,ScriptManager,X",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "stub-host-standins#all+absent-core": {
+  "hash": "4c69e32570c92cbb",
+  "extra": "ExpoFetchModule,ExpoFontLoader,ExpoLocalization,NativePerformanceObserverCxx,RNLocalize,ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#all+absent-core": {
+  "hash": "6200bb10d06db2af",
+  "extra": "QSq,QuickSQLite,RNKeychainManager",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy",
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "boothost-latent-bugs#all+absent-core": {
+  "hash": "c2c3d3faffff288e",
+  "extra": "",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "acceptance#all+absent-core": {
+  "hash": "1567acc123f34380",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "empty+present-core-constants": {
+  "hash": "5c94044c397a070e",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#all+present-core-constants": {
+  "hash": "d101cb23fc43bbb8",
+  "extra": "BootSplash,ChainTail,ExpoModulesCore,ExpoSQLite,ExponentConstants,ExponentFileSystem,JsiCore,KeyCommand,LibOwnModule,NeededModule,NitroModules,RNCNetInfo,RNDeviceInfo,RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#all+present-core-constants": {
+  "hash": "b92b72556d02713a",
+  "extra": "ExpoLinking,ExpoLocalization,ExpoModulesCore,ExponentConstants,NotifeeApiModule,RNCAsyncStorage,RNTurbo,ReactNativeBlobUtil,ReanimatedModule,ScriptManager,X",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "stub-host-standins#all+present-core-constants": {
+  "hash": "bf408402d401421c",
+  "extra": "ExpoFetchModule,ExpoFontLoader,ExpoLocalization,ExpoModulesCore,NativePerformanceObserverCxx,RNLocalize,ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#all+present-core-constants": {
+  "hash": "f14c368a6057094a",
+  "extra": "QSq,QuickSQLite,RNKeychainManager",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy",
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "boothost-latent-bugs#all+present-core-constants": {
+  "hash": "1157d0e06c3ff80e",
+  "extra": "",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "acceptance#all+present-core-constants": {
+  "hash": "5c94044c397a070e",
+  "extra": "",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "empty+present-third-party": {
+  "hash": "57bcf36b2149bdee",
+  "extra": "ExpoModulesCore,ExponentConstants,RNDeviceInfo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#all+present-third-party": {
+  "hash": "8be30ebe4c4a62bb",
+  "extra": "BootSplash,ChainTail,ExpoModulesCore,ExpoSQLite,ExponentConstants,ExponentFileSystem,JsiCore,KeyCommand,LibOwnModule,NeededModule,NitroModules,RNCNetInfo,RNDeviceInfo,RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#all+present-third-party": {
+  "hash": "d5ff4349aef186e9",
+  "extra": "ExpoLinking,ExpoLocalization,ExpoModulesCore,ExponentConstants,NotifeeApiModule,RNCAsyncStorage,RNDeviceInfo,RNTurbo,ReactNativeBlobUtil,ReanimatedModule,ScriptManager,X",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "stub-host-standins#all+present-third-party": {
+  "hash": "7ee72215d33026e6",
+  "extra": "ExpoFetchModule,ExpoFontLoader,ExpoLocalization,ExpoModulesCore,ExponentConstants,NativePerformanceObserverCxx,RNDeviceInfo,RNLocalize,ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#all+present-third-party": {
+  "hash": "210f22345427f070",
+  "extra": "ExpoModulesCore,ExponentConstants,QSq,QuickSQLite,RNDeviceInfo,RNKeychainManager",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy",
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "boothost-latent-bugs#all+present-third-party": {
+  "hash": "f2806740d415f62d",
+  "extra": "ExpoModulesCore,ExponentConstants,RNDeviceInfo",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "acceptance#all+present-third-party": {
+  "hash": "57bcf36b2149bdee",
+  "extra": "ExpoModulesCore,ExponentConstants,RNDeviceInfo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "empty+expo-manifest-set": {
+  "hash": "d35546e92d440249",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#all+expo-manifest-set": {
+  "hash": "6cf7241d01913ae5",
+  "extra": "BootSplash,ChainTail,ExpoModulesCore,ExpoSQLite,ExponentConstants,ExponentFileSystem,JsiCore,KeyCommand,LibOwnModule,NeededModule,NitroModules,RNCNetInfo,RNDeviceInfo,RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#all+expo-manifest-set": {
+  "hash": "50e8a97997174424",
+  "extra": "ExpoLinking,ExpoLocalization,ExpoModulesCore,ExponentConstants,NotifeeApiModule,RNCAsyncStorage,RNTurbo,ReactNativeBlobUtil,ReanimatedModule,ScriptManager,X",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "stub-host-standins#all+expo-manifest-set": {
+  "hash": "c40d6c0846888d0a",
+  "extra": "ExpoFetchModule,ExpoFontLoader,ExpoLocalization,ExpoModulesCore,ExponentConstants,NativePerformanceObserverCxx,RNLocalize,ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#all+expo-manifest-set": {
+  "hash": "e16c1707a36f8760",
+  "extra": "ExponentConstants,QSq,QuickSQLite,RNKeychainManager",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy",
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "boothost-latent-bugs#all+expo-manifest-set": {
+  "hash": "b3ecd6f19f5f387a",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "acceptance#all+expo-manifest-set": {
+  "hash": "d35546e92d440249",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "empty+expo-manifest-null": {
+  "hash": "f7f2e1543cb3fc9e",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "native-manifest#all+expo-manifest-null": {
+  "hash": "cf92e913a2fb5f2c",
+  "extra": "BootSplash,ChainTail,ExpoModulesCore,ExpoSQLite,ExponentConstants,ExponentFileSystem,JsiCore,KeyCommand,LibOwnModule,NeededModule,NitroModules,RNCNetInfo,RNDeviceInfo,RNFoo",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "decompiled-native-evidence#all+expo-manifest-null": {
+  "hash": "453665aa9e85e0f4",
+  "extra": "ExpoLinking,ExpoLocalization,ExpoModulesCore,ExponentConstants,NotifeeApiModule,RNCAsyncStorage,RNTurbo,ReactNativeBlobUtil,ReanimatedModule,ScriptManager,X",
+  "jsi": null,
+  "inst": null,
+  "vals": {
+   "_REANIMATED_VERSION_CPP": "3.2.1"
+  }
+ },
+ "stub-host-standins#all+expo-manifest-null": {
+  "hash": "bbf930ca761350ff",
+  "extra": "ExpoFetchModule,ExpoFontLoader,ExpoLocalization,ExpoModulesCore,ExponentConstants,NativePerformanceObserverCxx,RNLocalize,ReactLocalization",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ },
+ "repack-boot-gaps#all+expo-manifest-null": {
+  "hash": "c588a42017e5020b",
+  "extra": "ExponentConstants,QSq,QuickSQLite,RNKeychainManager",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy",
+   "getStringMMKV",
+   "setStringMMKV"
+  ],
+  "vals": null
+ },
+ "boothost-latent-bugs#all+expo-manifest-null": {
+  "hash": "230f0222a90e2a7a",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": [
+   "__QuickSQLiteProxy"
+  ],
+  "vals": null
+ },
+ "acceptance#all+expo-manifest-null": {
+  "hash": "f7f2e1543cb3fc9e",
+  "extra": "ExponentConstants",
+  "jsi": null,
+  "inst": null,
+  "vals": null
+ }
+}
