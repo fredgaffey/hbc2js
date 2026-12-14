@@ -157,3 +157,66 @@ test("seed: deterministic and sorted", () => {
   assert.equal(JSON.stringify(seed(i)), JSON.stringify(seed(i)));
   assert.deepEqual(Object.keys(seed(i).stores), ["a", "b"]);
 });
+
+// ---- mutation-testing additions (each fails against the named mutation of src/crawl/shared/*.js) ----
+test("mutation: HEAD/OPTIONS/DELETE never get auth; sign-in path segments are whole words", () => {
+  for (const method of ["HEAD", "OPTIONS", "DELETE"]) assert.equal(synth({ method, url: "/api/login", headers: {}, body: null }).label, "default", method);
+  for (const u of ["/api/preauth", "/api/blogin", "/api/tokenizer"]) assert.equal(synth({ method: "POST", url: u, headers: {}, body: "{}" }).label, "default", u);
+  assert.equal(A.pathOf("https://h.invalid"), "/");
+  assert.equal(A.pathOf("https://h.invalid?x=1"), "/");
+  assert.equal(A.pathOf("/a/b?x=/login#f"), "/a/b");
+});
+
+test("mutation: auth token epoch defaults, GraphQL operationName wins over the query text", () => {
+  const b = JSON.parse(synth({ method: "POST", url: "/api/login", headers: {}, body: "{}" }).body);
+  const pl = JSON.parse(Buffer.from(b.token.split(".")[1], "base64url").toString());
+  assert.equal(pl.iat, A.DEFAULT_EPOCH_MS / 1000); assert.equal(pl.exp, pl.iat + 31536000);
+  assert.equal(synth({ method: "POST", url: "/graphql", headers: {}, body: JSON.stringify({ operationName: "Feed", query: "mutation SignIn { x }" }) }).label, "default");
+  assert.equal(synth({ method: "POST", url: "/graphql", headers: {}, body: JSON.stringify({ operationName: "Login", query: "query Feed { x }" }) }).label, "auth");
+});
+
+test("mutation: rule 3 echo for PUT/PATCH, DELETE content type, content-type header marks JSON", () => {
+  for (const method of ["PUT", "PATCH", "POST"]) assert.equal(synth({ method, url: "/api/orders/1", headers: {}, body: '{"q":2}' }).body, '{"q":2}', method);
+  assert.equal(synth({ method: "DELETE", url: "/api/orders/7", headers: {}, body: null }).headers["content-type"], "application/json");
+  assert.equal(synth({ method: "DELETE", url: "/page", headers: {}, body: null }).headers["content-type"], "text/plain");
+  assert.equal(synth(get("/page", { "Content-Type": "application/json" })).headers["content-type"], "application/json");
+});
+
+test("mutation: template matching is method-case-insensitive, invalid regex never matches, extra headers lowercased", () => {
+  const t = { schema: "mock-templates/1", templates: [
+    { method: "get", url: "/low", status: 200, headers: { "X-Mixed-Case": "v" }, body: "ok" },
+    { method: "GET", url: "re:(", status: 500, body: "bad" },
+  ] };
+  const r = synth(get("/low"), t);
+  assert.equal(r.label, "template"); assert.equal(r.headers["x-mixed-case"], "v"); assert.equal(r.headers["X-Mixed-Case"], undefined);
+  assert.equal(synth(get("/other"), t).label, "default");
+});
+
+test("seed mutation: snapshot never leaks any real value, and takes precedence over empty reads", () => {
+  const CANARY = "CANARY-real-secret-9f3a";
+  const snap = { schema: "state-snapshot/1", source: "raw", capturedAtMs: 1, stores: { s: { accessToken: CANARY, other: CANARY, userBlob: CANARY, note: CANARY } } };
+  const s = seed({ epochMs: EPOCH, snapshot: snap, emptyReads: { z: ["only-empty-read"] } });
+  assert.equal(JSON.stringify(s).includes(CANARY), false);
+  assert.equal(s.source, "snapshot-keys");
+  assert.deepEqual(Object.keys(s.stores), ["s"]);
+  assert.equal(s.stores.s.other, "x"); assert.equal(s.stores.s.note, "x");
+});
+
+test("seed mutation: key-name rules (profile, token wins over user, me is a whole word) and sorted empty-read keys", () => {
+  const user = { id: "hbc2js-user-1", email: "crawler@example.invalid", name: "hbc2js" };
+  const s = seed({ epochMs: EPOCH, emptyReads: { st: ["zeta", "profile", "userToken", "name", "home", "alpha"] } }).stores.st;
+  assert.deepEqual(JSON.parse(s.profile), user);
+  assert.equal(s.userToken, A.jwt(EPOCH));
+  assert.equal(s.name, null); assert.equal(s.home, null);
+  assert.deepEqual(Object.keys(s), ["alpha", "home", "name", "profile", "userToken", "zeta"]);
+  assert.equal(seed({ epochMs: EPOCH, emptyReads: { st: ["credential"] } }).stores.st.credential, A.jwt(EPOCH));
+});
+
+test("mutation: a non-default epoch reaches the JWT (the shared EPOCH equals the default)", () => {
+  const E2 = 1800000000000;
+  assert.notEqual(E2, A.DEFAULT_EPOCH_MS);
+  const pl = (tok: string): any => JSON.parse(Buffer.from(tok.split(".")[1]!, "base64url").toString());
+  assert.equal(pl(A.jwt(E2)).iat, E2 / 1000);
+  assert.equal(pl(JSON.parse(synth({ method: "POST", url: "/api/login", headers: {}, body: "{}" }, undefined, { epochMs: E2 }).body).token).iat, E2 / 1000);
+  assert.equal(pl(seed({ epochMs: E2, emptyReads: { s: ["jwt"] } }).stores.s.jwt).iat, E2 / 1000);
+});
