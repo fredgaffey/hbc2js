@@ -49,7 +49,7 @@ test("spec 29 §5.2: every substituted package is an installed, confirmed depend
       );
     }
     // rn-template's own react-native module graph genuinely has more than
-    // one boundary module (measured: 13) -- §5.2 S2 must refuse it, not
+    // one boundary module (measured: 11) -- §5.2 S2 must refuse it, not
     // silently substitute a package whose sub-path is unknown. This is the
     // non-vacuous half of this test: `m.substitutions` is expected to be
     // empty here (react-native and react are the only confirmedDeps and
@@ -60,7 +60,14 @@ test("spec 29 §5.2: every substituted package is an installed, confirmed depend
     assert.ok(refusal !== undefined, "expected an S2 multi-entry-package refusal for react-native in unresolved[]");
     // The refusal names its boundary ids (docs/specs/29-export.md §5.2, "Known
     // refusal"): the public root 1 plus deep-path entries such as 195 (StyleSheet).
-    assert.match(refusal.detail, /^react-native: 13 boundary module\(s\) \[1, 3, 11, .*195.*\]/);
+    // Embedded-package reattribution (docs/DEPS.md) moved react's index,
+    // production build and jsx-runtime (152/153/192/193) from react-native
+    // to react: 13 -> 11 boundary modules, and react refuses S2 on its own
+    // two public entries (react, react/jsx-runtime).
+    assert.match(refusal.detail, /^react-native: 11 boundary module\(s\) \[1, 3, 11, 155, 195, 232, 264, 358, 413, 429, 431\]/);
+    const reactRefusal = m.unresolved.find((u) => u.kind === "multi-entry-package" && u.detail.startsWith("react:"));
+    assert.ok(reactRefusal !== undefined, "expected react's own S2 refusal (own(react) is no longer empty)");
+    assert.match(reactRefusal.detail, /^react: 2 boundary module\(s\) \[152, 192\]/);
   } finally {
     cleanup(out);
   }

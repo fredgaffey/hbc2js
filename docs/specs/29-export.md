@@ -39,7 +39,7 @@ analysis) and `DepsReport.moduleOwnership`. `--substitute` defaults to
 `safe` (was the only unimplemented CLI option; `none` is still the §5.3
 escape hatch, unconditionally the empty plan). Measured: on rn-template,
 `react-native` is the only package with `own(P)` nonempty and it correctly
-REFUSES (13 boundary modules, `multi-entry-package`) — zero substitutions,
+REFUSES (13 boundary modules, `multi-entry-package`; 11 since embedded-package reattribution, §5.2) — zero substitutions,
 matching the spec's own "a bundle that builds needs no dependency
 substitution at all" framing (§0); on the held-out
 react-navigation-example-0.85.3, 2 packages substitute cleanly
@@ -548,7 +548,7 @@ dependency is harmless and keeps the dependency list honest about what the app
 was built against.
 
 A `multi-entry-package` row's detail lists the boundary module ids
-(`react-native: 13 boundary module(s) [1, 3, 11, ...]`), not only the count.
+(`react-native: 11 boundary module(s) [1, 3, 11, ...]`), not only the count.
 **Known refusal: react-native on `rn-template-0.72`** (measured 2026-12-14,
 reviewed correct). The 13 boundary modules are: the public root (1); three
 small modules the deps report attributes to react-native but that are really
@@ -568,6 +568,14 @@ and at `react-native/Libraries/NewAppScreen`, and the sub-path is unknown
 (§5.1). So the refusal is correct. An app that imports only `react-native`
 would still refuse while the contamination rows (3, 152, 192) remain; that is
 a deps-attribution accuracy item, not a substitution-rule bug.
+**Update (embedded-package reattribution, docs/DEPS.md, 2026-12-14):** 152,
+153, 192 and 193 are now attributed to `react`, so react-native refuses with
+11 boundary modules `[1, 3, 11, 155, 195, 232, 264, 358, 413, 429, 431]`, and
+`react` gets its own refusal `react: 2 boundary module(s) [152, 192]` (the
+app enters react at `react` and `react/jsx-runtime`). Module 3 stays with
+react-native: the DB has no `@babel/runtime` signature, so there is no
+evidence to move it to; an app importing only `react-native` still refuses
+on it until one exists.
 
 ### 5.3 Why this is safe to get wrong
 
