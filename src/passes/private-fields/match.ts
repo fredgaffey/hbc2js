@@ -31,7 +31,7 @@
 // which would (wrongly) call a register that held a *different* private name
 // earlier in the same list an alias of this one too.
 import type { Expr, Stmt } from "../ast.ts";
-import { closedInitialiser, identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, storeLiveAfter, walk } from "../ast.ts";
+import { closedInitialiser, identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, regDeadAfter, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { brandSymbolName, foldMethods, methodFns } from "./methods.ts";
 import { ownerClassOfPrivateName } from "./owner.ts";
@@ -616,7 +616,9 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
    *  ends, nor by a handler (liveaudit2-1130: the old form returned "dead"
    *  at the end of a nested list). `stmts` is an original list of `body`. */
   function deadAfter(stmts: readonly Stmt[], from: number, reg: string): boolean {
-    return !storeLiveAfter(body, stmts, from - 1, reg);
+    // Liveness LV2: the module's all-edges query (same rule as the legacy
+    // storeLiveAfter, one copy: ast-walk.ts liveAfterTail).
+    return regDeadAfter(body, stmts, from - 1, reg);
   }
   /** The guarded install follows, past nothing but silent stores (an
    *  identifier or literal copied into a register that is not an alias: no

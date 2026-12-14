@@ -142,6 +142,25 @@ test("ctor-this: folds the seeded allocation into `Object.defineProperties(this,
   assert.deepEqual(foldAll(after).folded, []);
 });
 
+// Review of public-fields-1214 (ctor-this follow-up, design 1.10): the seeded
+// fold prints a global `Object.defineProperties(...)`; where the site binds
+// `Object` itself (a declaration, parameter or assignment target anywhere in
+// the function) that call would reach the local instead. Refused (R-CT6), the
+// seeded allocation stays as emitted.
+test("ctor-this R-CT6: no seeded fold where the site binds the name `Object`", () => {
+  const xProp: Any = { key: "x", computed: false, value: { k: "lit", text: "0" } };
+  const alloc: Any = { k: "object", props: [{ key: "__proto__", computed: false, value: NEW_TARGET_PROTO }, xProp] };
+  const cls = classWith([{ k: "init", kind: "let", name: "r1", value: alloc }, { k: "return", arg: { k: "ident", name: "r1" } }]);
+  const shadow: Any = { k: "func", name: "Object", params: [], body: [] };
+  const refusals: string[] = [];
+  const before: Any[] = [shadow, { k: "init", kind: "let", name: "r7", value: cls }];
+  assert.deepEqual(foldAll(before, (_c, r) => refusals.push(r.code)).folded, []);
+  assert.deepEqual(refusals, ["R-CT6"]);
+  const param: Any[] = [{ k: "init", kind: "let", name: "r7", value: cls }];
+  assert.deepEqual(foldAll(param, undefined, { boundNames: ["Object"] }).folded, []);
+  assert.deepEqual(foldAll(param).folded, ["C"]);
+});
+
 test("ctor-this: 33-class-inheritance-super's derived constructor is untouched (refusal R-CT1)", () => {
   for (const version of ["v98", "v99"] as const) {
     const on = js("33-class-inheritance-super", version);
