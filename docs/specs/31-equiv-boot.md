@@ -266,6 +266,18 @@ table. With the slot null (every B1/B2 run) neither path exists, so B1/B2
 verdicts and the pin (c) Hermes traces are unchanged; only the pin (a)
 prelude hashes moved, once (`tests/gate/harness/boot-crawl-seam.test.ts`).
 
+**Engine port (BH4).** `bootTrace` assembles the boot source and keeps the
+host's run policy (one retry at 3x the clock on a kill, the trace parse); the
+engine only loads and runs it (`boot-host/engine.ts`, `Engine`). The Hermes VM
+adapter (`hermesEngine`: source mode, or hermesc + `hermes -b`) is the only
+production adapter and the only one that yields a verdict. A Node `vm`
+stand-in (`tests/support/node-vm-engine.ts`: `print`, no `Intl` /
+`TextEncoder` / Promise `@@toStringTag`, a macrotask drain, `killFirst`) runs
+the same prelude to prove host logic in milliseconds; a source check keeps it
+out of `src/`, and one Hermes-vs-Node pin per host-fact kind compares its
+`see` lines with pin (c)'s recorded Hermes lines
+(`tests/gate/harness/node-vm-engine.test.ts`).
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no

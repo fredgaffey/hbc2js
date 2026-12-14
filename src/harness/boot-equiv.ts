@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { decompile } from "../decompile.ts";
-import { NO_VM_HELP, findAllHermesVms, runHermes } from "./hermes-vm.ts";
+import { NO_VM_HELP, findAllHermesVms } from "./hermes-vm.ts";
 import type { HermesRunResult, HermesVm } from "./hermes-vm.ts";
 import { TRACE_VERDICT, compareTraces } from "./compare.ts";
 import type { TraceComparison, TraceVerdict } from "./compare.ts";
@@ -27,6 +27,7 @@ import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
 import { isComparable } from "./trace.ts";
 import type { NativeManifest } from "./native-manifest.ts";
 import { asHostPlan, hostPrelude, type HostPlan } from "./boot-host/index.ts";
+import { hermesEngine, type Engine } from "./boot-host/engine.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
 export const DEFAULT_FIRST_NATIVE = 64;
@@ -105,6 +106,10 @@ export interface BootTraceOptions {
    *  never by the prelude builder, which stays a pure function of its
    *  arguments (boothost reviews). */
   readonly throwStack?: boolean;
+  /** BH4: the engine port (boot-host/engine.ts). Absent: the Hermes VM
+   *  (\`vm\`, else discovered; \`hermesc\` compiles first). Tests inject
+   *  tests/support/node-vm-engine.ts; production never does. */
+  readonly engine?: Engine;
 }
 
 export interface BootRunOptions {
@@ -1205,52 +1210,48 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
   const seed = opts.seed ?? 0;
   const firstNative = opts.firstNative ?? DEFAULT_FIRST_NATIVE;
   const timeout = opts.timeoutMs ?? bootTimeoutMs(bundleSource.length);
-  const vm = resolveVm(opts.vm);
-  if (vm === null) {
-    return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
+  // BH4: the engine port (boot-host/engine.ts). Production: the Hermes VM
+  // (source mode, or hermesc + \`hermes -b\`); tests may inject a stand-in.
+  let engine = opts.engine;
+  if (engine === undefined) {
+    const found = resolveVm(opts.vm);
+    if (found === null) {
+      return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
+    }
+    engine = hermesEngine(found, { ...(opts.hermesc !== undefined ? { hermesc: opts.hermesc } : {}), memoryLimitMb: bootVmMemoryMb(), supportsPrivate: classSyntaxSupported, excerpt });
   }
+  const vm = engine.vm;
 
   // The engine that parses the concatenated source: hermesc when compiling,
   // else the VM in source mode.
   let lowered = false;
-  if (PRIVATE_SYNTAX.test(bundleSource) && !classSyntaxSupported(opts.hermesc ?? vm.path, opts.hermesc !== undefined ? "hermesc" : "vm")) {
+  if (PRIVATE_SYNTAX.test(bundleSource) && !engine.parsesPrivate()) {
     const low = lowerClassSyntax(bundleSource, opts.lowerFrom);
     if (low === null) {
-      const why = `${opts.hermesc ?? vm.path} cannot parse class private members (#x) and no @babel/core with the class-properties / private-methods / private-property-in-object plugins could be resolved to lower them (install them in the export tree or beside the bundle (\`npm install\` there${opts.lowerFrom !== undefined ? `; searched upward from ${opts.lowerFrom}` : ""}), use a Hermes >= v98 VM via --vm, or build one: tools/build-hermes-vm.sh 98)`;
+      const why = `${engine.parserPath} cannot parse class private members (#x) and no @babel/core with the class-properties / private-methods / private-property-in-object plugins could be resolved to lower them (install them in the export tree or beside the bundle (\`npm install\` there${opts.lowerFrom !== undefined ? `; searched upward from ${opts.lowerFrom}` : ""}), use a Hermes >= v98 VM via --vm, or build one: tools/build-hermes-vm.sh 98)`;
       return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why };
     }
     bundleSource = low;
     lowered = true;
   }
 
-  const dir = mkdtempSync(join(tmpdir(), "hbc2js-boot-equiv-"));
+  const program = engine.load(buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"), timeout);
+  if (!program.ok) return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why: program.why };
   let raw: HermesRunResult;
-  let runVm: (t: number) => HermesRunResult;
   let retried = false;
   let timeoutUsed = timeout;
   try {
-    const file = join(dir, "boot.js");
-    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"));
-    if (opts.hermesc !== undefined) {
-      const hbc = join(dir, "boot.hbc");
-      const c = spawnSync(opts.hermesc, ["-w", "-emit-binary", `-out=${hbc}`, file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: Math.max(timeout, 120000) });
-      if (c.status !== 0) {
-        const why = `hermesc could not compile the prelude+bundle: ${excerpt(c.stderr !== "" ? c.stderr : String(c.error ?? c.status))}`;
-        return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why };
-      }
-      runVm = (t) => runHermes(vm.path, hbc, { timeout: t, bytecode: true, memoryLimitMb: bootVmMemoryMb() });
-    } else runVm = (t) => runHermes(vm.path, file, { timeout: t, bytecode: false, quiet: true, memoryLimitMb: bootVmMemoryMb() });
     // bootflake-1213: a killed run (timeout, signal) is an environmental
     // failure, not a result. One retry at 3x the clock (T2's unstable-VM
-    // policy, docs/EQUIVALENCE.md §2.5); still killed -> `incomplete`.
-    raw = runVm(timeout);
+    // policy, docs/EQUIVALENCE.md §2.5); still killed -> \`incomplete\`.
+    raw = program.run(timeout);
     if (incompleteReason(raw, timeout) !== null) {
       retried = true;
       timeoutUsed = timeout * 3;
-      raw = runVm(timeoutUsed);
+      raw = program.run(timeoutUsed);
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    program.dispose();
   }
 
   const records = parseTraceLines(raw.stdout);
