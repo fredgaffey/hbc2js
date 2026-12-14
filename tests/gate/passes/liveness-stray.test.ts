@@ -10,8 +10,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
-import { LivenessUnknownList, livenessFramedQueries, livenessStrayQueries, resetLivenessStrayQueries, setLivenessStrict } from "../../../src/passes/liveness.ts";
+import { resetLivenessStrayQueries, setLivenessStrict } from "../../../src/passes/liveness.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { rnTemplatePath } from "../../support/fixtures.ts";
+import { strictRun } from "../../support/liveness-sentinel.ts";
 
 const CONSTRUCTS = join(repoRoot(), "tests/fixtures/constructs");
 
@@ -39,15 +41,12 @@ for (const [v, min] of [[99, 60], [98, 30], [96, 30], [94, 30], [84, 30]] as con
     setLivenessStrict(true);
     try {
       for (const name of names) {
-        resetLivenessStrayQueries();
-        try {
-          decompile(readFileSync(join(CONSTRUCTS, name, `v${v}.hbc`)), { resolveV98Ambiguity: true });
-        } catch (e) {
-          if (e instanceof LivenessUnknownList) strays.push(`${name}: threw`);
-          // any other decompile failure is not this sentinel's business
-        }
-        if (livenessStrayQueries() !== 0) strays.push(`${name}: ${livenessStrayQueries()} stray`);
-        framed += livenessFramedQueries();
+        // strictRun (tests/support/liveness-sentinel.ts) reads the module's
+        // strict-throw counter: a throw in rewrite/check is wrapped as
+        // E_PASS_CRASH and would not look like LivenessUnknownList (review F5).
+        const r = strictRun(name, () => void decompile(readFileSync(join(CONSTRUCTS, name, `v${v}.hbc`)), { resolveV98Ambiguity: true }));
+        strays.push(...r.rows);
+        framed += r.framed;
       }
     } finally {
       setLivenessStrict(false);
@@ -60,3 +59,19 @@ for (const [v, min] of [[99, 60], [98, 30], [96, 30], [94, 30], [84, 30]] as con
     assert.deepEqual(strays, []);
   });
 }
+
+// prelanding-liveness 3b: one real (non-fixture) bundle, the rn-template, in
+// strict mode. Skipped when the gitignored bundle is absent.
+test("liveness sentinel (c): zero stray queries decompiling the rn-template bundle, strict mode", { skip: !existsSync(rnTemplatePath()) && "rn-template bundle not present" }, () => {
+  const t0 = performance.now();
+  setLivenessStrict(true);
+  let r: { rows: string[]; framed: number };
+  try {
+    r = strictRun("rn-template", () => void decompile(readFileSync(rnTemplatePath())));
+  } finally {
+    setLivenessStrict(false);
+    resetLivenessStrayQueries();
+  }
+  console.log(`liveness sentinel rn-template: ${r.framed} framed queries, ${Math.round(performance.now() - t0)} ms`);
+  assert.deepEqual(r.rows, []);
+});

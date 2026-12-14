@@ -65,14 +65,15 @@ const isDead = (v: Verdict): boolean => v !== "maybe-live";
 
 /** Thrown in strict mode when a query names a list `fnBody` does not contain. */
 export class LivenessUnknownList extends Error {
-  constructor() {
-    super("liveness: list is not identity-reachable from fnBody (stmtLists(fnBody, { sameFrame: true }))");
+  constructor(what = "list is not identity-reachable from fnBody (stmtLists(fnBody, { sameFrame: true }))") {
+    super(`liveness: ${what}`);
     this.name = "LivenessUnknownList";
   }
 }
 
 let strict = false;
 let stray = 0;
+let thrown = 0;
 const knownMemo = new WeakMap<readonly Stmt[], ReadonlySet<readonly Stmt[]>>();
 
 /** Strict mode (tests only; never an env var in core code): an unknown list
@@ -86,14 +87,63 @@ export function livenessStrayQueries(): number {
   return stray;
 }
 
+/** Strict-mode throws since the last reset (review-livefix F5): a throw in
+ *  a pass's `rewrite`/`check` reaches the caller wrapped as E_PASS_CRASH (or
+ *  not at all), so the sentinel counts them here, not by exception type. */
+export function livenessStrictThrows(): number {
+  return thrown;
+}
+
 export function resetLivenessStrayQueries(): void {
   stray = 0;
+  thrown = 0;
   framed = 0;
 }
 
-function strayQuery(): void {
+function strayQuery(what?: string): void {
   stray++;
-  if (strict) throw new LivenessUnknownList();
+  if (strict) {
+    thrown++;
+    throw new LivenessUnknownList(what);
+  }
+}
+
+/** prelanding-liveness 3e: `i` must name a point of `list`: -1 (entry) up to
+ *  `list.length - 1` (after the last statement). Anything else (out of range,
+ *  fractional, NaN) gets the legacy answer for `list.slice(i + 1)` but is a
+ *  stray query (caller bug: an index from another list or a stale length). */
+function checkIndex(list: readonly Stmt[], i: number): void {
+  if (!(Number.isInteger(i) && i >= -1 && i < list.length)) strayQuery(`index ${i} is outside -1..${list.length - 1}`);
+}
+
+// ---------------------------------------------------------------------------
+// Census hook (landing LV3; tools/passes/liveness-census.ts): a module-level
+// observer, never an env var. Production never sets it, so each query pays
+// one null check.
+
+export type LivenessApi = "regDeadAfter" | "regDeadAfterTail" | "liveAfter" | "regThrowLive" | "edit";
+
+/** One answered query. `answer`: boolean for regDeadAfter/regDeadAfterTail/
+ *  regThrowLive, the set for liveAfter, the violations for edit. */
+export interface LivenessQuery {
+  readonly api: LivenessApi;
+  readonly fnBody: readonly Stmt[];
+  readonly list: readonly Stmt[];
+  readonly i?: number;
+  readonly tail?: readonly Stmt[];
+  readonly after?: readonly Stmt[];
+  readonly reg?: string;
+  readonly answer: unknown;
+}
+
+let observer: ((q: LivenessQuery) => void) | null = null;
+
+/** Census/test hook (not on the facade): called after every query with its
+ *  answer; `null` turns it off. Returns the previous observer. */
+export function setLivenessObserver(fn: ((q: LivenessQuery) => void) | null): ((q: LivenessQuery) => void) | null {
+  const prev = observer;
+  observer = fn;
+  return prev;
 }
 
 // Frame roots (prelanding-liveness 3c). `applyAstPasses` (./ast.ts) names its
@@ -180,7 +230,10 @@ function checkDeletedKeys(fnBody: readonly Stmt[], deleted: ReadonlyMap<Stmt, st
  *  resume re-entry. `i === -1` asks "on entry to `list`". `list` must be
  *  identity-reachable from `fnBody` (the driver's per-iteration snapshot). */
 export function regDeadAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: number, reg: string): boolean {
-  return isDead(allEdges(fnBody, list, list.slice(i + 1), reg));
+  const answer = isDead(allEdges(fnBody, list, list.slice(i + 1), reg));
+  checkIndex(list, i);
+  if (observer !== null) observer({ api: "regDeadAfter", fnBody, list, i, reg, answer });
+  return answer;
 }
 
 // ---------------------------------------------------------------------------
@@ -190,14 +243,19 @@ export function regDeadAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: 
  *  `tail` stands for what runs after the point inside `origin`; `origin`'s
  *  continuation and exception edges still apply. */
 export function regDeadAfterTail(fnBody: readonly Stmt[], origin: readonly Stmt[], tail: readonly Stmt[], reg: string): boolean {
-  return isDead(allEdges(fnBody, origin, tail, reg));
+  const answer = isDead(allEdges(fnBody, origin, tail, reg));
+  if (observer !== null) observer({ api: "regDeadAfterTail", fnBody, list: origin, tail, reg, answer });
+  return answer;
 }
 
 /** Every name whose value just after `list[i]` may be read.
  *  `regDeadAfter(f, l, i, r) === !liveAfter(f, l, i).has(r)` for every `r`. */
 export function liveAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: number): ReadonlySet<string> {
   checkKnown(fnBody, list);
-  return liveAfterTail(fnBody, list, list.slice(i + 1));
+  checkIndex(list, i);
+  const answer = liveAfterTail(fnBody, list, list.slice(i + 1));
+  if (observer !== null) observer({ api: "liveAfter", fnBody, list, i, answer });
+  return answer;
 }
 
 /** May an exception edge out of `list` carry the value `reg` holds anywhere
@@ -206,7 +264,9 @@ export function liveAfter(fnBody: readonly Stmt[], list: readonly Stmt[], i: num
  *  considered (the caller proves it), so `false` is no deadness proof. */
 export function regThrowLive(fnBody: readonly Stmt[], list: readonly Stmt[], reg: string): boolean {
   checkKnown(fnBody, list);
-  return exceptionLiveRegisters(fnBody, list).has(reg);
+  const answer = exceptionLiveRegisters(fnBody, list).has(reg);
+  if (observer !== null) observer({ api: "regThrowLive", fnBody, list, reg, answer });
+  return answer;
 }
 
 // ---------------------------------------------------------------------------
@@ -244,6 +304,7 @@ export function edit(fnBody: readonly Stmt[], before: readonly Stmt[], after: re
     push("store-live", deletedStoreLive(fnBody, deleted));
     push("throw-live-deletion", exceptionLiveDeletion(fnBody, deleted));
   }
+  if (observer !== null) observer({ api: "edit", fnBody, list: before, after, answer: out });
   return out;
 }
 

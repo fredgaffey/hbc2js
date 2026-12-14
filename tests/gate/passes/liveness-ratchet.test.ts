@@ -10,8 +10,14 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
+import { directImports as directIn, helperDefs, legacyImports, negThrowLiveUses } from "../../support/liveness-scan.ts";
 
-const PRIVATE_HELPERS = 26;
+// LV3 (prelanding-liveness 4): the counter now also sees arrow / function-
+// expression helpers and the odd names (unreadAfter, readAfterEnclosingHandler,
+// tryDA, rewrittenLater) and reads legacy names through `import * as` and
+// `export {..} from`: 26 -> 36 helpers, imports unchanged at 39. Re-pinned,
+// not a regression.
+const PRIVATE_HELPERS = 36;
 const LEGACY_IMPORTS = 39;
 // prelanding-liveness 4: rungs reach liveness only through ../ast.ts (D12a).
 // Any import of ../ast-walk.ts or ../liveness.ts (named, `* as`, re-export,
@@ -49,21 +55,18 @@ function rungFiles(): { path: string; src: string }[] {
 /** Rung imports of the liveness internals behind the facade. */
 function directImports(): string[] {
   const out: string[] = [];
-  for (const { path, src } of rungFiles()) {
-    for (const m of src.matchAll(/(?:from|import)\s*\(?\s*"((?:\.\.\/)+(?:passes\/)?(?:ast-walk|liveness)\.ts)"/g)) out.push(`${path}: ${m[1]}`);
-  }
+  for (const { path, src } of rungFiles()) for (const m of directIn(src)) out.push(`${path}: ${m}`);
   return out;
 }
 
-/** `!regThrowLive(` uses anywhere under src/passes (comments stripped). */
+/** `regThrowLive` uses read as "dead" anywhere under src/passes: `!call`,
+ *  `=== false`, stored then negated, ternaries, aliases (review-livefix F6;
+ *  see negThrowLiveUses in tests/support/liveness-scan.ts). */
 function negThrowLive(): string[] {
   const out: string[] = [];
   const root = join(repoRoot(), "src/passes");
   const files = [...readdirSync(root).filter((f) => f.endsWith(".ts")).map((f) => ({ path: f, src: readFileSync(join(root, f), "utf8") })), ...rungFiles()];
-  for (const { path, src } of files) {
-    const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    for (const _ of code.matchAll(/!\s*regThrowLive\(/g)) out.push(path);
-  }
+  for (const { path, src } of files) for (const u of negThrowLiveUses(src)) out.push(`${path}: ${u}`);
   return out;
 }
 
@@ -80,13 +83,8 @@ function counts(): { helpers: string[]; imports: string[] } {
   const helpers: string[] = [];
   const imports: string[] = [];
   for (const { path, src } of rungFiles()) {
-    for (const m of src.matchAll(/function (\w*(?:dead|Dead|live|Live)\w*)\(/g)) helpers.push(`${path}:${m[1]}`);
-    for (const m of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"\.\.\/ast\.ts"/g)) {
-      for (const raw of m[1]!.split(",")) {
-        const name = raw.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!;
-        if (LEGACY.includes(name)) imports.push(`${path}:${name}`);
-      }
-    }
+    for (const n of helperDefs(src)) helpers.push(`${path}:${n}`);
+    for (const n of legacyImports(src, LEGACY)) imports.push(`${path}:${n}`);
   }
   return { helpers, imports };
 }
@@ -104,6 +102,6 @@ test("liveness ratchet: rung-private liveness helpers and legacy liveness import
 // counter) are not rung API; tests import them from src/passes/liveness.ts.
 test("liveness: the test switches are not re-exported through the rung facade (ast.ts)", async () => {
   const facade = await import("../../../src/passes/ast.ts");
-  for (const k of ["setLivenessStrict", "livenessStrayQueries", "resetLivenessStrayQueries", "LivenessUnknownList"]) assert.ok(!(k in facade), `ast.ts re-exports test switch ${k}`);
+  for (const k of ["setLivenessStrict", "livenessStrayQueries", "resetLivenessStrayQueries", "LivenessUnknownList", "livenessStrictThrows", "setLivenessObserver", "setLivenessFrame", "livenessFramedQueries"]) assert.ok(!(k in facade), `ast.ts re-exports test switch ${k}`);
   for (const k of ["regDeadAfter", "regDeadAfterTail", "liveAfter", "regThrowLive", "edit", "uses"]) assert.ok(k in facade, `ast.ts must re-export ${k}`);
 });
