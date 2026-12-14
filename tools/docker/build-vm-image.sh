@@ -23,10 +23,10 @@ if [ "$mode" = pin ]; then
   : > "$tmp"
   while IFS= read -r line; do
     if [[ "$line" =~ ^FROM[[:space:]]+([^@[:space:]]+)@sha256:([<]pin[>]|[0-9a-f]{64}) ]]; then
-      ref="${BASH_REMATCH[1]}"
+      ref="${BASH_REMATCH[1]}"; old="${BASH_REMATCH[2]}"
       digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}' </dev/null)"
       [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "could not resolve a digest for $ref (got: $digest)" >&2; exit 1; }
-      line="${line/@sha256:${BASH_REMATCH[2]}/@$digest}"
+      line="${line/@sha256:${old}/@$digest}"
     fi
     printf '%s\n' "$line" >> "$tmp"
   done < "$df"

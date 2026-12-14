@@ -1,7 +1,7 @@
 # hbc2js-vm: Linux Hermes VM + the hbc2js CLI, for running untrusted boot/crawl work
 # with no network and a read-only root. Build with tools/docker/build-vm-image.sh
 # (context = repo root). Digest placeholders are resolved by `build-vm-image.sh --pin`;
-# the build script refuses to run while any `<pin>` remains.
+# the build script refuses to run while any placeholder remains.
 
 # ---- stage 1: build the Hermes VM from source (network allowed at build time only)
 FROM debian:bookworm-slim@sha256:<pin> AS hermes
