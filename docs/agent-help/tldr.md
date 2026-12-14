@@ -3,6 +3,7 @@
 hbc2js decompiles Hermes bytecode (`.hbc`, the format React Native ships) back
 into readable, provably-equivalent JavaScript, then layers an LLM-driven
 naming/rewrite pass on top of that decompile.
+Task recipes (audit, find a feature, modify + rebuild, bug report): `docs/RECIPES.md`.
 
 The safety model: everything an LLM proposes -- names, function rewrites,
 file-tree ops -- is written as `suggested` and is provisional until a human

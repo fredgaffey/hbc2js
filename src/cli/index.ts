@@ -12,7 +12,7 @@ import type { LayoutClass, OpcodeTableId } from "../parse/types.ts";
 import { printModule } from "../disasm/print.ts";
 import type { DisasmMode } from "../disasm/print.ts";
 import { VERSION } from "../version.ts";
-import { MACHINE_SCHEMA, infoEvidence, inputDigest, runMachineDecompile, runModules, versionEvidence, versionReply, warningsOf } from "../machine.ts";
+import { MACHINE_SCHEMA, infoEvidence, inputDigest, runFindString, runMachineDecompile, runModules, versionEvidence, versionReply, warningsOf } from "../machine.ts";
 import { runProgram } from "../harness/runner.ts";
 import type { RunOptions } from "../harness/runner.ts";
 import { compareTraces, TRACE_VERDICT } from "../harness/compare.ts";
@@ -80,8 +80,10 @@ import { buildToolTable, serveMcpStdio } from "../mcp/server.ts";
 import { HelpTopicError, isHelpTopic, loadHelpTopic } from "../mcp/help.ts";
 import { acquireOutLock } from "../util/out-lock.ts";
 import type { OutLock } from "../util/out-lock.ts";
-import { enableProgress } from "../util/progress.ts";
-import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap } from "../util/heap-reexec.ts";
+import { enableProgress, progress } from "../util/progress.ts";
+import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap } from "../util/heap-reexec.ts";
+import { acquireHeavySlot } from "../util/heavy-lock.ts";
+import { currentInvocation, envUnresolvedHint, rerunCommand } from "../util/cli-rerun.ts";
 import { spawnSync } from "node:child_process";
 import { userVmDir } from "../harness/hermes-vm.ts";
 import type { Tier as SecretTier } from "../secrets/patterns.ts";
@@ -117,7 +119,9 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     if (a === "--help" || a === "-h") help = true;
     else if (a === "--evidence") evidence = true;
     else if (a === "--version" || a === "-v") version = true;
-    else if (a === "--info") info = argv[++i];
+    else if (a === "--info") {
+      if (argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("-")) info = argv[++i];
+    }
     else if (a.startsWith("--layout=")) layout = a.slice("--layout=".length) as LayoutClass;
     else if (a.startsWith("--opcode-table=")) opcodeTable = a.slice("--opcode-table=".length) as OpcodeTableId;
     else if (a === "--verify") verify = true;
@@ -535,6 +539,8 @@ interface DecompileArgs {
   /** Spec 35: `--evidence` adds the optional evidence block to the machine (--json) reply. */
   readonly evidence: boolean;
   readonly moduleId: number | undefined;
+  /** `--progress`: progress lines on stderr even when stderr is not a TTY. */
+  readonly progress: boolean;
   readonly passes: { readonly none: boolean; readonly skip: readonly string[]; readonly optIn: readonly string[] };
 }
 
@@ -561,12 +567,15 @@ function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   let json = false;
   let evidence = false;
   let moduleId: number | undefined;
+  let progressFlag = false;
   const skipPasses: string[] = [];
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--help" || a === "-h") help = true;
-    else if (a === "-o") outPath = argv[++i];
+    else if (a === "-o" || a === "--out") outPath = argv[++i];
+    else if (a.startsWith("--out=")) outPath = a.slice("--out=".length);
+    else if (a === "--progress") progressFlag = true;
     else if (a === "--passes=none") passesNone = true;
     else if (a === "--json") json = true;
     else if (a === "--evidence") evidence = true;
@@ -594,20 +603,25 @@ function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   }
   input = positional[0];
   if (outPath === undefined) outPath = positional[1];
-  return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
+  return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, progress: progressFlag, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
 }
 
 function warnIfHeapTooSmall(inputBytes: number, name: string): void {
-  const HEAP_PER_INPUT_BYTE = 300;
-  const needBytes = inputBytes * HEAP_PER_INPUT_BYTE;
+  const needBytes = inputBytes * DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE;
   const limitBytes = v8.getHeapStatistics().heap_size_limit;
   if (needBytes <= limitBytes) return;
   const gb = (n: number): string => (n / 1024 ** 3).toFixed(1);
   process.stderr.write(
     `hbc2js: ${name} is ${(inputBytes / 1024 ** 2).toFixed(1)} MB; decompiling it needs roughly ${gb(needBytes)} GB of heap ` +
       `and this Node's limit is ${gb(limitBytes)} GB.\n` +
-      `        Re-run as: node --max-old-space-size=${Math.ceil(needBytes / 1024 ** 2)} $(command -v hbc2js) ${name} ...\n`,
+      `        Re-run as: ${rerunCommand(currentInvocation(), { nodeFlags: [`--max-old-space-size=${Math.ceil(needBytes / 1024 ** 2)}`] })}\n`,
   );
+}
+
+/** Progress lines for a whole-bundle run: on when stderr is a TTY or the
+ *  command was given --progress, never under --json. */
+function wantProgress(flag: boolean, json: boolean): boolean {
+  return !json && (flag || process.stderr.isTTY === true);
 }
 
 /** `hbc2js <input.hbc> [out.js]` — docs/specs/05-emitter.md §1. */
@@ -628,6 +642,7 @@ function runDecompile(argv: readonly string[]): void {
     process.exitCode = runMachineDecompile(args);
     return;
   }
+  if (wantProgress(args.progress, false) && args.scopedFn === undefined) enableProgress("decompile");
   let bytes: Uint8Array;
   try {
     bytes = readFileSync(args.input);
@@ -706,6 +721,9 @@ function runDecompile(argv: readonly string[]): void {
     else process.stdout.write(text);
     process.exit(0);
   } catch (e) {
+    if (e instanceof Hbc2jsError && e.code === ErrorCode.E_ENV_UNRESOLVED) {
+      fail(e.code, envUnresolvedHint(e.message, rerunCommand(currentInvocation(), { addArgs: ["--lenient-env"] })), exitCodeFor(e.code), false);
+    }
     if (e instanceof Hbc2jsError) fail(e.code, e.message, exitCodeFor(e.code), false);
     fail(ErrorCode.E_INTERNAL, e instanceof Error ? e.message : String(e), 1, false);
   }
@@ -846,12 +864,26 @@ function runMcpServer(argv: readonly string[]): number {
   return 0;
 }
 
+function initInput(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--out") i++;
+    else if (!a.startsWith("-")) return a;
+  }
+  return undefined;
+}
+
 function runInit(argv: readonly string[]): number {
-  const input = argv.find((a) => !a.startsWith("-"));
+  const input = initInput(argv);
   if (argv.includes("--help") || input === undefined) {
-    process.stdout.write(USAGE);
+    process.stdout.write(`${COMMAND_HELP.init}\n`);
+    if (input === undefined && !argv.includes("--help")) process.stderr.write("hbc2js init: no input bundle given\n");
     return argv.includes("--help") ? 0 : 2;
   }
+  // `init` always renders leniently (unresolved environment accesses become
+  // __hbc_unresolved_env markers, as --split/export do); --lenient-env is
+  // accepted so the decompile spelling works here too.
+  if (wantProgress(argv.includes("--progress"), false)) enableProgress("init");
   const outDir = flagValue(argv, "--out") ?? `${input.replace(/\.hbc$/, "")}-project`;
   const dbPath = join(outDir, "project.hbcproj");
   if (existsSync(dbPath)) {
@@ -866,7 +898,10 @@ function runInit(argv: readonly string[]): number {
     return 2;
   }
   try {
+    warnIfHeapTooSmall(bytes.length, basename(input));
+    progress("splitting the bundle into modules (decompiling every function)");
     const splitResult = splitProject(bytes, { moduleName: basename(input) });
+    progress(`split: ${splitResult.modules.length} modules; writing src/ and building the project index`);
     // §3's layout puts decompiled source under `src/`, not the project root
     // (the root also holds `analysis/`, `log/`, `project.hbcproj` — mixing
     // split output in with those would make the pre-commit hook's staged-
@@ -903,10 +938,10 @@ function runInit(argv: readonly string[]): number {
       }
     }
     if (e instanceof Hbc2jsError) {
-      process.stderr.write(`hbc2js init: ${e.message}\n`);
+      process.stderr.write(`hbc2js init: FAILED (no ${dbPath} written): ${e.message}\n`);
       return exitCodeFor(e.code);
     }
-    process.stderr.write(`hbc2js init: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`hbc2js init: FAILED (no ${dbPath} written): ${e instanceof Error ? e.message : String(e)}\n`);
     return 1;
   }
 }
@@ -2527,7 +2562,8 @@ function runQuery(argv: readonly string[]): void {
         if (value === undefined) process.stdout.write(`sid:${sid} <no such string>\n`);
         else if ("v" in value) process.stdout.write(`${value.v}\n`);
         else process.stdout.write(showFull ? `${value.head}… [truncated, len:${value.len} sha256:${value.sha256}]\n` : `${value.head}… [head only, len:${value.len}; use --full]\n`);
-        for (const u of uses.rows) process.stdout.write(`fn:${u.fn} ${u.role} n:${u.n}\n`);
+        for (const u of uses.rows) process.stdout.write(`fn:${u.fn} ${u.role} n:${u.n} module:${svc.moduleOfFn(u.fn) ?? "-"}\n`);
+        if (value !== undefined && uses.total === 0) process.stdout.write(`no rows: no function loads sid ${sid} by operand (it may live only in an object/array literal)\n`);
         const tl = truncationLine(uses.total, uses.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
       }
@@ -2538,15 +2574,27 @@ function runQuery(argv: readonly string[]): void {
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else {
         for (const r of result.rows) process.stdout.write(`fn:${r.fn} ${r.fnName ?? "-"} pc:${r.pc} ${r.opcode} ${r.role} module:${r.moduleId ?? "-"}\n`);
+        if (result.total === 0) process.stdout.write(`no rows: no use sites of sid ${sid}${fnFlag !== undefined ? ` in fn ${fnFlag}` : ""}\n`);
         const tl = truncationLine(result.total, result.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
         process.stdout.write(`total:${result.total}\n`);
       }
     } else if (verb === "string-grep") {
-      const result = svc.stringGrep(positional[0] as string, { all });
+      const grep = svc.stringGrep(positional[0] as string, { all });
+      // F12: the functions and modules that load each string, so an agent
+      // doesn't have to run `query string` once per sid.
+      const result = {
+        ...grep,
+        rows: grep.rows.map((r) => {
+          const fns = [...new Set(svc.string(r.sid).uses.rows.map((u) => u.fn))];
+          const modules = [...new Set(fns.map((f) => svc.moduleOfFn(f)).filter((m): m is number => m !== null))];
+          return { ...r, fns, modules };
+        }),
+      };
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else {
-        for (const r of result.rows) process.stdout.write(`${r.sid}  ${r.head}  ${r.uses}\n`);
+        for (const r of result.rows) process.stdout.write(`${r.sid}  ${r.head}  ${r.uses}  fns:${r.fns.join(",") || "-"}  modules:${r.modules.join(",") || "-"}\n`);
+        if (result.total === 0) process.stdout.write(`no rows: no string in this artifact's string table contains ${JSON.stringify(positional[0])}\n`);
         const tl = truncationLine(result.total, result.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
         process.stdout.write(`total:${result.total}\n`);
@@ -2556,6 +2604,7 @@ function runQuery(argv: readonly string[]): void {
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else {
         for (const r of result.rows) process.stdout.write(`fn:${r.fn} ${r.access} n:${r.n} ${r.file ?? "-"}:${r.line ?? "-"}\n`);
+        if (result.total === 0) process.stdout.write(`no rows: no function reads or writes the global ${JSON.stringify(positional[0])} by name (a call through an alias or a property of another object is not counted)\n`);
         const tl = truncationLine(result.total, result.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
         process.stdout.write(`total:${result.total}\n`);
@@ -2957,7 +3006,10 @@ function runSecrets(argv: readonly string[]): void {
       const rows = svc.hosts();
       if (json) process.stdout.write(JSON.stringify({ rows, total: rows.length }) + "\n");
       else {
-        for (const r of rows) process.stdout.write(`${r.host}  paths:${r.paths}  fns:${r.fns}\n`);
+        const shown = argv.includes("--all") ? rows : rows.slice(0, 50);
+        for (const r of shown) process.stdout.write(`${r.host}  paths:${r.paths}  fns:${r.fns}\n`);
+        if (shown.length < rows.length) process.stdout.write(`… ${rows.length - shown.length} more (--all)\n`);
+        if (rows.length === 0) process.stdout.write(`no rows: no http(s):// or ws(s):// URL literals in this artifact's string table\n`);
         process.stdout.write(`total:${rows.length}\n`);
       }
     } else if (verb === "paths") {
@@ -2966,7 +3018,10 @@ function runSecrets(argv: readonly string[]): void {
       const rows = svc.paths(host as string);
       if (json) process.stdout.write(JSON.stringify({ rows, total: rows.length }) + "\n");
       else {
-        for (const r of rows) process.stdout.write(`${r.path}  fn:${r.fn}\n`);
+        const shown = argv.includes("--all") ? rows : rows.slice(0, 50);
+        for (const r of shown) process.stdout.write(`${r.path}  fn:${r.fn >= 0 ? r.fn : "-"}\n`);
+        if (shown.length < rows.length) process.stdout.write(`… ${rows.length - shown.length} more (--all)\n`);
+        if (rows.length === 0) process.stdout.write(`no rows: no URL literal with host ${String(host)} (see hbc2js secrets hosts)\n`);
         process.stdout.write(`total:${rows.length}\n`);
       }
     } else {
@@ -3182,18 +3237,109 @@ const HELP_COMMANDS: readonly string[] = [
   "hbcproj", "name", "readability", "render", "render-module", "render-modules", "device", "ui-server",
 ];
 
-/** `--help` text for the subcommand groups whose own parser has no help flag. */
-const GROUP_HELP: Readonly<Record<string, string>> = {
+/** Per-command `--help` text (haiku-exp round 1, F7): one table, read by the
+ *  dispatcher in main() for `hbc2js <cmd> --help` and by `hbc2js help <cmd>`.
+ *  Commands not listed here print their own parser's help. */
+export const COMMAND_HELP: Readonly<Record<string, string>> = {
+  decompile: `Usage: hbc2js decompile <in.hbc> [out.js] [options]     (also: hbc2js <in.hbc> [out.js])
+Decompile a whole bundle (or one function) to runnable JavaScript (specs 03-05).
+
+  [out.js] | --out <file> | -o <file>   write here instead of stdout
+  --fn N                    scoped decompile of ONE function (and its nested closures); fast on any bundle
+  --json (--fn N | --module M)   one function/module as a hbc2js-machine/1 reply
+  --lenient-env             don't refuse (E_ENV_UNRESOLVED) when an environment access can't be resolved
+                            statically; emit a loud __hbc_unresolved_env(...) marker per site instead.
+                            Real app bundles usually need this for a whole-bundle decompile.
+  --split <outdir>          per-module project tree + artifact (manifest.json, index/*) instead of one file;
+                            this is what query/secrets --artifact read
+  --progress                progress lines on stderr every ~10 s (default only when stderr is a TTY)
+  --no-lock                 don't queue on the heavy-run slot (~/.cache/hbc2js/heavy-<n>.lock)
+  --jsx | --passes=none | --no-pass <name> | --no-verify | --no-node-check | --stats   (see hbc2js --help)
+
+Large bundles: hbc2js sizes its own heap (re-runs itself with --max-old-space-size, capped at 75% of RAM)
+and whole-bundle runs take one machine-wide slot (HBC2JS_HEAVY_SLOTS, default 1) so parallel runs queue.`,
+  init: `Usage: hbc2js init <bundle.hbc> [--out <dir>] [--progress] [--no-lock] [--lenient-env]
+Decompile the whole bundle into <dir>/src (default <bundle>-project) and create <dir>/project.hbcproj,
+the queryable project database (docs/specs/16-project-db.md). Then:
+  hbc2js query <verb> --artifact <dir> ...      hbc2js secrets <verb> --artifact <dir> ...
+init always renders leniently (unresolved environment accesses become __hbc_unresolved_env markers);
+--lenient-env is accepted for symmetry with decompile. Heap and heavy-slot handling as for decompile.
+Refuses to overwrite an existing project.hbcproj.`,
+  "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]
+String-table entries matching <regex>, each with the function ids whose bytecode loads it and their
+Metro module ids. Decode-only, no decompile: seconds on a real app. Then read a function with
+  hbc2js decompile <in.hbc> --fn N        (or --module M --json for a whole module)
+Example: hbc2js find-string app.hbc 'https?://' ; hbc2js find-string app.hbc 'advertising|deviceid' -i
+Not seen: strings used only inside object/array literal buffers or string switch tables.`,
+  info: `Usage: hbc2js --info <in.hbc> [--json] [--verify] [--layout=<A..E>] [--opcode-table=<id>]
+       hbc2js info <in.hbc> [--json] ...
+Header/layout/section info (version, function and string counts); no decompile, instant on any bundle.`,
+  equiv: `Usage:
+  hbc2js equiv <a.js> <b.js> [--json]                 execution-trace equivalence of two JS files (spec 06)
+  hbc2js equiv --hbc <a.hbc> <b.js> [--json]          Hermes VM (bytecode) vs decompiled JS
+  hbc2js equiv normalise <a.hbc> <b.hbc> [--json]     normalised-disassembly diff (D3)
+  hbc2js equiv --boot <original> <export-dir|b> [--phase register|run] [--horizon-ms N]
+               [--export-exec source|bytecode] [--first-native N] [--seed N] [--vm <path>] [--json] [--progress]
+                                                      whole-bundle boot-trace oracle (spec 31); needs hbc2js setup-vm`,
   hbcproj: "Usage: hbc2js hbcproj <export|rebuild|verify|status|diff|adopt|restore|install-hooks> [flags]\n(docs/specs/18-project-storage-integrity.md)",
   name: "Usage: hbc2js name <set|get|revert|search|list|context|llm-fill> (--store <path> | --hbc <input.hbc>) [flags]\nDesign-D naming overlay (docs/RENAME.md)",
-  query: "Usage: hbc2js query <verb> --artifact <dir> [--hbc <input.hbc>] [--json] [--all] …",
+  query: `Usage: hbc2js query <verb> --artifact <dir> [--hbc <input.hbc>] [--json] [--all]
+<dir> is the directory \`hbc2js init <bundle> --out <dir>\` wrote (or a decompile --split / export output). Verbs:
+  fn <N>                          summary of function N (module, name, size, calls)
+  who-calls <N> | calls-from <N>  call graph edges
+  who-calls-by-name --name <s> | <N>
+  string <sid>                    one string-table entry
+  string-uses <sid> [--fn N]      functions that use string <sid>
+  string-grep <text>              strings containing <text>, with the functions that use them
+  global-uses <name>              uses of a global (e.g. fetch, XMLHttpRequest)
+  object-tables [--key k] [--value v]   template-injections
+  native [--fn N] | native modules|module <x>|seams|manifest|resources
+  module <M>                      one Metro module
+  source <N>                      decompiled source of function N`,
   project: "Usage: hbc2js project <verb> --artifact <dir> …\nThe project store: tags/comments/bookmarks/findings (docs/specs/11-project-store.md)",
-  secrets: "Usage: hbc2js secrets <scan|report|list|show|hosts|paths> --artifact <dir> …\nString-secrets indexer (docs/specs/12-string-secrets.md)",
+  secrets: `Usage: hbc2js secrets <verb> --artifact <dir> [--json]
+String-secrets indexer (docs/specs/12-string-secrets.md). <dir> is the directory
+\`hbc2js init <bundle> --out <dir>\` wrote (or a decompile --split / export output). Run scan first.
+  scan [--force]                  scan the string table (keys, tokens, URLs, hosts) into findings
+  report                          summary by category and tier
+  list [--category c] [--tier t]  findings
+  show <id>                       one finding with its evidence (which functions use it)
+  hosts                           every host seen in URL strings, with path and function counts
+  paths <host>                    the URL paths seen for one host`,
   gate: "Usage: hbc2js gate [options]\nRun the gate tier (spec 06 section 7)",
   sweep: "Usage: hbc2js sweep [options]\nRun the sweep tier (spec 06 section 7)",
   modules: "Usage: hbc2js modules <in.hbc> [--json] [--offset N] [--limit N]",
   render: "Usage: hbc2js render --hbc <input.hbc> [--fn N] [--store <path>] [--out <file>]",
 };
+
+/** Whole-bundle commands: queue on a heavy slot (src/util/heavy-lock.ts, F6),
+ *  then re-run with a bigger heap when the bundle needs one (F2), else run
+ *  here. Bundles under HBC2JS_HEAVY_MIN_BYTES (default 8 MB, about 2.4 GB of heap) skip the queue. */
+function heavyEntry(cmd: string, argv: readonly string[], input: string | undefined, bytesPerByte: number, runHere: () => void, onChildExit: (code: number) => void): void {
+  let size = 0;
+  try {
+    if (input !== undefined) size = statSync(input).size;
+  } catch {
+    /* the command reports the missing input */
+  }
+  const minBytes = Number(process.env.HBC2JS_HEAVY_MIN_BYTES ?? 8 * 2 ** 20);
+  const slot = input !== undefined && !argv.includes("--no-lock") && size >= minBytes ? acquireHeavySlot({ label: `hbc2js ${cmd} ${input}` }) : null;
+  const reexec = maybeReexecForHeap(input, bytesPerByte);
+  if (reexec === null) {
+    runHere();
+    return;
+  }
+  void reexec.then((code) => {
+    slot?.release();
+    if (code >= 128) {
+      process.stderr.write(
+        `hbc2js ${cmd}: the re-run with a larger heap died (exit ${code}${code === 134 ? ", most likely out of memory" : ""}); nothing complete was written. ` +
+          `Free memory (or raise the cap with an explicit node --max-old-space-size=<MB>) and run again.\n`,
+      );
+    }
+    onChildExit(code);
+  });
+}
 
 function runHelpCmd(argv: readonly string[]): number {
   const topic = argv.find((a) => !a.startsWith("-"));
@@ -3203,6 +3349,10 @@ function runHelpCmd(argv: readonly string[]): number {
     return 0;
   }
   // `help <command>`: the same text as "<command> --help" (one source of truth).
+  if (topic !== undefined && !isHelpTopic(topic) && Object.hasOwn(COMMAND_HELP, topic)) {
+    process.stdout.write(`${COMMAND_HELP[topic]}\n`);
+    return 0;
+  }
   if (topic !== undefined && !isHelpTopic(topic) && HELP_COMMANDS.includes(topic)) {
     const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1] as string, topic, "--help"], { stdio: "inherit" });
     return r.status ?? 3;
@@ -3219,6 +3369,14 @@ function runHelpCmd(argv: readonly string[]): number {
   }
 }
 
+/** `decompile` / the bare `hbc2js <in.hbc>` form: a whole-bundle text run
+ *  queues on the heavy slot and sizes its heap; --fn/--json/--help run here. */
+function decompileEntry(argv: readonly string[]): void {
+  const a = parseDecompileArgs(argv);
+  const whole = !a.help && !a.json && a.scopedFn === undefined && a.input !== undefined;
+  heavyEntry("decompile", argv, whole ? a.input : undefined, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, () => runDecompile(argv), (code) => process.exit(code));
+}
+
 export function main(): void {
   const argv = process.argv.slice(2);
   if (argv[0] === "help") {
@@ -3226,12 +3384,20 @@ export function main(): void {
     return;
   }
   if (argv.length >= 2 && argv[1] === "-h") argv[1] = "--help";
-  if (argv[1] === "--help" && argv[0] !== undefined && Object.hasOwn(GROUP_HELP, argv[0])) {
-    process.stdout.write(`${GROUP_HELP[argv[0]]}\n`);
+  // `hbc2js <cmd> [...] --help`: that command's usage, options and verbs.
+  // `hbcproj <sub> --help` is handled by hbcproj's own per-subcommand help, so only intercept `hbcproj --help`.
+  const ownSubHelp = argv[0] === "hbcproj" && argv[1] !== undefined && !argv[1].startsWith("-");
+  if (!ownSubHelp && argv[0] !== undefined && Object.hasOwn(COMMAND_HELP, argv[0]) && argv.slice(1).some((a) => a === "--help" || a === "-h")) {
+    process.stdout.write(`${COMMAND_HELP[argv[0]]}\n`);
     return;
   }
+  if (argv[0] === "info") argv[0] = "--info";
   if (argv[0] === "setup-vm") {
     process.exitCode = runSetupVm(argv.slice(1));
+    return;
+  }
+  if (argv[0] === "find-string") {
+    process.exitCode = runFindString(argv.slice(1));
     return;
   }
   if (argv[0] === "modules") {
@@ -3239,7 +3405,7 @@ export function main(): void {
     return;
   }
   if (argv[0] === "decompile") {
-    runDecompile(argv.slice(1));
+    decompileEntry(argv.slice(1));
     return;
   }
   if (argv[0] === "readability" && argv[1] === "rewrite") {
@@ -3296,16 +3462,11 @@ export function main(): void {
   if (argv[0] === "export") {
     // Large bundles: re-run once with a heap sized from the bundle
     // (src/util/heap-reexec.ts) instead of OOMing at Node's default.
-    const reexec = maybeReexecForHeap(parseExportArgs(argv.slice(1)).input);
-    if (reexec !== null) {
-      void reexec.then((code) => {
-        process.exitCode = code;
-      });
-      return;
-    }
-    void runExportCmd(argv.slice(1)).then((code) => {
+    const ex = parseExportArgs(argv.slice(1));
+    const setCode = (code: number): void => {
       process.exitCode = code;
-    });
+    };
+    heavyEntry("export", argv, ex.help ? undefined : ex.input, 250, () => void runExportCmd(argv.slice(1)).then(setCode), setCode);
     return;
   }
   if (argv[0] === "check-bundle") {
@@ -3352,7 +3513,12 @@ export function main(): void {
     return;
   }
   if (argv[0] === "init") {
-    process.exitCode = runInit(argv.slice(1));
+    const rest = argv.slice(1);
+    heavyEntry("init", rest, initInput(rest), DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, () => {
+      process.exitCode = runInit(rest);
+    }, (code) => {
+      process.exitCode = code;
+    });
     return;
   }
   if (argv[0] === "hbcproj") {
@@ -3377,12 +3543,7 @@ export function main(): void {
     // `equiv --boot` decompiles the whole original like export does: same
     // automatic heap re-run, sized for the boot harness (src/util/heap-reexec.ts).
     const ea = parseEquivArgs(argv.slice(1));
-    const reexec = ea.boot && !ea.help ? maybeReexecForHeap(ea.positional[0], BOOT_HEAP_BYTES_PER_BUNDLE_BYTE) : null;
-    if (reexec !== null) {
-      void reexec.then((code) => process.exit(code));
-      return;
-    }
-    void runEquiv(argv.slice(1)).then((code) => process.exit(code));
+    heavyEntry("equiv --boot", argv, ea.boot && !ea.help ? ea.positional[0] : undefined, BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, () => void runEquiv(argv.slice(1)).then((code) => process.exit(code)), (code) => process.exit(code));
     return;
   }
   if (argv[0] === "gate" || argv[0] === "sweep") {
@@ -3407,7 +3568,7 @@ export function main(): void {
   }
   const first = argv[0];
   if (first !== undefined && !first.startsWith("-") && argv.every((a) => a !== "--info")) {
-    runDecompile(argv);
+    decompileEntry(argv);
     return;
   }
   const args = parseArgs(argv);

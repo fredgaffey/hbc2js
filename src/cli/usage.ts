@@ -4,9 +4,26 @@ import { VERSION } from "../version.ts";
 
 export const USAGE = `hbc2js ${VERSION} — Hermes bytecode (HBC) -> JavaScript decompiler
 
+Start here: don't begin with a whole-bundle decompile (10+ min, 8+ GB on a real app). Fast path, seconds each:
+  unzip -o app.apk assets/index.android.bundle -d app && B=app/assets/index.android.bundle
+  hbc2js info $B                                 version, function/string counts
+  hbc2js find-string $B 'https?://|api[.]'       matching strings -> function ids + Metro module ids
+  hbc2js decompile $B --fn N                     read just that function (or --module M --json)
+Common workflows (task recipes: docs/RECIPES.md; per-command help: hbc2js <command> --help):
+  Audit:      find-string as above; hbc2js deps $B (npm packages, by bytecode signature)
+              hbc2js init $B --out proj --progress          (whole-bundle decompile + project db; minutes on a real app)
+              hbc2js secrets scan --artifact proj; hbc2js secrets hosts --artifact proj
+              hbc2js query string-grep "https://" --artifact proj; hbc2js query who-calls N --artifact proj
+              (--artifact is init's --out directory)
+  Read code:  hbc2js decompile $B --fn N                    (one function, seconds on any bundle)
+              hbc2js decompile $B out.js --progress [--lenient-env]   (whole bundle)
+  Modify:     hbc2js export $B --out exp --progress; edit + rebuild; hbc2js equiv --boot $B exp
+  Whole-bundle runs size their own heap and queue on one machine-wide slot (--no-lock skips it).
+
 Usage:
   hbc2js <input.hbc> [out.js]      decompile to JavaScript (specs 03-05)
-  hbc2js decompile <input.hbc> [--fn N]   decompile (whole bundle, or scoped to fn N)
+  hbc2js decompile <input.hbc> [out.js|--out <file>] [--fn N] [--lenient-env] [--progress]
+                                   decompile (whole bundle, or scoped to fn N); see hbc2js decompile --help
   hbc2js --info <input.hbc>        print header/layout/section info and exit
   hbc2js disasm <input.hbc> [options]   disassemble to text (spec 02)
   hbc2js equiv <a.js> <b.js>       execution-trace equivalence (spec 06)
@@ -114,11 +131,11 @@ Options (decompile):
   -o <file>                 write to a file instead of stdout
 
 Memory: decompiling needs roughly 300x the input size in heap (a 10 MB bundle
-  ~3 GB, a 50 MB bundle ~15 GB). Node's default old-space is well under that for
-  anything past ~15 MB, so large bundles need
-    node --max-old-space-size=<MB> $(command -v hbc2js) <in.hbc>
-  hbc2js prints the exact figure before it starts rather than dying in the
-  collector with no explanation.
+  ~3 GB, a 50 MB bundle ~15 GB). When that is more than Node's default, hbc2js
+  re-runs itself with --max-old-space-size sized from the bundle (capped at 75%
+  of RAM) and prints one line with the equivalent command; HBC2JS_HEAP_REEXEC=0
+  turns that off. Whole-bundle runs (decompile, init, export, equiv --boot) queue
+  on ~/.cache/hbc2js/heavy-<n>.lock (HBC2JS_HEAVY_SLOTS, default 1; --no-lock).
 
 Options (--info):
   --layout=<A|B|C|D|E>             force a layout class instead of probing
