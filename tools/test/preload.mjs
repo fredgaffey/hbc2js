@@ -13,13 +13,42 @@
 // 3. Test context. Every test / suite body runs inside an AsyncLocalStorage holding {file, path}
 //    (path = titles from the top level down), so a child timeout is recorded against the exact
 //    test that was running.
+// 4. Load-aware budgets (§3.6.2, L2). Under tools/run-tests.mjs ($HBC2JS_SLOWDOWN_FILE set) every
+//    top-level test without its own `timeout` gets T = clamp(3 × p95u × calibQuiet × ŝ_now, 60 s,
+//    ceil) from $HBC2JS_BASELINES_FILE (600 s × ŝ_now without a baseline), ŝ_now read when the test
+//    starts; the child default becomes min(180 s × ŝ_at_spawn, 900 s). HBC2JS_TEST_BUDGETS=off
+//    restores the fixed numbers.
+// 5. RSS (§3.6.6). With $HBC2JS_RUN_DIR set, each top-level test appends {kind: "test", file, path,
+//    startMaxRssMB, maxRssMB, rssEndMB, timeoutMs} to rss.jsonl; children spawned inside a test get
+//    HBC2JS_TEST_FILE / HBC2JS_TEST_PATH, and a node child (which loads this preload through the
+//    runner's NODE_OPTIONS) appends {kind: "child", file, path, maxRssMB, argv0} at exit.
 import cp from "node:child_process";
 import { AsyncLocalStorage, createHook } from "node:async_hooks";
 import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { budgetsOn, ceilMsFromEnv, childTimeoutMs, readBaselines, testKey, testTimeoutMs } from "./budgets.mjs";
+import { calibQuietFromEnv, currentSlowdown } from "./calib.mjs";
 
-const DEFAULT_MS = Number(process.env.HBC2JS_SYNC_CHILD_TIMEOUT_MS ?? 180_000);
+const fixedMs = process.env.HBC2JS_SYNC_CHILD_TIMEOUT_MS;
+const DEFAULT_MS = fixedMs !== undefined && fixedMs !== "" ? Number(fixedMs) : 180_000;
+const scaled = () => budgetsOn() && !!process.env.HBC2JS_SLOWDOWN_FILE;
+/** The injected child timeout: fixed when HBC2JS_SYNC_CHILD_TIMEOUT_MS is set or budgets are off. */
+function childDefaultMs() {
+  if ((fixedMs !== undefined && fixedMs !== "") || !scaled()) return DEFAULT_MS;
+  return childTimeoutMs(currentSlowdown());
+}
+const MiB = (kb) => Math.round(kb / 1024);
+function appendRss(rec) {
+  const dir = process.env.HBC2JS_RUN_DIR;
+  if (dir) { try { appendFileSync(join(dir, "rss.jsonl"), JSON.stringify(rec) + "\n"); } catch { /* best effort */ } }
+}
+/** Env for a child spawned inside a test: names the test so the child's RSS is attributed to it. */
+function childEnv(env) {
+  const ctx = als.getStore();
+  if (!ctx || !process.env.HBC2JS_RUN_DIR) return env;
+  return { ...(env ?? process.env), HBC2JS_TEST_FILE: ctx.file ? relative(process.cwd(), ctx.file) : "", HBC2JS_TEST_PATH: JSON.stringify(ctx.path ?? []) };
+}
 export const CHILD_TIMEOUT_CODE = "ERR_HBC2JS_CHILD_TIMEOUT";
 
 export class ChildTimeoutError extends Error {
@@ -40,7 +69,7 @@ export function currentTest() { return als.getStore(); }
 
 function recordTimeout(cmd, argv0, timeoutMs, elapsedMs) {
   const ctx = als.getStore();
-  const rec = { file: ctx?.file ?? testFile, path: ctx?.path ?? [], cmd, argv0, timeoutMs, elapsedMs, slowdown: null };
+  const rec = { file: ctx?.file ?? testFile, path: ctx?.path ?? [], cmd, argv0, timeoutMs, elapsedMs, slowdown: currentSlowdown() };
   const dir = process.env.HBC2JS_RUN_DIR;
   if (dir) { try { appendFileSync(join(dir, "child-timeouts.jsonl"), JSON.stringify(rec) + "\n"); } catch { /* best effort */ } }
 }
@@ -49,19 +78,23 @@ const isOpts = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function wrapChild(name) {
   const orig = cp[name];
   cp[name] = function (...args) {
-    if (DEFAULT_MS <= 0) return orig.apply(this, args);
     // signatures: (cmd, [args], [opts]) / (cmd, [opts]); options is the last object arg.
     const last = args[args.length - 1];
     const given = isOpts(last) ? last : undefined;
-    if (given?.timeout !== undefined) return orig.apply(this, args); // explicit: untouched
-    const opts = { ...(given ?? {}), timeout: DEFAULT_MS, killSignal: given?.killSignal ?? "SIGKILL" };
+    const ms = childDefaultMs();
+    const env = childEnv(given?.env);
+    if (ms <= 0 || given?.timeout !== undefined) { // explicit (or disabled): timeout untouched
+      if (env !== given?.env) { if (given) args[args.length - 1] = { ...given, env }; else args.push({ env }); }
+      return orig.apply(this, args);
+    }
+    const opts = { ...(given ?? {}), timeout: ms, killSignal: given?.killSignal ?? "SIGKILL", ...(env ? { env } : {}) };
     if (given) args[args.length - 1] = opts; else args.push(opts);
     const cmd = [args[0], ...(Array.isArray(args[1]) ? args[1] : [])].join(" ").slice(0, 300);
     const t0 = Date.now();
     const fail = (cause) => {
       const elapsedMs = Date.now() - t0;
-      recordTimeout(cmd, String(args[0]), DEFAULT_MS, elapsedMs);
-      return new ChildTimeoutError(`${name}: child exceeded the injected ${DEFAULT_MS} ms default timeout: ${cmd}`, { cause, cmd, timeoutMs: DEFAULT_MS, elapsedMs });
+      recordTimeout(cmd, String(args[0]), ms, elapsedMs);
+      return new ChildTimeoutError(`${name}: child exceeded the injected ${ms} ms default timeout: ${cmd}`, { cause, cmd, timeoutMs: ms, elapsedMs });
     };
     if (name === "spawnSync") {
       const r = orig.apply(this, args);
@@ -72,6 +105,57 @@ function wrapChild(name) {
       if (e?.code === "ETIMEDOUT") throw fail(e);
       throw e;
     }
+  };
+}
+
+// Async spawners only gain the HBC2JS_TEST_* env (no timeout: they are not hang-prone the same way).
+function wrapAsyncEnv(name) {
+  const orig = cp[name];
+  cp[name] = function (...args) {
+    if (!als.getStore() || !process.env.HBC2JS_RUN_DIR) return orig.apply(this, args);
+    const oi = args.findLastIndex((a, i) => i > 0 && isOpts(a));
+    if (oi >= 0) args[oi] = { ...args[oi], env: childEnv(args[oi].env) };
+    else {
+      const fi = args.findIndex((a) => typeof a === "function");
+      if (fi >= 0) args.splice(fi, 0, { env: childEnv(undefined) }); else args.push({ env: childEnv(undefined) });
+    }
+    return orig.apply(this, args);
+  };
+}
+
+// Per-test timeouts (L2): read lazily once per process.
+let baselines;
+const baselineFor = (title) => {
+  baselines ??= process.env.HBC2JS_BASELINES_FILE ? readBaselines(process.env.HBC2JS_BASELINES_FILE) : { tests: {} };
+  return baselines.tests?.[testKey(relative(process.cwd(), testFile ?? ""), title)]?.p95u ?? null;
+};
+/** node's own createSubtest normalisation: (name, fn) / (name, opts, fn) / (opts, fn) / (fn). */
+function optionsOf(name, options) {
+  if (typeof name === "function") return {};
+  if (name !== null && typeof name === "object") return name;
+  return options !== null && typeof options === "object" ? options : {};
+}
+function instrumentTopLevel(t, name, options) {
+  if (!t || typeof t.run !== "function") return;
+  const explicit = optionsOf(name, options).timeout;
+  const title = t.name;
+  let startMax = null, injected = null;
+  const run = t.run;
+  t.run = function (...a) {
+    startMax = MiB(process.resourceUsage().maxRSS);
+    if (explicit === undefined && scaled()) {
+      injected = testTimeoutMs({ p95u: baselineFor(title), calibQuiet: calibQuietFromEnv(), s: currentSlowdown() ?? 1, ceilMs: ceilMsFromEnv() });
+      this.timeout = injected;
+    }
+    return run.apply(this, a);
+  };
+  if (!process.env.HBC2JS_RUN_DIR || typeof t.postRun !== "function") return;
+  const postRun = t.postRun;
+  t.postRun = function (...a) {
+    appendRss({ kind: "test", file: testFile ? relative(process.cwd(), testFile) : null, path: [title], startMaxRssMB: startMax,
+      maxRssMB: MiB(process.resourceUsage().maxRSS), rssEndMB: Math.round(process.memoryUsage.rss() / 1048576),
+      timeoutMs: explicit ?? injected });
+    return postRun.apply(this, a);
   };
 }
 
@@ -103,7 +187,9 @@ function patchTestPrototype(res) {
       const f = args[i];
       args[i] = bindBody(f, { file: testFile, path: [...pathOf(this), nameOf(name, f)] });
     }
-    return orig.call(this, Factory, ...args, ...rest);
+    const t = orig.call(this, Factory, ...args, ...rest);
+    if (!this.parent) { try { instrumentTopLevel(t, name, options); } catch { /* node internals changed */ } }
+    return t;
   };
   patched.__hbc2js = true;
   proto.createSubtest = patched;
@@ -111,6 +197,7 @@ function patchTestPrototype(res) {
 
 if (!cp.__hbc2jsTimeoutsPatched) {
   for (const n of ["execFileSync", "spawnSync", "execSync"]) wrapChild(n);
+  for (const n of ["spawn", "execFile", "exec", "fork"]) wrapAsyncEnv(n);
   cp.__hbc2jsTimeoutsPatched = true;
   syncBuiltinESMExports();
   const hook = createHook({
@@ -123,4 +210,13 @@ if (!cp.__hbc2jsTimeoutsPatched) {
   // Only in node --test file processes (NODE_TEST_CONTEXT is set there); a non-test process never
   // creates a Test, and an enabled init hook would cost it promise-hook overhead for its lifetime.
   if (process.env.NODE_TEST_CONTEXT) hook.enable();
+  // A child spawned inside a test (HBC2JS_TEST_FILE set by the spawn wrapper) records its own peak.
+  if (process.env.HBC2JS_TEST_FILE !== undefined && process.env.HBC2JS_RUN_DIR) {
+    process.on("exit", () => {
+      let path = [];
+      try { path = JSON.parse(process.env.HBC2JS_TEST_PATH || "[]"); } catch { /* malformed */ }
+      const f = process.env.HBC2JS_TEST_FILE;
+      appendRss({ kind: "child", file: f || null, path, maxRssMB: MiB(process.resourceUsage().maxRSS), argv0: process.argv[1] ?? process.argv0 });
+    });
+  }
 }

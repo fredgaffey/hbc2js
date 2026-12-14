@@ -3,7 +3,8 @@
 // minutes on it.
 import type { TestContext } from "node:test";
 import { cpus, loadavg, tmpdir } from "node:os";
-import { openSync, closeSync, writeSync, unlinkSync, statSync } from "node:fs";
+import { appendFileSync, openSync, closeSync, writeSync, unlinkSync, statSync } from "node:fs";
+import { calibQuietFromEnv, calibSample, capFromEnv, currentSlowdown, slowdown } from "../../tools/test/calib.mjs";
 import { join } from "node:path";
 
 export type Tier = "gate" | "sweep" | "all";
@@ -29,7 +30,10 @@ export function requireOracles(): boolean {
   return process.env["HBC2JS_REQUIRE_ORACLES"] === "1";
 }
 
-/** Multiplier for wall-clock/timeout budgets in perf-sensitive tests.
+/** @deprecated spec-test-speed §3.6.2 (L2): new time bounds use `startBudget` (tests/support/budget.ts),
+ *  which scales by the measured slowdown ŝ; tests/gate/tooling/budget-lint.test.ts stops new users
+ *  under tests/gate. Kept as an extra multiplier (default 1) until each user moves.
+ *  Multiplier for wall-clock/timeout budgets in perf-sensitive tests.
  *  Default 1 (unscaled); CI's `ci.yml` sets `HBC2JS_TIME_SCALE=2.5` because
  *  shared runners (and slow-per-core-but-many-cores boxes generally) don't
  *  reach the throughput a fast dev machine gets even at the same core
@@ -82,6 +86,40 @@ export function startLoadMonitor(intervalMs = 2000): { stop(): number } {
  *  also makes an unconditional (load-tolerant) claim. */
 export function tooBusyForTiming(minCores = 4, maxLoad = 8, observedMaxLoad = 0): string | false {
   if (cpus().length < minCores) return `needs >= ${minCores} cores, have ${cpus().length}`;
+  // L2 (spec-test-speed §3.6.2): the default judgement is the measured slowdown ŝ_now > 1.5 (the
+  // runner's slowdown.jsonl, or one calibration sample against this host's calibQuiet). The old
+  // load1 rule remains when HBC2JS_PERF_MAX_LOAD is set, or when no ŝ can be measured (unseeded
+  // host outside the runner). Every skip is counted as perf-skipped-under-load in the gate report.
+  const s = Number.isFinite(Number(process.env["HBC2JS_PERF_MAX_LOAD"])) && Number(process.env["HBC2JS_PERF_MAX_LOAD"]) > 0 ? null : slowdownNow();
+  if (s != null) {
+    const why = s > PERF_MAX_SLOWDOWN ? `ŝ ${s.toFixed(2)} > ${PERF_MAX_SLOWDOWN}` : false;
+    if (why) recordPerfSkip(why);
+    return why;
+  }
+  const reason = loadRule(maxLoad, observedMaxLoad);
+  if (reason) recordPerfSkip(reason);
+  return reason;
+}
+
+/** tooBusyForTiming's ŝ threshold. */
+export const PERF_MAX_SLOWDOWN = 1.5;
+
+/** ŝ now: the runner's latest sample, else one calibration sample against the stored calibQuiet. */
+export function slowdownNow(env: Record<string, string | undefined> = process.env): number | null {
+  const s = currentSlowdown(env);
+  if (s != null) return s;
+  const quiet = calibQuietFromEnv(env);
+  if (quiet == null) return null;
+  return slowdown({ calibMs: calibSample(), calibQuiet: quiet, cap: capFromEnv(env) });
+}
+
+function recordPerfSkip(reason: string): void {
+  const dir = process.env["HBC2JS_RUN_DIR"];
+  if (!dir) return;
+  try { appendFileSync(join(dir, "perf-skips.jsonl"), JSON.stringify({ file: process.argv[1] ?? null, reason }) + "\n"); } catch { /* best effort */ }
+}
+
+function loadRule(maxLoad: number, observedMaxLoad: number): string | false {
   // `observedMaxLoad` is the peak from a LoadMonitor spanning the measured
   // interval: the 1-min average lags a burst, and a long test can start
   // quiet and end loaded (or the reverse), so judge by the worst sample.

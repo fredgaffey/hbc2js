@@ -57,8 +57,8 @@ const realRun = () => run("real", [fx("timeout-always"), fx("assert-then-pass"),
 test("T-rerun-2: a timeout that passes on the rerun is load-flaky; exit 0; final block and report", () => {
   const r = flakyRun();
   assert.equal(r.status, 0, r.out.slice(-3000));
-  assert.match(r.out, /^run-tests: REAL FAILURES 0 · load-flaky 5 · perf-skipped-under-load 0 · admission waited 0 s$/m);
-  assert.match(r.out, /^ {2}load-flaky: tests\/gate\/tooling\/fixtures\/rerun\/timeout-then-pass\.mjs › slow once \(runner-timeout; [\d.]+ s → rerun [\d.]+ s; slowdown n\/a\)$/m);
+  assert.match(r.out, /^run-tests: REAL FAILURES 0 · load-flaky 5 · perf-skipped-under-load 0 · admission waited 0 s · ŝ max [\d.]+ \(calib (?:seeded|unseeded)\) · top RSS \d+ MB .+$/m);
+  assert.match(r.out, /^ {2}load-flaky: tests\/gate\/tooling\/fixtures\/rerun\/timeout-then-pass\.mjs › slow once \(runner-timeout; [\d.]+ s → rerun [\d.]+ s; run ŝ max [\d.]+\)$/m);
   assert.equal(failure(r, "slow once").verdict, "load-flaky");
   assert.equal(failure(r, "slow once").attempts.length, 2);
   assert.deepEqual([r.report.summary.real, r.report.summary.loadFlaky, r.report.exitStatus], [0, 5, 0]);
