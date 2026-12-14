@@ -11,6 +11,8 @@
 // the export registry's `r()` under `--instrument=modules` (§4 b).
 import { overrideFor } from "./native-manifest.ts";
 import { planHost } from "./boot-host/index.ts";
+import { PROBE_FN, observeRecords, project, projectRecords, type ProjectOptions, type RunObservation } from "./boot-host/project.ts";
+export type { ProjectOptions, RunObservation } from "./boot-host/project.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,79 +36,14 @@ export const DEFAULT_PROJECTED_NATIVE = 64;
 export const DEFAULT_HORIZON_MS = 1000;
 const HOST_NATIVE_CAP = 1_000_000;
 
-const NATIVE_FNS = new Set(["__turboModuleProxy", "nativeModuleProxy.get", "nativeCallSyncHook", "nativeLoggingHook", "__fbGenNativeModule"]);
-const PROBE_FN = "__HBC_BOOT_PROBE__";
-
-function isNativeFn(fn: string): boolean {
-  return NATIVE_FNS.has(fn) || fn.startsWith("turboModule.") || fn.startsWith("nativeModule.");
-}
-
-/** The prelude JSON-encodes most arguments (`enc`); show a JSON string
- *  unquoted so a hand-built record (`["DeviceInfo"]`) and a recorded one
- *  (`["\"DeviceInfo\""]`) project identically. */
-function plain(v: unknown): string {
-  if (typeof v === "string") {
-    if (v.startsWith('"')) {
-      try {
-        const p: unknown = JSON.parse(v);
-        if (typeof p === "string") return p;
-      } catch { /* not JSON: keep as is */ }
-    }
-    return v;
-  }
-  return String(v);
-}
-
-export interface ProjectOptions {
-  /** Original module ids to drop (substituted ids, spec 29 §5). */
-  readonly mask?: ReadonlySet<number>;
-  /** Keep at most this many projected native calls. */
-  readonly firstNative?: number;
-}
-
-/** §3: the boot projection. Entries are `enter <id>`, `exit <id>`,
- *  `throw <id>`, `registerComponent <key>`, and `native <fn> <args...>` for
- *  a native interaction made while a tracked, unmasked factory is on the
- *  stack. Raw Metro `__d`/`__r`, out-of-factory calls, log text, timers and
- *  timings never appear. */
+/** BH4: the projection lives in the host (boot-host/project.ts); these two
+ *  names stay as shims over \`project()\` for existing callers. */
 export function projectBootTrace(trace: Trace | readonly TraceRecord[] | readonly unknown[], opts: ProjectOptions = {}): string[] {
-  const records = (Array.isArray(trace) ? trace : (trace as Trace).records) as readonly { k?: string; fn?: string; args?: readonly unknown[] }[];
-  const mask = opts.mask ?? new Set<number>();
-  const cap = opts.firstNative ?? Number.POSITIVE_INFINITY;
-  const out: string[] = [];
-  const stack: { id: number; masked: boolean }[] = [];
-  let tracked = 0;
-  let natives = 0;
-  for (const r of records) {
-    if (r.k !== "call" || typeof r.fn !== "string") continue;
-    const args = r.args ?? [];
-    if (r.fn === PROBE_FN) {
-      const ev = plain(args[0]);
-      const id = Number(plain(args[1]));
-      if (ev === "enter") {
-        const masked = mask.has(id);
-        stack.push({ id, masked });
-        if (!masked) { tracked++; out.push(`enter ${id}`); }
-      } else if (ev === "exit" || ev === "throw") {
-        // Pop to the matching frame (a throw unwinds every frame above it).
-        let i = stack.length - 1;
-        while (i >= 0 && stack[i]!.id !== id) i--;
-        if (i < 0) continue;
-        for (const f of stack.splice(i)) if (!f.masked) tracked--;
-        if (!mask.has(id)) out.push(`${ev} ${id}`);
-      }
-      continue;
-    }
-    if (r.fn === "registerComponent") {
-      out.push(`registerComponent ${plain(args[0])}`);
-      continue;
-    }
-    if (tracked > 0 && isNativeFn(r.fn) && natives < cap) {
-      natives++;
-      out.push(["native", r.fn, ...args.map(plain)].join(" "));
-    }
-  }
-  return out;
+  return projectRecords(trace, opts);
+}
+
+export function observeRun(trace: Trace | readonly TraceRecord[] | readonly unknown[]): RunObservation {
+  return observeRecords(trace);
 }
 
 export interface ExportBootOptions {
@@ -147,31 +84,6 @@ export interface ExportBootResult {
   readonly views: { readonly a: readonly string[]; readonly b: readonly string[] };
   readonly commits: { readonly a: number; readonly b: number };
   readonly reason: string | null;
-}
-
-/** §3 B2: what the run window produced on one side. */
-export interface RunObservation {
-  readonly runApplication: string | null;
-  readonly views: string[];
-  readonly commits: number;
-  /** First error that reached ErrorUtils or escaped a drained callback. */
-  readonly fatal: string | null;
-}
-
-export function observeRun(trace: Trace | readonly TraceRecord[] | readonly unknown[]): RunObservation {
-  const records = (Array.isArray(trace) ? trace : (trace as Trace).records) as readonly { k?: string; fn?: string; args?: readonly unknown[]; phase?: string; name?: string; message?: string }[];
-  let runApplication: string | null = null;
-  const views: string[] = [];
-  let commits = 0;
-  let fatal: string | null = null;
-  for (const r of records) {
-    if (r.k === "err" && r.phase === "run") { fatal ??= `${String(r.name)}: ${String(r.message)}`; continue; }
-    if (r.k !== "call") continue;
-    if (r.fn === "AppRegistry.runApplication") runApplication ??= plain(r.args?.[0]);
-    else if (r.fn === "ui.view") views.push(plain(r.args?.[0]));
-    else if (r.fn === "ui.commit") commits++;
-  }
-  return { runApplication, views, commits, fatal };
 }
 
 interface ExportManifestShape {
@@ -301,8 +213,9 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   const host = planHost(originalSource, overrideFor(original));
   progress(`booting the original under the stub host (${vm ?? "discovered VM"}, source mode)`);
   const a = bootTrace(originalSource, { ...traceOpts, host, wrapFactories: true, ...(manifestIsWebpack(exportDir) ? { webpack: true } : {}), ...(run !== undefined ? { run } : {}) });
-  const ra = observeRun(a.trace);
-  const pa = projectBootTrace(a.trace, projOpts(mask));
+  const ja = project(a.trace, projOpts(mask));
+  const ra = ja.run;
+  const pa = ja.projection;
   const maskedCount = projectBootTrace(a.trace).filter((e) => e.startsWith("enter ")).length - enters(pa);
   const inconclusive = (reason: string, pb: readonly string[] = []): ExportBootResult => ({
     ...base, verdict: "INCONCLUSIVE", appKeys: { a: keys(pa), b: keys(pb) }, factories: { a: enters(pa), b: enters(pb) }, divergence: null, masked: maskedCount, reason,
@@ -313,8 +226,8 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   if (!a.reachedEnd) return inconclusive(`the original did not boot under the stub host (${errText(a)}): a stub-host gap (spec 31 §4.1), not evidence about the export`);
   const aThrow = pa.find((e) => e.startsWith("throw "));
   if (aThrow !== undefined) {
-    const rec = a.trace.records.find((r) => r.k === "call" && r.fn === PROBE_FN && r.args[0] === "throw" && r.throws !== undefined);
-    const why = rec !== undefined && rec.k === "call" ? `: ${String(rec.throws)}` : "";
+    const msg = ja.throws.firstWithMessage;
+    const why = msg !== null ? `: ${msg}` : "";
     return inconclusive(`the original's factory ${aThrow.slice(6)} threw under the stub host${why}: a stub-host gap (spec 31 §4.1), not evidence about the export`);
   }
   if (keys(pa).length === 0) return inconclusive("the original registered no app key under the stub host");
@@ -336,8 +249,9 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   progress(compiler !== null ? `booting the export (hermesc v${compiler.version} + hermes -b)` : "booting the export (source mode)");
   const b = bootTrace(readFileSync(bundlePath, "utf8"), { ...bOpts, host, wrapFactories: false, ...(run !== undefined ? { run } : {}) });
   progress(`export booted: ${b.ran ? "trace" : "no trace"}; comparing projections`);
-  const rb = observeRun(b.trace);
-  const pb = projectBootTrace(b.trace, projOpts());
+  const jb = project(b.trace, projOpts());
+  const rb = jb.run;
+  const pb = jb.projection;
   const runPart = run !== undefined ? { runApplication: { a: ra.runApplication, b: rb.runApplication }, views: { a: ra.views, b: rb.views }, commits: { a: ra.commits, b: rb.commits } } : {};
   const common = { ...base, ...runPart, exportExec, appKeys: { a: keys(pa), b: keys(pb) }, factories: { a: enters(pa), b: enters(pb) }, masked: maskedCount };
   if (!b.ran && compiler !== null && (b.why ?? "").startsWith("hermesc")) {
@@ -357,9 +271,9 @@ export async function exportBootProof(original: string, exportDirIn: string, opt
   if (b.incomplete != null) return { ...inconclusive(`environment: the export's boot run did not finish: ${b.incomplete}`, pb), exportExec };
   if (!b.ran) return { ...inconclusive(`the export side produced no boot trace: ${errText(b)}`, pb), exportExec };
 
-  const bThrowRec = b.trace.records.find((r) => r.k === "call" && r.fn === PROBE_FN && r.args[0] === "throw");
-  const exportThrow = bThrowRec !== undefined && bThrowRec.k === "call"
-    ? `throw ${String(bThrowRec.args[1])}: ${String(bThrowRec.throws ?? "")}`
+  const bThrow = jb.throws.first;
+  const exportThrow = bThrow !== null
+    ? `throw ${bThrow.id}: ${bThrow.message}`
     : b.reachedEnd ? null : `threw ${errText(b)}`;
   // Debugging aid: both projections, one entry per line.
   const dump = process.env.HBC2JS_EXPORT_BOOT_DUMP;

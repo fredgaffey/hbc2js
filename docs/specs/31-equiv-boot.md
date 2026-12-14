@@ -278,6 +278,14 @@ out of `src/`, and one Hermes-vs-Node pin per host-fact kind compares its
 `see` lines with pin (c)'s recorded Hermes lines
 (`tests/gate/harness/node-vm-engine.test.ts`).
 
+**Projection in the host (BH4).** Spec 33 §3's boot projection, the B2 run
+observation and the two factory-throw scans `exportBootProof` made inline are
+one call, `project(trace, opts)` (`boot-host/project.ts`); `projectBootTrace`
+and `observeRun` stay as shims. The native-entry allowlist is no longer a
+hand-kept copy: it is the set of literal names the prelude records through
+`nativeGate()` (`nativeEntryPoints(buildPrelude(...))`), pinned equal to the
+pre-BH4 literal (`tests/gate/harness/boot-host-project.test.ts`).
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no
