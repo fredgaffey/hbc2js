@@ -88,7 +88,7 @@ test("global-var-read: match/rewrite/check round trip; the checker rejects an un
   assert.equal(check(body, bad, ctxOf(body, env(["log"]))).ok, false);
   const two = after.map((s, k) => (k === 2 ? { k: "throw", arg: id("log", { global: true }) } : s));
   assert.equal(check(body, two, ctx).ok, false);
-  assert.equal(match(body, { functionIndex: 2, fnBody: body }), null, "no module view: no site");
+  assert.equal(match(body, { functionIndex: 2, fnBody: body } as Any), null, "no module view: no site");
   const unmarked = body.map((s, k) => (k === 1 ? init("r5", id("note")) : s));
   assert.equal(check(body, unmarked, ctx).ok, false, "re-derivation stamps global: true");
   const body2 = [init("r3", G()), init("r5", mem(id("r3"), "note")), { k: "throw", arg: mem(id("r3"), "note") }];
