@@ -194,8 +194,10 @@ const ALLOW = new Set<string>([
   "src/passes/expr-rebuild/check.ts", // found by the item-5 signatures (critique-stmtshape-1213)
   "src/passes/label-clean-late/check.ts", // ditto
   "src/passes/switch-chain/check.ts", // ditto: flow analysis keeps its own per-kind lists
-  "src/passes/destructure/match.ts",
   "src/passes/destructure/array-stages.ts", // onlyWritesOne's private walk (moved verbatim from destructure/match.ts, slice M2)
+  "src/passes/destructure/array-rest.ts", // pcStoresInert's private walk (moved verbatim from destructure/match.ts, slice M3)
+  "src/passes/destructure/array-flow.ts", // nextFnAliases' private walk (moved verbatim from destructure/match.ts, slice M3)
+  "src/passes/destructure/array-elements.ts", // threadingIntact's private flat (moved verbatim from destructure/match.ts, slice M3)
   "src/passes/global-access/match.ts",
   "src/passes/inline-new/match.ts",
   "src/passes/jsx-recover/match.ts",

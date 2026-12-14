@@ -80,7 +80,7 @@ const FAMILIES: readonly Family[] = [
       "src/passes/destructure/array-rest.ts": 5,
       "src/passes/destructure/array-try.ts": 6,
       "src/passes/destructure/array.ts": 7,
-      // today holds sites .. array and the driver
+      // the driver (match, buildPattern, rewriteList) plus re-exports
       "src/passes/destructure/match.ts": 8,
       "src/passes/destructure/rewrite.ts": 9,
       "src/passes/destructure/check.ts": 9,
