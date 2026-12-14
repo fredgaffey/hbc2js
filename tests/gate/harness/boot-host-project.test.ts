@@ -54,13 +54,15 @@ test("project(): projection, firstNative window, mask, unmatched exits", () => {
 });
 
 test("project(): run observation (B2) and the throw scans", () => {
-  const recs = [call("AppRegistry.runApplication", ['"App"']), call("AppRegistry.runApplication", ['"Other"']), call("ui.view", ['"RCTView"']), call("ui.commit"), call("ui.commit"), { k: "err", phase: "run", name: "Error", message: "m" }, { k: "err", phase: "run", name: "E2", message: "n" }, { k: "err", phase: "boot", name: "B", message: "b" }, P("throw", 4), P("throw", 5, "RangeError: r")];
+  const recs = [{ k: "err", phase: "boot", name: "Boot", message: "first" }, call("AppRegistry.runApplication", ['"App"']), call("AppRegistry.runApplication", ['"Other"']), call("ui.view", ['"RCTView"']), call("ui.commit"), call("ui.commit"), { k: "err", phase: "run", name: "Error", message: "m" }, { k: "err", phase: "run", name: "E2", message: "n" }, { k: "err", phase: "boot", name: "B", message: "b" }, P("throw", 4), P("throw", 5, "RangeError: r")];
   const r = project(recs);
   assert.deepEqual(r.run, { runApplication: "App", views: ["RCTView"], commits: 2, fatal: "Error: m" });
   assert.deepEqual(r.run, observeRun(recs));
   assert.deepEqual(throwScan(recs), { first: { id: "4", message: "" }, firstWithMessage: "RangeError: r" });
-  assert.deepEqual(throwScan(recs.slice(0, 9)), { first: { id: "4", message: "" }, firstWithMessage: null });
+  assert.deepEqual(throwScan(recs.slice(0, 10)), { first: { id: "4", message: "" }, firstWithMessage: null });
   assert.deepEqual(throwScan([]), { first: null, firstWithMessage: null });
+  // Only \`throw\` probe events count; the first throw's own message is kept.
+  assert.deepEqual(throwScan([P("exit", 3, "not a throw"), P("enter", 3, "nor this"), P("throw", 5, "E: x"), P("throw", 6, "E: y")]), { first: { id: "5", message: "E: x" }, firstWithMessage: "E: x" });
   assert.deepEqual(r.throws, throwScan(recs));
 });
 
@@ -133,6 +135,10 @@ test("jsiGlobalMatcher: startup stubs and installer globals (templates too), nev
   for (const f of ["__reanimatedModuleProxy()", "__reanimatedModuleProxy.a.b", "__fooModuleProxy.x", "expo.x", "NitroModulesProxy.y", "getStringMMKV()", "getStringMMKV"]) assert.equal(m(f), true, f);
   for (const f of ["_REANIMATED_VERSION_CPP.x", "__ModuleProxy.x", "__reanimatedModuleProxyX.y", "expox.y", "turboModule.A.b", "nativeFabricUIManager.x", "getStringMMKVx()", "__d"]) assert.equal(m(f), false, f);
   assert.equal(jsiGlobalMatcher(planFromManifest(null))("getStringMMKV()"), false);
+  // Template names are matched literally around \`{lib}\` (\`$\` is legal in a global name).
+  const dollar = { ...PLAN, installers: [{ kind: "installer", module: "", method: "install", installs: [{ name: "$g{lib}", value: { stub: "jsiObject" } }], returns: "void" }] } as typeof PLAN;
+  assert.equal(jsiGlobalMatcher(dollar)("$gFoo.x"), true);
+  assert.equal(jsiGlobalMatcher(dollar)("gFoo.x"), false);
 });
 
 test("JSI-global counting over a real prelude run (Node-vm engine, planned host)", () => {

@@ -59,7 +59,10 @@ test("bootTrace on the node-vm engine: the prelude runs, reaches the end, and ki
   assert.equal(ok.reachedEnd, true);
   assert.equal(ok.retried, false);
   assert.equal(ok.vm?.path, "node-vm");
-  const k = bootTrace("var x = 1;", { engine: nodeVmEngine({ killFirst: 1 }) });
+  const ke = nodeVmEngine({ killFirst: 1 });
+  const k = bootTrace("var x = 1;", { engine: ke, timeoutMs: 1000 });
+  assert.deepEqual(ke.timeouts, [1000, 3000], "the one retry runs at 3x the clock");
+  assert.equal(ke.disposed, 1, "the loaded program is disposed once");
   assert.equal(k.retried, true);
   assert.equal(k.incomplete, null);
   assert.equal(k.reachedEnd, true);
@@ -67,6 +70,16 @@ test("bootTrace on the node-vm engine: the prelude runs, reaches the end, and ki
   assert.equal(k2.retried, true);
   assert.match(k2.incomplete ?? "", /killed by SIGKILL.*also on the one retry/);
   assert.equal(compareBootTraces(ok, k2).verdict, "INCONCLUSIVE");
+});
+
+test("bootTrace on an engine: a load refusal is ran:false with the engine's reason; a parser without #private gets the bundle lowered", () => {
+  const bad = bootTrace("var = ;", { engine: nodeVmEngine() });
+  assert.equal(bad.ran, false);
+  assert.match(bad.why ?? "", /node-vm could not parse/);
+  const priv = "class A { #a = 1; get() { return this.#a; } } new A().get();";
+  const low = bootTrace(priv, { engine: nodeVmEngine({ parsesPrivate: false }) });
+  assert.ok(low.lowered === true || /node-vm cannot parse class private members/.test(low.why ?? ""), `lowered ${String(low.lowered)}: ${low.why ?? ""}`);
+  assert.equal(bootTrace(priv, { engine: nodeVmEngine() }).lowered, false);
 });
 
 test("no production module imports the Node-vm test engine (a verdict is never reached through Node)", () => {

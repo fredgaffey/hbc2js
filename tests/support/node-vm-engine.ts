@@ -15,6 +15,14 @@ export interface NodeVmEngineOptions {
   /** Simulate the first N runs being killed (SIGKILL, empty output): the
    *  host's one-retry policy is then exercised without a loaded machine. */
   readonly killFirst?: number;
+  /** What the engine claims about class private members (default true). */
+  readonly parsesPrivate?: boolean;
+}
+
+/** The adapter plus what the host asked of it (run clocks, disposals). */
+export interface NodeVmEngine extends Engine {
+  readonly timeouts: number[];
+  readonly disposed: number;
 }
 
 function result(stdout: string, stderr: string, status: number | null, timedOut: boolean, signal: string | null = null): HermesRunResult {
@@ -22,13 +30,16 @@ function result(stdout: string, stderr: string, status: number | null, timedOut:
   return { ok: status === 0 && !timedOut && signal === null, timedOut, lines: raw.split("\n").filter((l) => l !== ""), raw, status, signal, stdout, stderr };
 }
 
-export function nodeVmEngine(o: NodeVmEngineOptions = {}): Engine {
+export function nodeVmEngine(o: NodeVmEngineOptions = {}): NodeVmEngine {
   let runs = 0;
-  return {
+  const timeouts: number[] = [];
+  const self: NodeVmEngine & { disposed: number } = {
+    timeouts,
+    disposed: 0,
     kind: "node-vm",
     vm: { hbcVersion: 0, path: "node-vm" },
     parserPath: "node-vm",
-    parsesPrivate: () => true,
+    parsesPrivate: () => o.parsesPrivate ?? true,
     load(source) {
       let script: vm.Script;
       try {
@@ -38,9 +49,10 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): Engine {
       }
       return {
         ok: true,
-        dispose: () => undefined,
+        dispose: () => { self.disposed++; },
         run(timeoutMs) {
           runs++;
+          timeouts.push(timeoutMs);
           if (runs <= (o.killFirst ?? 0)) return result("", "", null, false, "SIGKILL");
           let out = "";
           const ctx = vm.createContext({ print: (...a: unknown[]) => { out += a.map(String).join(" ") + "\n"; } }, { microtaskMode: "afterEvaluate" });
@@ -58,4 +70,5 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): Engine {
       };
     },
   };
+  return self;
 }
