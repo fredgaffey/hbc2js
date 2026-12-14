@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { requireSweep } from "../../support/tiers.ts";
 import {
-  cleanup, exportTo, HELD_OUT, IMPLEMENTED, readManifest, readPackageJson, requireSpecifiers, RN_TEMPLATE, runCli, walk,
+  assertExported, cleanup, exportTo, HELD_OUT, IMPLEMENTED, readManifest, readPackageJson, requireSpecifiers, RN_TEMPLATE, runCli, walk,
 } from "./support.ts";
 
 const SKIP = { skip: IMPLEMENTED ? false : "docs/specs/29-export.md not implemented yet (lane item 6c)" };
@@ -23,8 +23,9 @@ interface DepsReportJson {
 }
 
 test("spec 29 §5.2: every substituted package is an installed, confirmed dependency", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const m = readManifest(out);
     const pkg = readPackageJson(out);
     const deps = pkg.dependencies ?? {};
@@ -109,6 +110,8 @@ test("spec 29 §5.3: on the held-out app, --substitute none and --substitute saf
   const none = exportTo(HELD_OUT, ["--substitute", "none", "--tier", "flat"]);
   const safe = exportTo(HELD_OUT, ["--tier", "flat"]); // `--substitute safe` is the default
   try {
+    assertExported(none.run, "--substitute none export");
+    assertExported(safe.run, "default (--substitute safe) export");
     const mNone = readManifest(none.out);
     const mSafe = readManifest(safe.out);
     assert.deepEqual(mNone.substitutions, []);
@@ -127,8 +130,9 @@ test("spec 29 §5.3: on the held-out app, --substitute none and --substitute saf
 });
 
 test("spec 29 §4.4: every bare require specifier names an installed package", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const pkg = readPackageJson(out);
     const installed = new Set([
       ...Object.keys(pkg.dependencies ?? {}),
@@ -153,8 +157,9 @@ test("spec 29 §4.4: every bare require specifier names an installed package", S
 });
 
 test("spec 29 §3.2: every relative require specifier resolves to a file in the tree", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     for (const rel of walk(out).filter((f) => f.endsWith(".js"))) {
       const abs = join(out, rel);
       for (const spec of requireSpecifiers(readFileSync(abs, "utf8"))) {
@@ -173,6 +178,8 @@ test("spec 29 §5.3: --substitute none and --substitute safe cover the same modu
   const none = exportTo(RN_TEMPLATE, ["--substitute", "none"]);
   const safe = exportTo(RN_TEMPLATE); // `--substitute safe` is the default (src/export/index.ts)
   try {
+    assertExported(none.run, "--substitute none export");
+    assertExported(safe.run, "default (--substitute safe) export");
     const mNone = readManifest(none.out);
     const mSafe = readManifest(safe.out);
     assert.deepEqual(mNone.substitutions, [], "--substitute none still substituted something");
