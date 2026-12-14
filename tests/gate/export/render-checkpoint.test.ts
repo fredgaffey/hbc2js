@@ -68,6 +68,8 @@ test("export: a rerun resumes from the render checkpoint, pooled or serial, and 
       assert.equal(differing.length, 1, `workers=${workers}: expected only the tampered module to differ, got ${differing.join(", ")}`);
       assert.match(again.files.get(differing[0]!)!, /resumed-from-checkpoint/);
       assert.deepEqual([...again.files.keys()].sort(), [...first.files.keys()].sort());
+      assert.ok(existsSync(join(own, ok[1]!.n)), `workers=${workers}: the re-rendered module was not saved back to the checkpoint`);
+      rmSync(join(own, ok[1]!.n));
     }
   } finally {
     cleanup(dir);
