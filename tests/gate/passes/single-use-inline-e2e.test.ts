@@ -45,3 +45,14 @@ for (const v of [98, 99]) {
     assert.match(p, /this\.now = 5;/);
   });
 }
+
+for (const v of [98, 99]) {
+  test(`single-use-inline P2 / N2 / N13 constructs 1834-1838 (v${v})`, () => {
+    assert.match(js("1834-single-use-ctor-member-callee", v), /= \(0, o\.m\)\(\);/, "P2: a member callee keeps this === undefined");
+    assert.doesNotMatch(js("1834-single-use-ctor-member-callee", v), /[^(]o\.m\(\)/);
+    assert.match(js("1837-single-use-ctor-impure-cross", v), /= o\.g;\n\s*side\(\);/, "N2: never moved past the call");
+    assert.match(js("1838-single-use-ctor-throwing-getter", v), /= o\.g;\n\s*let \w+ = log\.push\("b"\);/, "C3: the getter stays before the push");
+    const n13 = js("1836-single-use-ctor-live-after", v);
+    assert.match(n13, /= o\.g;/, "N13: read again on the normal path, never folded");
+  });
+}
