@@ -436,7 +436,7 @@ Columns (markdown table, or the same data as JSON with `--json`):
 | decompile | OK/FAILED + wall time; a `--lenient-env` refusal or crash is a *reported* metric, not a thrown error (see the script's SCOPE GUARD) |
 | total functions | `result.module.functions.length` |
 | stubbed (isolation) | count + % of functions that fell back to a throwing stub (`decompileDiagnostics`, per-function isolation) |
-| unresolved-env markers | `W_ENV_UNRESOLVED` diagnostic count (sites `--lenient-env` couldn't resolve statically) |
+| unresolved-env markers | `W_ENV_UNRESOLVED` diagnostic count (sites `--lenient-env` couldn't resolve statically). `W_` is the per-site warning under `--lenient-env`; without it the same sites make the CLI refuse with the error `E_ENV_UNRESOLVED`, which prints the exact re-run line |
 | output bytes / lines | size of the emitted JS |
 | node --check | whether the emitted JS is syntactically valid |
 | `rN` / `Reflect.apply(` / `_fnN` / `__hbc_` per 1k lines | readability signal: surviving register names, `Reflect.apply` call shape, anonymous function names, and runtime-helper call sites — lower is more readable, same textual-occurrence convention as `tools/passes-metrics.mjs` |

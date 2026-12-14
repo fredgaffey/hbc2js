@@ -13,13 +13,27 @@ npm install
 npm run build      # or run TS sources directly with node's --experimental-strip-types
 ```
 
+**Fast path first (seconds on a 30 MB app; a whole-bundle decompile takes 10+ min).**
+```sh
+hbc2js info app.hbc                          # version, function + string counts
+hbc2js find-string app.hbc 'https?://'       # matching strings -> function ids + Metro module ids
+hbc2js decompile app.hbc --fn N              # read just that function
+```
+
+**Have a task (audit an app, find a feature, modify + rebuild, report a bug)?**
+Use [`docs/RECIPES.md`](RECIPES.md): the fastest command sequence per task. A
+privacy/network audit needs no full decompile.
+
 **The five commands that matter.**
 ```sh
-# 1. Decompile a bundle to JavaScript
-hbc2js decompile path/to/index.android.hbc out.js
+# 1. Decompile a bundle to JavaScript (whole bundle; real apps usually need
+#    --lenient-env, and the E_ENV_UNRESOLVED error prints the exact re-run line).
+#    One function in seconds: hbc2js decompile <bundle> --fn N
+hbc2js decompile path/to/index.android.hbc out.js --progress
 
-# 2. Build a project (.hbcproj: split source + analysis index)
-hbc2js init path/to/index.android.hbc --out my-project
+# 2. Build a project (.hbcproj: split source + analysis index); my-project is
+#    the --artifact <dir> that query/secrets take
+hbc2js init path/to/index.android.hbc --out my-project --progress
 
 # 3. Serve the UI's JSON API over that project
 hbc2js ui-server my-project --hbc path/to/index.android.hbc
