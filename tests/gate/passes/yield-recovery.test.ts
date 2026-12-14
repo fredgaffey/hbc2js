@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 const DIR = ["..", "..", "..", "src", "passes", "yield-recovery"].join("/");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -187,7 +188,7 @@ test("PL-06 premise: catalogue row 17 is verified and points at spec 25", () => 
 
 test("spec 25 section 1.8: the committed rn-template bundle is v94 and DOES contain the generator idiom", () => {
   const bytes = readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc"));
-  const s = decompile(bytes, { passes: { none: true } }).code;
+  const s = cachedDecompile(bytes, { passes: { none: true } }).code;
   assert.match(s, /HBC version 94/);
   // 7 sites + the helper definition; 6 dispatchers (one generator has no yield).
   assert.equal(count(s, MAKE), 8);
