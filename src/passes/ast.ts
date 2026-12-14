@@ -101,6 +101,25 @@ export function classParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
   return out;
 }
 
+/** The parts of a `class` node that actually RUN when the class is defined,
+ *  in evaluation order: the `extends` expression, then per member its
+ *  computed key and, for a STATIC field only, its initialiser. An instance
+ *  field initialiser is absent for the same reason a method body is: it runs
+ *  once per construction, inside [[Construct]], never at definition time
+ *  (ES2024 15.7.14 ClassDefinitionEvaluation step 31 vs. 10.2.1.3
+ *  InitializeInstanceElements). `classParts` stays the all-parts view that
+ *  free-name and child walks need; `effectSequence` uses this one
+ *  (design: parked-followups Item 1, section 1.6 step 2). */
+export function classDefinitionParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
+  const out: Expr[] = [];
+  if (e.superClass !== null) out.push(e.superClass);
+  for (const m of e.members) {
+    if (m.computed) out.push(m.key);
+    if (m.kind === "field" && m.static && m.value !== null) out.push(m.value);
+  }
+  return out;
+}
+
 
 // ---------------------------------------------------------------------------
 // Canonical one-level child enumeration (walkaudit-1130).
@@ -2535,12 +2554,14 @@ export function effectSequence(stmts: readonly Stmt[]): readonly Effect[] {
         return;
       case "class":
         // F24-1. Defining a class evaluates its `extends` expression, its
-        // computed keys and its field initialisers, in that order, and
+        // computed keys and its STATIC field initialisers, in that order, and
         // nothing else -- a method body is not run. The own-property
         // definitions the class performs are exactly the ones the
         // `class-recover` rung declares it deleted, so they are accounted for
         // by that rung's class-shape checker (spec 24 section 3.4), not here.
-        classParts(e).forEach(visitExpr);
+        // Instance field initialisers are NOT here: they run per construction
+        // (`classDefinitionParts`).
+        classDefinitionParts(e).forEach(visitExpr);
         return;
       case "await": // F25-1: a suspension is observable and never reorderable.
         visitExpr(e.arg);

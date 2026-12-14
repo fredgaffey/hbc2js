@@ -424,3 +424,16 @@ test("applyAstPasses: an exception escaping match/rewrite/check is E_PASS_CRASH,
   const fnBody: readonly Stmt[] = [exprStmt(call(id("f"), [lit("1")]))];
   assert.throws(() => applyAstPasses(fnBody, [crashing], baseCtx), (e: unknown) => e instanceof Hbc2jsError && e.code === ErrorCode.E_PASS_CRASH);
 });
+
+// parked-followups Item 1 section 1.6 step 2: an INSTANCE field initialiser
+// runs per construction, never at class-definition time, so it is not a
+// class-definition effect; a static one, a computed key and `extends` are.
+test("effectSequence: a class's instance field initialiser is not a definition-time effect; a static one is", () => {
+  const call = (name: string): Expr => ({ k: "call", callee: id(name), args: [] });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Any = any;
+  const field = (isStatic: boolean, value: Expr): Any => ({ kind: "field", static: isStatic, computed: false, key: lit('"x"'), value });
+  const cls = (members: Any[]): Stmt[] => [{ k: "expr", expr: { k: "class", name: "C", superClass: null, members } }];
+  assert.deepEqual(effectSequence(cls([field(false, call("f"))])), effectSequence(cls([])));
+  assert.notDeepEqual(effectSequence(cls([field(true, call("f"))])), effectSequence(cls([])));
+});
