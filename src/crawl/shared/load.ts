@@ -33,6 +33,8 @@ export function loadShared<T>(name: string): T {
     const wrapped = `(function () {\n${sharedSource(name)}\nreturn ${sharedGlobalName(name)};\n})()`;
     api = runInThisContext(wrapped, { filename: sharedPath(`${name}.js`), lineOffset: -1 });
     cache.set(name, api);
+    // the prelude shares one global scope; mirror that so modules can use each other (state-hash -> sha256)
+    (globalThis as Record<string, unknown>)[sharedGlobalName(name)] = api;
   }
   return api as T;
 }
