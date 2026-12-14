@@ -32,7 +32,7 @@ const TIMEOUT_MS = 30_000;
 const VALUE_FLAGS: Readonly<Record<string, readonly string[]>> = {
   "setup-vm": [],
   modules: ["--offset", "--limit"],
-  decompile: ["-o", "--module", "--no-pass", "--fn", "--split", "--store"],
+  decompile: ["-o", "--out", "--module", "--no-pass", "--fn", "--split", "--store"],
   render: ["--hbc", "--fn", "--store", "--out"],
   "render-module": ["--hbc", "--module", "--store", "--out"],
   "render-modules": ["--hbc", "--store", "--out"],
@@ -59,6 +59,9 @@ const VALUE_FLAGS: Readonly<Record<string, readonly string[]>> = {
   deps: ["--out", "--confirm-jobs", "--sigdb", "--min-instr", "--known"],
   name: ["--store", "--hbc"],
   readability: [],
+  // haiku-fixes-1214: `find-string` head (F10), `info` alias for `--info` (F7), decompile `--out` (F3).
+  "find-string": ["--limit"],
+  info: [],
 };
 /** Heads where only the help forms are safe (see the exclusions above). */
 const HELP_ONLY = new Set(["gate", "sweep", "setup-vm"]);

@@ -180,6 +180,10 @@ shapes this recognises. `modules.json`'s `rendersJsx` (§2.6) is the OR of
 this field over every function `fnOwnership` attributes to that module (the
 factory included), so the two files agree by construction. This is the
 "components" selection for the per-module readable render (`--only components` = every module whose `rendersJsx` is true).
+A `project.hbcproj`-backed artifact has no `rendersJsx` column; its readers
+(`loadIndexRowsFromDb`, the UI's `modulesFromDb`) derive the same value from
+`ix_calls` with the same predicate, so both backings report the same answer
+(they used to report `false` everywhere).
 
 ### 2.2 `calls.jsonl` — the call graph
 

@@ -338,3 +338,86 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
     return writeError(e);
   }
 }
+
+/** `hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]`
+ *  (haiku-exp round 1, F10): string-table entries matching <regex>, each with
+ *  the functions whose bytecode loads it and those functions' Metro modules.
+ *  Decode-only (no decompile): the bridge between grep speed and decompiler
+ *  evidence. Not seen: strings referenced only from object/array literal
+ *  buffers or string switch tables (no operand names them). */
+export function runFindString(argv: readonly string[]): number {
+  const json = argv.includes("--json");
+  try {
+    const positional: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i]!;
+      if (a === "--limit") i++;
+      else if (a === "-i" || a === "--json" || a === "--ignore-case" || a === "--evidence") continue;
+      else positional.push(a);
+    }
+    const [input, pattern] = positional;
+    if (input === undefined || pattern === undefined) throw new Hbc2jsError(ErrorCode.E_USAGE, "usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]");
+    let re: RegExp;
+    try {
+      re = new RegExp(pattern, argv.includes("-i") || argv.includes("--ignore-case") ? "i" : "");
+    } catch (e) {
+      throw new Hbc2jsError(ErrorCode.E_USAGE, `find-string: bad regex: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const limit = intFlag(argv, "--limit", 500);
+    const bytes = readInput(input);
+    const mod = parseHbc(bytes);
+    const matched = new Map<number, string>();
+    for (let sid = 0; sid < mod.strings.count; sid++) {
+      const s = mod.strings.get(sid);
+      if (re.test(s)) matched.set(sid, s);
+    }
+    const uses = new Map<number, Set<number>>();
+    let undecodable = 0;
+    if (matched.size > 0) {
+      for (let f = 0; f < mod.functions.length; f++) {
+        let fn;
+        try {
+          fn = decodeFunction(mod, f);
+        } catch {
+          undecodable++;
+          continue;
+        }
+        for (const insn of fn.instructions) {
+          for (const op of insn.operands) {
+            if (op.role !== "string" || !matched.has(op.value)) continue;
+            let set = uses.get(op.value);
+            if (set === undefined) uses.set(op.value, (set = new Set()));
+            set.add(f);
+          }
+        }
+      }
+    }
+    // Function -> Metro module id, from the global function's registrations.
+    const moduleOfFn = new Map<number, number>();
+    if (uses.size > 0) {
+      const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+      const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+      const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+      for (const [fn, root] of owner) {
+        const id = idOfFactory.get(root);
+        if (id !== undefined) moduleOfFn.set(fn, id);
+      }
+    }
+    const all = [...matched].map(([sid, string]) => {
+      const fns = [...(uses.get(sid) ?? [])].sort((a, b) => a - b);
+      const modules = [...new Set(fns.map((f) => moduleOfFn.get(f)).filter((m): m is number => m !== undefined))].sort((a, b) => a - b);
+      return { sid, string, fns, modules };
+    });
+    const rows = all.slice(0, limit);
+    if (!json) {
+      for (const r of rows) process.stdout.write(`s${r.sid}\t${JSON.stringify(r.string)}\tfns=${r.fns.join(",") || "-"}\tmodules=${r.modules.join(",") || "-"}\n`);
+      if (all.length > rows.length) process.stderr.write(`hbc2js find-string: ${all.length} matches, showing ${rows.length} (--limit N)\n`);
+      if (undecodable > 0) process.stderr.write(`hbc2js find-string: ${undecodable} function(s) could not be decoded and were skipped\n`);
+      return 0;
+    }
+    write({ schema: MACHINE_SCHEMA, kind: "strings", ok: true, hbc2js: VERSION, input: inputDigest(bytes), warnings: warningsOf(mod.diagnostics), pattern, total: all.length, undecodable, rows });
+    return 0;
+  } catch (e) {
+    return json ? writeError(e) : writeTextError(e);
+  }
+}

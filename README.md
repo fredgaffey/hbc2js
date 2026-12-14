@@ -1,6 +1,6 @@
 # hbc2js
 
-**New here? Read [`docs/TLDR.md`](docs/TLDR.md) first** (one screen: what
+**Have a task? [`docs/RECIPES.md`](docs/RECIPES.md)** gives the fastest command sequence for a privacy/network audit, finding a feature, modify + rebuild + boot-check, and bug reports. **New here? Read [`docs/TLDR.md`](docs/TLDR.md) first** (one screen: what
 this is, install, the five commands that matter, where to read next).
 
 Decompile React Native **Hermes bytecode** (`.hbc` / `index.android.bundle`) back into **runnable JavaScript**, segregate it into a readable `src/` project, and build a queryable, versioned analysis database over it — with results checked against the real Hermes VM.
