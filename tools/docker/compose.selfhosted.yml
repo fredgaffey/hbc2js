@@ -1,0 +1,31 @@
+# Generic self-hosted backend stack. Names no app. The target-specific images and env come
+# from local/crawl-targets/<alias>/backend.env + compose.override.yml (never committed).
+name: hbc2js-selfhosted
+networks:
+  backend:
+    internal: true            # no route to the internet; no published ports anywhere
+services:
+  db:
+    image: ${DB_IMAGE:?}      # pinned tag@sha256
+    env_file: ${TARGET_ENV:?}
+    networks: [backend]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"], interval: 5s, retries: 30}
+  backend:
+    image: ${BACKEND_IMAGE:?} # pinned tag@sha256
+    env_file: ${TARGET_ENV:?}
+    depends_on: {db: {condition: service_healthy}}
+    networks: [backend]
+  vm:
+    image: ${VM_IMAGE:-hbc2js-vm:local}
+    profiles: [pass-through]  # only PASS-THROUGH runs join this network
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    tmpfs: [/tmp]
+    user: "10001:10001"
+    volumes: ["${JOB_IN:?}:/in:ro", "${JOB_OUT:?}:/out:rw"]
+volumes:
+  db-data: {}
