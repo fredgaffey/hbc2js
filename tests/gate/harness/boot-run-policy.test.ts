@@ -74,6 +74,7 @@ test("bootTrace takes the policy as an option; the engine sees its clocks", () =
   assert.equal(t0.retried, false);
   assert.match(t0.incomplete ?? "", /killed by SIGKILL/);
   assert.equal(t0.reachedEnd, false);
+  assert.deepEqual(t0.trace.records.at(-1), { k: "limit", why: "killed" }, "a kill (not a timeout) appends limit:killed");
   const e2 = nodeVmEngine({ killFirst: 2 });
   const t2 = bootTrace("var x = 1;", { engine: e2, timeoutMs: 1000, policy: { retries: 2, clockFactor: 2 } });
   assert.deepEqual(e2.timeouts, [1000, 2000, 4000]);
@@ -102,6 +103,30 @@ test("equiv --boot derives the host with planHost (no NativeManifest round trip)
     const r = spawnSync(process.execPath, [join(ROOT, "src/cli.ts"), "equiv", "--boot", "--json", join(dir, "a.js"), join(dir, "b.js")], { encoding: "utf8" });
     assert.equal(r.status, 3, r.stderr);
     assert.match(r.stderr, /hbc2js equiv --boot: .*boot-native\.json: unknown boot-native override schema "bogus\/9"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("equiv --boot boots both sides under side A's planned host, not the open host (skipped without a VM)", (t) => {
+  if (bootTrace("var x = 1;", {}).vm === null) return t.skip("no Hermes VM");
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-bh5-"));
+  try {
+    // Zork is in no catalog fact: the planned host leaves it absent, the open
+    // host (every name present) would hand back a stub.
+    const src = `if (nativeModuleProxy.Zork == null) throw new Error("no Zork");\n`;
+    writeFileSync(join(dir, "a.js"), src);
+    writeFileSync(join(dir, "b.js"), src);
+    const r = spawnSync(process.execPath, [join(ROOT, "src/cli.ts"), "equiv", "--boot", "--json", join(dir, "a.js"), join(dir, "b.js")], { encoding: "utf8" });
+    const j = JSON.parse(r.stdout) as { verdict: string; a: { reachedEnd: boolean } };
+    assert.equal(j.a.reachedEnd, false, r.stdout);
+    assert.equal(j.verdict, "INCONCLUSIVE");
+    // The plan is side A's: A names Zork (in a string the catalog reads as
+    // evidence), B does not; both sides see Zork present and boot through.
+    writeFileSync(join(dir, "a.js"), `var s = 'TurboModuleRegistry.getEnforcing("Zork")';\n${src}`);
+    const r2 = spawnSync(process.execPath, [join(ROOT, "src/cli.ts"), "equiv", "--boot", "--json", join(dir, "a.js"), join(dir, "b.js")], { encoding: "utf8" });
+    const j2 = JSON.parse(r2.stdout) as { a: { reachedEnd: boolean }; b: { reachedEnd: boolean } };
+    assert.deepEqual([j2.a.reachedEnd, j2.b.reachedEnd], [true, true], r2.stdout);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
