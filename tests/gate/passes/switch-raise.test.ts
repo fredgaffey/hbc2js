@@ -22,7 +22,10 @@ import type { SwitchTable } from "../../../src/disasm/switchtable.ts";
 import { switchRaise } from "../../../src/passes/switch-raise/index.ts";
 import { items } from "../../../src/passes/tree.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
-import { measureSwitchRaise } from "../../../tools/passes-metrics.mjs";
+import { measureSwitchRaise, useSharedDecompile } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
+
+useSharedDecompile(cachedDecompile);
 
 const bareCtx = (): PassContext => ({ analysis: null as unknown as PassContext["analysis"], functionIndex: 0, cfg: null as unknown as PassContext["cfg"], hbcVersion: 94, layoutClass: "hbc94" as PassContext["layoutClass"], diagnostic: () => {}, applied: [] });
 
