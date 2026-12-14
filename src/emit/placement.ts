@@ -100,6 +100,9 @@ export function resolveOrphanHosts(input: OrphanPlacementInput): OrphanPlacement
   const placements: OrphanPlacement[] = [];
   for (let orphan = 0; orphan < functionCount; orphan++) {
     if (orphan === globalIndex) continue;
+    // Absent from `parentOf` = outside a scoped analysis (fn-fast-1214); a
+    // whole-module layout has an entry for every function.
+    if (!parentOf.has(orphan)) continue;
     if ((parentOf.get(orphan) ?? null) !== null) continue;
 
     const tree = subtreeOf(orphan);

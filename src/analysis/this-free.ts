@@ -38,7 +38,12 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   const mod = analysis.module;
   const fns: DecodedFunction[] = [];
   try {
-    for (let f = 0; f < mod.functions.length; f++) fns.push(analysis.decoded(f));
+    // Scoped analysis (fn-fast-1214): only the family -- every closure a
+    // family function stores was created in the family.
+    for (let f = 0; f < mod.functions.length; f++) {
+      if (analysis.scope !== undefined && !analysis.scope.has(f)) fns.length = f + 1;
+      else fns.push(analysis.decoded(f));
+    }
   } catch {
     return out;
   }

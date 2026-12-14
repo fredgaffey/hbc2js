@@ -282,6 +282,17 @@ export interface AnalysisOptions {
   readonly checkInvariants?: boolean;
   /** Testing hook: skip §4.5's resume dispatcher so CFG-05 can be shown to fire. */
   readonly disableResumeDispatch?: boolean;
+  /** Scoped analysis (`decompile --fn N`, fn-fast-1214): analyse only N's
+   *  family -- the connected component of the "creates/names function"
+   *  relation (the global function's own edges excluded) that holds N, plus
+   *  the global function -- instead of the whole bundle. Every function is
+   *  decoded once, transiently, to find those edges; only the family's
+   *  decodes and CFGs are kept, and the env graph runs over the family only.
+   *  Ignored (whole analysis) when N is the global function or out of range. */
+  readonly scopeTo?: number;
+  /** Called once a scoped analysis knows its family's size (before any CFG
+   *  is built): the CLI's one-line size estimate. */
+  readonly onScope?: (info: { readonly family: number; readonly total: number }) => void;
 }
 
 export interface ModuleAnalysis {
@@ -299,4 +310,11 @@ export interface ModuleAnalysis {
    *  module in hand instead of every function ever touched. Optional: only
    *  `analyseModule`'s own analyses have it. */
   releaseCaches?(): void;
+  /** Set for a scoped analysis (`AnalysisOptions.scopeTo`): the functions it
+   *  covers. Whole-module consumers (emit layout, return-annotation call
+   *  sites) iterate only these. Undefined = every function. */
+  readonly scope?: ReadonlySet<number>;
+  /** How many CFGs this analysis has built so far (a deterministic cost
+   *  metric for tests). Only `analyseModule`'s own analyses have it. */
+  builtCfgCount?(): number;
 }

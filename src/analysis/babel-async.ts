@@ -304,6 +304,7 @@ export function babelAsyncSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   for (const reg of regs) {
     if (reg.depIds === null || !reg.depIds.some((d) => asyncIds.has(d))) continue;
     const f = reg.factoryFunctionIndex;
+    if (analysis.scope !== undefined && !analysis.scope.has(f)) continue; // scoped analysis: the family only
     const fn = analysis.decoded(f);
     // Candidate stores only: a factory that never stores to its own env, or
     // never reads `_dependencyMap` twice, has nothing to prove.

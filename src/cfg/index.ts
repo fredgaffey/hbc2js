@@ -11,7 +11,8 @@ import { buildBlocks, computeLeaders, computePreds } from "./blocks.ts";
 import { computeDominators } from "./dom.ts";
 import { carveRegions } from "./exceptions.ts";
 import { addResumeDispatch, classifyFunctions, findGeneratorOps, findSuspendPoints } from "./generators.ts";
-import { assertResolved, buildEnvGraph } from "./env-graph.ts";
+import { assertResolved, buildEnvGraph, envCreateSites } from "./env-graph.ts";
+import type { EnvCreateSite } from "./env-graph.ts";
 import { checkCfgInvariants } from "./invariants.ts";
 import { progressTick } from "../util/progress.ts";
 import type { AnalysisOptions, BasicBlock, BlockId, EnvGraph, FunctionCfg, FunctionKindInfo, GeneratorShape, ModuleAnalysis } from "./types.ts";
@@ -134,27 +135,62 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
   };
 
   const indices: number[] = [];
-  for (let i = 0; i < mod.functions.length; i++) {
-    try {
+  let kinds: readonly FunctionKindInfo[];
+  let scope: ReadonlySet<number> | undefined;
+  let envOutside: ReadonlyMap<number, readonly EnvCreateSite[]> | undefined;
+  const scopeTo = opts.scopeTo;
+  if (scopeTo !== undefined && Number.isInteger(scopeTo) && scopeTo >= 0 && scopeTo < mod.functions.length && scopeTo !== mod.header.globalCodeIndex) {
+    // fn-fast-1214: one transient pass over every function (decode, note its
+    // function-operand edges, drop it), then keep only the target's family.
+    const family = new FunctionFamilies(mod.functions.length);
+    const envCreates = new Map<number, readonly EnvCreateSite[]>();
+    const globalIndex = mod.header.globalCodeIndex;
+    kinds = classifyFunctions(
+      mod,
+      (i) => decodeCache.get(i) ?? decodeFunction(mod, i),
+      (i, fn) => {
+        progressTick("scanning", i + 1, mod.functions.length);
+        const sites = envCreateSites(fn);
+        if (sites.length > 0) envCreates.set(i, sites);
+        if (i === globalIndex) return;
+        for (const insn of fn.instructions) {
+          const classAt = CLASS_FN_OPERAND.get(insn.name);
+          for (let k = 0; k < insn.operands.length; k++) {
+            const o = insn.operands[k]!;
+            if ((o.role === "function" || k === classAt) && o.value !== globalIndex && o.value < mod.functions.length) family.union(i, o.value);
+          }
+        }
+      },
+    );
+    const members = family.membersOf(scopeTo);
+    members.add(globalIndex);
+    scope = members;
+    opts.onScope?.({ family: members.size, total: mod.functions.length });
+    for (const m of members) envCreates.delete(m);
+    envOutside = envCreates;
+    for (const i of [...members].sort((a, b) => a - b)) {
+      decoded(i);
+      indices.push(i);
+    }
+  } else {
+    for (let i = 0; i < mod.functions.length; i++) {
       decoded(i);
       indices.push(i);
       progressTick("decoding", i + 1, mod.functions.length);
-    } catch (e) {
-      if (e instanceof Hbc2jsError) throw e;
-      throw e;
     }
+    kinds = classifyFunctions(mod, decoded);
   }
-
-  const kinds = classifyFunctions(mod, decoded);
   if (preset?.releaseDecoded === true && preset.envGraph !== undefined) decodeCache.clear();
 
   const cfgCache = new Map<number, FunctionCfg>();
+  let cfgBuilt = 0;
   const injected = injectedCfgFailures();
   const cfg = (i: number): FunctionCfg => {
     const hit = cfgCache.get(i);
     if (hit !== undefined) return hit;
     if (injected.has(i)) throw new Hbc2jsError(ErrorCode.E_INTERNAL, `CFG-INJECTED: failure injected for function ${i} (HBC2JS_INJECT_CFG_FAILURE)`, { functionIndex: i, section: "cfg" });
     const built = buildCfg(decoded(i), { kind: kinds[i]!, maxBlocks, checkInvariants, disableResumeDispatch });
+    cfgBuilt++;
     cfgCache.set(i, built);
     return built;
   };
@@ -162,7 +198,7 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
   let envGraph: EnvGraph | null = null;
   const graph = (): EnvGraph => {
     if (envGraph === null) {
-      envGraph = preset?.envGraph ?? buildEnvGraph({ module: mod, decode: decoded, cfg, functionIndices: indices });
+      envGraph = preset?.envGraph ?? buildEnvGraph({ module: mod, decode: decoded, cfg, functionIndices: indices, ...(envOutside !== undefined ? { envCreatesOutside: envOutside } : {}) });
       diagnostics.push(...envGraph.diagnostics);
       if (strictEnv) assertResolved(envGraph);
       // CFG-16 — every function reachable via closures has a closureEnvOf entry.
@@ -184,6 +220,8 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
     kinds,
     cfg,
     decoded,
+    ...(scope !== undefined ? { scope } : {}),
+    builtCfgCount: (): number => cfgBuilt,
     options: { strictEnv, maxBlocks, checkInvariants },
     diagnostics,
     releaseCaches(): void {
@@ -192,6 +230,44 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
       cfgCache.clear();
     },
   };
+}
+
+/** Class-creating ops carry their constructor's function index as a plain
+ *  immediate (no "function" operand role); its position, as in
+ *  src/emit/lower.ts `CLOSURE_FN_OPERAND`. */
+const CLASS_FN_OPERAND: ReadonlyMap<string, number> = new Map([
+  ["CreateBaseClass", 3],
+  ["CreateBaseClassLongIndex", 3],
+  ["CreateDerivedClass", 4],
+  ["CreateDerivedClassLongIndex", 4],
+]);
+
+/** Union-find over function indices (scoped analysis's family relation). */
+class FunctionFamilies {
+  private readonly parent: Int32Array;
+  constructor(n: number) {
+    this.parent = new Int32Array(n);
+    for (let i = 0; i < n; i++) this.parent[i] = i;
+  }
+  find(i: number): number {
+    const p = this.parent;
+    while (p[i] !== i) {
+      p[i] = p[p[i]!]!;
+      i = p[i]!;
+    }
+    return i;
+  }
+  union(a: number, b: number): void {
+    const ra = this.find(a);
+    const rb = this.find(b);
+    if (ra !== rb) this.parent[ra] = rb;
+  }
+  membersOf(i: number): Set<number> {
+    const root = this.find(i);
+    const out = new Set<number>();
+    for (let j = 0; j < this.parent.length; j++) if (this.find(j) === root) out.add(j);
+    return out;
+  }
 }
 
 /** All blocks of `cfg`, ordered for deterministic output. */
