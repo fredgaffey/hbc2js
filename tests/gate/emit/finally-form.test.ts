@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { printProgram } from "../../../src/emit/print.ts";
 import { printTree } from "../../../src/structure/print.ts";
-import { childLists, mapChildLists } from "../../../src/passes/restructure.ts";
+import { segLists, mapSegLists } from "../../../src/passes/restructure.ts";
 import type { Stmt } from "../../../src/emit/ast.ts";
 import type { FinallyForm, Stmt as IrStmt, StructuredFunction } from "../../../src/structure/ir.ts";
 
@@ -28,14 +28,14 @@ test("spec 30: an unfolded `try` prints exactly as it did before the field exist
 
 test("spec 30: the finalizer is a child statement list for the shared AST walkers", () => {
   const node: Stmt = { k: "try", block: [call("body")], param: null, handler: [], hasCatch: false, finalizer: [call("cleanup")] };
-  assert.deepEqual(childLists(node).map((c) => c.seg), ["try-block", "try-handler", "try-finalizer"]);
-  const mapped = mapChildLists(node, (list, seg) => (seg === "try-finalizer" ? [...list, call("extra")] : list));
+  assert.deepEqual(segLists(node).map((c) => c.seg), ["try-block", "try-handler", "try-finalizer"]);
+  const mapped = mapSegLists(node, (list, seg) => (seg === "try-finalizer" ? [...list, call("extra")] : list));
   assert.equal((mapped as Stmt & { k: "try" }).finalizer?.length, 2);
   // A `try` with no finalizer gains no `finalizer` key at all (the
   // `--passes=none` AST must stay byte-identical).
   const plain: Stmt = { k: "try", block: [], param: "e", handler: [] };
-  assert.deepEqual(childLists(plain).map((c) => c.seg), ["try-block", "try-handler"]);
-  assert.equal("finalizer" in (mapChildLists(plain, (l) => l) as object), false);
+  assert.deepEqual(segLists(plain).map((c) => c.seg), ["try-block", "try-handler"]);
+  assert.equal("finalizer" in (mapSegLists(plain, (l) => l) as object), false);
 });
 
 const irTry = (finalizer?: FinallyForm): IrStmt => ({ k: "try", region: 0, cfgBlock: 4, body: { k: "block", cfgBlock: 1 }, handler: { k: "throw", cfgBlock: 3 }, catchRegister: 0, ...(finalizer === undefined ? {} : { finalizer }) });

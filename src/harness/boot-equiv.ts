@@ -1028,7 +1028,7 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
 `;
 }
 
-function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
+export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
   const drive = run !== null ? "__hbcRunApp();\n" : "";
   return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
 }

@@ -17,6 +17,7 @@
 //   one write in the whole function.
 // * the site's free names are unchanged (the driver parses the whole
 //   function after the pass; a site list alone may name outer labels).
+import { childSlots } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import { freeNames, identUses, isRegisterName } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
@@ -29,15 +30,13 @@ const OTHER = "\u0000other";
 
 const strip = (s: unknown): string => JSON.stringify(s, (k, v) => (k === "origin" ? undefined : v));
 
+/** Child statement lists (stmt-shape) and whether a bare `break` inside is
+ *  captured by `s` (loops, switch). Migration shim: `iife` stays opaque
+ *  here (pre-stmt-shape rule), until callers take the frame rule from the module. */
 function kids(s: Stmt): { lists: readonly (readonly Stmt[])[]; loopLike: boolean } {
-  switch (s.k) {
-    case "if": return { lists: [s.then, s.else], loopLike: false };
-    case "labeled": return { lists: [s.body], loopLike: false };
-    case "while": case "do-while": case "for": case "for-in": case "for-of": return { lists: [s.body], loopLike: true };
-    case "switch": return { lists: s.cases.map((c) => c.body), loopLike: true };
-    case "try": return { lists: [s.block, s.handler, ...(s.finalizer ? [s.finalizer] : [])], loopLike: false };
-    default: return { lists: [], loopLike: false };
-  }
+  if (s.k === "iife") return { lists: [], loopLike: false };
+  const slots = childSlots(s);
+  return { lists: slots.map((x) => x.list), loopLike: s.k === "switch" || slots.some((x) => x.continues) };
 }
 
 /** `target` is `list` or one of the statement lists nested in it. */
