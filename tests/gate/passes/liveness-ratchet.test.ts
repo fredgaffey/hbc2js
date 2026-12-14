@@ -28,8 +28,11 @@ const DIRECT_IMPORTS = 0;
 // only", an edge-subset answer; each use must sit next to the site's own
 // normal-path proof. Counted over all of src/passes; only goes down unless a
 // migration reviews the new site and raises it with the reason.
-// 1: object-literal-arg deadAfterUse (LV4), paired with rewrittenLater, D-a's
-XX
+// LV3+4 merge: 1 (object-literal-arg deadAfterUse, paired with rewrittenLater,
+// D-a's normal-path proof) -> 3: the new scanner also sees the multi-line /
+// `if (!(` spellings in array-literal/check.ts and array-literal/match.ts
+// (migrated LV4 sites, normal-path proof in the same condition).
+const NEG_THROW_LIVE = 3;
 
 const LEGACY = [
   "exceptionLiveRegisters", "continuationAfter", "liveOnEntry", "storeLiveAfter", "newlyLiveOnEntry",
