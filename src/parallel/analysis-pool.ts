@@ -87,6 +87,9 @@ export function stageACoverage(analysis: ModuleAnalysis): number | null {
 export function stageAPassHook(analysis: ModuleAnalysis, passes?: PassPipelineOptions, structure?: StructureOptions): PassHook {
   const ordinary = passHook(analysis, passes);
   const rec = STAGE_A.get(analysis);
+  // `observe` is a function, so `stageAKey` (JSON) cannot see it: a precomputed run never called it.
+  // An observed run must always execute the ladder itself.
+  if (passes?.observe !== undefined) return ordinary;
   if (rec === undefined || rec.key !== stageAKey(passes, structure)) return ordinary;
   const results = rec.results;
   return (fn: StructuredFunction, cfg: FunctionCfg) => {
