@@ -120,6 +120,18 @@ Abandonment counts are reported (`--pass-stats`) and are the signal that a
 matcher is too eager: a pass abandoning 30% of its sites is matching things it
 should not.
 
+**Observing the ladder (explicit-ladder H1).** Both drivers (`applyPasses`,
+`applyAstPasses`) take an optional `observe(p: LadderPoint)`, threaded from
+`PassPipelineOptions.observe`. It is called immediately before each pass in the
+already-gated list (stage B: after the `beforeVarNaming` interpose) and once
+with `before: "<end>"`, with `{ stage, before, functionIndex, tree, applied,
+workSpent? }` (stage A's `tree` is the whole `StructuredFunction`, stage B's the
+body list). Trees are immutable, so recording them is free; production never
+sets it, so output cannot change (pinned by `tests/gate/passes/observe.test.ts`).
+The per-function context bases are built by `stageAContext` / `stageBContext`
+in `src/passes/index.ts`, which the hooks and the single-rung test harness both
+call, so tests never assemble a `PassContext` of their own.
+
 ### 2.2 What `check` actually checks
 
 * **Stage A** — reuse spec 04's `checkIsomorphic`, restricted to the rewritten

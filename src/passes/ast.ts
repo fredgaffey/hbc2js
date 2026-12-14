@@ -14,7 +14,7 @@ import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Expr, Param, Stmt } from "../emit/ast.ts";
 import { expr as printExprAt, printParseCheckSource } from "../emit/print.ts";
-import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } from "./types.ts";
+import type { AbandonedRecord, AppliedRecord, CheckResult, LadderObserver, Pass, PassContext } from "./types.ts";
 
 // F8 gap (spec `docs/specs/passes/02-expr-rebuild.md`): a stage-B rung's
 // `match`/`rewrite`/`check` signatures need to *name* `Stmt`/`Expr`, and
@@ -3213,7 +3213,10 @@ export interface AstInterpose {
   readonly apply: (body: readonly Stmt[]) => readonly Stmt[];
 }
 
-export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtListPass[], base: Omit<PassContext, "applied" | "structured" | "parentOf" | "fnBody">, interpose?: AstInterpose): AstApplyResult {
+/** `observe` (explicit-ladder H1, tests only) is called with the input of
+ *  every pass, immediately before it runs (after `interpose`), and once with
+ *  `"<end>"`. */
+export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtListPass[], base: Omit<PassContext, "applied" | "structured" | "parentOf" | "fnBody">, interpose?: AstInterpose, observe?: LadderObserver): AstApplyResult {
   const applied: AppliedRecord[] = [];
   const abandoned: AbandonedRecord[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -3230,6 +3233,7 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
       current = interpose!.apply(current);
       interposed = true;
     }
+    observe?.({ stage: "B", before: pass.name, functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice(), workSpent: work });
     const passStart = passTimingNow();
     const beforePass = current;
     const appliedCountBefore = applied.length;
@@ -3306,6 +3310,7 @@ export function applyAstPasses(fnBody: readonly Stmt[], passes: readonly StmtLis
     diagnostics.push({ severity: "info", code: "W_PASS_ABANDONED", message: `pass ${a.pass} left fn#${a.at.functionIndex} @${a.at.offset} as is: ${a.reason}`, context: { functionIndex: a.at.functionIndex, offset: a.at.offset } });
   }
   if (!interposed) current = interpose!.apply(current);
+  observe?.({ stage: "B", before: "<end>", functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice(), workSpent: work });
   return { body: current, applied, abandoned, diagnostics };
 }
 

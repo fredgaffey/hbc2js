@@ -15,18 +15,22 @@ import { formatGate, gateAllows, LADDER } from "./ladder.ts";
 import type { EnabledPassOptions } from "./registry.ts";
 import { buildModuleView } from "./tree.ts";
 import type { ModuleView } from "./tree.ts";
-import type { Pass } from "./types.ts";
+import type { LadderObserver, Pass, PassContext } from "./types.ts";
 
 export { applyPasses } from "./driver.ts";
 export { applyAstPasses } from "./ast.ts";
 export { enabledPasses, REGISTRY } from "./registry.ts";
 export { buildModuleView } from "./tree.ts";
 export type { ModuleView } from "./tree.ts";
-export type { Pass, PassContext, Match, CheckResult, AppliedRecord, AbandonedRecord } from "./types.ts";
+export type { Pass, PassContext, Match, CheckResult, AppliedRecord, AbandonedRecord, LadderPoint, LadderObserver } from "./types.ts";
 
 export interface PassPipelineOptions extends EnabledPassOptions {
   /** `--passes=none`: run nothing, reproduce the M4 baseline byte for byte. */
   readonly none?: boolean;
+  /** Explicit-ladder H1: called before every rung of both stages (and once
+   *  with `"<end>"`) per function. Tests only (the single-rung harness);
+   *  production never sets it, and it cannot cross a worker boundary. */
+  readonly observe?: LadderObserver;
 }
 
 export type PassHook = (fn: StructuredFunction, cfg: FunctionCfg) => { readonly fn: StructuredFunction; readonly diagnostics: readonly Diagnostic[] };
@@ -44,20 +48,56 @@ function filterByVersion<T extends Pass>(passes: readonly T[], hbcVersion: numbe
   return out;
 }
 
-export function runPasses(analysis: ModuleAnalysis, fn: StructuredFunction, cfg: FunctionCfg, opts: PassPipelineOptions = {}, moduleView?: ModuleView): ApplyResult {
+/** The stage-A `PassContext` base `runPasses` hands `applyPasses`; shared
+ *  with the single-rung harness so it never builds its own (explicit-ladder H1). */
+export function stageAContext(analysis: ModuleAnalysis, moduleView: ModuleView, cfg: FunctionCfg, diagnostic: (d: Diagnostic) => void): Omit<PassContext, "applied" | "structured" | "parentOf"> {
   const mod = analysis.module;
-  const diagnostics: Diagnostic[] = [];
-  const base = opts.none === true ? [] : (enabledPasses({ ...opts, stage: "A" }) as readonly Pass<Stmt>[]);
-  const passes = filterByVersion(base, mod.header.version, mod.layout.layoutClass, (d) => diagnostics.push(d));
-  const result = applyPasses(fn, passes, {
+  return {
     analysis,
     functionIndex: cfg.functionIndex,
     cfg,
     hbcVersion: mod.header.version,
     layoutClass: mod.layout.layoutClass,
-    module: moduleView ?? buildModuleView(analysis),
-    diagnostic: (d) => diagnostics.push(d),
-  });
+    module: moduleView,
+    diagnostic,
+  };
+}
+
+/** The stage-B `PassContext` base `astPassHook` hands `applyAstPasses` for
+ *  the `k:"func"` node `fn`; shared with the single-rung harness (H1). */
+export function stageBContext(analysis: ModuleAnalysis, moduleView: ModuleView, fn: AstStmt & { readonly k: "func" }, cfg: FunctionCfg, diagnostic: (d: Diagnostic) => void): Omit<PassContext, "applied" | "structured" | "parentOf" | "fnBody"> {
+  const mod = analysis.module;
+  // F23-1: the emitted parameter list is simple iff no param carries a
+  // default (`init`, F15) or is a rest parameter (F17) — `Param` has no
+  // destructuring-pattern field, so those two are the whole condition.
+  const fnParams = { names: fn.params.map((p) => p.name), simple: fn.params.every((p) => p.init === undefined && p.rest !== true) };
+  // F24-4: the function-table name and the `prohibitInvoke` role, which
+  // together are the version-native confirmation that a `CreateBaseClass`
+  // operand really is a class constructor (spec 24 section 2).
+  const functionMeta = (fnIdx: number): { readonly name: string; readonly role: "ctor" | "nc" | "plain" } | null => {
+    const header = mod.functions[fnIdx];
+    if (header === undefined) return null;
+    return { name: header.name, role: header.header.flags.prohibitInvoke === "call" ? "ctor" : header.header.flags.prohibitInvoke === "construct" ? "nc" : "plain" };
+  };
+  return {
+    analysis,
+    functionIndex: cfg.functionIndex,
+    cfg,
+    hbcVersion: mod.header.version,
+    layoutClass: mod.layout.layoutClass,
+    module: moduleView,
+    fnParams,
+    functionMeta,
+    diagnostic,
+  };
+}
+
+export function runPasses(analysis: ModuleAnalysis, fn: StructuredFunction, cfg: FunctionCfg, opts: PassPipelineOptions = {}, moduleView?: ModuleView): ApplyResult {
+  const mod = analysis.module;
+  const diagnostics: Diagnostic[] = [];
+  const base = opts.none === true ? [] : (enabledPasses({ ...opts, stage: "A" }) as readonly Pass<Stmt>[]);
+  const passes = filterByVersion(base, mod.header.version, mod.layout.layoutClass, (d) => diagnostics.push(d));
+  const result = applyPasses(fn, passes, stageAContext(analysis, moduleView ?? buildModuleView(analysis), cfg, (d) => diagnostics.push(d)), opts.observe);
   return { ...result, diagnostics: [...diagnostics, ...result.diagnostics] };
 }
 
@@ -235,29 +275,7 @@ export function astPassHook(analysis: ModuleAnalysis, opts: PassPipelineOptions 
     const diagnostics: Diagnostic[] = [];
     const base = enabledPasses({ ...opts, stage: "B" }) as readonly Pass<readonly AstStmt[]>[];
     const passes = filterByVersion(base, mod.header.version, mod.layout.layoutClass, (d) => diagnostics.push(d));
-    // F23-1: the emitted parameter list is simple iff no param carries a
-    // default (`init`, F15) or is a rest parameter (F17) — `Param` has no
-    // destructuring-pattern field, so those two are the whole condition.
-    const fnParams = { names: fn.params.map((p) => p.name), simple: fn.params.every((p) => p.init === undefined && p.rest !== true) };
-    // F24-4: the function-table name and the `prohibitInvoke` role, which
-    // together are the version-native confirmation that a `CreateBaseClass`
-    // operand really is a class constructor (spec 24 section 2).
-    const functionMeta = (fnIdx: number): { readonly name: string; readonly role: "ctor" | "nc" | "plain" } | null => {
-      const header = mod.functions[fnIdx];
-      if (header === undefined) return null;
-      return { name: header.name, role: header.header.flags.prohibitInvoke === "call" ? "ctor" : header.header.flags.prohibitInvoke === "construct" ? "nc" : "plain" };
-    };
-    const r: AstApplyResult = applyAstPasses(fn.body, passes, {
-      analysis,
-      functionIndex: cfg.functionIndex,
-      cfg,
-      hbcVersion: mod.header.version,
-      layoutClass: mod.layout.layoutClass,
-      module: moduleView,
-      fnParams,
-      functionMeta,
-      diagnostic: (d) => diagnostics.push(d),
-    }, extras?.beforeVarNaming !== undefined ? { before: "var-naming", apply: extras.beforeVarNaming } : undefined);
+    const r: AstApplyResult = applyAstPasses(fn.body, passes, stageBContext(analysis, moduleView, fn, cfg, (d) => diagnostics.push(d)), extras?.beforeVarNaming !== undefined ? { before: "var-naming", apply: extras.beforeVarNaming } : undefined, opts.observe);
     onResult?.(cfg.functionIndex, r);
     // tdzlet-1213 (spec 05 §3, "register declarations at HBC 84"): hermesc
     // 0.8 (HBC 84) guards every read of a `let`/`const` with `ThrowIfEmpty`,

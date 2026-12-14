@@ -11,6 +11,21 @@ import type { ModuleView } from "./tree.ts";
 /** Stage A operates on the structurer's tree IR; stage B on the JS AST. */
 export type Stage = "A" | "B";
 
+/** One ladder point the drivers report to `observe` (explicit-ladder H1):
+ *  the input `before` is about to receive (`"<end>"`: the driver's result).
+ *  Stage A hands the whole `StructuredFunction`, stage B the body list. Trees
+ *  are immutable, so recording `tree` is free; `applied` is a copy. */
+export interface LadderPoint {
+  readonly stage: Stage;
+  readonly before: string;
+  readonly functionIndex: number;
+  readonly tree: StructuredFunction | readonly AstStmt[];
+  readonly applied: readonly string[];
+  /** Stage B only: the work budget already spent on this function. */
+  readonly workSpent?: number;
+}
+export type LadderObserver = (p: LadderPoint) => void;
+
 export interface PassContext {
   readonly analysis: ModuleAnalysis;
   readonly functionIndex: number;
