@@ -142,6 +142,10 @@ export const GETBYID = /^(Try)?GetById(Short|Long)?$/;
 export const PUTBYID = /^(Try)?PutById(Loose|Strict)?(Long)?$/;
 export const DELBYID = /^DelById(Loose|Strict)?(Long)?$/;
 
+// What an opcode family (lower-values.ts, lower-props.ts, …) returns for an
+// opcode that is not its own: lowerInstruction then tries the next family.
+export const UNHANDLED: unique symbol = Symbol("unhandled");
+
 // Per-instruction helpers of `lowerInstruction`, hoisted to module level so
 // lowering allocates no closures per instruction.
 export function failAt(f: LoweringContext, insn: Instruction, msg: string): never {

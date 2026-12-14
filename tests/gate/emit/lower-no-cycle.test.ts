@@ -16,7 +16,7 @@ import { repoRoot } from "../../support/paths.ts";
 
 const EMIT = join(repoRoot(), "src", "emit");
 const LOWER_FILES = readdirSync(EMIT).filter((n) => /^lower(-[\w-]+)?\.ts$/.test(n)).sort();
-const RANK: Readonly<Record<string, number>> = { "lower-core.ts": 0, "lower-regs.ts": 1, "lower-plan.ts": 2, "lower.ts": 4 };
+const RANK: Readonly<Record<string, number>> = { "lower-core.ts": 0, "lower-regs.ts": 1, "lower-plan.ts": 2, "lower-values.ts": 3, "lower-props.ts": 3, "lower-objects.ts": 3, "lower.ts": 4 };
 const rankOf = (file: string): number => RANK[file] ?? 3;
 
 /** Runtime import specifiers only: `import type` / `export type` lines erase at compile time. */
@@ -24,8 +24,8 @@ function runtimeImportsOf(source: string): string[] {
   return importsOf(source.split("\n").filter((l) => !/^\s*(import|export)\s+type\b/.test(l)).join("\n"));
 }
 
-test("the lowering family is lower.ts plus its base layer (the glob is not vacuous)", () => {
-  for (const f of ["lower.ts", "lower-core.ts", "lower-regs.ts", "lower-plan.ts"]) assert.ok(LOWER_FILES.includes(f), `missing src/emit/${f}; found ${LOWER_FILES.join(", ")}`);
+test("the lowering family is lower.ts plus its base layer and opcode families (the glob is not vacuous)", () => {
+  for (const f of ["lower.ts", "lower-core.ts", "lower-regs.ts", "lower-plan.ts", "lower-values.ts", "lower-props.ts", "lower-objects.ts"]) assert.ok(LOWER_FILES.includes(f), `missing src/emit/${f}; found ${LOWER_FILES.join(", ")}`);
 });
 
 test("no lower*.ts imports anything from ./function.ts (LS1 lowering seam)", () => {

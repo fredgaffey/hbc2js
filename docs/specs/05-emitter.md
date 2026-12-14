@@ -208,6 +208,21 @@ lower-regs < lower-plan < opcode families < lower.ts (type-only imports are
 free); `tests/gate/emit/lower-no-cycle.test.ts` checks that and the
 no-function.ts rule for every `src/emit/lower*.ts`.
 
+**Opcode families (L2).** `lowerInstruction` dispatches the opcodes after its
+head (consumed/no-op/terminator, environment creation, `new` sites) to opcode
+families in their pre-split source order: `lowerValues` (`lower-values.ts`:
+constants, `Mov`, `BINARY`/`UNARY`, conversions, `TypeOfIs`), `lowerProps`
+(`lower-props.ts`: by-id/by-value/own/slot/parent property access, private
+names) and `lowerObjects` (`lower-objects.ts`: object/array literals, buffers,
+`CreateRegExp`), then the opcodes still inline in lower.ts. Each family's body
+is the moved block verbatim and ends in `return UNHANDLED` (a `unique symbol`
+from lower-core.ts); the dispatcher returns on anything else, so the dispatch
+is the same first-match chain as before. `readsGlobalObject`, which by-id reads
+share with the rest of lowering, moved to lower-regs.ts.
+`tests/gate/emit/lower-opcode-families.test.ts` pins the pre-split `case`
+labels and dispatch guards, each claimed by exactly one file, and the family
+call order.
+
 **Testing one opcode: `lowerAsm` (LS2).** `tests/support/lower-asm.ts` lowers a
 few lines of disassembly (`lowerAsm({ asm: ["LoadThisNS r0"], strict: true })`)
 through the real `planBlock` + `lowerInstruction` with a fake

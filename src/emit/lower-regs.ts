@@ -170,3 +170,11 @@ export function isFreshArrayReg(f: LoweringContext, plan: BlockPlan, index: numb
 export function isFreshObjectReg(f: LoweringContext, plan: BlockPlan, index: number, r: number): boolean {
   return regWrittenOnlyBy(f, plan, index, r, (ins) => FRESH_LITERAL_OBJECT.has(ins.name));
 }
+
+/** Whether `reg` holds the global object at block instruction `index`: its
+ *  last write earlier in the block is `GetGlobalObject`, or (no write in the
+ *  block) every write of it function-wide is. */
+export function readsGlobalObject(f: LoweringContext, plan: BlockPlan, index: number, reg: number): boolean {
+  return regWrittenOnlyBy(f, plan, index, reg, isGetGlobalObject);
+}
+const isGetGlobalObject = (ins: Instruction): boolean => ins.name === "GetGlobalObject";
