@@ -108,6 +108,8 @@ test("help skill prints the SKILL.md; --help mentions it", () => {
 test("equiv --boot with no VM gives an actionable message naming setup-vm", () => {
   const r = spawnSync(process.execPath, [CLI, "equiv", "--boot", RN_TEMPLATE, RN_TEMPLATE, "--vm", "/nonexistent/hermes"], { encoding: "utf8" });
   assert.notEqual(r.status, 0);
+  // Not just "any failure": a crash or decompile error would also exit non-zero.
+  assert.match(r.stdout + r.stderr, /boot run failed: hermes produced no boot trace[\s\S]*\/nonexistent\/hermes/, `expected a VM-path message, got: ${(r.stdout + r.stderr).slice(0, 400)}`);
   const none = spawnSync(process.execPath, [CLI, "equiv", "--boot", RN_TEMPLATE, RN_TEMPLATE], {
     encoding: "utf8",
     env: { ...process.env, HBC2JS_VM_SEARCH_ROOT: "/nonexistent-root" },

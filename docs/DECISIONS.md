@@ -490,3 +490,21 @@ even as an optional rung. No gate node has a device, and a second definition of
 spec 33.
 
 - **Default readability naming model is Sonnet (2026-11-09).** `DEFAULT_MODEL_ALIAS` in `src/readability/types.ts` is the one source of truth (claude-cli alias, agent driver; HTTP backend uses the matching id). Measured on the held-out app: sonnet 75% vs haiku 53% lenient accuracy and fewer tokens per named binding. Override: `--model`/`HBC2JS_LLM_MODEL=haiku`. See docs/READABILITY.md.
+
+## D37 — Accepted difference: inline-emitted code calls built-ins that the program can replace
+Some emitted code calls built-ins by their global name at the point of use: `Reflect.apply` for calls, `Object.defineProperty` for object-literal getters and computed keys, `Object.setPrototypeOf` for a `__proto__:` literal, and `Object.create` in the class-constructor fallback body. The VM performs these operations internally. So a program that *replaces* one of these globals before the decompiled code runs sees its replacement called by the output, where the original never calls it. The runtime helpers already capture their built-ins at load (fixture 220); inline code does not.
+Decision (12-14, a JS-semantics call delegated by the owner): **accept and document; do not change the output.** Printing captured aliases everywhere (`const $defineProperty = Object.defineProperty` and so on) would change most output and hurt readability, to protect against something real apps rarely do before startup. It is the same class as the accepted async difference: a program that monkeypatches `Promise.prototype.then` sees the async driver call it where native `await` does not (docs/design-async-recovery.md).
+Revisit if a real target's startup code replaces one of these globals (check with `find-string` for `Object.defineProperty =` and similar assignments before trusting an equivalence result on such an app).
+Repro (from the 12-14 miscompile hunt; run the original and the decompiled program under the equivalence harness and compare the traces; the decompiled trace gains `user ...` lines):
+```js
+var oc = Object.create, odp = Object.defineProperty, osp = Object.setPrototypeOf, ra = Reflect.apply;
+Object.create = function(){ print('user Object.create'); return oc.apply(null, arguments); };
+Object.defineProperty = function(o,k,d){ print('user defineProperty', String(k)); return odp(o,k,d); };
+Object.setPrototypeOf = function(o,p){ print('user setPrototypeOf'); return osp(o,p); };
+Reflect.apply = function(f,t,a){ print('user Reflect.apply'); return ra(f,t,a); };
+class A { constructor(){ this.a = 1; } m(){ return 'm'; } get g(){ return 'g'; } }
+class B extends A { constructor(){ super(); this.b = 2; } m(){ return 'B' + super.m(); } }
+var b = new B(); print(b.a, b.b, b.m(), b.g);
+var o = { get x(){ return 1; }, __proto__: { y: 2 }, ['k'+1]: 3 }; print(o.x, o.y, o.k1);
+function f(){ return arguments.length; } print(f.apply(null, [1,2]), f(...[1,2,3]));
+```

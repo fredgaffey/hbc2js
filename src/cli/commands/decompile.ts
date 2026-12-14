@@ -1,7 +1,6 @@
 // cli-heads: decompile
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import v8 from "node:v8";
 import { ErrorCode, Hbc2jsError } from "../../errors.ts";
 import type { OpcodeTableId } from "../../parse/types.ts";
 import { runMachineDecompile } from "../../machine.ts";
@@ -11,6 +10,9 @@ import { writeSplitResult } from "../../split/write.ts";
 import { writeArtifact } from "../../artifact/write.ts";
 import { USAGE } from "../usage.ts";
 import { exitCodeFor, fail } from "../shared/io.ts";
+import { wantProgress, warnIfHeapTooSmall } from "../shared/heap.ts";
+import { enableProgress } from "../../util/progress.ts";
+import { currentInvocation, envUnresolvedHint, rerunCommand } from "../../util/cli-rerun.ts";
 
 interface DecompileArgs {
   readonly help: boolean;
@@ -41,10 +43,12 @@ interface DecompileArgs {
   /** Spec 35: `--evidence` adds the optional evidence block to the machine (--json) reply. */
   readonly evidence: boolean;
   readonly moduleId: number | undefined;
+  /** `--progress`: progress lines on stderr even when stderr is not a TTY. */
+  readonly progress: boolean;
   readonly passes: { readonly none: boolean; readonly skip: readonly string[]; readonly optIn: readonly string[] };
 }
 
-function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
+export function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   let help = false;
   let input: string | undefined;
   let outPath: string | undefined;
@@ -67,12 +71,15 @@ function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   let json = false;
   let evidence = false;
   let moduleId: number | undefined;
+  let progressFlag = false;
   const skipPasses: string[] = [];
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--help" || a === "-h") help = true;
-    else if (a === "-o") outPath = argv[++i];
+    else if (a === "-o" || a === "--out") outPath = argv[++i];
+    else if (a.startsWith("--out=")) outPath = a.slice("--out=".length);
+    else if (a === "--progress") progressFlag = true;
     else if (a === "--passes=none") passesNone = true;
     else if (a === "--json") json = true;
     else if (a === "--evidence") evidence = true;
@@ -100,20 +107,7 @@ function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   }
   input = positional[0];
   if (outPath === undefined) outPath = positional[1];
-  return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
-}
-
-function warnIfHeapTooSmall(inputBytes: number, name: string): void {
-  const HEAP_PER_INPUT_BYTE = 300;
-  const needBytes = inputBytes * HEAP_PER_INPUT_BYTE;
-  const limitBytes = v8.getHeapStatistics().heap_size_limit;
-  if (needBytes <= limitBytes) return;
-  const gb = (n: number): string => (n / 1024 ** 3).toFixed(1);
-  process.stderr.write(
-    `hbc2js: ${name} is ${(inputBytes / 1024 ** 2).toFixed(1)} MB; decompiling it needs roughly ${gb(needBytes)} GB of heap ` +
-      `and this Node's limit is ${gb(limitBytes)} GB.\n` +
-      `        Re-run as: node --max-old-space-size=${Math.ceil(needBytes / 1024 ** 2)} $(command -v hbc2js) ${name} ...\n`,
-  );
+  return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, progress: progressFlag, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
 }
 
 /** `hbc2js <input.hbc> [out.js]` — docs/specs/05-emitter.md §1. */
@@ -134,6 +128,7 @@ export function runDecompile(argv: readonly string[]): void {
     process.exitCode = runMachineDecompile(args);
     return;
   }
+  if (wantProgress(args.progress, false) && args.scopedFn === undefined) enableProgress("decompile");
   let bytes: Uint8Array;
   try {
     bytes = readFileSync(args.input);
@@ -212,6 +207,9 @@ export function runDecompile(argv: readonly string[]): void {
     else process.stdout.write(text);
     process.exit(0);
   } catch (e) {
+    if (e instanceof Hbc2jsError && e.code === ErrorCode.E_ENV_UNRESOLVED) {
+      fail(e.code, envUnresolvedHint(e.message, rerunCommand(currentInvocation(), { addArgs: ["--lenient-env"] })), exitCodeFor(e.code), false);
+    }
     if (e instanceof Hbc2jsError) fail(e.code, e.message, exitCodeFor(e.code), false);
     fail(ErrorCode.E_INTERNAL, e instanceof Error ? e.message : String(e), 1, false);
   }

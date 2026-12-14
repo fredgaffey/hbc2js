@@ -8,7 +8,9 @@ import { buildIndexRows } from "../../artifact/index-rows.ts";
 import { openProjectDb } from "../../projdb/db.ts";
 import { initProjectDb } from "../../projdb/ix-write.ts";
 import { installPreCommitHook } from "../../projdb/hooks.ts";
-import { USAGE } from "../usage.ts";
+import { COMMAND_HELP } from "../usage.ts";
+import { wantProgress, warnIfHeapTooSmall } from "../shared/heap.ts";
+import { enableProgress, progress } from "../../util/progress.ts";
 import { exitCodeFor } from "../shared/io.ts";
 import { flagValue } from "../shared/args.ts";
 
@@ -45,12 +47,26 @@ function writeGitignore(outDir: string): void {
   );
 }
 
+export function initInput(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--out") i++;
+    else if (!a.startsWith("-")) return a;
+  }
+  return undefined;
+}
+
 export function runInit(argv: readonly string[]): number {
-  const input = argv.find((a) => !a.startsWith("-"));
+  const input = initInput(argv);
   if (argv.includes("--help") || input === undefined) {
-    process.stdout.write(USAGE);
+    process.stdout.write(`${COMMAND_HELP.init}\n`);
+    if (input === undefined && !argv.includes("--help")) process.stderr.write("hbc2js init: no input bundle given\n");
     return argv.includes("--help") ? 0 : 2;
   }
+  // `init` always renders leniently (unresolved environment accesses become
+  // __hbc_unresolved_env markers, as --split/export do); --lenient-env is
+  // accepted so the decompile spelling works here too.
+  if (wantProgress(argv.includes("--progress"), false)) enableProgress("init");
   const outDir = flagValue(argv, "--out") ?? `${input.replace(/\.hbc$/, "")}-project`;
   const dbPath = join(outDir, "project.hbcproj");
   if (existsSync(dbPath)) {
@@ -65,7 +81,10 @@ export function runInit(argv: readonly string[]): number {
     return 2;
   }
   try {
+    warnIfHeapTooSmall(bytes.length, basename(input));
+    progress("splitting the bundle into modules (decompiling every function)");
     const splitResult = splitProject(bytes, { moduleName: basename(input) });
+    progress(`split: ${splitResult.modules.length} modules; writing src/ and building the project index`);
     // §3's layout puts decompiled source under `src/`, not the project root
     // (the root also holds `analysis/`, `log/`, `project.hbcproj` — mixing
     // split output in with those would make the pre-commit hook's staged-
@@ -102,10 +121,10 @@ export function runInit(argv: readonly string[]): number {
       }
     }
     if (e instanceof Hbc2jsError) {
-      process.stderr.write(`hbc2js init: ${e.message}\n`);
+      process.stderr.write(`hbc2js init: FAILED (no ${dbPath} written): ${e.message}\n`);
       return exitCodeFor(e.code);
     }
-    process.stderr.write(`hbc2js init: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`hbc2js init: FAILED (no ${dbPath} written): ${e instanceof Error ? e.message : String(e)}\n`);
     return 1;
   }
 }

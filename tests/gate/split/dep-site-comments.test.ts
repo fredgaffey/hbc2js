@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
-import { splitProject } from "../../../src/split/index.ts";
 import { renderModuleReadable } from "../../../src/split/render-module.ts";
 import { nodeCheck } from "../../../src/decompile.ts";
+import { cachedSplitProject } from "../../support/decompiled.ts";
 
 const RN_TEMPLATE_DEBUG = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.debug.hbc");
 
 test("dependencyAnnotations: module 0's entry factory gets exactly one comment per dependencyMap read, each naming the module id that index actually resolves to (rn-template debug build)", () => {
   const bytes = readFileSync(RN_TEMPLATE_DEBUG);
-  const splitResult = splitProject(bytes, { moduleName: "index.android.debug.hbc" });
+  const splitResult = cachedSplitProject(bytes, { moduleName: "index.android.debug.hbc" });
   const m = splitResult.modules.find((mm) => mm.id === 0);
   assert.ok(m !== undefined, "rn-template debug build must have a module 0 (the entry module, D19)");
 
@@ -39,7 +39,7 @@ test("dependencyAnnotations: module 0's entry factory gets exactly one comment p
 
 test("dependencyAnnotations: across the first 60 owned modules, no comment ever names a module id the module does not actually depend on (rn-template debug build, index.android.debug.hbc)", () => {
   const bytes = readFileSync(RN_TEMPLATE_DEBUG);
-  const splitResult = splitProject(bytes, { moduleName: "index.android.debug.hbc" });
+  const splitResult = cachedSplitProject(bytes, { moduleName: "index.android.debug.hbc" });
   const sample = splitResult.modules.slice(0, 60);
   assert.ok(sample.length === 60, "rn-template debug build must have at least 60 owned modules to sample");
 
