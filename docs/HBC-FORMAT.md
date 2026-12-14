@@ -354,6 +354,19 @@ this project uses to work around it in the 7.B oracle diff. `numCacheNewObject`
 itself is discarded on parse (not part of this project's public API); its
 value is redundant with the small header's own packed copy.
 
+### 3.3a Verified: `prohibitInvoke` on arrows and shorthand methods
+
+Disassembled 2026-12-14 from fixtures 1870-1874 (`arrow-*`) at v84, v94,
+v96, v98 and v99. Every ES6 arrow carries `prohibitInvoke = 1` (prohibit
+construct) at all five versions, so the flag-driven arrow rule (src/emit/
+arrow-form.ts) needs no per-version exception. Object-literal shorthand
+methods differ: `{ m() {} }` is `prohibitInvoke = 2` (none) at v84, v94 and
+v96 -- `new obj.m()` really succeeds on those VMs -- and `1` only from v98
+on. So the same source prints as `function` at v84-v96 and as an arrow at
+v98/v99, and both are faithful. Also observed: at v84 an arrow still has an
+own `prototype` property (`"prototype" in f` is `true`) although `new`
+throws; v94+ arrows have none.
+
 ### 3.4 Verified: v94 function table
 
 | # | offset | params | size | nameID (string) | infoOffset | frame | env | flags |

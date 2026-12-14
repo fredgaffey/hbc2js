@@ -1,0 +1,100 @@
+; hbc2js disassembly of 1872-arrow-lexical-arguments-newtarget/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=6 strings=15 globalCodeIndex=0
+function #0 "global"  params=1 frame=20 env=0 flags=dbg,overflowed  @0x00000148 size=289
+  0000  DeclareGlobalVar     s9 "g"
+  0005  DeclareGlobalVar     s12 "count"
+  000a  DeclareGlobalVar     s8 "C"
+  000f  DeclareGlobalVar     s10 "D"
+  0014  DeclareGlobalVar     s11 "E"
+  0019  GetGlobalObject      r3
+  001b  LoadConstUndefined   r2
+  001d  CreateClosure        r4, r2, f1 "g"
+  0022  PutByIdLoose         r3, r4, #c0, s9 "g"
+  0028  CreateClosure        r4, r2, f2 "count"
+  002d  PutByIdLoose         r3, r4, #c1, s12 "count"
+  0033  CreateClosure        r4, r2, f3 "C"
+  0038  PutByIdLoose         r3, r4, #c2, s8 "C"
+  003e  CreateClosure        r4, r2, f4 "D"
+  0043  PutByIdLoose         r3, r4, #c3, s10 "D"
+  0049  CreateClosure        r4, r2, f5 "E"
+  004e  PutByIdLoose         r3, r4, #c4, s11 "E"
+  0054  TryGetById           r7, r3, #c0, s14 "print"
+  005a  GetByIdShort         r4, r3, #c1, s9 "g"
+  005f  LoadConstUInt8       r0, 8
+  0062  LoadConstUInt8       r1, 7
+  0065  Call3                r6, r4, r2, r1, r0
+  006b  GetByIdShort         r4, r3, #c1, s9 "g"
+  0070  Call1                r5, r4, r2
+  0074  LoadConstString      r4, s9 "g"
+  0078  Call4                r4, r7, r2, r4, r6, r5
+  007f  TryGetById           r6, r3, #c0, s14 "print"
+  0085  GetByIdShort         r7, r3, #c2, s12 "count"
+  008a  LoadConstString      r5, s4 "b"
+  008e  LoadConstString      r4, s3 "a"
+  0092  Call3                r5, r7, r2, r4, r5
+  0098  LoadConstString      r4, s12 "count"
+  009c  Call3                r4, r6, r2, r4, r5
+  00a2  TryGetById           r6, r3, #c0, s14 "print"
+  00a8  GetByIdShort         r4, r3, #c3, s8 "C"
+  00ad  CreateThisForNew     r5, r4, 4
+  00b1  Mov                  r12, r5
+  00b4  Construct            r4, r4, 1
+  00b8  SelectObject         r4, r5, r4
+  00bc  GetByIdShort         r5, r4, #c5, s13 "t"
+  00c1  LoadConstString      r4, s0 "C new"
+  00c5  Call3                r4, r6, r2, r4, r5
+  00cb  TryGetById           r7, r3, #c0, s14 "print"
+  00d1  GetByIdShort         r4, r3, #c6, s10 "D"
+  00d6  Call1                r6, r4, r2
+  00da  GetByIdShort         r4, r3, #c6, s10 "D"
+  00df  CreateThisForNew     r8, r4, 4
+  00e3  Mov                  r12, r8
+  00e6  Construct            r4, r4, 1
+  00ea  LoadConstString      r5, s10 "D"
+  00ee  SelectObject         r4, r8, r4
+  00f2  TypeOf               r4, r4
+  00f5  Call4                r4, r7, r2, r5, r6, r4
+  00fc  TryGetById           r5, r3, #c0, s14 "print"
+  0102  GetByIdShort         r6, r3, #c7, s11 "E"
+  0107  LoadConstString      r4, s7 "y"
+  010b  LoadConstString      r3, s6 "x"
+  010f  Call3                r4, r6, r2, r3, r4
+  0115  LoadConstString      r3, s11 "E"
+  0119  Call3                r3, r5, r2, r3, r4
+  011f  Ret                  r3
+
+function #1 "g"  params=1 frame=3 env=0 flags=dbg,overflowed  @0x00000269 size=10
+  0000  LoadConstUndefined   r2
+  0002  LoadConstZero        r0
+  0004  GetArgumentsPropByValLoose r2, r0, r2
+  0008  Ret                  r2
+
+function #2 "count"  params=1 frame=2 env=0 flags=dbg,overflowed  @0x00000273 size=7
+  0000  LoadConstUndefined   r1
+  0002  GetArgumentsLength   r1, r1
+  0005  Ret                  r1
+
+function #3 "C"  params=1 frame=3 env=0 flags=dbg,overflowed  @0x0000027a size=25
+  0000  GetGlobalObject      r1
+  0002  GetByIdShort         r2, r1, #c0, s8 "C"
+  0007  GetNewTarget         r1
+  0009  StrictEq             r0, r1, r2
+  000d  LoadThisNS           r1
+  000f  PutByIdLoose         r1, r0, #c0, s13 "t"
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #4 "D"  params=1 frame=3 env=0 flags=none  @0x00000293 size=18
+  0000  LoadConstString      r1, s1 "new"
+  0004  LoadConstUndefined   r0
+  0006  GetNewTarget         r2
+  0008  JStrictNotEqual      L1, r2, r0
+  000c  LoadConstString      r1, s5 "call"
+L1:
+  0010  Ret                  r1
+
+function #5 "E"  params=1 frame=3 env=0 flags=dbg,overflowed  @0x000002a5 size=11
+  0000  LoadConstUndefined   r2
+  0002  LoadConstUInt8       r0, 1
+  0005  GetArgumentsPropByValLoose r2, r0, r2
+  0009  Ret                  r2

@@ -1,0 +1,6 @@
+run 11,12
+nested 20
+inner object:same
+strict 3 3
+sloppy true true
+counter 3 6

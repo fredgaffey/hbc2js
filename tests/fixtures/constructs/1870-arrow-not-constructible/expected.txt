@@ -1,0 +1,9 @@
+arrow TypeError false 0
+arrow call 1
+arrow2 TypeError false 2
+arrow2 call 5
+method TypeError false 0
+method2 TypeError false 1
+method call 1 8
+plain constructed true 1
+map 2,3,4

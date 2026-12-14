@@ -1,0 +1,126 @@
+; hbc2js disassembly of 1870-arrow-not-constructible/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=8 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x00000200 size=292
+  0000  DeclareGlobalVar     s24 "probe"
+  0005  DeclareGlobalVar     s17 "list"
+  000a  GetGlobalObject      r2
+  000c  LoadConstUndefined   r1
+  000e  CreateClosure        r3, r1, f1 "probe"
+  0013  PutByIdLoose         r2, r3, #c0, s24 "probe"
+  0019  GetByIdShort         r5, r2, #c0, s24 "probe"
+  001e  LoadConstString      r4, s2 "arrow"
+  0022  CreateClosure        r3, r1, f2 "f"
+  0027  Call3                r3, r5, r1, r4, r3
+  002d  TryGetById           r4, r2, #c1, s23 "print"
+  0033  LoadConstUInt8       r0, 1
+  0036  LoadConstString      r3, s3 "arrow call"
+  003a  Call3                r3, r4, r1, r3, r0
+  0040  GetByIdShort         r5, r2, #c0, s24 "probe"
+  0045  LoadConstString      r4, s4 "arrow2"
+  0049  CreateClosure        r3, r1, f3 "g"
+  004e  Call3                r3, r5, r1, r4, r3
+  0054  TryGetById           r4, r2, #c1, s23 "print"
+  005a  LoadConstUInt8       r0, 5
+  005d  LoadConstString      r3, s5 "arrow2 call"
+  0061  Call3                r3, r4, r1, r3, r0
+  0067  NewObjectWithBuffer  r4, sh0(numProps=2), lit@0x0000
+  006d  CreateClosure        r3, r1, f4 "m"
+  0072  PutOwnBySlotIdx      r4, r3, 0
+  0076  CreateClosure        r3, r1, f5 "n"
+  007b  PutOwnBySlotIdx      r4, r3, 1
+  007f  GetByIdShort         r6, r2, #c0, s24 "probe"
+  0084  GetByIdShort         r5, r4, #c2, s18 "m"
+  0089  LoadConstString      r3, s10 "method"
+  008d  Call3                r3, r6, r1, r3, r5
+  0093  GetByIdShort         r6, r2, #c0, s24 "probe"
+  0098  GetByIdShort         r5, r4, #c3, s20 "n"
+  009d  LoadConstString      r3, s12 "method2"
+  00a1  Call3                r3, r6, r1, r3, r5
+  00a7  TryGetById           r6, r2, #c1, s23 "print"
+  00ad  GetByIdShort         r3, r4, #c2, s18 "m"
+  00b2  Call1                r5, r3, r4
+  00b6  GetByIdShort         r3, r4, #c3, s20 "n"
+  00bb  LoadConstUInt8       r0, 4
+  00be  Call2                r4, r3, r4, r0
+  00c3  LoadConstString      r3, s11 "method call"
+  00c7  Call4                r3, r6, r1, r3, r5, r4
+  00ce  GetByIdShort         r5, r2, #c0, s24 "probe"
+  00d3  LoadConstString      r4, s14 "plain"
+  00d7  CreateClosure        r3, r1, f6 "plain"
+  00dc  Call3                r3, r5, r1, r4, r3
+  00e2  NewArrayWithBuffer   r5, 3, 3, lit@0x0001
+  00ea  GetByIdShort         r4, r5, #c4, s19 "map"
+  00ef  CreateClosure        r3, r1, f7 ""
+  00f4  Call2                r3, r4, r5, r3
+  00f9  PutByIdLoose         r2, r3, #c1, s17 "list"
+  00ff  TryGetById           r4, r2, #c1, s23 "print"
+  0105  GetByIdShort         r5, r2, #c5, s17 "list"
+  010a  GetByIdShort         r3, r5, #c6, s22 "join"
+  010f  LoadConstString      r2, s1 ","
+  0113  Call2                r3, r3, r5, r2
+  0118  LoadConstString      r2, s19 "map"
+  011c  Call3                r2, r4, r1, r2, r3
+  0122  Ret                  r2
+
+function #1 "probe"  params=3 frame=18 env=0 flags=exc,dbg,overflowed  @0x00000324 size=84
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadParam            r1, 2
+  0003  LoadConstUndefined   r0
+  0005  LoadConstUndefined   r2
+T1:
+  0007  CreateThisForNew     r10, r1, 0
+  000b  Construct            r3, r1, 1
+  000f  LoadConstString      r2, s6 "constructed"
+  0013  Jmp                  L3
+T2:
+L1:
+  0015  Catch                r4
+  0017  GetGlobalObject      r3
+  0019  TryGetById           r3, r3, #c1, s21 "TypeError"
+  001f  InstanceOf           r4, r4, r3
+  0023  LoadConstString      r3, s13 "other"
+  0027  JmpFalse             L2, r4
+  002a  LoadConstString      r3, s21 "TypeError"
+L2:
+  002e  Mov                  r2, r3
+L3:
+  0031  LoadParam            r9, 1
+  0034  GetGlobalObject      r3
+  0036  TryGetById           r4, r3, #c2, s23 "print"
+  003c  Mov                  r8, r2
+  003f  LoadConstString      r2, s15 "prototype"
+  0043  IsIn                 r7, r2, r1
+  0047  GetByIdShort         r6, r1, #c3, s16 "length"
+  004c  LoadConstUndefined   r10
+  004e  Call                 r1, r4, 5
+  0052  Ret                  r0
+
+function #2 "f"  params=1 frame=1 env=0 flags=nc  @0x00000378 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #3 "g"  params=3 frame=2 env=0 flags=dbg,overflowed,nc  @0x0000037d size=12
+  0000  LoadParam            r1, 2
+  0003  LoadParam            r0, 1
+  0006  Add                  r0, r0, r1
+  000a  Ret                  r0
+
+function #4 "m"  params=1 frame=1 env=0 flags=nc  @0x00000378 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #5 "n"  params=2 frame=2 env=0 flags=dbg,overflowed,nc  @0x00000389 size=12
+  0000  LoadConstUInt8       r0, 2
+  0003  LoadParam            r1, 1
+  0006  Mul                  r0, r1, r0
+  000a  Ret                  r0
+
+function #6 "plain"  params=2 frame=1 env=0 flags=none  @0x00000395 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #7 ""  params=2 frame=2 env=0 flags=dbg,overflowed,nc  @0x0000039a size=12
+  0000  LoadConstUInt8       r0, 1
+  0003  LoadParam            r1, 1
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
