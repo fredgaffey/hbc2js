@@ -6,7 +6,7 @@ import type { CandidatesApi } from "../../../src/crawl/shared/candidates.js";
 import type { TextValuesApi } from "../../../src/crawl/shared/text-values.js";
 import type { LayoutApi } from "../../../src/crawl/shared/layout.js";
 import type { JsonOp } from "../../../src/crawl/shared/tree.js";
-import { T, paperTree } from "./helpers-tree.ts";
+import { T, paperTree, type Spec } from "./helpers-tree.ts";
 
 const C = loadShared<CandidatesApi>("candidates");
 const V = loadShared<TextValuesApi>("text-values");
@@ -129,4 +129,41 @@ test("layout: deterministic box per depth-first index; centre is inside the box"
   assert.equal(L.boxOf(tree, { tag: 9999, viewName: "X", props: {}, handle: null, children: [] }), null);
   // stable under a different allocation: same shape, same boxes
   assert.deepEqual(L.boxes(paperTree([["RCTView", {}, [["RCTText", {}], ["RCTText", {}]]], ["RCTView", {}]])), boxes);
+});
+
+// Mutation-testing additions (each fails against the named mutation of src/crawl/shared/*.js).
+test("mutation: fiber tap handler on a disabled node is not a candidate (three disabled forms)", () => {
+  const press = (): void => {};
+  // a second, enabled pressable keeps the leaf fallback from kicking in
+  const mk = (fp: Record<string, unknown>): ReturnType<typeof paperTree> => ({
+    tag: 1, viewName: "<root>", props: {}, handle: null,
+    children: [
+      { tag: 2, viewName: "RCTView", props: {}, handle: { memoizedProps: fp }, children: [] },
+      { tag: 3, viewName: "RCTView", props: {}, handle: { memoizedProps: { onPress: press } }, children: [] },
+    ],
+  });
+  assert.equal(C.find(mk({ onPress: press })).length, 2);
+  assert.deepEqual(summary(C.find(mk({ onPress: press, disabled: true }))), [["tap", "fiber", [["RCTView", 1]]]]);
+  assert.deepEqual(summary(C.find(mk({ onPress: press, "aria-disabled": true }))), [["tap", "fiber", [["RCTView", 1]]]]);
+  assert.deepEqual(summary(C.find(mk({ onPress: press, accessibilityState: { disabled: true } }))), [["tap", "fiber", [["RCTView", 1]]]]);
+});
+
+test("mutation: op-props tap roles (tab), focusable, root exclusion, switch fiber source", () => {
+  // a plain accessible sibling keeps the leaf fallback off, so only the op-props rule can match
+  const anchor: Spec = ["RCTView", { accessible: true }];
+  assert.equal(C.find(paperTree([anchor, ["RCTView", { accessibilityRole: "tab" }]])).length, 2, "tab role");
+  assert.equal(C.find(paperTree([anchor, ["RCTView", { focusable: true }]])).length, 2, "focusable");
+  const root = paperTree([["RCTView", {}]]);
+  root.props = { accessible: true, accessibilityRole: "button" };
+  assert.ok(C.find(root).every((c) => c.path.length > 0), "the root is never a candidate");
+  const sw: ReturnType<typeof paperTree> = {
+    tag: 1, viewName: "<root>", props: {}, handle: null,
+    children: [{ tag: 2, viewName: "RCTSwitch", props: {}, handle: { memoizedProps: { onValueChange: () => 0 } }, children: [] }],
+  };
+  assert.deepEqual(summary(C.find(sw)), [["toggle", "fiber", [["RCTSwitch", 0]]]]);
+});
+
+test("mutation: text value only for secureTextEntry === true (truthy strings do not count)", () => {
+  assert.equal(V.valueFor({ secureTextEntry: "yes" } as never), "hbc2js test");
+  assert.equal(V.valueFor({ keyboardType: "email-address", secureTextEntry: 1 } as never), "crawler@example.invalid");
 });

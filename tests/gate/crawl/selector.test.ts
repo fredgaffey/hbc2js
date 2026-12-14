@@ -83,3 +83,27 @@ test("stateHash sees fiber handlers; contentHash does not ignore text but still 
   assert.equal(H.contentHash(paperTree(screen({ contentOffset: { x: 1, y: 2 } }))), H.contentHash(a));
   assert.notEqual(H.contentHash(a), H.stateHash(a));
 });
+
+// Mutation-testing additions (each fails against the named mutation of src/crawl/shared/*.js).
+test("mutation: build on a node of another tree is null (also when only the tag collides)", () => {
+  const tree = paperTree(screen());
+  const foreign = paperTree([["RCTText", {}], ["RCTText", {}], ["RCTText", {}], ["RCTText", {}]]);
+  assert.equal(S.build(tree, foreign.children[3]!, "tap"), null);
+  const sameTag = { ...tree.children[0]!, viewName: "RCTNotInTree" };
+  assert.equal(S.build(tree, sameTag, "tap"), null, "tag collision with a different viewName");
+});
+
+test("mutation: selector role prefers accessibilityRole over role; empty testID is omitted", () => {
+  const tree = paperTree([["RCTView", { accessibilityRole: "button", role: "link", testID: "" }]]);
+  assert.deepEqual(S.build(tree, tree.children[0]!, "tap"), { path: [["RCTView", 0]], role: "button", kind: "tap" });
+});
+
+test("mutation: contentHash covers every text prop; stateHash covers viewName", () => {
+  const names = ["text", "value", "defaultValue", "placeholder", "title", "label", "alt", "accessibilityLabel", "accessibilityHint", "accessibilityValue", "aria-label"];
+  const base = H.contentHash(paperTree([["RCTView", {}]]));
+  for (const k of names) {
+    assert.notEqual(H.contentHash(paperTree([["RCTView", { [k]: "x" }]])), base, k);
+    assert.equal(H.stateHash(paperTree([["RCTView", { [k]: "x" }]])), H.stateHash(paperTree([["RCTView", {}]])), "state ignores " + k);
+  }
+  assert.notEqual(H.stateHash(paperTree([["RCTView", {}]])), H.stateHash(paperTree([["RCTText", {}]])), "viewName");
+});
