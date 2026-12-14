@@ -58,7 +58,7 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
   progress("decoding the bytecode");
   const mod = parseHbc(bytes);
   const nativeNames = allNativeModuleStrings();
-  const { rows, undecodable, moduleCount } = findStringUses(mod, (s) => nativeNames.has(s) || identifierSignature(s) !== undefined || urlsIn(s).length > 0);
+  const { rows, undecodable, moduleCount, moduleOfFn } = findStringUses(mod, (s) => nativeNames.has(s) || identifierSignature(s) !== undefined || urlsIn(s).length > 0);
 
   let ownerOfModule: Map<number, string> | null = null;
   let packages: KnownPackage[] | null = null;
@@ -94,5 +94,6 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
     packages,
     apk,
     notes,
+    moduleOfFn,
   });
 }

@@ -163,3 +163,16 @@ test("privacy-report on a synthetic APK: bundle extraction, .so SDK evidence, ma
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("report builder: a function naming many identifier APIs is an API table, not a read; same-module look picks a function in that module", () => {
+  const names = ["getUniqueId", "getAndroidId", "getIpAddress", "getMacAddress", "getSerialNumber"];
+  const hits: StringHit[] = names.map((n, i) => ({ sid: 10 + i, string: n, fns: n === "getUniqueId" ? [7, 50] : [7], bufferFns: [], modules: n === "getUniqueId" ? [1, 9] : [1] }));
+  hits.push({ sid: 20, string: "https://r.test.com/v?x=1", fns: [51], bufferFns: [], modules: [9] });
+  const r = buildPrivacyReport(input(hits, { moduleOfFn: new Map([[7, 1], [50, 9], [51, 9]]) }));
+  assert.deepEqual(r.apiTables, [{ fn: 7, module: 1, names: [...names].sort() }]);
+  assert.deepEqual(r.identifiers.find((i) => i.name === "getUniqueId")!.fns, [50]);
+  assert.deepEqual(r.identifiers.find((i) => i.name === "getAndroidId")!.fns, []);
+  assert.deepEqual(r.flows.map((f) => [f.scope, f.identifier, f.where]), [["same-module", "getUniqueId", 9]]);
+  assert.ok(r.closerLook.some((c) => c.command.endsWith("--fn 50") && c.why.includes("module 9")));
+  assert.match(formatPrivacyReport(r), /fn 7 \(module 1\) names 5 identifier APIs at once/);
+});

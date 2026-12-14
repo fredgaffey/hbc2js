@@ -44,6 +44,8 @@ export interface BuildInput {
   readonly apk: ApkFacts | null;
   readonly notes: readonly string[];
   readonly table?: readonly SdkSignature[];
+  /** Function id -> Metro module id (from findStringUses), to pick a function inside a module. */
+  readonly moduleOfFn?: ReadonlyMap<number, number>;
 }
 
 export type UrlUse = "code" | "literal" | "string-only" | "link-or-doc";
@@ -87,6 +89,7 @@ export interface IdentifierRow {
   readonly kind: IdentifierKind;
   readonly shape: "api" | "key";
   readonly note?: string;
+  /** Functions that load the name (API tables excluded, see apiTables). */
   readonly fns: readonly number[];
   readonly literalIn: readonly number[];
   readonly modules: readonly number[];
@@ -120,6 +123,9 @@ export interface PrivacyReport {
   readonly endpoints: readonly HostRow[];
   readonly sdks: readonly SdkRow[];
   readonly identifiers: readonly IdentifierRow[];
+  /** Functions naming >= API_TABLE_MIN distinct identifier APIs: a library's
+   *  export/method table (e.g. a device-info module), listed once instead of per name. */
+  readonly apiTables: readonly { readonly fn: number; readonly module: number | null; readonly names: readonly string[] }[];
   readonly flows: readonly FlowRow[];
   readonly permissions: { readonly source: "axml" | "aapt" | "heuristic" | "none"; readonly rows: readonly PermissionRow[] };
   readonly closerLook: readonly CloserLook[];
@@ -188,6 +194,8 @@ function maxConf(a: Confidence, b: Confidence): Confidence {
   return RANK[a] >= RANK[b] ? a : b;
 }
 
+export const API_TABLE_MIN = 5;
+
 export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   const table = inp.table ?? SDK_SIGNATURES;
   const B = inp.bundlePath;
@@ -253,11 +261,23 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   sdks.sort((a, b) => RANK[b.confidence] - RANK[a.confidence] || a.name.localeCompare(b.name));
 
   // (4) identifiers
+  const apiNamesByFn = new Map<number, Set<string>>();
+  for (const hit of inp.hits) {
+    const sig = identifierSignature(hit.string);
+    if (sig === undefined || sig.shape !== "api") continue;
+    for (const f of [...hit.fns, ...hit.bufferFns]) {
+      const set = apiNamesByFn.get(f) ?? new Set();
+      set.add(sig.name);
+      apiNamesByFn.set(f, set);
+    }
+  }
+  const apiTables = [...apiNamesByFn].filter(([, names]) => names.size >= API_TABLE_MIN).map(([fn, names]) => ({ fn, module: inp.moduleOfFn?.get(fn) ?? null, names: [...names].sort() }));
+  const tableFns = new Set(apiTables.map((t) => t.fn));
   const identifiers: IdentifierRow[] = [];
   for (const hit of inp.hits) {
     const sig = identifierSignature(hit.string);
     if (sig === undefined) continue;
-    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns, literalIn: hit.bufferFns, modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length) });
+    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns.filter((f) => !tableFns.has(f)), literalIn: hit.bufferFns.filter((f) => !tableFns.has(f)), modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length) });
   }
   identifiers.sort((a, b) => (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
 
@@ -299,7 +319,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   }
   for (const f of flows.filter((x) => x.scope === "same-module")) {
     const id = identifiers.find((i) => i.name === f.identifier && i.modules.includes(f.where));
-    look(id?.fns[0], `${f.identifier} is read in module ${f.where}, which also builds a URL to ${f.host}: follow the value`);
+    look(id?.fns.find((fn) => inp.moduleOfFn === undefined || inp.moduleOfFn.get(fn) === f.where), `${f.identifier} is read in module ${f.where}, which also builds a URL to ${f.host}: follow the value`);
   }
   for (const s of sdks) {
     const e = s.evidence.find((x) => x.fns !== undefined && x.fns.length > 0);
@@ -328,6 +348,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     endpoints,
     sdks,
     identifiers,
+    apiTables,
     flows: flows.slice(0, 100),
     permissions,
     closerLook: closer,
