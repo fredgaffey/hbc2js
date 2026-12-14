@@ -40,7 +40,7 @@ export type { ClassMember } from "../emit/ast.ts";
 // (imports nothing from this file); the facade re-exports its public names.
 export { classParts, continuationAfter, defUse, deletedStoreLive, droppedExceptionLiveWrite, enclosingResumeBody, exceptionLiveDeletion, exceptionLiveRegisters, exprChildren, handlerEndsAbruptly, identUses, identUsesMany, isRegisterName, jsxParts, leavesEarly, liveOnEntry, mapExpr, mapExprChildren, mapPattern, mapStmts, newlyLiveOnEntry, noteRegisterUsesSplice, propParts, registerUses, registerUsesIfMemoised, renderComputedKey, sameFrameBody, spliceList, stmtLists, stmtRegisterUses, storeLiveAfter, walk, walkPattern } from "./ast-walk.ts";
 export type { DefUse, IdentUses, Visitor } from "./ast-walk.ts";
-import { classParts, defUseWalk, exceptionLiveRegisters, identUses, isRegisterName, propParts, spliceList, stmtLists, walk, walkPattern } from "./ast-walk.ts";
+import { classParts, defUseWalk, exceptionLiveRegisters, identUses, isRegisterName, mapStmts, propParts, spliceList, stmtLists, walk, walkPattern } from "./ast-walk.ts";
 import type { DefUse } from "./ast-walk.ts";
 
 // ---------------------------------------------------------------------------
@@ -1848,6 +1848,11 @@ function nameOnlyUnquote(text: string): string | null {
  *  `L2`, `_e1_0`, `__x`) is quoted: `{ "a-b": <fn> }["a-b"]`.
  *  NamedEvaluation gives `.name` the key's string value either way. */
 export function nameOnlyExpr(raw: string, fn: Expr & { readonly k: "func" }): Expr {
+  // fix1090-1214: the empty name is the comma form `(0, function () {...})`.
+  // A comma expression is never an anonymous function definition, so no
+  // context names it (`var x = (0, f)` keeps `.name` ""), and it reads better
+  // than an empty key (`{ "": f }[""]`).
+  if (raw === "") return { k: "seq", exprs: [{ k: "lit", text: "0" }, { ...fn, name: null }] };
   const bare = nameOnlyBare(raw);
   const text = bare ? raw : nameOnlyQuote(raw);
   return {
@@ -1861,6 +1866,11 @@ export function nameOnlyExpr(raw: string, fn: Expr & { readonly k: "func" }): Ex
 /** The `func` a `{ raw: function () {...} }.raw` (or quoted
  *  `{ "r": function () {...} }["r"]`) node wraps, else `null`. */
 export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Expr & { readonly k: "func" } } | null {
+  if (e.k === "seq") {
+    const f = e.exprs[1];
+    if (e.exprs.length !== 2 || e.exprs[0]!.k !== "lit" || e.exprs[0]!.text !== "0" || f === undefined) return null;
+    return f.k === "func" && f.name === null && f.sameFrame !== true ? { raw: "", fn: f } : null;
+  }
   if (e.k !== "member" || e.prop.k !== "lit" || e.obj.k !== "object") return null;
   const props = e.obj.props;
   if (props.length !== 1) return null;
@@ -1873,6 +1883,62 @@ export function unwrapNameOnly(e: Expr): { readonly raw: string; readonly fn: Ex
   return { raw, fn: p.value };
 }
 
+/** The bare function an empty-name wrapper `(0, function () {...})` holds,
+ *  else `null`. */
+function anonWrapped(e: Expr): (Expr & { readonly k: "func" }) | null {
+  const u = unwrapNameOnly(e);
+  return u !== null && u.raw === "" ? u.fn : null;
+}
+
+/** fix1090-1214 (spec 05 section 4a): drops the `(0, ...)` of every
+ *  empty-name wrapper that sits where ES never names an anonymous function
+ *  -- a call or `new` argument, a call's callee, an array element, the value
+ *  of an assignment to a member (`o.k = f`, `o[k] = f`), a `return` value.
+ *  NamedEvaluation applies only to a `var`/`let`/`const` initialiser, an
+ *  assignment (`=`, `&&=`, `||=`, `??=`) to an identifier, a property or
+ *  class-field definition, and a default value; none of the positions here
+ *  is one, so the bare `function () {...}` keeps `.name` "". `only`, when
+ *  given, restricts the collapse to those wrapper nodes (closure-inline
+ *  collapses just the values it placed). */
+export function collapseAnonWrappers(list: readonly Stmt[], only?: ReadonlySet<Expr>): readonly Stmt[] {
+  const bare = (e: Expr): Expr => (only !== undefined && !only.has(e) ? e : anonWrapped(e) ?? e);
+  const all = (xs: readonly Expr[]): readonly Expr[] => {
+    const out = xs.map(bare);
+    return out.every((x, i) => x === xs[i]) ? xs : out;
+  };
+  return mapStmts(
+    list,
+    (s) => {
+      if (s.k !== "return" || s.arg === null) return s;
+      const arg = bare(s.arg);
+      return arg === s.arg ? s : { ...s, arg };
+    },
+    (e) => {
+      switch (e.k) {
+        case "call": {
+          const callee = bare(e.callee);
+          const args = all(e.args);
+          return callee === e.callee && args === e.args ? e : { ...e, callee, args };
+        }
+        case "new": {
+          const args = all(e.args);
+          return args === e.args ? e : { ...e, args };
+        }
+        case "array": {
+          const elements = all(e.elements);
+          return elements === e.elements ? e : { ...e, elements };
+        }
+        case "assign": {
+          if (e.target.k !== "member") return e;
+          const value = bare(e.value);
+          return value === e.value ? e : { ...e, value };
+        }
+        default:
+          return e;
+      }
+    },
+  );
+}
 
 // Register liveness module (landing LV1, src/passes/liveness.ts); rungs import it from here (D12a).
 export { edit, liveAfter, regDeadAfter, regDeadAfterTail, regThrowLive, uses, type LiveViolation, type LiveViolationKind } from "./liveness.ts";

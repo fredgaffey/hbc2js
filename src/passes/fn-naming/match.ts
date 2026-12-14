@@ -21,9 +21,9 @@
 // module factories over a 6 MB body) that was hours, and the reason the M5
 // pipeline was ~250x slower than the baseline. The
 // batched match is O(B): the body-wide sets are computed once per
-// classification, the per-name read counts in one walk (`identUsesMany`).
+// classification.
 import type { Stmt } from "../ast.ts";
-import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
+import { isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { NameOnlySite } from "./name-only.ts";
@@ -58,8 +58,7 @@ export type RefuseReason =
   | "emitter-name-class"
   | "captures-free-name"
   | "already-declared"
-  | "duplicate-name"
-  | "ambiguous-name";
+  | "duplicate-name";
 
 export type ClassifyResult = { readonly ok: true; readonly site: FnNamingRename } | { readonly ok: false; readonly reason: RefuseReason };
 
@@ -274,27 +273,6 @@ export function renameHygiene(index: ScopeIndex, from: string, to: string, decla
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// §4 R4b — name from the one qualifying assignment site, when `functionName`
-// is empty.
-// ---------------------------------------------------------------------------
-
-/** `{from, key}` of a root-level statement of the shape `X.key = ident(from)`
- *  (a `member` write, `computed:false`) or `{k:"init", name:key, value:
- *  ident(from)}` — `null` for anything else. Root-level statements only
- *  (§4 R4b: "the root list contains exactly one statement of the form…"),
- *  never recursing into a nested list. */
-function assignmentKey(s: Stmt): { readonly from: string; readonly key: string } | null {
-  if (s.k === "init" && s.value.k === "ident") return { from: s.value.name, key: s.name };
-  if (s.k === "expr" && s.expr.k === "assign") {
-    const { target, value } = s.expr;
-    if (target.k === "member" && !target.computed && target.prop.k === "lit" && value.k === "ident") {
-      return { from: value.name, key: target.prop.text };
-    }
-  }
-  return null;
-}
-
 /** The body-wide facts every candidate's verdict is read against, each
  *  computed at most once per classification and only when some candidate
  *  gets far enough to need it (a body whose candidates are all refused by
@@ -302,68 +280,31 @@ function assignmentKey(s: Stmt): { readonly from: string; readonly key: string }
  *  the matcher side: before, every one of these was recomputed per
  *  candidate, per driver iteration. */
 class BodyFacts {
-  #reads: Map<string, number> | undefined;
-  #keys: Map<string, string[]> | undefined;
-  readonly #list: readonly Stmt[];
   readonly #fnBody: readonly Stmt[];
-  readonly #anonymous: readonly string[];
-  constructor(list: readonly Stmt[], fnBody: readonly Stmt[], anonymous: readonly string[]) {
-    this.#list = list;
+  constructor(fnBody: readonly Stmt[]) {
     this.#fnBody = fnBody;
-    this.#anonymous = anonymous;
   }
   scopes(): ScopeIndex {
     return scopeIndex(this.#fnBody);
   }
-  /** `identUses(fnBody, from).reads` for every anonymous candidate, one walk. */
-  reads(from: string): number {
-    if (this.#reads === undefined) {
-      this.#reads = new Map();
-      for (const [name, u] of identUsesMany(this.#fnBody, this.#anonymous)) this.#reads.set(name, u.reads);
-    }
-    return this.#reads.get(from) ?? 0;
-  }
-  /** R4b's root-level assignment keys, grouped by the `_fnN` they assign. */
-  keys(from: string): readonly string[] {
-    if (this.#keys === undefined) {
-      this.#keys = new Map();
-      for (const s of this.#list) {
-        const a = assignmentKey(s);
-        if (a === null || !FN_RE.test(a.from)) continue;
-        const bucket = this.#keys.get(a.from);
-        if (bucket === undefined) this.#keys.set(a.from, [a.key]);
-        else bucket.push(a.key);
-      }
-    }
-    return this.#keys.get(from) ?? [];
-  }
 }
 
-/** §4 condition 2 + R4b: the evidence name for function-table index `n`, or
- *  the specific refusal when none qualifies. `functionName` wins outright
- *  when non-empty; R4b's assignment-site fallback only ever runs when it is
- *  empty. */
-function evidenceName(facts: BodyFacts, module: ModuleView, n: number): { readonly raw: string } | { readonly reason: "anonymous" | "ambiguous-name" } {
-  const declared = module.functionName(n);
-  if (declared !== "") return { raw: declared };
-  const from = `_fn${n}`;
-  const keys = facts.keys(from);
-  if (keys.length > 1) return { reason: "ambiguous-name" };
-  if (keys.length === 0) return { reason: "anonymous" };
-  // Exactly one candidate site: it must also be `from`'s *only* read in the
-  // whole function, or the evidence is not trustworthy (some other read
-  // could be the "real" use `from` was captured for).
-  if (facts.reads(from) !== 1) return { reason: "anonymous" };
-  return { raw: keys[0]! };
+/** §4 condition 2: the evidence name for function-table index `n`, `""`
+ *  for an anonymous function. R4b (a name taken from the one `X.key = _fnN`
+ *  assignment site) is gone (fix1090-1214): the key is not the runtime
+ *  `.name`, which Hermes records as "" there, so binding it changed
+ *  observable behaviour. An anonymous function now goes to the name-only
+ *  class with `raw` "" (section 4a), printed `(0, function () {...})`. */
+function evidenceName(module: ModuleView, n: number): string {
+  return module.functionName(n);
 }
 
 /** §4 conditions 2 (minus condition 6, which is cross-candidate) for one
  *  `_fnN` candidate. */
 function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaration: boolean): { readonly raw: string | null; readonly reason: RefuseReason | null } {
   if (module.isGlobalFunction(n)) return { raw: null, reason: "global-function" };
-  const evidence = evidenceName(facts, module, n);
-  if ("reason" in evidence) return { raw: null, reason: evidence.reason };
-  const raw = evidence.raw;
+  const raw = evidenceName(module, n);
+  if (raw === "") return { raw, reason: "anonymous" };
   // Both keep `raw`: the name-only class (section 4a) gives `.name` through
   // a property key, which may be a reserved word or a quoted string.
   if (!IDENT_RE.test(raw)) return { raw, reason: "unsafe-identifier" };
@@ -422,8 +363,7 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
       },
     });
   });
-  const anonymous = candidates.filter((c) => !module.isGlobalFunction(c.n) && module.functionName(c.n) === "").map((c) => `_fn${c.n}`);
-  const facts = new BodyFacts(list, fnBody, anonymous);
+  const facts = new BodyFacts(fnBody);
   const raw = candidates.map((c) => {
     const r = classifyOne(facts, module, c.n, c.declaration);
     return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason };
@@ -439,7 +379,7 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
       const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
       return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: "duplicate-name" }, ...(nameOnlyRefusal(list, site) === null ? { nameOnly: site } : {}) };
     }
-    if ((c.reason === "captures-free-name" || c.reason === "unsafe-identifier" || c.reason === "reserved-word" || c.reason === "emitter-name-class") && c.raw !== null) {
+    if ((c.reason === "anonymous" || c.reason === "captures-free-name" || c.reason === "unsafe-identifier" || c.reason === "reserved-word" || c.reason === "emitter-name-class") && c.raw !== null) {
       // Section 4a: route to the name-only class when it accepts the site.
       const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
       if (nameOnlyRefusal(list, site) === null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason }, nameOnly: site };
