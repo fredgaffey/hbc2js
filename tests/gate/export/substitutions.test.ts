@@ -58,6 +58,9 @@ test("spec 29 §5.2: every substituted package is an installed, confirmed depend
     assert.deepEqual(m.substitutions, [], "rn-template unexpectedly substituted a package -- update this comment/fixture assumption if that's now real");
     const refusal = m.unresolved.find((u) => u.kind === "multi-entry-package" && u.detail.startsWith("react-native:"));
     assert.ok(refusal !== undefined, "expected an S2 multi-entry-package refusal for react-native in unresolved[]");
+    // The refusal names its boundary ids (docs/specs/29-export.md §5.2, "Known
+    // refusal"): the public root 1 plus deep-path entries such as 195 (StyleSheet).
+    assert.match(refusal.detail, /^react-native: 13 boundary module\(s\) \[1, 3, 11, .*195.*\]/);
   } finally {
     cleanup(out);
   }

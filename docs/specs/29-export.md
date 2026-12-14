@@ -547,6 +547,28 @@ the score, `not-closed`, or `framework-version-unknown`). `P` still appears in
 dependency is harmless and keeps the dependency list honest about what the app
 was built against.
 
+A `multi-entry-package` row's detail lists the boundary module ids
+(`react-native: 13 boundary module(s) [1, 3, 11, ...]`), not only the count.
+**Known refusal: react-native on `rn-template-0.72`** (measured 2026-12-14,
+reviewed correct). The 13 boundary modules are: the public root (1); three
+small modules the deps report attributes to react-native but that are really
+`@babel/runtime`'s interopRequireDefault (3) and the `react` /
+`react/jsx-runtime` re-export shims (152, 192), which signature-harvest
+contamination folds into react-native's signature; and nine react-native
+internals (StyleSheet, Text, View, Platform, ImageBackground,
+TouchableOpacity, useColorScheme, openURLInBrowser, the AssetRegistry
+re-export) that are entered only from the template's
+`react-native/Libraries/NewAppScreen` modules. NewAppScreen is RN code
+imported through a non-public deep path, and nothing attributes it to
+react-native, so it is vendored as `_anon`/app code. Substituting
+`require("react-native")` here would hand those vendored deep-path modules a
+second, vendored copy of RN's internals next to the installed package. With
+perfect attribution S2 still refuses, because the app enters at `react-native`
+and at `react-native/Libraries/NewAppScreen`, and the sub-path is unknown
+(§5.1). So the refusal is correct. An app that imports only `react-native`
+would still refuse while the contamination rows (3, 152, 192) remain; that is
+a deps-attribution accuracy item, not a substitution-rule bug.
+
 ### 5.3 Why this is safe to get wrong
 
 Substitution is the only stage that can change behaviour, so it is the only
