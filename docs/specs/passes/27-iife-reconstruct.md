@@ -553,7 +553,13 @@ host because the body names no environment; section 11's per-creator rule
 then emits it as a function expression at every site, and for these joined
 functions a `Create*Class` site counts as plain too (`classCtorExpr` takes the
 inline form, so a field `h = class {}` is a fresh constructor per
-construction). Tests: `tests/gate/decompile/fix1804-1214-class-field-closure-joined.test.ts`
+construction). The ancestor is taken under the FINAL placement: the join runs
+after every pass that moves a function (the joined/LCA moves, the leftover-7
+travel, section 11) and before `resolveOrphanHosts`, because the ancestor is a
+separate function that would not follow a creator moved later
+(review-fix1804 F1); and a joined function the per-creator rule still refuses
+at any site goes back to module scope, where every creator sees it
+(`tests/gate/emit/fix1804-join-no-capture-hosts.test.ts`). Tests: `tests/gate/decompile/fix1804-1214-class-field-closure-joined.test.ts`
 (fixtures `1804-public-field-decl-fn-name`, `1850-class-field-closure-identity-inlined-ctor`,
 v98/v99; 1850 printed `true true _fn2 _fn3 object` before, VM `false false f k object`).
 The `.obf` variants still diverge at v98 for the separate open BUGS.md row
