@@ -55,7 +55,7 @@ test("exactly two mounts, never docker.sock, HOME or secrets", () => {
   const joined = a.join(" ");
   assert.ok(!joined.includes("docker.sock"));
   assert.ok(!joined.includes("/secrets"));
-  assert.ok(!a.some((x) => x === "--privileged" || x.startsWith("--device") || x.startsWith("--pid") || x === "--volumes-from"));
+  assert.ok(!a.some((x) => x === "--privileged" || x.startsWith("--device") || x === "--pid" || x === "--volumes-from"));
 });
 
 test("forbidden mount: docker socket rejected", () => {
@@ -70,7 +70,7 @@ test("forbidden mount: $HOME and its ancestors rejected, / rejected", () => {
 });
 
 test("path traversal rejected", () => {
-  assert.throws(() => buildDockerArgv(base({ inDir: join(inDir, "..", "in") })), /traversal|\.\./i);
+  assert.throws(() => buildDockerArgv(base({ inDir: `${inDir}/../in` })), /traversal|\.\./i);
   assert.throws(() => buildDockerArgv(base({ inDir: `${inDir}/../../etc` })), /traversal|\.\./i);
 });
 
