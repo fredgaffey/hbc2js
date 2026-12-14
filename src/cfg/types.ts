@@ -293,6 +293,14 @@ export interface AnalysisOptions {
   /** Called once a scoped analysis knows its family's size (before any CFG
    *  is built): the CLI's one-line size estimate. */
   readonly onScope?: (info: { readonly family: number; readonly total: number }) => void;
+  /** Scoped analysis: a store for the whole-bundle scan (family edges, env
+   *  creation sites, function kinds), so a later run on the same bundle skips
+   *  it (src/cache/bundle-index.ts). `load` returns undefined on a miss;
+   *  `save` is called once with a freshly computed scan. */
+  readonly scanStore?: {
+    load(functionCount: number): import("./index.ts").ScopeScan | undefined;
+    save(scan: import("./index.ts").ScopeScan): void;
+  };
 }
 
 export interface ModuleAnalysis {

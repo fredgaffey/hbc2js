@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import v8 from "node:v8";
 import { ErrorCode, Hbc2jsError } from "./errors.ts";
 import { parseHbc } from "./parse/module.ts";
+import { cacheDisabled, cacheMaxBytes, cacheRoot, clearCache, listEntries, scanStoreFor } from "./cache/bundle-index.ts";
 import type { LayoutClass, OpcodeTableId } from "./parse/types.ts";
 import { printModule } from "./disasm/print.ts";
 import type { DisasmMode } from "./disasm/print.ts";
@@ -915,10 +916,12 @@ function runDecompile(argv: readonly string[]): void {
       // Scoped runs are lenient about environments by default (round-2 R9):
       // one unresolvable access must not cost the whole function.
       const target = args.scopedFn;
+      const scanStore = scanStoreFor(bytes, "decompile --fn");
       const result = decompileFunction(bytes, target, {
         ...opts,
         strictEnv: false,
         analysis: {
+          ...(scanStore !== undefined ? { scanStore } : {}),
           onScope: (s: { readonly family: number; readonly total: number }) =>
             process.stderr.write(`hbc2js: fn#${target}: analysing ${s.family} of ${s.total} functions (its closure family; the rest of the bundle is only scanned)\n`),
         },
@@ -1474,6 +1477,32 @@ async function runInformedDepsCmd(args: DepsArgs): Promise<number> {
     process.stdout.write(formatInformedResultsText(result.results) + "\n");
   }
   return 0;
+}
+
+/** `hbc2js cache info|clear [--json]`: the per-bundle index cache
+ *  (src/cache/bundle-index.ts). */
+function runCacheCmd(argv: readonly string[]): number {
+  const verb = argv[0];
+  const json = argv.includes("--json");
+  if (verb === "clear") {
+    const n = clearCache();
+    process.stdout.write(json ? `${JSON.stringify({ cleared: n, root: cacheRoot() })}\n` : `hbc2js cache: removed ${n} bundle index(es) from ${cacheRoot()}\n`);
+    return 0;
+  }
+  if (verb === "info") {
+    const entries = listEntries();
+    const total = entries.reduce((a, e) => a + e.bytes, 0);
+    if (json) {
+      process.stdout.write(`${JSON.stringify({ root: cacheRoot(), disabled: cacheDisabled(), capBytes: cacheMaxBytes(), totalBytes: total, entries: entries.map((e) => ({ bundleSha256: e.key, bytes: e.bytes, files: e.files, lastUsed: new Date(e.lastUsedMs).toISOString() })) })}\n`);
+      return 0;
+    }
+    const mb = (n: number): string => (n / 1048576).toFixed(1);
+    process.stdout.write(`root: ${cacheRoot()}${cacheDisabled() ? "  (disabled: HBC2JS_NO_CACHE)" : ""}\nbundles: ${entries.length}, ${mb(total)} MB of ${mb(cacheMaxBytes())} MB cap (HBC2JS_CACHE_MAX_MB; least recently used evicted first)\n`);
+    for (const e of [...entries].sort((a, b) => b.lastUsedMs - a.lastUsedMs)) process.stdout.write(`  ${e.key.slice(0, 16)}  ${mb(e.bytes).padStart(8)} MB  last used ${new Date(e.lastUsedMs).toISOString()}  ${e.files.join(" ")}\n`);
+    return 0;
+  }
+  process.stderr.write(`${COMMAND_HELP["cache"]}\n`);
+  return verb === undefined || verb === "--help" ? 0 : 2;
 }
 
 async function runPrivacyReportCmd(argv: readonly string[]): Promise<number> {
@@ -3556,7 +3585,7 @@ Same-version VMs for the others: tools/build-hermes-vm.sh <version>.
 /** Subcommands whose own `--help` `help <command>` forwards to. */
 const HELP_COMMANDS: readonly string[] = [
   "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
-  "check-bundle", "privacy-report", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
+  "check-bundle", "privacy-report", "cache", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
   "hbcproj", "name", "readability", "render", "render-module", "render-modules", "device", "ui-server",
 ];
 
@@ -3599,6 +3628,14 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
   --all       also list string-only URLs, documentation links and unreferenced identifier names
   --no-deps   skip npm package identification (faster; module owners not shown)
 Recipe: docs/RECIPES.md section 1.`,
+  cache: `Usage: hbc2js cache info|clear [--json]
+The per-bundle index cache: find-string, privacy-report and decompile --fn store their whole-bundle
+decode pass (string uses, function->module map, closure families) under
+~/.cache/hbc2js/index/<bundle sha256>/ ($HBC2JS_CACHE_DIR overrides) so later runs on the same bundle
+skip it. Results are identical with or without it. Bundles under 1 MB are not cached.
+  info    list cached bundles, sizes, last use      clear   delete the whole cache
+Off for one run: --no-cache (any command) or HBC2JS_NO_CACHE=1. Size cap: HBC2JS_CACHE_MAX_MB
+(default 2048), least recently used bundles evicted first.`,
   "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]
 String-table entries matching <regex>, each with the function ids whose bytecode loads it and their
 Metro module ids. Decode-only, no decompile: seconds on a real app. Then read a function with
@@ -3728,6 +3765,15 @@ function main(): void {
     return;
   }
   if (argv[0] === "info") argv[0] = "--info";
+  // decode-cache-1215: `--no-cache` (any command) turns the bundle index cache off.
+  for (let i = argv.indexOf("--no-cache"); i >= 0; i = argv.indexOf("--no-cache")) {
+    argv.splice(i, 1);
+    process.env["HBC2JS_NO_CACHE"] = "1";
+  }
+  if (argv[0] === "cache") {
+    process.exitCode = runCacheCmd(argv.slice(1));
+    return;
+  }
   if (argv[0] === "setup-vm") {
     process.exitCode = runSetupVm(argv.slice(1));
     return;

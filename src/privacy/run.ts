@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { analyzeApk, extractHermesBundlesFromApk } from "../deps/apk.ts";
 import { runDeps } from "../deps/index.ts";
+import { stringUseIndexFor } from "../cache/bundle-index.ts";
 import { findStringUses } from "../machine.ts";
 import { looksLikeAxml, manifestFromAxml, parseAxml } from "../native/axml.ts";
 import { parseHbc } from "../parse/module.ts";
@@ -58,7 +59,7 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
   progress("decoding the bytecode");
   const mod = parseHbc(bytes);
   const nativeNames = allNativeModuleStrings();
-  const { rows, undecodable, moduleCount, moduleOfFn } = findStringUses(mod, (s) => nativeNames.has(s) || identifierSignature(s) !== undefined || urlsIn(s).length > 0);
+  const { rows, undecodable, moduleCount, moduleOfFn } = findStringUses(mod, (s) => nativeNames.has(s) || identifierSignature(s) !== undefined || urlsIn(s).length > 0, stringUseIndexFor(bytes, mod, "privacy-report"));
 
   let ownerOfModule: Map<number, string> | null = null;
   let packages: KnownPackage[] | null = null;
