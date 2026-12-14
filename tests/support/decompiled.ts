@@ -23,7 +23,7 @@
 // …) that read their own bytes and call them internally — those stay
 // uncached here (see the work log's 2026-09-03 entry for the list).
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
@@ -121,36 +121,167 @@ function writeCache(key: string, value: unknown): void {
 // for decompile), so the rebuild is exact, not an approximation.
 type CachedDecompile = Omit<DecompileResult, "module">;
 
-/** Memoised `decompile()` — same bytes + same options (deep-equal, not
- *  reference-equal) returns the same `DecompileResult`, computed at most
- *  once across every process in a single `npm test` run (and reused by
- *  later runs on the same machine, until `src/**` or the inputs change). */
-export function cachedDecompile(bytes: Uint8Array, opts: DecompileOptions = {}): DecompileResult {
-  const key = cacheKey("decompile", bytes, opts);
-  const hit = readCache<CachedDecompile>(key);
-  if (hit !== undefined) {
-    const { module } = parseForDecompile(bytes, opts);
-    return { ...hit, module };
+// Single-flight (test-speed audit 2026-12-14, item 2): `node --test` runs
+// files in parallel, so several processes used to miss the same key at the
+// same moment and all compute it. The first process to miss now takes
+// `<key>.lock` (O_EXCL create, holding its pid); the others poll for the
+// entry. A lock whose pid is gone, or older than LOCK_STALE_MS, is broken;
+// after LOCK_WAIT_MS a waiter computes on its own. The cache stays
+// best-effort: no path here can fail a test that computing directly passes.
+const LOCK_POLL_MS = 100;
+const LOCK_STALE_MS = 30 * 60_000;
+const LOCK_WAIT_MS = 20 * 60_000;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function lockIsStale(lock: string): boolean {
+  try {
+    const age = Date.now() - statSync(lock).mtimeMs;
+    if (age > LOCK_STALE_MS) return true;
+    const pid = Number(readFileSync(lock, "utf8"));
+    if (!Number.isInteger(pid) || pid <= 0) return age > 30_000;
+    try {
+      process.kill(pid, 0);
+      return false;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "ESRCH";
+    }
+  } catch {
+    return false; // vanished: the holder finished, the next loop reads the entry
   }
-  const result = decompileImpl(bytes, opts);
-  const { module: _module, ...cacheable } = result;
-  writeCache(key, cacheable);
-  return result;
+}
+
+function singleFlight<C, R>(key: string, fromHit: (hit: C) => R, compute: () => { readonly result: R; readonly cacheable: C | undefined }): R {
+  const lock = join(cacheDir(), `${key}.lock`);
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    const hit = readCache<C>(key);
+    if (hit !== undefined) return fromHit(hit);
+    let fd: number | undefined;
+    try {
+      fd = openSync(lock, "wx");
+    } catch {
+      fd = undefined;
+    }
+    if (fd !== undefined) {
+      try {
+        writeSync(fd, String(process.pid));
+        closeSync(fd);
+        const raced = readCache<C>(key);
+        if (raced !== undefined) return fromHit(raced);
+        const { result, cacheable } = compute();
+        if (cacheable !== undefined) writeCache(key, cacheable);
+        return result;
+      } finally {
+        try {
+          unlinkSync(lock);
+        } catch {
+          // already broken as stale by another process
+        }
+      }
+    }
+    if (lockIsStale(lock)) {
+      try {
+        unlinkSync(lock);
+      } catch {
+        // another waiter broke it first
+      }
+      continue;
+    }
+    if (Date.now() > deadline) return compute().result;
+    sleepSync(LOCK_POLL_MS);
+  }
+}
+
+// `moduleName` normalisation (test-speed audit 2026-12-14, item 1): the
+// option only names the module in the emitted header comment
+// (`// hbc2js -- decompiled from <name>`, or the scoped-render header for
+// `functionIndex`), yet every corpus consumer passes a different one ("01",
+// "x", the fixture name, its path), so the same default-options corpus
+// decompile was keyed — and computed — once per file. For a plain name the
+// key drops `moduleName`; the entry is computed with MODULE_NAME_SENTINEL and
+// the caller's name is substituted back. The swap is checked on every compute
+// (the sentinel must occur exactly once in `code` and nowhere else in the
+// result); if that ever fails the result is returned uncached under the
+// caller's own name, so a consumer always gets the bytes it would have
+// computed itself. tests/gate/tooling/decompiled-cache.test.ts pins this.
+const MODULE_NAME_SENTINEL = "hbc2jsCacheModuleNameSentinel7f3a";
+const PLAIN_MODULE_NAME = /^[A-Za-z0-9_./-]+$/;
+
+/** Memoised `decompile()` — same bytes + same options (deep-equal, not
+ *  reference-equal; `moduleName` normalised as above) returns the same
+ *  `DecompileResult`, computed at most once across every process in a single
+ *  `npm test` run (single-flight), and reused by later runs on the same
+ *  machine until `src/**` or the inputs change. */
+export function cachedDecompile(bytes: Uint8Array, opts: DecompileOptions = {}): DecompileResult {
+  const name = opts.moduleName ?? "input.hbc";
+  if (!PLAIN_MODULE_NAME.test(name)) return cachedDecompileExact(bytes, opts);
+  const { moduleName: _name, ...rest } = opts;
+  const key = cacheKey("decompile-anyname", bytes, rest);
+  const rename = (code: string): string => code.split(MODULE_NAME_SENTINEL).join(name);
+  return singleFlight<CachedDecompile, DecompileResult>(
+    key,
+    (hit) => ({ ...hit, code: rename(hit.code), module: parseForDecompile(bytes, opts).module }),
+    () => {
+      const generic = decompileImpl(bytes, { ...rest, moduleName: MODULE_NAME_SENTINEL });
+      const { module, ...cacheable } = generic;
+      const { code: _code, ...others } = cacheable;
+      let othersText: string;
+      try {
+        othersText = JSON.stringify(others);
+      } catch {
+        othersText = MODULE_NAME_SENTINEL;
+      }
+      if (generic.code.split(MODULE_NAME_SENTINEL).length !== 2 || othersText.includes(MODULE_NAME_SENTINEL)) {
+        return { result: decompileImpl(bytes, opts), cacheable: undefined };
+      }
+      return { result: { ...cacheable, code: rename(generic.code), module }, cacheable };
+    },
+  );
+}
+
+/** `cachedDecompile` keyed on the exact options (used for a `moduleName` the
+ *  normalisation does not cover). */
+function cachedDecompileExact(bytes: Uint8Array, opts: DecompileOptions): DecompileResult {
+  return singleFlight<CachedDecompile, DecompileResult>(
+    cacheKey("decompile", bytes, opts),
+    (hit) => ({ ...hit, module: parseForDecompile(bytes, opts).module }),
+    () => {
+      const result = decompileImpl(bytes, opts);
+      const { module: _module, ...cacheable } = result;
+      return { result, cacheable };
+    },
+  );
 }
 
 type CachedSplit = Omit<SplitResult, "module" | "analysis">;
 
-/** Memoised `splitProject()`, same contract as `cachedDecompile`. */
+/** Memoised `splitProject()`, same contract as `cachedDecompile` (exact
+ *  options key, single-flight). */
 export function cachedSplitProject(bytes: Uint8Array, opts: SplitOptions = {}): SplitResult {
-  const key = cacheKey("split", bytes, opts);
-  const hit = readCache<CachedSplit>(key);
-  if (hit !== undefined) {
-    const module = parseHbc(bytes);
-    const analysis = analyseModule(module, { strictEnv: false });
-    return { ...hit, module, analysis };
-  }
-  const result = splitProjectImpl(bytes, opts);
-  const { module: _module, analysis: _analysis, ...cacheable } = result;
-  writeCache(key, cacheable);
-  return result;
+  return singleFlight<CachedSplit, SplitResult>(
+    cacheKey("split", bytes, opts),
+    (hit) => {
+      const module = parseHbc(bytes);
+      const analysis = analyseModule(module, { strictEnv: false });
+      return { ...hit, module, analysis };
+    },
+    () => {
+      const result = splitProjectImpl(bytes, opts);
+      const { module: _module, analysis: _analysis, ...cacheable } = result;
+      return { result, cacheable };
+    },
+  );
 }
+
+/** Test-only view of the key and directory (tests/gate/tooling/decompiled-cache.test.ts). */
+export const cacheInternals = {
+  dir: cacheDir,
+  decompileKey: (bytes: Uint8Array, opts: DecompileOptions = {}): string => {
+    const { moduleName: _name, ...rest } = opts;
+    return cacheKey("decompile-anyname", bytes, rest);
+  },
+  sentinel: MODULE_NAME_SENTINEL,
+};

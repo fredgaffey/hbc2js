@@ -21,6 +21,7 @@ import type { DepEdge, ModuleEntry, ModulesIndex } from "../artifact/schema.ts";
 import { hasProjectDb, openProjectDbReadonly, dbPath } from "../projdb/artifact-read.ts";
 import type { ProjectService } from "../project/service.ts";
 import type { LeadsWorkerMessage } from "../workers/leads-worker.ts";
+import { JSX_FACTORY_NAMES } from "../artifact/semantic-walk.ts";
 
 export const CAP_MODULES = 20_000;
 
@@ -80,13 +81,22 @@ function modulesFromDb(artifactDir: string): readonly ModuleEntry[] {
       if (list === undefined) depsById.set(d.id, [edge]);
       else list.push(edge);
     }
-    // `ix_modules` has no `rendersJsx` column yet (reconstruction lane item
-    // 1 shipped JSONL-only; DB projdb support is a follow-up, same pattern
-    // `loadIndexRowsFromDb`'s own comment below documents for this exact
-    // field) — `false` here is a known gap, not a claim the module has no
-    // JSX, so a DB-backed listing must not be read as authoritative for this
-    // one field until the migration lands.
-    return rows.map((m) => ({ id: m.id, file: m.file, factoryFn: m.factory_fn, deps: depsById.get(m.id) ?? [], segment: m.segment, rendersJsx: false }));
+    // `rendersJsx`: the same derivation `loadIndexRowsFromDb` uses (a module
+    // renders JSX iff a function it owns has a JSX-factory call row), as one
+    // narrow query instead of loading every call row.
+    const names = [...JSX_FACTORY_NAMES];
+    const marks = names.map(() => "?").join(",");
+    const jsxModules = new Set<number>(
+      (
+        db
+          .prepare(
+            `SELECT DISTINCT f.module AS module FROM ix_calls c JOIN ix_functions f ON f.fn = c.caller
+             WHERE f.module IS NOT NULL AND ((c.kind = 'method' AND c.via IN (${marks})) OR (c.kind = 'global' AND c.callee IN (${marks})))`,
+          )
+          .all(...names, ...names.map((n) => `g:${n}`)) as { module: number }[]
+      ).map((r) => r.module),
+    );
+    return rows.map((m) => ({ id: m.id, file: m.file, factoryFn: m.factory_fn, deps: depsById.get(m.id) ?? [], segment: m.segment, rendersJsx: jsxModules.has(m.id) }));
   } finally {
     db.close();
   }
@@ -145,15 +155,33 @@ function runLeadsWorker(artifactDir: string): Promise<ReturnType<McpResources["l
 /** Never blocks: a fresh artifact returns the `computing: true` placeholder
  *  while the worker runs in the background; once it settles, every later
  *  call for the SAME artifact returns the identical (`===`) cached object,
- *  matching `segregation()`'s own settled-cache contract. */
-export function listLeads(resources: McpResources, artifactDir: string): ReturnType<McpResources["leads"]> {
+ *  matching `segregation()`'s own settled-cache contract.
+ *
+ *  A worker failure (spawn error, throw, `ok:false`) settles to an empty
+ *  result carrying `error`, never a plain "zero leads". That error answer is
+ *  served once; the next request drops it and starts a fresh worker, so a
+ *  transient failure is not cached for the server's lifetime. `run` is the
+ *  worker seam (tests inject a failing one). */
+export function listLeads(
+  resources: McpResources,
+  artifactDir: string,
+  run: (artifactDir: string) => Promise<ReturnType<McpResources["leads"]>> = runLeadsWorker,
+): ReturnType<McpResources["leads"]> {
   const hit = leadsCache.get(resources.artifact);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) {
+    // A failure is reported once, then forgotten, so the next request retries.
+    if (hit.error !== undefined) leadsCache.delete(resources.artifact);
+    return hit;
+  }
   if (!leadsComputing.has(resources.artifact)) {
     leadsComputing.add(resources.artifact);
-    void runLeadsWorker(artifactDir)
-      .then((result) => leadsCache.set(resources.artifact, result))
-      .catch(() => leadsCache.set(resources.artifact, { groups: [], total: 0, truncated: false }));
+    const artifact = resources.artifact;
+    void run(artifactDir)
+      .then((result) => leadsCache.set(artifact, result))
+      .catch((err: unknown) =>
+        leadsCache.set(artifact, { groups: [], total: 0, truncated: false, error: err instanceof Error ? err.message : String(err) }),
+      )
+      .finally(() => leadsComputing.delete(artifact));
   }
   return LEADS_PLACEHOLDER;
 }

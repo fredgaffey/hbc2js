@@ -10,6 +10,7 @@ import { decompile, decompileTree, nodeCheck, parseForDecompile } from "../../..
 import { enabledPasses, REGISTRY } from "../../../src/passes/registry.ts";
 import { expectedOrder } from "../../support/pass-order.ts";
 import { ErrorCode, Hbc2jsError } from "../../../src/errors.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 const CLI = join(repoRoot(), "src", "cli.ts");
 
@@ -72,7 +73,7 @@ test("every gate binary decompiles with strictEnv and reports no error diagnosti
   const failures: string[] = [];
   for (const b of m4Binaries(["", ".min"])) {
     try {
-      const r = decompile(new Uint8Array(readFileSync(b.path)), { resolveV98Ambiguity: true, moduleName: b.path });
+      const r = cachedDecompile(new Uint8Array(readFileSync(b.path)), { resolveV98Ambiguity: true, moduleName: b.path });
       // W_PASS_ABANDONED (M5): per-site abandonment is D12's designed outcome
       // for a site a rung's `check` refuses, not an error — expr-rebuild's
       // conservative deadness proof legitimately abandons many sites across

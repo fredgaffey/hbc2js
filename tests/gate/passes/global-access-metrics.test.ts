@@ -35,7 +35,10 @@
 // restatement of the unreached target.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { measureGlobalAccess } from "../../../tools/passes-metrics.mjs";
+import { measureGlobalAccess, useSharedDecompile } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
+
+useSharedDecompile(cachedDecompile);
 
 // 73.7% measured; floor sits under it with headroom for the concurrent
 // call-shape work's small drift on the shared emitted output.
