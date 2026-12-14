@@ -2,12 +2,14 @@
 // bundle, one decode pass for string uses, optional offline `deps` for module
 // ownership, then buildPrivacyReport. Never touches the network.
 
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { analyzeApk, extractHermesBundlesFromApk } from "../deps/apk.ts";
 import { runDeps } from "../deps/index.ts";
 import { findStringUses } from "../machine.ts";
+import { looksLikeAxml, manifestFromAxml, parseAxml } from "../native/axml.ts";
 import { parseHbc } from "../parse/module.ts";
 import { buildPrivacyReport, urlsIn } from "./report.ts";
 import type { ApkFacts, KnownPackage, PrivacyReport } from "./report.ts";
@@ -16,6 +18,18 @@ import { allNativeModuleStrings, identifierSignature } from "./signatures.ts";
 export interface PrivacyRunOptions {
   readonly deps?: boolean;
   readonly onProgress?: (msg: string) => void;
+}
+
+/** The manifest decoded with the in-repo binary-XML parser, or null. */
+function realManifest(apkPath: string): { package: string | null; permissions: string[] } | null {
+  try {
+    const bytes = execFileSync("unzip", ["-p", apkPath, "AndroidManifest.xml"], { maxBuffer: 64 * 1024 * 1024 });
+    if (!looksLikeAxml(bytes)) return null;
+    const m = manifestFromAxml(parseAxml(bytes));
+    return { package: m.package, permissions: [...new Set(m.permissions)].sort() };
+  } catch {
+    return null;
+  }
 }
 
 export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = {}): Promise<PrivacyReport> {
@@ -31,8 +45,9 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
     const main = bundles[0]!;
     bytes = main.bytes;
     const ev = analyzeApk(input);
-    notes.push(...ev.notes);
-    apk = { packageName: ev.packageName, permissions: ev.permissions, nativeLibs: ev.nativeLibs, manifestSource: ev.usedAapt ? "aapt" : "heuristic", bundleEntry: main.entryPath, otherBundles: bundles.slice(1).map((b) => b.entryPath) };
+    const real = realManifest(input);
+    if (real === null) notes.push(...ev.notes);
+    apk = { packageName: real?.package ?? ev.packageName, permissions: real?.permissions ?? ev.permissions, nativeLibs: ev.nativeLibs, manifestSource: real !== null ? "axml" : ev.usedAapt ? "aapt" : "heuristic", bundleEntry: main.entryPath, otherBundles: bundles.slice(1).map((b) => b.entryPath) };
     if (bundles.length > 1) notes.push(`only the largest Hermes bundle (${main.entryPath}) was analysed; run privacy-report on the others after extracting them`);
     bundlePath = `app/${main.entryPath}`;
     notes.push(`commands below assume: unzip -o ${input} ${main.entryPath} -d app`);

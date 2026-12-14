@@ -28,7 +28,7 @@ export interface ApkFacts {
   readonly packageName: string | null;
   readonly permissions: readonly string[];
   readonly nativeLibs: readonly string[];
-  readonly manifestSource: "aapt" | "heuristic";
+  readonly manifestSource: "axml" | "aapt" | "heuristic";
   readonly bundleEntry: string;
   readonly otherBundles: readonly string[];
 }
@@ -120,7 +120,7 @@ export interface PrivacyReport {
   readonly sdks: readonly SdkRow[];
   readonly identifiers: readonly IdentifierRow[];
   readonly flows: readonly FlowRow[];
-  readonly permissions: { readonly source: "aapt" | "heuristic" | "none"; readonly rows: readonly PermissionRow[] };
+  readonly permissions: { readonly source: "axml" | "aapt" | "heuristic" | "none"; readonly rows: readonly PermissionRow[] };
   readonly closerLook: readonly CloserLook[];
   readonly searched: readonly string[];
   readonly notSearched: readonly string[];
@@ -312,7 +312,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     `bytecode: ${inp.facts.functions - inp.facts.undecodable} of ${inp.facts.functions} functions decoded for string loads and object/array literal buffers (no decompile)`,
     `SDK table: ${table.length} SDKs (${table.map((s) => s.name).join(", ")})`,
     inp.packages === null ? "npm packages: not identified (--no-deps)" : `npm packages: hbc2js deps (offline bytecode signature match + guesses), ${inp.packages.length} package(s) found`,
-    inp.apk === null ? "APK: not given (bundle input): no permissions or .so names" : `APK: ${inp.apk.nativeLibs.length} .so names; manifest permissions via ${inp.apk.manifestSource === "aapt" ? "aapt" : "a heuristic string scan (no aapt on PATH)"}`,
+    inp.apk === null ? "APK: not given (bundle input): no permissions or .so names" : `APK: ${inp.apk.nativeLibs.length} .so names; manifest permissions via ${inp.apk.manifestSource === "axml" ? "the binary-XML manifest parser" : inp.apk.manifestSource === "aapt" ? "aapt" : "a heuristic string scan (manifest not parseable as binary XML, no aapt on PATH)"}`,
   ];
   const notSearched = [
     "Java/Kotlin (dex) and native (.so) code: an SDK used only from native code shows up here only by .so name or package evidence",

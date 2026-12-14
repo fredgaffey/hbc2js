@@ -70,7 +70,7 @@ export function formatPrivacyReport(r: PrivacyReport, opts: { readonly all?: boo
   out.push("## 5. Permissions", "");
   if (r.permissions.source === "none") out.push("Not available (bundle input; pass the .apk to read the manifest).");
   else {
-    if (r.permissions.source === "heuristic") out.push("(read with a heuristic manifest string scan: may miss or over-report; install aapt for an exact list)");
+    if (r.permissions.source === "heuristic") out.push("(read with a heuristic manifest string scan: may miss or over-report; the manifest was not parseable as binary XML)");
     const sens = r.permissions.rows.filter((p) => p.sensitive !== null);
     for (const p of sens) out.push(`- ${p.name}: ${p.sensitive}`);
     const rest = r.permissions.rows.filter((p) => p.sensitive === null);
