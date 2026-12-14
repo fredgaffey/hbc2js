@@ -63,7 +63,7 @@ export function formatPrivacyReport(r: PrivacyReport, opts: { readonly all?: boo
   }
   const ids = r.identifiers.filter((i) => opts.all === true || i.fns.length + i.literalIn.length > 0);
   if (ids.length === 0) out.push("No identifier API or field name from the table is loaded by any function.");
-  for (const i of ids.slice(0, 30)) out.push(`- ${i.name} [${i.kind}, ${i.shape === "api" ? "API name" : "field name, weaker"}]: ${where(i)}; owner: ${i.owners.join(" / ") || "-"}`);
+  for (const i of ids.slice(0, 30)) out.push(`- ${i.name} [${i.kind}, ${i.shape === "api" ? "API name" : "field name, weaker"}${i.note !== undefined ? `; ${i.note}` : ""}]: ${where(i)}; owner: ${i.owners.join(" / ") || "-"}`);
   if (ids.length > 30) out.push(`- … ${ids.length - 30} more (--json)`);
   out.push("");
 

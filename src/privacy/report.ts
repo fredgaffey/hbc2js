@@ -86,6 +86,7 @@ export interface IdentifierRow {
   readonly name: string;
   readonly kind: IdentifierKind;
   readonly shape: "api" | "key";
+  readonly note?: string;
   readonly fns: readonly number[];
   readonly literalIn: readonly number[];
   readonly modules: readonly number[];
@@ -134,7 +135,7 @@ const BARE_HOST_RE = /^(?:[a-z0-9-]+\.)+(?:com|net|io|org|co|app|dev|cloud|ai|eu
 const DOC_HOSTS: readonly string[] = [
   "w3.org", "reactjs.org", "react.dev", "fb.me", "github.com", "npmjs.com", "npmjs.org", "developer.mozilla.org", "stackoverflow.com",
   "schemas.android.com", "ns.adobe.com", "purl.org", "json-schema.org", "reactnative.dev", "facebook.github.io", "expo.fyi", "docs.expo.dev",
-  "git.io", "developer.apple.com", "developer.android.com", "xmlns.com", "example.com", "example.org", "localhost",
+  "git.io", "github.io", "developer.apple.com", "developer.android.com", "xmlns.com", "example.com", "example.org", "localhost",
 ];
 
 export function hostOf(url: string): string | null {
@@ -256,7 +257,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   for (const hit of inp.hits) {
     const sig = identifierSignature(hit.string);
     if (sig === undefined) continue;
-    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, fns: hit.fns, literalIn: hit.bufferFns, modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length) });
+    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns, literalIn: hit.bufferFns, modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length) });
   }
   identifiers.sort((a, b) => (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
 
@@ -272,7 +273,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     for (const { host, u } of liveUrls) {
       const fn = [...u.fns, ...u.literalIn].find((f) => idFns.has(f));
       if (fn !== undefined) {
-        flows.push({ identifier: id.name, host, url: u.url, scope: "same-function", where: fn, confidence: id.shape === "api" ? "high" : "medium" });
+        flows.push({ identifier: id.name, host, url: u.url, scope: "same-function", where: fn, confidence: id.shape === "api" && id.note === undefined ? "high" : "medium" });
         continue;
       }
       const mod = u.modules.find((m) => id.modules.includes(m));

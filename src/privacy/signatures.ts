@@ -93,13 +93,17 @@ export interface IdentifierSignature {
   /** "api" = a method/constant name a caller reads (stronger); "key" = a
    *  property/field name that may only label data (weaker). */
   readonly shape: "api" | "key";
+  /** Shown next to the finding when the name is known to be ambiguous. */
+  readonly note?: string;
 }
 
 /** Exact string-table entries whose presence in a function means it names an
  *  identifier API or field. Case-sensitive, exact match. */
 export const IDENTIFIER_SIGNATURES: readonly IdentifierSignature[] = [
-  ...["getUniqueId", "getUniqueIdSync", "syncUniqueId", "getDeviceId", "getInstanceId", "getInstanceIdSync", "getAndroidId", "getAndroidIdSync", "getFingerprint", "getFingerprintSync", "getInstallationId"].map((name) => ({ name, kind: "device-id" as const, shape: "api" as const })),
-  ...["ANDROID_ID", "android_id", "androidId", "uniqueId", "deviceId", "device_id", "installationId"].map((name) => ({ name, kind: "device-id" as const, shape: "key" as const })),
+  { name: "getDeviceId", kind: "device-id", shape: "api", note: "ambiguous: react-native-device-info's getDeviceId returns the model name, not a unique id" },
+  ...["getUniqueId", "getUniqueIdSync", "syncUniqueId", "getInstanceId", "getInstanceIdSync", "getAndroidId", "getAndroidIdSync", "getFingerprint", "getFingerprintSync", "getInstallationId"].map((name) => ({ name, kind: "device-id" as const, shape: "api" as const })),
+  ...["ANDROID_ID", "android_id", "androidId", "uniqueId", "device_id", "installationId"].map((name) => ({ name, kind: "device-id" as const, shape: "key" as const })),
+  { name: "deviceId", kind: "device-id", shape: "key", note: "also the WebRTC/media-devices camera or microphone id" },
   ...["getAdvertisingId", "getAdvertisingIdInfo", "AdvertisingIdClient", "getAdvertisingTrackingId", "isLimitAdTrackingEnabled", "getIDFA", "getIdfa"].map((name) => ({ name, kind: "advertising-id" as const, shape: "api" as const })),
   ...["advertisingId", "advertising_id", "idfa", "IDFA", "gaid", "adid", "idfv", "identifierForVendor"].map((name) => ({ name, kind: "advertising-id" as const, shape: "key" as const })),
   ...["getSerialNumber", "getSerialNumberSync", "getIMEI", "getImei", "getMacAddress", "getMacAddressSync"].map((name) => ({ name, kind: "hardware-id" as const, shape: "api" as const })),
