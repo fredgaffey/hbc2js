@@ -86,7 +86,7 @@ test("global-var-read: match/rewrite/check round trip; the checker rejects an un
   assert.deepEqual(check(body, after, ctx), { ok: true });
   const bad = body.map((s, k) => (k === 1 ? init("r5", id("note", { global: true })) : s));
   assert.equal(check(body, bad, ctxOf(body, env(["log"]))).ok, false);
-  const two = after.map((s, k) => (k === 2 ? { k: "throw", arg: id("log", { global: true }) } : s));
+  const two: Any[] = after.map((s, k): Any => (k === 2 ? { k: "throw", arg: id("log", { global: true }) } : s));
   assert.equal(check(body, two, ctx).ok, false);
   assert.equal(match(body, { functionIndex: 2, fnBody: body } as Any), null, "no module view: no site");
   const unmarked = body.map((s, k) => (k === 1 ? init("r5", id("note")) : s));
