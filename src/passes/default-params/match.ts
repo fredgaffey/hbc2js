@@ -79,8 +79,6 @@ export interface DefaultParamsSite {
 
 export type DefaultParamsMatch = Match<readonly Stmt[], DefaultParamsSite>;
 
-export type RefuseReason = "no-defaults" | "protocol-name" | "not-undefined-guard" | "param-register-reused" | "default-reads-body-state" | "non-expression-default" | "effect-before-default" | "generator-or-try-prologue" | "out-of-order" | "unlowerable-default";
-
 // ---------------------------------------------------------------------------
 // Per-statement shape recognition.
 // ---------------------------------------------------------------------------

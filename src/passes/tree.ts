@@ -427,16 +427,6 @@ export function canThrow(insn: Instruction): boolean {
 }
 
 /**
- * The instruction ending `block` (its terminator), or `null` for a synthetic
- * try-head / a block with no instructions. Ladder §4.1: replaces the private
- * `instructionsOf(...).at(-1)!` idiom.
- */
-export function lastInstruction(fn: StructuredFunction, block: BlockId): Instruction | null {
-  const insns = instructionsOf(fn, block);
-  return insns === null || insns.length === 0 ? null : insns[insns.length - 1]!;
-}
-
-/**
  * The statement immediately preceding `node` in its parent's `seq`, or
  * `null` when `node` is not inside a flat statement list (its parent is an
  * `if`/`labeled`/`loop` arm holding it directly) or is the first item.

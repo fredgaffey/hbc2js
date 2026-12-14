@@ -7,20 +7,6 @@ import type { Expr, Stmt } from "../ast.ts";
 import { exceptionLiveRegisters, identUses, isRegisterName, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
-export type RefuseReason =
-  | "not-null-guard"
-  | "label-shared"
-  | "result-read-early"
-  | "state-escapes"
-  | "chain-broken"
-  | "optcall-this-mismatch"
-  | "mixed-guards"
-  | "interleaved-effect"
-  | "not-suffix"
-  | "unlowerable-fallback"
-  | "fallback-reads-body-state"
-  | "pc-tracked-region";
-
 export interface ChainLink {
   readonly kind: "member" | "call";
   readonly computed: boolean;

@@ -8,8 +8,6 @@
 import type { Expr } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
-export type RefuseReason = "already-raised" | "no-provenance" | "non-literal-args" | "not-constructible" | "round-trip-differs" | "unprintable" | "impure-operand" | "not-mask-shaped";
-
 export type LiteralFormsSite = { readonly form: "regex"; readonly pattern: string; readonly flags: string } | { readonly form: "t1"; readonly x: Expr; readonly str: string } | { readonly form: "t2"; readonly x: Expr } | { readonly form: "t3"; readonly x: Expr };
 
 export type LiteralFormsMatch = Match<Expr, LiteralFormsSite>;

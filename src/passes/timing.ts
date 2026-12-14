@@ -10,10 +10,6 @@
 const enabled = process.env["HBC2JS_PASS_TIMING"] === "1";
 const totals = new Map<string, { ms: number; calls: number }>();
 
-export function passTimingEnabled(): boolean {
-  return enabled;
-}
-
 function threadCpuMs(): number {
   const u = process.threadCpuUsage();
   return (u.user + u.system) / 1000;

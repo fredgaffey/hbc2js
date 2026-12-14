@@ -40,12 +40,6 @@ export function renameIdents(list: readonly Stmt[], mapping: ReadonlyMap<string,
   return mapStmts(list, renameStmt, renameExpr);
 }
 
-/** The single-pair form, kept for unit tests and for readers of spec §6's
- *  literal `renameIdent(after, to, from)`. */
-export function renameIdent(list: readonly Stmt[], from: string, to: string): readonly Stmt[] {
-  return renameIdents(list, new Map([[from, to]]));
-}
-
 export function rewrite(m: FnNamingMatch): readonly Stmt[] {
   // Name-only sites first (spec 05 section 4a), then the alpha-renames: the
   // two touch disjoint `_fnN`s, and check.ts rebuilds the first half from

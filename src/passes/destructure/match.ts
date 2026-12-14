@@ -45,8 +45,6 @@ import type { Expr, Pattern, PatternElement, Stmt } from "../ast.ts";
 import { continuationAfter, defUse, exceptionLiveRegisters, identUses, isRegisterName, liveOnEntry, mapStmts, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
-export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
-
 // ---------------------------------------------------------------------------
 // Shared statement-shape recognisers.
 // ---------------------------------------------------------------------------
