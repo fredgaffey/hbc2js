@@ -23,6 +23,7 @@ import { methodRead } from "./method-read/index.ts";
 import { privateFields } from "./private-fields/index.ts";
 import { publicFields } from "./public-fields/index.ts";
 import { inlineNew } from "./inline-new/index.ts";
+import { globalVarRead } from "./global-var-read/index.ts";
 import { exprRebuild } from "./expr-rebuild/index.ts";
 import { fnNaming } from "./fn-naming/index.ts";
 import { forHeader } from "./for-header/index.ts";
@@ -213,6 +214,11 @@ export const REGISTRY: readonly Pass[] = [
   // needs the `class` node `classRecover` just built, and the same register
   // identity, so it sits immediately after it and before every renaming rung.
   privateFields as Pass,
+  // docs/specs/passes/03-global-access.md section 9: a declared global's
+  // `GetById` read becomes the bare name, after `call-shape` (plain callees)
+  // and before `public-fields`, whose L3 needs initialisers free of
+  // constructor locals such as `rG = globalThis`.
+  globalVarRead as Pass,
   // Spec 24 section 13: the seeded `Object.defineProperties(this, ...)`
   // ctor-this left back to public field declarations; after private-fields
   // (it prepends `#x` members) and inline-new (it reads the seed statement).

@@ -74,6 +74,19 @@ export interface ModuleView {
    * module.
    */
   closureSlotNames?(owner: number): readonly ClosureSlotCandidate[];
+  /**
+   * docs/specs/passes/03-global-access.md section 9: `true` when the
+   * module's global code executes `DeclareGlobalVar name`. Computed on first
+   * call, once per module.
+   */
+  globalVarDeclared?(name: string): boolean;
+  /**
+   * Same section: the bytecode names of function `index` and of every
+   * function that (transitively) creates it (env-graph closure creation
+   * sites) -- names the emitter may print as a binding function or class
+   * name around a read.
+   */
+  enclosingFunctionNames?(index: number): ReadonlySet<string>;
 }
 
 /** Builds `ctx.module` from the same `ModuleAnalysis` the pass pipeline already has in hand. */
@@ -82,7 +95,36 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   let babel: ReadonlySet<string> | undefined;
   let thisFree: ReadonlySet<string> | undefined;
   let closureSlots: ReturnType<typeof closureSlotCensus> | undefined;
+  let globalVars: ReadonlySet<string> | undefined;
   return {
+    globalVarDeclared(name: string): boolean {
+      if (globalVars === undefined) {
+        const out = new Set<string>();
+        try {
+          for (const ins of analysis.decoded(mod.header.globalCodeIndex).instructions) {
+            if (ins.name === "DeclareGlobalVar") out.add(mod.strings.get(ins.operands[0]!.value));
+          }
+        } catch {
+          out.clear();
+        }
+        globalVars = out;
+      }
+      return globalVars.has(name);
+    },
+    enclosingFunctionNames(index: number): ReadonlySet<string> {
+      const names = new Set<string>();
+      const seen = new Set<number>();
+      const todo = [index];
+      while (todo.length > 0) {
+        const f = todo.pop()!;
+        if (seen.has(f)) continue;
+        seen.add(f);
+        const n = mod.functions[f]?.name;
+        if (n !== undefined && n !== "") names.add(n);
+        for (const key of analysis.envGraph.closureCreationSites.get(f)?.keys() ?? []) todo.push(Number(key.split(":")[0]));
+      }
+      return names;
+    },
     functionCount: mod.functions.length,
     functionName(index: number): string {
       return mod.functions[index]?.name ?? "";

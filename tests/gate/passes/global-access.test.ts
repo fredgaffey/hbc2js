@@ -468,7 +468,9 @@ test("v94 shape: 47-typeof-instanceof-in — a builtin read folds to a bare call
   // alias heuristic renames the `r0.Mid` alias to `Mid2` here, e.g.) — the
   // fold under test (global-access's own job) is orthogonal to either, so
   // both operands are matched by shape, not by a specific register name.
-  assert.match(code, /\w+(?:_\d+)?\.prototype = Object\.create\(r0\.Base\.prototype\);/);
+  // `Base` is a declared global (`function Base`), so global-var-read
+  // (spec 03 section 9) prints the bare name instead of `r0.Base`.
+  assert.match(code, /\w+(?:_\d+)?\.prototype = Object\.create\((?:r0\.)?Base\.prototype\);/);
   assert.match(code, /\w+(?:_\d+)? = \w+(?:_\d+)? instanceof Array;/);
   // `Symbol` folds to a bare identifier — the point of this assertion. Accept
   // either the pre-`call-shape` `Reflect.apply(Symbol, …)` wrapper or the

@@ -341,3 +341,35 @@ template bundle. `globalThis.` occurrences fall by ≥ 60 %.
 
 **Estimated size:** ~140 lines across `match/rewrite/check`, ~180 lines of
 tests.
+
+## 9. Declared-global reads (`global-var-read`, 2026-12-14)
+
+A separate stage-B rung, `src/passes/global-var-read/`, folds the other
+global read shape: `GetById(globalObject, "p")`, printed `globalThis.p` or
+`rG.p` after `rG = globalThis` (the `GetGlobalObject` lowering, unmarked:
+a `global: true` `globalThis` is a *property* read user code may reassign,
+constructs/1832), to the bare `p` when the module's global code executes
+`DeclareGlobalVar "p"` (`ModuleView.globalVarDeclared`). hermesc emits this
+non-throwing `GetById` precisely for names it knows are declared globals, so
+the bare read is the source form. Safe because a `var`-declared global is a
+non-configurable global property from global declaration instantiation on,
+before any function of the script can run (the bare read cannot throw where
+the member read returned `undefined`), and a global lexical `p` alongside it
+is impossible (an early error in one script; across scripts the second
+script's declaration instantiation throws before its code runs; hermesc
+compiles a top-level `let`/`const` to an environment slot anyway). Nothing
+may capture the bare name: the function's own declared and synthetic names
+(`isShadowed`) and the bytecode names of the function and every function
+that transitively creates it (`ModuleView.enclosingFunctionNames`, the env
+graph's closure creation sites; the emitter may print one as a binding
+name, constructs/1831) refuse; `with` does not exist in Hermes bytecode.
+`rG` must hold the global object at the read (a same-list `rG = globalThis`
+with no write between, or its only write a top-level store that precedes the
+read's statement). Only reads fold: assignment targets, `delete` operands,
+`incdec` sites, tagged-template tags and a method callee `G.p(...)` (its
+`this` is the global object) keep their form; a `(0, G.p)(...)` callee
+becomes `p(...)`, which also calls with `this` undefined. Residual: a host
+property `p` that already existed (configurable) before `var p` stays
+configurable, and user code that deletes it would make the bare read throw;
+the emitter's own `DeclareGlobalVar` lowering (a plain store) already
+differs from the bytecode on `delete` of such a name. Fixtures 1830-1833.
