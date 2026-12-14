@@ -216,6 +216,18 @@ npm run cli -- --list-passes
 node --test "tests/gate/passes/*.test.ts"
 ```
 
+## Testing one rung on one fixture (single-rung harness)
+
+`tests/support/rung.ts` hands a rung the exact tree the production ladder gives it, and nothing else:
+`const p = snapshotBefore("<rung>", { construct, v })` (every earlier rung applied, no later one; `p.gatedOut`
+when the rung's gate excludes the version), `const r = runRung(p)` (that one rung alone; optional
+`{ pass }` swaps in a mutated pass), `runRungAcross(name, construct)` for every version. Assert on
+`r.perFunction.get(i)` `{ before, after, applied, abandoned }`, and for stage-B rungs on ONE function's
+before/after (`printRungTree`), not the whole text: a parent's snapshot already embeds its finished children.
+`printTree` does not print stage-A `form` annotations; walk the tree for `loop.form`. Migrate an old
+`decompile(..., { passes: { skip/only } })` rung test when you touch it; examples: `tests/gate/passes/rung-examples.test.ts`,
+`call-shape-late.test.ts`, `for-of.test.ts`, `destructure.test.ts`.
+
 ## Checklist for a new pass
 
 1. Catalogue row `✅ verified` at ≥2 versions + its `docs/lowering/*.md`.

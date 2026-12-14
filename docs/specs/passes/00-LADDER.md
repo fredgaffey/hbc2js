@@ -491,3 +491,12 @@ regresses, `--passes=none` byte-identical, gate ≤ 90 s.
    matching every node to return `null`.
 7. **Hoist `items`/`isBreakTo`** from the two shipped rungs into `tree.ts`
    (§4.1) so batch 1 does not copy them a third time.
+
+### 7.x Testing a rung alone (explicit-ladder H2/H3)
+
+New rung tests use the single-rung harness `tests/support/rung.ts` (`snapshotBefore` -> `runRung` / `runRungAcross`):
+it replays the production ladder once, records each rung's real input, and runs that one rung on it, so a test sees
+the exact tree the ladder hands over instead of a `skip`/`only` decompile that also changes every later rung's input.
+Stage-B assertions go on one function's before/after, never the whole printed text. Worked migrations:
+call-shape-late (rerun), for-of (stage A, annotation walk), destructure (stage B, refusal fixture and mutated rewrite).
+See `src/passes/README.md` "Testing one rung on one fixture".

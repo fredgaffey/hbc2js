@@ -20,6 +20,8 @@ import { structure } from "../../../src/structure/index.ts";
 import { seq } from "../../../src/structure/ir.ts";
 import type { Stmt } from "../../../src/structure/ir.ts";
 import type { CheckResult, Match, PassContext } from "../../../src/passes/types.ts";
+import type { StructuredFunction } from "../../../src/structure/ir.ts";
+import { runRung, snapshotBefore } from "../../support/rung.ts";
 import { addr, imm, insn, reg, synthCfg } from "./synth.ts";
 
 /** Runtime specifier: unresolvable at type-check time on purpose (spec 21 §8). */
@@ -140,6 +142,35 @@ test("ACCEPTANCE spec 21: fixtures 06 and 07 print one `for (… of …)` per so
     for (const v of ["v84", "v94", "v96", "v98", "v99"]) counts.set(v, forOfHeads(decompiled(name, v)));
     for (const [v, n] of counts) assert.equal(n, 3, `${name} ${v}: expected 3 for-of heads, got ${n}`);
     assert.equal(new Set(counts.values()).size, 1, `${name}: version parity`);
+  }
+});
+
+/** Loops carrying a `for-of` form annotation in a stage-A tree (printTree does not show `form`). */
+function forOfLoops(t: unknown): number {
+  let n = 0;
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return void v.forEach(walk);
+    if (v === null || typeof v !== "object") return;
+    const o = v as { k?: string; form?: { kind?: string } };
+    if (o.k === "loop" && o.form?.kind === "for-of") n++;
+    for (const c of Object.values(o)) walk(c);
+  };
+  walk(t);
+  return n;
+}
+
+test("ACCEPTANCE spec 21 (single rung): for-of alone annotates every loop of fixtures 06 and 07, abandons nothing, and is annotation-only", () => {
+  for (const name of ["06-for-of-array", "07-for-of-iterable"]) {
+    for (const v of [84, 94, 96, 98, 99]) {
+      const p = snapshotBefore("for-of", { construct: name, v });
+      const r = runRung(p);
+      assert.ok(r.fired, `${name} v${v}: for-of did not fire`);
+      const fns = [...r.perFunction.values()];
+      assert.equal(fns.reduce((a, f) => a + forOfLoops(f.before.tree), 0), 0, `${name} v${v}: input already annotated`);
+      assert.equal(fns.reduce((a, f) => a + forOfLoops(f.after), 0), 3, `${name} v${v}: expected 3 annotated loops`);
+      assert.deepEqual([...r.perFunction.values()].flatMap((f) => f.abandoned), [], `${name} v${v}`);
+      assert.equal(r.text, p.text, `${name} v${v}: annotation-only rung must not change the printed skeleton`);
+    }
   }
 });
 
