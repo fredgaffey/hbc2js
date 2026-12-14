@@ -1,0 +1,21 @@
+neg
+rejects start 7
+noAwait 4
+sync AsyncFunction 2 1
+wp 1 2
+pos 3
+r3 0
+loop i 0 0
+r6 8
+tick 1
+r1 3
+r2 3
+loop i 1 1
+r5 err bad 7
+plain 5 null
+tick 2
+loop i 2 3
+loop 3
+r7 2
+tick 3
+r4 3

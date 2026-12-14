@@ -3,6 +3,7 @@
 // R-A refusals.
 import type { Expr, Stmt } from "../ast.ts";
 import { identUses, mapStmts } from "../ast.ts";
+import { recoverLowered } from "./lowered.ts";
 
 export type Refusal = "no-async-site" | "driver-name" | "this-coercion" | "factory-escapes" | "inner-not-recovered" | "yield-not-await" | "driver-result-used";
 
@@ -178,6 +179,17 @@ export function recover(stub: FuncStmt): Recovery {
   // This is the refusal that makes registering this rung early safe, and it is
   // the dominant reason in the histogram at 98/99.
   if (factory.generator !== true) return asyncShell(stub, callee.name) ?? no("inner-not-recovered", "the factory is not a recovered `function*` (R-A4: yield-recovery refused it, or it is still __hbc_makeGeneratorLowered at v>=97)");
+  // v>=97 (docs/design-async-recovery.md): the factory is the spec 37 floor
+  // shell around a lowered state machine; rebuild it, else keep the shell.
+  const lowered = recoverLowered(stub, factory);
+  if (lowered !== null) {
+    if (!lowered.ok) return asyncShell(stub, callee.name) ?? no("inner-not-recovered", `${lowered.reason}: ${lowered.detail}`);
+    if (callee.name !== "__hbc_b_spawnAsync") return no("yield-not-await", "a lowered async generator (makeAsyncIterator) is not an async function");
+    const conv = yieldsToAwaits(lowered.body);
+    if ("ok" in conv) return asyncShell(stub, callee.name) ?? conv;
+    const cs = stub.body.filter((s) => s.k === "comment");
+    return { ok: true, awaits: conv.awaits, fn: { k: "func", name: stub.name, params: lowered.params, async: true, body: [...cs, ...conv.body] } };
+  }
   const converted = yieldsToAwaits(factory.body);
   if ("ok" in converted) return asyncShell(stub, callee.name) ?? converted;
   const comments = stub.body.filter((s) => s.k === "comment");
