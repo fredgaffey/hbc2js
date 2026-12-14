@@ -15,6 +15,7 @@ import { settleLoopLocalDecls } from "./loop-env-scope.ts";
 import { envSlot, envViewHandle, fnName, quote } from "./names.ts";
 import { checkBindings, checkLabels, collectUnbound, collectUnboundLabels, unboundMessage } from "./scope-check.ts";
 import { printProgram } from "./print.ts";
+import { progressTick } from "../util/progress.ts";
 import { findGlobalCallSites, formatReturnAnnotation, isAsyncFunction } from "./return-annotate.ts";
 
 export * from "./ast.ts";
@@ -1069,6 +1070,7 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
     }
     emittedInstances.add(instance);
     emitted.add(index);
+    progressTick("emitting", emitted.size, mod.functions.length);
     active.add(index);
     try {
       return emitBody(index, ctx);

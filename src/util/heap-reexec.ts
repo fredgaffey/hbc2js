@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { constants, totalmem } from "node:os";
 import { getHeapStatistics } from "node:v8";
+import { currentInvocation, rerunCommand } from "./cli-rerun.ts";
 
 const HEAP_BYTES_PER_BUNDLE_BYTE = 250;
 /** `equiv --boot <original> <export-dir>` holds the original's whole-bundle
@@ -20,6 +21,9 @@ const HEAP_BYTES_PER_BUNDLE_BYTE = 250;
  *  0.1.2 corpus a02 (10.4 MB, 48.7k functions) OOMed at Node's default ~4 GB
  *  heap 180 s in, so the boot harness plans for about 3x export's share. */
 export const BOOT_HEAP_BYTES_PER_BUNDLE_BYTE = 800;
+/** Whole-bundle `decompile`/`init`: the render holds the whole program text on
+ *  top of the analysis, about 300 bytes of heap per bundle byte. */
+export const DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE = 300;
 const MEMORY_SHARE = 0.75;
 const MARKER = "HBC2JS_HEAP_REEXEC";
 
@@ -46,6 +50,12 @@ export function maybeReexecForHeap(inputPath: string | undefined, bytesPerBundle
   }
   const limit = heapLimitFor(bytes, getHeapStatistics().heap_size_limit / 2 ** 20, totalmem(), bytesPerBundleByte);
   if (limit === null) return null;
+  const wanted = Math.ceil((bytes * bytesPerBundleByte) / 2 ** 20);
+  process.stderr.write(
+    `hbc2js: ${inputPath} (${(bytes / 2 ** 20).toFixed(1)} MB) needs about ${wanted} MB of heap; re-running with --max-old-space-size=${limit}` +
+      `${limit < wanted ? " (capped at 75% of physical memory; it may still run out)" : ""}. Equivalent command: ` +
+      `${rerunCommand(currentInvocation(), { nodeFlags: [`--max-old-space-size=${limit}`] })}\n`,
+  );
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [...process.execArgv, `--max-old-space-size=${limit}`, ...process.argv.slice(1)], {
       stdio: "inherit",
