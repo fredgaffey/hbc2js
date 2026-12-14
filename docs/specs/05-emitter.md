@@ -167,7 +167,7 @@ register-provenance questions `lowerInstruction` asks ("was every value of `r`
 here written by a `LoadConstUndefined` / `GetGlobalObject` / fresh literal /
 constant key?") take the nearest earlier write of `r` in the block, else every
 writer of `r` in the function. Both read one per-function register-writer index
-(`buildRegWriterIndex` in `src/emit/lower.ts`: writers and their positions per
+(`buildRegWriterIndex` in `src/emit/lower-regs.ts`: writers and their positions per
 register; a block is a contiguous run, so the in-block write is a binary
 search), built once and cached per `FunctionEmitter` (not
 per instruction array, so a decoder that hands out fresh arrays cannot silently
@@ -192,6 +192,21 @@ object as before; lower.ts imports nothing from function.ts
 (`tests/gate/emit/lower-no-cycle.test.ts`). `planBlock`'s `argBase` and
 `strings` are required: a caller that omitted `strings` used to lose the
 `CreateThis` prototype-read fold silently.
+
+**Lowering module layout (L1).** The lowering base layer lives in three flat
+files beside `src/emit/lower.ts`, moved verbatim: `lower-core.ts`
+(`LoweringTables`, `LoweringContext`, the operand/register accessors `R`, `V`,
+`RG`, `prop`, `argsSource`, the shared opcode sets `NO_OP`, `GETBYID`,
+`PUTBYID`, `DELBYID`, `isTreeTerminator`, `failAt`, `setReg` and the
+`hasOwn`/`coerceThis`/`applyCall`/`defineProperty` builders), `lower-regs.ts`
+(the register-provenance queries and the register-writer index) and
+`lower-plan.ts` (`NewSite`, `BlockPlan`, `planBlock` and the call-frame
+liveness `slotLiveAfter`, which reads `CALL_N`/`CONSTRUCT`). lower.ts keeps
+`lowerInstruction` and re-exports the public names, so no caller changed.
+Runtime imports inside the family only go down the rank order lower-core <
+lower-regs < lower-plan < opcode families < lower.ts (type-only imports are
+free); `tests/gate/emit/lower-no-cycle.test.ts` checks that and the
+no-function.ts rule for every `src/emit/lower*.ts`.
 
 **Testing one opcode: `lowerAsm` (LS2).** `tests/support/lower-asm.ts` lowers a
 few lines of disassembly (`lowerAsm({ asm: ["LoadThisNS r0"], strict: true })`)
