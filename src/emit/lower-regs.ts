@@ -97,7 +97,7 @@ export function buildRegWriterIndex(ins: readonly Instruction[]): RegWriterIndex
 // instruction array: an identity-keyed cache on `fn.instructions` would
 // silently stop hitting if a decoder ever handed out a fresh array per access,
 // while `f` is the object every `lowerInstruction` call of a function shares.
-export const regWriterCache = new WeakMap<LoweringContext, RegWriterIndex>();
+const regWriterCache = new WeakMap<LoweringContext, RegWriterIndex>();
 export function regWriterIndex(f: LoweringContext): RegWriterIndex {
   let ix = regWriterCache.get(f);
   if (ix === undefined) regWriterCache.set(f, (ix = buildRegWriterIndex(f.fn.instructions)));

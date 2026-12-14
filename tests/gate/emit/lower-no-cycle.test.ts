@@ -21,7 +21,7 @@ const rankOf = (file: string): number => RANK[file] ?? 3;
 
 /** Runtime import specifiers only: `import type` / `export type` lines erase at compile time. */
 function runtimeImportsOf(source: string): string[] {
-  return importsOf(source.split("\n").filter((l) => !/^\s*(import|export)\s+type\b/.test(l)).join("\n"));
+  return importsOf(source.replace(/(?:^|\n)\s*(?:import|export)\s+type\b[^;]*;/g, "\n"));
 }
 
 test("the lowering family is lower.ts plus its base layer and opcode families (the glob is not vacuous)", () => {
@@ -35,14 +35,40 @@ test("no lower*.ts imports anything from ./function.ts (LS1 lowering seam)", () 
   }
 });
 
+/** The lowering-family file a specifier names (`./lower-core.ts` or `./lower-core`), else null. */
+function familyTarget(spec: string): string | null {
+  const m = /^\.\/(lower(?:-[\w-]+)?)(?:\.ts)?$/.exec(spec);
+  return m === null ? null : `${m[1]}.ts`;
+}
+
 test("runtime imports inside the lowering family only go to a lower rank", () => {
+  const checked = new Map<string, number>();
   for (const file of LOWER_FILES) {
     for (const spec of runtimeImportsOf(readFileSync(join(EMIT, file), "utf8"))) {
-      const m = /^\.\/(lower(-[\w-]+)?\.ts)$/.exec(spec);
-      if (m === null) continue;
-      assert.ok(rankOf(m[1]!) < rankOf(file), `${file} (rank ${rankOf(file)}) imports ${m[1]} (rank ${rankOf(m[1]!)}) at runtime`);
+      const target = familyTarget(spec);
+      if (target === null) continue;
+      checked.set(file, (checked.get(file) ?? 0) + 1);
+      assert.ok(rankOf(target) < rankOf(file), `${file} (rank ${rankOf(file)}) imports ${target} (rank ${rankOf(target)}) at runtime`);
     }
   }
+  // Not vacuous: lower.ts imports the base layer and the families at runtime.
+  assert.ok((checked.get("lower.ts") ?? 0) >= 3, `only ${checked.get("lower.ts") ?? 0} in-family runtime imports of lower.ts were checked`);
+});
+
+test("familyTarget sees family specifiers with and without .ts", () => {
+  assert.equal(familyTarget("./lower-core.ts"), "lower-core.ts");
+  assert.equal(familyTarget("./lower-core"), "lower-core.ts");
+  assert.equal(familyTarget("./lower"), "lower.ts");
+  assert.equal(familyTarget("./ast.ts"), null);
+});
+
+test("importsOf sees a multi-line braced import and export", () => {
+  const src = 'import {\n  a,\n  b,\n} from "./lower-core.ts";\nexport {\n  c,\n} from "./lower-regs";\nexport function f() {\n  return 1;\n}\nconst from = 2;\n';
+  assert.deepEqual(importsOf(src), ["./lower-core.ts", "./lower-regs"]);
+});
+
+test("runtimeImportsOf drops a multi-line type-only import", () => {
+  assert.deepEqual(runtimeImportsOf('import type {\n  BlockPlan,\n} from "./lower-plan.ts";\nimport {\n  V,\n} from "./lower-core.ts";\n'), ["./lower-core.ts"]);
 });
 
 test("importsOf sees a type-only import (the check is not vacuous)", () => {
