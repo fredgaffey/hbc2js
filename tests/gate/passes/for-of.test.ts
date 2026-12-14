@@ -20,7 +20,6 @@ import { structure } from "../../../src/structure/index.ts";
 import { seq } from "../../../src/structure/ir.ts";
 import type { Stmt } from "../../../src/structure/ir.ts";
 import type { CheckResult, Match, PassContext } from "../../../src/passes/types.ts";
-import type { StructuredFunction } from "../../../src/structure/ir.ts";
 import { runRung, snapshotBefore } from "../../support/rung.ts";
 import { addr, imm, insn, reg, synthCfg } from "./synth.ts";
 

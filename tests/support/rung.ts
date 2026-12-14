@@ -135,6 +135,16 @@ function snapshotKey(bytes: Uint8Array): string {
   return `${bytes.length}:${Buffer.from(bytes).toString("base64")}`;
 }
 
+/** Deep-freeze a snapshot tree so a rung that mutates its input in place throws instead of silently
+ *  corrupting the snapshot it is later compared against. Stops at cyclic/shared references already
+ *  frozen and skips the control-flow `graph` (shared analysis data, not part of the rung's tree). */
+function deepFreeze<T>(v: T): T {
+  if (v === null || typeof v !== "object" || Object.isFrozen(v)) return v;
+  Object.freeze(v);
+  for (const [k, c] of Object.entries(v as Record<string, unknown>)) if (k !== "graph") deepFreeze(c);
+  return v;
+}
+
 /** One serial decompile with `observe` set; records every rung's inputs. */
 function snapshot(bytes: Uint8Array, optIn: readonly string[]): Snapshot {
   const bk = snapshotKey(bytes);
@@ -191,6 +201,7 @@ function snapshot(bytes: Uint8Array, optIn: readonly string[]): Snapshot {
     if (list === undefined) byRung.set(o.p.before, (list = []));
     list.push(input);
   }
+  for (const list of byRung.values()) for (const i of list) (deepFreeze(i.tree), deepFreeze(i.observedAfter.tree));
   const snap: Snapshot = {
     analysis,
     moduleView: buildModuleView(analysis),

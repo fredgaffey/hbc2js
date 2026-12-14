@@ -9,6 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { Pass } from "../../../src/passes/types.ts";
+import { ladderEntry } from "../../support/ladder.ts";
 import { REGISTRY } from "../../../src/passes/registry.ts";
 import type { StructuredFunction } from "../../../src/structure/ir.ts";
 import { repoRoot } from "../../support/paths.ts";
@@ -74,4 +76,20 @@ test("H2: a version-gated rung yields gatedOut and no inputs", () => {
   assert.equal(q.gatedOut, true);
   assert.deepEqual(q.inputs, []);
   assert.equal(runRung(q).fired, false);
+});
+
+test("H2 review: snapshot trees are frozen, so a rung that mutates its input in place is caught", () => {
+  const p = snapshotBefore("for-header", { construct: "04-for-loop-basic", v: 94 });
+  const real = ladderEntry("for-header") as Pass;
+  const mutating: Pass = {
+    ...real,
+    match: (node, ctx) => {
+      (node as unknown as { k: string }).k = "corrupted";
+      return real.match(node, ctx);
+    },
+  };
+  assert.throws(() => runRung(p, { pass: mutating }), /read only property/);
+  assert.equal(Object.isFrozen(p.inputs[0]!.tree), true);
+  // and the snapshot is still intact for the real rung
+  assert.ok(runRung(p).fired);
 });
