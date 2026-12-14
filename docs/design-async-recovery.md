@@ -161,6 +161,11 @@ Then (`src/passes/async-recovery/lowered.ts`):
    every `_eN_K` env slot read is declared by F or is one of F's parameters.
 8. The driver is `__hbc_b_spawnAsync` (an async generator's
    `makeAsyncIterator` refuses).
+9. **AR-L7 handlers** (`lowered-handler`). A body with a handler slot (a
+   source `try` around an `await`) is rebuilt only when section 7's
+   try structure is proved; any rebuild refusal on such a body is reported
+   as AR-L7 and keeps the shell (fixture 1714: a try around `await` inside a
+   loop).
 
 ## 5. The rewrite
 
@@ -254,15 +259,36 @@ correct by construction.
   (true)` with `continue`/`break` stops; a loop with no `await` in it stays
   inside one arm as an ordinary statement list. Recovered by the prototype
   (`loopy`, fixture 1700).
-* **try/catch/finally around an `await`** produces a handler slot (S8): the
-  dispatch runs in `while (true)` with `index = handler; continue`. spec 37
-  step 3 is not built; the prototype refuses (`not-straight-line`) and keeps
-  the shell. In the async context step 3 is simpler than for generators: no
-  S5 return branch is reachable, so the C3 "finally duplicated into every
-  return arm" equivalence is not needed; only the throw path into the
-  handler state and the normal-completion path into `finally` must be
-  rebuilt. This is the next step and the highest-value one (real code wraps
-  awaits in try/catch).
+* **try/catch/finally around an `await`** (asyncrec-trycatch-1214, built)
+  produces a handler slot (S8): entering a source try writes `handler = v`,
+  leaving it writes the enclosing value, and the landing maps `v` to the
+  dispatch state of its catch (or of its finally, run as a catch-all that
+  rethrows). `analyseLowered(F, {keepHandlerWrites: true})` keeps each
+  handler write in the trace at its position, records the landing's value ->
+  state map by running the landing once per written value (`landing`), and
+  explores those states even when no traced path reaches them (an implicit
+  throw); a re-dispatch exit carries `sent`/`origin`. `rebuildLowered(g,
+  {asyncHandlers: true})` then: (1) checks every resume arm inside a try
+  throws the sent value straight into that try's handler state (C2 variant;
+  the S5 return branch is unchecked, `.return()` is never called); (2)
+  takes the try nesting from each handler state's first write (it must
+  precede everything but non-throwing copies); (3) emits the arms with the
+  writes as boundary markers, a user `throw` into a handler as `throw`, and
+  turns each `v`-region of one statement list into `try {...} catch
+  (_errK) {<handler state K, thrown slot = _errK>}` (a catch that falls out
+  of an enclosing try/finally too must be followed by exactly its own rest);
+  (4) folds `catch (e) {F; throw e} F` into `finally {F}` when neither side
+  jumps and drops a catch tail equal to the code after the try. Exactness:
+  every statement between `handler = v` and the next boundary runs inside
+  the body's catch-all with the handler slot `v`, so any exception it throws
+  (an implicit one, a user `throw`, a rejected `await` resumed by `.throw()`)
+  lands in state K with the thrown slot holding it, which is what the
+  emitted `catch` does; values written outside the try are unchanged by a
+  boundary. Refused (AR-L7): a loop in a body with a handler slot, a
+  boundary inside a compound statement or leaving a block that did not enter
+  it, an unmapped or ambiguous handler value, a handler state that does not
+  leave its try first. A finally holding an `await` keeps the catch+rethrow
+  form (its two copies differ by a register copy); output equal either way.
 * **try with no await inside it** stays inside one arm and is traced as user
   code; spec 37 notes this as not yet detected, so the prototype relies on the
   rebuild's own refusals there.
@@ -293,7 +319,8 @@ Recovered at v98/v99 (fixtures 1700, 27, 28 `unguarded`): straight-line
 awaits with parameters, `await` in an `if` arm, `await` in a `for` loop
 (spec 37 3.3(c) `while (true)` form), an uncaught rejection at an `await`,
 `await` of non-promise values. Refused, shell kept (1700/1701/28): `try`
-around `await` (`not-straight-line`, handler slot), a closure in the body
+around `await` (`not-straight-line`, handler slot; recovered since
+asyncrec-trycatch-1214, section 7), a closure in the body
 (AR-L3), an await-less async function (spec 37 analyse `protocol-shape`: no
 dispatch), object-literal async methods (not a `func` statement site). A
 default parameter makes `yield-recovery` keep the factory a plain function
@@ -308,8 +335,10 @@ a follow-up should rerun naming on the recovered function.
 
 ## 10. Next steps
 
-1. Async step 3: handler slots without C3 (try/catch, try/finally around
-   `await`).
+1. Done (asyncrec-trycatch-1214): handler slots without C3, fixtures
+   1710-1713 recovered, 1714 refused. Left: a try around `await` inside a
+   loop (needs the loop rebuild to carry try boundaries), and the `finally`
+   fold when the two copies differ only by register copies.
 2. Closures in the body (AR-L3): allow function expressions whose captured
    slots are declared by F, keeping slot names.
 3. `this`/`arguments` (AR-L2/AR-L4): map the factory's `this` spill back to

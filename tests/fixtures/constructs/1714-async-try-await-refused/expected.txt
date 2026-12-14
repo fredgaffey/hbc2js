@@ -1,0 +1,7 @@
+sync
+lf 0
+lf 1
+lf 2
+lfb 2
+cc 3
+lc 202

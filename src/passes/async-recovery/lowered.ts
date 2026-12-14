@@ -23,7 +23,8 @@ export type LoweredRefusal =
   | "lowered-closure" // AR-L3
   | "lowered-frame" // AR-L4
   | "lowered-rebuild" // AR-L5 (spec 37 refusal, reason in detail)
-  | "lowered-residue"; // AR-L6
+  | "lowered-residue" // AR-L6
+  | "lowered-handler"; // AR-L7
 
 export interface LoweredRecovered {
   readonly ok: true;
@@ -59,7 +60,7 @@ export function recoverLowered(stub: FuncStmt, factory: FuncStmt): LoweredRecove
   if (factory.params.length !== stub.params.length) return no("lowered-params", `factory has ${factory.params.length} params, stub ${stub.params.length}`);
   if (factory.params.some((p) => p.init !== undefined || p.rest === true)) return no("lowered-params", "a default or rest parameter in the factory");
 
-  const g = analyseLowered(factory);
+  const g = analyseLowered(factory, { keepHandlerWrites: true });
   if (isRefusal(g)) return no("lowered-rebuild", `analyse: ${g.refused}: ${g.detail}`);
   const roles = new Set([g.slots.status, g.slots.index, g.slots.handler, g.slots.thrown].filter((x): x is string => x !== null));
 
@@ -90,8 +91,10 @@ export function recoverLowered(stub: FuncStmt, factory: FuncStmt): LoweredRecove
     return no("lowered-closure", "the lowered body creates a closure");
   }
 
-  const rebuilt = rebuildLowered(g);
-  if (isRefusal(rebuilt)) return no("lowered-rebuild", `rebuild: ${rebuilt.refused}: ${rebuilt.detail}`);
+  const rebuilt = rebuildLowered(g, { asyncHandlers: true });
+  // AR-L7: a source try around an await (a handler slot) whose
+  // try/catch/finally structure the rebuild could not prove.
+  if (isRefusal(rebuilt)) return no(g.slots.handler !== null ? "lowered-handler" : "lowered-rebuild", `rebuild: ${rebuilt.refused}: ${rebuilt.detail}`);
 
   // AR-L4 (C7): `this`/`arguments` in the rebuilt body would denote the async
   // function's own, not the body frame's (action/value) ones.

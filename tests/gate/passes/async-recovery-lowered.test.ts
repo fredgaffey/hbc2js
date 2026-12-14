@@ -79,10 +79,13 @@ for (const v of [98, 99] as const) {
     assert.equal((f.match(/\bawait\b/g) ?? []).length, 3, f);
   });
 
-  test(`asyncrec 1701 v${v}: try, this/arguments, closures and defaults keep the shell (fall back, never guess)`, (t) => {
+  test(`asyncrec 1701 v${v}: this/arguments, closures and defaults keep the shell (fall back, never guess)`, (t) => {
     const code = decompiled("1701-async-lowered-fallback", v);
     if (code === null) return t.skip(`v${v} not compiled`);
-    for (const name of ["caught", "fin", "closure", "defaults"]) {
+    // try/catch and try/finally around await are recovered since AR-L7
+    // (asyncrec-trycatch-1214, fixtures 1710-1714).
+    for (const name of ["caught", "fin"]) assert.match(fnText(code, name), new RegExp(`^async function ${name}\\([\\s\\S]*try \\{[\\s\\S]*await (?!__hbc_d)`), name);
+    for (const name of ["closure", "defaults"]) {
       const f = fnText(code, name);
       assert.match(f, /__hbc_makeGeneratorLowered\(/, `${name} should keep the lowered state machine`);
       assert.doesNotMatch(f, /\bawait (?!__hbc_d\.value)/, `${name} should have no recovered await:\n${f}`);
