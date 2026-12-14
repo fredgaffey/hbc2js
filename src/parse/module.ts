@@ -1,6 +1,6 @@
 // docs/specs/01-parser.md §2 — parseHbc: eager for tables, lazy for blobs.
 import { createHash } from "node:crypto";
-import { ErrorCode, Hbc2jsError, type Diagnostic } from "../errors.ts";
+import type { Diagnostic } from "../errors.ts";
 import { readHeaderFields } from "./header.ts";
 import { buildSectionMap } from "./sections.ts";
 import { parseStringTable } from "./strings.ts";
@@ -153,10 +153,6 @@ export function parseHbc(bytes: Uint8Array, options: ParseOptions = {}): HbcModu
     footerSha1,
     diagnostics: sink.all,
   };
-}
-
-export function assertNever(x: never, code: ErrorCode = ErrorCode.E_INTERNAL): never {
-  throw new Hbc2jsError(code, `unreachable case: ${JSON.stringify(x)}`);
 }
 
 export type { Diagnostic };

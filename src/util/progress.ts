@@ -13,10 +13,6 @@ export function enableProgress(commandName: string): void {
   startedAt = lastAt = Date.now();
 }
 
-export function disableProgress(): void {
-  enabled = false;
-}
-
 export function progress(message: string): void {
   if (!enabled) return;
   // Per-phase durations: time since the previous progress line (the phase

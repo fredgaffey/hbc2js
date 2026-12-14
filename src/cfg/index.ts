@@ -13,7 +13,7 @@ import { carveRegions } from "./exceptions.ts";
 import { addResumeDispatch, classifyFunctions, findGeneratorOps, findSuspendPoints } from "./generators.ts";
 import { assertResolved, buildEnvGraph } from "./env-graph.ts";
 import { checkCfgInvariants } from "./invariants.ts";
-import type { AnalysisOptions, BasicBlock, BlockId, EnvGraph, FunctionCfg, FunctionKindInfo, GeneratorShape, ModuleAnalysis } from "./types.ts";
+import type { AnalysisOptions, BlockId, EnvGraph, FunctionCfg, FunctionKindInfo, GeneratorShape, ModuleAnalysis } from "./types.ts";
 
 export * from "./types.ts";
 export { classifyFunctions } from "./generators.ts";
@@ -190,9 +190,4 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
       cfgCache.clear();
     },
   };
-}
-
-/** All blocks of `cfg`, ordered for deterministic output. */
-export function blocksInRpo(cfg: FunctionCfg): readonly BasicBlock[] {
-  return cfg.rpo.map((id) => cfg.blocks[id]!);
 }
