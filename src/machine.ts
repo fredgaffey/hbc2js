@@ -2,6 +2,8 @@
 // Read-only: nothing here writes a file, spawns a process or touches the
 // network. Every reply is one JSON object on stdout; callers set the exit code.
 
+import v8 from "node:v8";
+import { scopedHeapBytes } from "./util/heap-reexec.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
@@ -163,6 +165,22 @@ export function syntaxCheckInProcess(code: string): { readonly ok: true } | { re
   }
 }
 
+/** Fail fast, with the figure, when the heap cannot hold a scoped decompile
+ *  (spec 34: E_RESOURCE, never an OOM). Sized for the scoped run
+ *  (src/util/heap-reexec.ts `scopedHeapBytes`), not the whole bundle. */
+function checkHeap(inputBytes: number): void {
+  const need = scopedHeapBytes(inputBytes);
+  const limit = v8.getHeapStatistics().heap_size_limit;
+  if (need > limit) {
+    const requiredMb = Math.ceil(need / 1024 ** 2);
+    throw new Hbc2jsError(ErrorCode.E_RESOURCE, `decompiling one function of this ${inputBytes}-byte input needs roughly ${requiredMb} MB of heap; the limit is ${Math.floor(limit / 1024 ** 2)} MB (NODE_OPTIONS=--max-old-space-size)`, {
+      hint: `raise --max-old-space-size to at least ${requiredMb}`,
+      requiredMb,
+      limitMb: Math.floor(limit / 1024 ** 2),
+    });
+  }
+}
+
 interface ModuleRow {
   readonly id: number;
   readonly factoryFn: number;
@@ -276,9 +294,10 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
       }
       factoryOf = rows.find((r) => r.factoryFn === fn)?.id ?? null;
     }
-    // fn-fast-1214: no whole-bundle heap preflight -- decompileFunction
-    // analyses only `fn`'s family (src/cfg/index.ts `scopeTo`). Scoped runs
-    // are lenient about environments, as the text mode is.
+    // fn-fast-1214: the heap preflight is sized for the scoped run --
+    // decompileFunction analyses only `fn`'s family (src/cfg/index.ts
+    // `scopeTo`). Scoped runs are lenient about environments, as text mode is.
+    checkHeap(bytes.length);
     // Same options as the text-mode path, so `source` is byte-equal to it.
     const result = decompileFunction(bytes, fn, {
       moduleName: a.input === undefined ? "input.hbc" : (a.input.split(/[\\/]/).pop() as string),

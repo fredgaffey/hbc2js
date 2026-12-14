@@ -84,7 +84,7 @@ import { HelpTopicError, isHelpTopic, loadHelpTopic } from "./mcp/help.ts";
 import { acquireOutLock } from "./util/out-lock.ts";
 import type { OutLock } from "./util/out-lock.ts";
 import { enableProgress, progress } from "./util/progress.ts";
-import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap } from "./util/heap-reexec.ts";
+import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap, scopedHeapBytes } from "./util/heap-reexec.ts";
 import { acquireHeavySlot } from "./util/heavy-lock.ts";
 import { currentInvocation, envUnresolvedHint, rerunCommand } from "./util/cli-rerun.ts";
 import { fileURLToPath } from "node:url";
@@ -824,8 +824,8 @@ function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, progress: progressFlag, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
 }
 
-function warnIfHeapTooSmall(inputBytes: number, name: string): void {
-  const needBytes = inputBytes * DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE;
+function warnIfHeapTooSmall(inputBytes: number, name: string, scoped = false): void {
+  const needBytes = scoped ? scopedHeapBytes(inputBytes) : inputBytes * DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE;
   const limitBytes = v8.getHeapStatistics().heap_size_limit;
   if (needBytes <= limitBytes) return;
   const gb = (n: number): string => (n / 1024 ** 3).toFixed(1);
@@ -881,7 +881,7 @@ function runDecompile(argv: readonly string[]): void {
     };
     // fn-fast-1214: a scoped --fn run analyses only the function's family,
     // not the bundle, so the whole-bundle heap estimate does not apply.
-    if (args.scopedFn === undefined) warnIfHeapTooSmall(bytes.length, basename(args.input));
+    warnIfHeapTooSmall(bytes.length, basename(args.input), args.scopedFn !== undefined);
     if (args.split !== undefined) {
       const result = splitProject(bytes, { moduleName: basename(args.input), ...(args.jsx ? { passes: args.passes, jsx: true } : {}) });
       writeSplitResult(result, args.split);
