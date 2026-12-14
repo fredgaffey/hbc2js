@@ -24,6 +24,16 @@ export const BOOT_HEAP_BYTES_PER_BUNDLE_BYTE = 800;
 /** Whole-bundle `decompile`/`init`: the render holds the whole program text on
  *  top of the analysis, about 300 bytes of heap per bundle byte. */
 export const DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE = 300;
+/** Scoped `decompile --fn N` / `--json --fn|--module` (fn-fast-1214): the
+ *  parsed module plus one transient decode at a time for the family scan,
+ *  plus the family's own analysis -- a fixed base and about 30 bytes of heap
+ *  per bundle byte (a 30 MB bundle peaked at ~520 MB RSS / ~120 MB live heap;
+ *  a 1.2 MB one runs in a 160 MB heap limit). Deliberately conservative. */
+export const SCOPED_HEAP_BASE_BYTES = 96 * 2 ** 20;
+export const SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE = 30;
+export function scopedHeapBytes(bundleBytes: number): number {
+  return SCOPED_HEAP_BASE_BYTES + bundleBytes * SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE;
+}
 const MEMORY_SHARE = 0.75;
 const MARKER = "HBC2JS_HEAP_REEXEC";
 

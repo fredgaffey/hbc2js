@@ -20,6 +20,14 @@
   methods, run right after `class-recover` (spec 17 section 10).
 
 ### Changed
+- `decompile --fn N` (and `--json --fn|--module`) analyses only the function's
+  closure family instead of the whole bundle: about 5 s and 0.5 GB RSS on a
+  30 MB bundle, where it used to take 30 s to several minutes and 1.5 GB or more
+  of heap. It prints a one-line family size first, is always lenient about
+  environments (it no longer stops on `E_ENV_UNRESOLVED`), sizes its heap check
+  for the scoped run, and an `-o` run that fails says that nothing was written.
+  Output equals the whole-analysis slice, except where the global function's own
+  environment is shared with closures outside the family (DECISIONS D25).
 - Boot equivalence: a VM run killed by the clock or a signal is retried once at
   three times the budget; if still killed, the result is INCONCLUSIVE with an
   `environment:` reason instead of a false DIVERGENT or stub-host gap.

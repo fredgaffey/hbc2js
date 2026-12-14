@@ -84,7 +84,7 @@ import { HelpTopicError, isHelpTopic, loadHelpTopic } from "./mcp/help.ts";
 import { acquireOutLock } from "./util/out-lock.ts";
 import type { OutLock } from "./util/out-lock.ts";
 import { enableProgress, progress } from "./util/progress.ts";
-import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap } from "./util/heap-reexec.ts";
+import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap, scopedHeapBytes } from "./util/heap-reexec.ts";
 import { acquireHeavySlot } from "./util/heavy-lock.ts";
 import { currentInvocation, envUnresolvedHint, rerunCommand } from "./util/cli-rerun.ts";
 import { fileURLToPath } from "node:url";
@@ -825,8 +825,8 @@ function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, progress: progressFlag, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
 }
 
-function warnIfHeapTooSmall(inputBytes: number, name: string): void {
-  const needBytes = inputBytes * DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE;
+function warnIfHeapTooSmall(inputBytes: number, name: string, scoped = false): void {
+  const needBytes = scoped ? scopedHeapBytes(inputBytes) : inputBytes * DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE;
   const limitBytes = v8.getHeapStatistics().heap_size_limit;
   if (needBytes <= limitBytes) return;
   const gb = (n: number): string => (n / 1024 ** 3).toFixed(1);
@@ -880,7 +880,9 @@ function runDecompile(argv: readonly string[]): void {
       ...(args.opcodeTable !== undefined ? { opcodeTable: args.opcodeTable } : {}),
       ...(args.functionIndex !== undefined ? { functionIndex: args.functionIndex } : {}),
     };
-    warnIfHeapTooSmall(bytes.length, basename(args.input));
+    // fn-fast-1214: a scoped --fn run analyses only the function's family,
+    // not the bundle, so the whole-bundle heap estimate does not apply.
+    warnIfHeapTooSmall(bytes.length, basename(args.input), args.scopedFn !== undefined);
     if (args.split !== undefined) {
       const result = splitProject(bytes, { moduleName: basename(args.input), ...(args.jsx ? { passes: args.passes, jsx: true } : {}) });
       writeSplitResult(result, args.split);
@@ -910,8 +912,22 @@ function runDecompile(argv: readonly string[]): void {
     } else if (args.emitAst) {
       text = decompileAst(bytes, opts);
     } else if (args.scopedFn !== undefined) {
-      const result = decompileFunction(bytes, args.scopedFn, opts);
+      // Scoped runs are lenient about environments by default (round-2 R9):
+      // one unresolvable access must not cost the whole function.
+      const target = args.scopedFn;
+      const result = decompileFunction(bytes, target, {
+        ...opts,
+        strictEnv: false,
+        analysis: {
+          onScope: (s: { readonly family: number; readonly total: number }) =>
+            process.stderr.write(`hbc2js: fn#${target}: analysing ${s.family} of ${s.total} functions (its closure family; the rest of the bundle is only scanned)\n`),
+        },
+      });
       text = result.code;
+      const unresolved = result.diagnostics.filter((d) => d.code === "W_ENV_UNRESOLVED").length;
+      if (unresolved > 0) {
+        process.stderr.write(`hbc2js: fn#${target}: ${unresolved} environment access(es) could not be resolved and are emitted as __hbc_unresolved_env(...) markers (scoped runs are always lenient).\n`);
+      }
       if (result.decompileDiagnostics > 0) {
         process.stderr.write(`hbc2js: fn#${args.scopedFn} (or a nested closure) could not be decompiled and was stubbed; see the W_FUNCTION_STUBBED diagnostics.\n`);
       }
@@ -940,11 +956,13 @@ function runDecompile(argv: readonly string[]): void {
     else process.stdout.write(text);
     process.exit(0);
   } catch (e) {
+    // `-o`: say so when the error means nothing was written there.
+    const noOut = args.outPath !== undefined ? ` (no output was written to ${args.outPath})` : "";
     if (e instanceof Hbc2jsError && e.code === ErrorCode.E_ENV_UNRESOLVED) {
-      fail(e.code, envUnresolvedHint(e.message, rerunCommand(currentInvocation(), { addArgs: ["--lenient-env"] })), exitCodeFor(e.code), false);
+      fail(e.code, envUnresolvedHint(e.message, rerunCommand(currentInvocation(), { addArgs: ["--lenient-env"] })) + noOut, exitCodeFor(e.code), false);
     }
-    if (e instanceof Hbc2jsError) fail(e.code, e.message, exitCodeFor(e.code), false);
-    fail(ErrorCode.E_INTERNAL, e instanceof Error ? e.message : String(e), 1, false);
+    if (e instanceof Hbc2jsError) fail(e.code, e.message + noOut, exitCodeFor(e.code), false);
+    fail(ErrorCode.E_INTERNAL, (e instanceof Error ? e.message : String(e)) + noOut, 1, false);
   }
 }
 

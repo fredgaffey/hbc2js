@@ -41,7 +41,7 @@ interface Mutable {
 }
 
 /** §3.4 / §3.4.1 — whole-module classification. `decode` is memoised by the caller. */
-export function classifyFunctions(mod: HbcModule, decode: (i: number) => DecodedFunction): readonly FunctionKindInfo[] {
+export function classifyFunctions(mod: HbcModule, decode: (i: number) => DecodedFunction, visit?: (i: number, fn: DecodedFunction) => void): readonly FunctionKindInfo[] {
   const lowered = loweredEra(mod);
   const info: Mutable[] = mod.functions.map((_, i) => ({
     functionIndex: i,
@@ -77,9 +77,19 @@ export function classifyFunctions(mod: HbcModule, decode: (i: number) => Decoded
     readonly kind: FunctionKind;
   }
   const sites: Site[] = [];
+  /** Step 4's input, noted here so no body is decoded (or kept) twice. */
+  const startsGenerator: number[] = [];
   for (let i = 0; i < mod.functions.length; i++) {
-    const fn = body(i);
-    if (fn === null) continue;
+    // Not memoized in `bodies`: a scoped analysis passes a non-caching
+    // `decode`, and keeping every body here would hold the whole bundle.
+    let fn: DecodedFunction;
+    try {
+      fn = decode(i);
+    } catch {
+      continue;
+    }
+    visit?.(i, fn);
+    if (fn.instructions[0]?.name === "StartGenerator") startsGenerator.push(i);
     for (const insn of fn.instructions) {
       if (!lowered && GENERATOR_CLOSURE_OPS.has(insn.name)) sites.push({ target: functionOperand(insn), kind: "generator" });
       else if (!lowered && ASYNC_CLOSURE_OPS.has(insn.name)) sites.push({ target: functionOperand(insn), kind: "async" });
@@ -141,10 +151,7 @@ export function classifyFunctions(mod: HbcModule, decode: (i: number) => Decoded
   // v<=96: a body that starts with StartGenerator is a generator body, whether
   // or not the creation site was reachable.
   if (!lowered) {
-    for (let i = 0; i < mod.functions.length; i++) {
-      const fn = body(i);
-      if (fn === null) continue;
-      if (fn.instructions[0]?.name !== "StartGenerator") continue;
+    for (const i of startsGenerator) {
       const m = info[i]!;
       if (m.kind === "normal") m.kind = "generator";
       m.era = "opcode";
