@@ -18,7 +18,7 @@ import { repoRoot } from "../../support/paths.ts";
 import { decompile, prepareModule } from "../../../src/decompile.ts";
 import { arrowEligible } from "../../../src/emit/arrow-form.ts";
 
-const CONSTRUCTS = join(repoRoot, "tests", "fixtures", "constructs");
+const CONSTRUCTS = join(repoRoot(), "tests", "fixtures", "constructs");
 const SHORTHAND = /^\s*[A-Za-z_$][\w$]*\s*\([^)]*\)\s*\{/m;
 
 function fixtures(): string[] {
