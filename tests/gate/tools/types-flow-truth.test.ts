@@ -11,6 +11,9 @@ import type {Other as Renamed} from './Other';
 import typeof Mod from './Other';
 import * as React from 'react';
 import type {Node} from 'react';
+import ReactD from 'react';
+import typeof {Other as OtherT} from './Other';
+type Box<T> = T | number;
 type Local = $ReadOnly<{|x: number|}>;
 type Num = Alias2;
 type Alias2 = number;
@@ -39,6 +42,7 @@ class Gen<S> extends Thing {
 export default class Def {}
 x.assigned = function (q: number) {};
 const named = function inner(q: string) {};
+function edges(a: ReactD.Node, b: OtherT, c: Box<string>, d: void, e: number | Unknown, f: mixed & {w: 1}, g: number & string, h: $Exact<Choice>, i: Local.Foo) {}
 `,
   "/r/node_modules/react-native/Libraries/Types/CoreEventTypes.js": `/** @flow */
 export type SyntheticEvent<+T> = $ReadOnly<{|nativeEvent: T|}>;
@@ -126,6 +130,18 @@ test("Flow types resolve to runtime kinds through aliases, imports and re-export
   assert.equal(kindsOf("Gen", 1, 0), "string");
   assert.equal(kindsOf("assigned", 1, 0), "number");
   assert.equal(kindsOf("inner", 1, 0), "string");
+});
+
+test("edge kinds: default React import, typeof imports, alias params, void, unions/intersections, qualified non-namespaces", () => {
+  assert.equal(kindsOf("edges", 9, 0), "any[]|boolean|number|object|string");
+  assert.equal(kindsOf("edges", 9, 1), null);
+  assert.equal(kindsOf("edges", 9, 2), "mixed");
+  assert.equal(kindsOf("edges", 9, 3), "void");
+  assert.equal(kindsOf("edges", 9, 4), null);
+  assert.equal(kindsOf("edges", 9, 5), "object");
+  assert.equal(kindsOf("edges", 9, 6), null);
+  assert.equal(kindsOf("edges", 9, 7), "string");
+  assert.equal(kindsOf("edges", 9, 8), null);
 });
 
 test("truthFor judges AI types against the resolved source kinds", () => {
