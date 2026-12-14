@@ -32,3 +32,20 @@ export function progress(message: string): void {
 export function progressEnabled(): boolean {
   return enabled;
 }
+
+let lastTickAt = 0;
+function tickIntervalMs(): number {
+  const n = Number.parseInt(process.env.HBC2JS_PROGRESS_INTERVAL_MS ?? "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : 10_000;
+}
+
+/** A throttled count line (`<phase>: <done>/<total> <unit>`): at most one per
+ *  ~10 s (HBC2JS_PROGRESS_INTERVAL_MS), so a phase that runs for minutes shows
+ *  it is alive and how far along. Callable from a synchronous loop or a timer. */
+export function progressTick(phase: string, done: number, total: number, unit = "functions", extra = ""): void {
+  if (!enabled) return;
+  const now = Date.now();
+  if (now - lastTickAt < tickIntervalMs()) return;
+  lastTickAt = now;
+  progress(`${phase}: ${done}/${total} ${unit}${extra}`);
+}
