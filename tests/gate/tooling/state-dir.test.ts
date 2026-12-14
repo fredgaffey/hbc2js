@@ -2,9 +2,10 @@
 // old run dirs by age (never a live run's dir) instead of by count.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { repoRoot } from "../../support/paths.ts";
 
@@ -43,4 +44,26 @@ test("pruneByAge: removes entries older than the cap, keeps young ones and any w
     assert.equal(readdirSync(root).length, 32);
     assert.deepEqual(mod.pruneByAge(join(root, "missing"), { maxAgeMs: day, now }), []);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// Orchestrator decision 2026-12-14: one state dir for every runner layer (L1 runs/reports, L2
+// calib/baselines, L4 admission records), and no committed default for the governor's slots file.
+test("every layer resolves the same state dir: calib.mjs's stateDirFromEnv is <git-common-dir>/hbc2js-state", async () => {
+  const root = repoRoot();
+  const calib = (await import(pathToFileURL(join(root, "tools", "test", "calib.mjs")).href)) as { stateDirFromEnv(env?: Record<string, string | undefined>): string };
+  const sd = (await import(pathToFileURL(join(root, "tools", "test", "state-dir.mjs")).href)) as { stateDirFor(env?: Record<string, string | undefined>, cwd?: string): string };
+  const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: root, encoding: "utf8", timeout: 10_000 }).trim();
+  const want = resolve(root, common, "hbc2js-state");
+  assert.equal(sd.stateDirFor({}, root), want);
+  assert.equal(calib.stateDirFromEnv({}), sd.stateDirFor({}, process.cwd()));
+  assert.equal(calib.stateDirFromEnv({ HBC2JS_STATE_DIR: "/s" }), "/s");
+});
+
+test("no committed default path for the governor's slots file: HBC2JS_SLOTS_FILE must be set explicitly", () => {
+  const root = repoRoot();
+  for (const f of ["tools/run-tests.mjs", "tools/test/admit.mjs", "tools/test/rerun-verdict.mjs", "tools/test/calib.mjs", "tools/test/budgets.mjs", "tools/test/preload.mjs"]) {
+    const src = readFileSync(join(root, f), "utf8");
+    assert.doesNotMatch(src, /["']wt["']\s*,\s*["']slots\.json["']|wt\/slots\.json/, f);
+    assert.doesNotMatch(src, /HBC2JS_SLOTS_FILE\s*(\|\||\?\?)/, `${f}: HBC2JS_SLOTS_FILE has a fallback`);
+  }
 });

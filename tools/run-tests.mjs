@@ -16,16 +16,16 @@
 // Admission (§3.6.4, L4, tools/test/admit.mjs): before the gate stage and before the rerun phase,
 // wait while the machine is overloaded (busy cores / swap rate / memory pressure; loadavg only
 // logged), at most HBC2JS_ADMIT_MAX_WAIT (15 min), then start with reduced --test-concurrency.
-// HBC2JS_ADMIT=off (default under CI) disables; HBC2JS_SLOTS_FILE (default ~/hbc2js/wt/slots.json)
+// HBC2JS_ADMIT=off (default under CI) disables; HBC2JS_SLOTS_FILE (no default: set it explicitly)
 // is read when fresh; <state>/admission/<pid>.json is published while running.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { availableParallelism, cpus, homedir, loadavg } from "node:os";
+import { availableParallelism, cpus, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runGuarded } from "./test/run-guarded.mjs";
 import { GATE_GLOBS } from "./test/gate-globs.mjs";
-import { defaultStateDir, pruneByAge } from "./test/state-dir.mjs";
+import { pruneByAge, stateDirFor } from "./test/state-dir.mjs";
 import { admit, admitConfig, describe, makeReader, pruneStaleAdmissions, readSlots, writeAdmissionState } from "./test/admit.mjs";
 import { between, probe } from "./test/mem.mjs";
 import { buildRows, chronic, recordFindings } from "./test/findings-record.mjs";
@@ -68,8 +68,7 @@ if (dry) {
   process.exit(0);
 }
 
-const gitCommon = spawnSync("git", ["rev-parse", "--git-common-dir"], { encoding: "utf8", timeout: 10_000 });
-const stateDir = defaultStateDir({ env: process.env, cwd: process.cwd(), gitCommonDir: gitCommon.status === 0 ? gitCommon.stdout.trim() : null, home: homedir() });
+const stateDir = stateDirFor(process.env, process.cwd());
 const git = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 });
 const sha = git.status === 0 ? git.stdout.trim() : "nosha";
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
@@ -81,13 +80,13 @@ const t0 = Date.now();
 pruneByAge(join(stateDir, "runs"), { maxAgeMs: 24 * 3600_000 });
 pruneByAge(join(stateDir, "gate-reports"), { maxAgeMs: 30 * 24 * 3600_000 });
 // Load evidence (finding 5): a passing rerun is load-flaky only if the failing stage's sampled load
-// exceeded the core count. busy_cores from a fresh HBC2JS_SLOTS_FILE (default ~/hbc2js/wt/slots.json,
-// a local scheduler's output) when present, else os.loadavg. Sampled at stage start, every 10 s, end.
+// exceeded the core count. busy_cores from a fresh HBC2JS_SLOTS_FILE (a local scheduler's
+// output; no default, set it explicitly) when present, else os.loadavg. Sampled at stage start, every 10 s, end.
 const cores = cpus().length;
-const slotsFile = process.env.HBC2JS_SLOTS_FILE || join(homedir(), "hbc2js", "wt", "slots.json");
+const slotsFile = process.env.HBC2JS_SLOTS_FILE ? process.env.HBC2JS_SLOTS_FILE : null; // no default path
 function sampleLoad(at) {
   let busyCores = null;
-  try { busyCores = slotsBusyCores(readFileSync(slotsFile, "utf8"), statSync(slotsFile).mtimeMs, Date.now()); } catch { /* absent */ }
+  if (slotsFile) try { busyCores = slotsBusyCores(readFileSync(slotsFile, "utf8"), statSync(slotsFile).mtimeMs, Date.now()); } catch { /* absent */ }
   return { at, loadavg: loadavg(), busyCores };
 }
 const loadSamples = [sampleLoad("start")];
@@ -95,7 +94,7 @@ const loadSamples = [sampleLoad("start")];
 // HBC2JS_ADMIT_FAKE (test hook: a JSON reading).
 const probe0 = probe();
 const slotsPath = slotsFile;
-const slots0 = readSlots(slotsPath);
+const slots0 = slotsPath ? readSlots(slotsPath) : null;
 const admitCfg = admitConfig({ env: process.env, cores: cpus().length, slots: slots0?.fresh ? slots0.data : null });
 const admitFake = process.env.HBC2JS_ADMIT_FAKE ? JSON.parse(process.env.HBC2JS_ADMIT_FAKE) : null;
 const baseRead = makeReader({ first: probe0, slotsPath, fake: admitFake, sampleMs: Number(process.env.HBC2JS_ADMIT_SAMPLE_MS || 3000) });
@@ -135,7 +134,7 @@ process.on("exit", () => { try { sampler.kill(); } catch { /* gone */ } });
 const preloadAbs = fileURLToPath(new URL("./test/preload.mjs", import.meta.url));
 const baselineFile = baselinesPath(stateDir, host);
 /** Env for node test processes: ŝ, calibQuiet, baselines, and the preload in every node descendant. */
-const l2Env = () => ({ HBC2JS_SLOWDOWN_FILE: slowFile, HBC2JS_CALIB_QUIET: calibQuiet == null ? "" : String(calibQuiet), HBC2JS_BASELINES_FILE: baselineFile,
+const l2Env = () => ({ HBC2JS_STATE_DIR: stateDir, HBC2JS_SLOWDOWN_FILE: slowFile, HBC2JS_CALIB_QUIET: calibQuiet == null ? "" : String(calibQuiet), HBC2JS_BASELINES_FILE: baselineFile,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + " " : ""}--import ${JSON.stringify(preloadAbs)}` });
 const admission = { config: admitCfg, gate: null, rerun: null };
 const admissionDir = join(stateDir, "admission");

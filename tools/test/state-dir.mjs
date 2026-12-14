@@ -1,6 +1,8 @@
 // Where tools/run-tests.mjs keeps run dirs and gate reports, and how old ones are pruned
 // (spec-test-speed §3.6.1; L1 review findings 8, 9).
+import { spawnSync } from "node:child_process";
 import { readdirSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 /**
@@ -13,6 +15,13 @@ export function defaultStateDir({ env, cwd, gitCommonDir, home }) {
   if (env.HBC2JS_STATE_DIR) return env.HBC2JS_STATE_DIR;
   if (gitCommonDir) return join(resolve(cwd, gitCommonDir), "hbc2js-state");
   return join(env.XDG_STATE_HOME || join(home, ".local", "state"), "hbc2js");
+}
+
+/** The state dir every runner layer uses (L1 runs/reports, L2 calib/baselines, L4 admission):
+ *  defaultStateDir with `git rev-parse --git-common-dir` run in `cwd`. */
+export function stateDirFor(env = process.env, cwd = process.cwd()) {
+  const g = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", timeout: 10_000 });
+  return defaultStateDir({ env, cwd, gitCommonDir: g.status === 0 ? g.stdout.trim() : null, home: homedir() });
 }
 
 export function pidAlive(pid) {

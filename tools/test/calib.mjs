@@ -17,9 +17,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from "node:fs";
-import { cpus, homedir, hostname, loadavg } from "node:os";
+import { cpus, hostname, loadavg } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stateDirFor } from "./state-dir.mjs";
 
 export const DEFAULT_CAP = 12;
 export const QUIET_KEEP = 200;
@@ -76,8 +77,8 @@ export function slowdown({ calibMs, calibQuiet, mem = 1, cap = DEFAULT_CAP }) {
 }
 
 export const capFromEnv = (env = process.env) => { const n = Number(env.HBC2JS_SLOWDOWN_CAP); return Number.isFinite(n) && n >= 1 ? n : DEFAULT_CAP; };
-export const stateDirFromEnv = (env = process.env) =>
-  env.HBC2JS_STATE_DIR || join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "hbc2js");
+// Same resolution as tools/run-tests.mjs (state-dir.mjs); the runner also passes HBC2JS_STATE_DIR down.
+export const stateDirFromEnv = (env = process.env) => stateDirFor(env);
 /** Stable per-host key: HBC2JS_HOST, else (macOS) `scutil --get LocalHostName` (os.hostname() there
  *  follows DHCP/reverse DNS and changes with the network), else the short hostname. */
 let hostCache = null;
