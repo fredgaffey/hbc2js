@@ -430,6 +430,11 @@ ${hostPrelude(plan)}
     return { NativeProps: {}, bubblingEventTypes: {}, directEventTypes: {}, Commands: {}, Constants: {} };
   }
   function runHook(name, p, a) {
+    // Crawler DD2 / X1: a crawl hook table answers first; null = not handled.
+    if (__hbcCrawlHooks !== null && typeof __hbcCrawlHooks.runHook === "function") {
+      var ch = __hbcCrawlHooks.runHook(name, p, a);
+      if (ch !== null && ch !== undefined) return ch;
+    }
     if (/UIManager$/.test(name) || name === "nativeFabricUIManager") {
       if (p === "createView" || p === "createNode") {
         emit({ k: "call", fn: "ui.view", args: [String(a[1])], ret: undefined, throws: undefined });
@@ -954,6 +959,19 @@ ${hostPrelude(plan)}
     if (done !== null) { finish(done); return; }
     if (__hbcRealSetTimeout !== null) __hbcRealSetTimeout(loop, 0);
     else loop();
+  }
+  // Crawler DD2 / X1: bridgeless RN registers its callable modules
+  // (RCTEventEmitter, RCTDeviceEventEmitter, ...) through the host global
+  // RN$registerCallableModule, the counterpart of RN$AppRegistry read below.
+  // Installed only under a crawl hook table, so a B1/B2 run never sees it.
+  // The factory stays lazy (the host calls it on first use).
+  var __hbcCallables = Object.create(null);
+  if (__hbcCrawlHooks !== null) {
+    globalThis.RN$registerCallableModule = function (name, factory) {
+      callRecord("host.registerCallableModule", [enc(name)], undefined);
+      __hbcCallables[String(name)] = factory;
+      if (typeof __hbcCrawlHooks.registerCallableModule === "function") __hbcCrawlHooks.registerCallableModule(String(name), factory);
+    };
   }
   globalThis.__hbcRunApp = function () {
     if (__hbcRun === null || !__hbcEnded) return;

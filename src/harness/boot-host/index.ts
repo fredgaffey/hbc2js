@@ -75,6 +75,11 @@ export function hostPrelude(plan: HostPlan): string {
   var __hbcNatives = __hbcHost.open ? null : __hbcHost.modules;
   var __hbcPromises = __hbcHost.promise;
   var __hbcSync = __hbcHost.sync;
+  // Crawler DD2 / X1: the crawl hook table. Null unless the crawl prelude
+  // fragments (added only when plan.crawl is set, T17+) assign it, so
+  // B1/B2 runs never consult it. boot-equiv.ts runHook asks its runHook
+  // first; its presence also installs the RN$registerCallableModule trap.
+  var __hbcCrawlHooks = null;
   function present(n) { return __hbcNatives === null || Object.prototype.hasOwnProperty.call(__hbcNatives, n); }
   function consts(n) { return __hbcNatives !== null && Object.prototype.hasOwnProperty.call(__hbcNatives, n) ? __hbcNatives[n] : null; }
   // A HostValue (facts.ts) stood in under a global's name.

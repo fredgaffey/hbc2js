@@ -254,6 +254,18 @@ any character: an open finding, kept for verdict identity). Prelude hashes
 (pin a) were re-recorded once here; the Hermes trace pin (c,
 `stub-host-trace-pin.test.ts`, recorded before the change) is byte-identical.
 
+**Crawl seam (crawler plan DD2, folded into BH3's re-pin by hub decision
+X1).** The host section also declares `var __hbcCrawlHooks = null`, the slot
+the crawl prelude fragments (added only when `plan.crawl` is set, T17+)
+assign. When it is set, `runHook` asks `__hbcCrawlHooks.runHook(name, p,
+args)` first (a non-null `{ v }` answers; null falls through to the stub
+host), and the bridgeless `RN$registerCallableModule(name, factory)` trap
+is installed next to the `RN$AppRegistry` read: it records
+`host.registerCallableModule`, keeps the factory lazy and hands it to the
+table. With the slot null (every B1/B2 run) neither path exists, so B1/B2
+verdicts and the pin (c) Hermes traces are unchanged; only the pin (a)
+prelude hashes moved, once (`tests/gate/harness/boot-crawl-seam.test.ts`).
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no
