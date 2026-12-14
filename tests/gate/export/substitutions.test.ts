@@ -107,7 +107,7 @@ test("spec 29 §5.2: the held-out app actually substitutes a package (S1-S4 exer
 test("spec 29 §5.3: on the held-out app, --substitute none and --substitute safe still cover the same module ids (non-vacuous: safe actually substitutes here)", { skip: IMPLEMENTED ? false : "docs/specs/29-export.md not implemented yet (lane item 6c)" }, (t) => {
   if (!requireSweep(t)) return;
   const none = exportTo(HELD_OUT, ["--substitute", "none", "--tier", "flat"]);
-  const safe = exportTo(HELD_OUT, ["--substitute", "safe", "--tier", "flat"]);
+  const safe = exportTo(HELD_OUT, ["--tier", "flat"]); // `--substitute safe` is the default
   try {
     const mNone = readManifest(none.out);
     const mSafe = readManifest(safe.out);
@@ -171,7 +171,7 @@ test("spec 29 §3.2: every relative require specifier resolves to a file in the 
 
 test("spec 29 §5.3: --substitute none and --substitute safe cover the same module ids", SKIP, () => {
   const none = exportTo(RN_TEMPLATE, ["--substitute", "none"]);
-  const safe = exportTo(RN_TEMPLATE, ["--substitute", "safe"]);
+  const safe = exportTo(RN_TEMPLATE); // `--substitute safe` is the default (src/export/index.ts)
   try {
     const mNone = readManifest(none.out);
     const mSafe = readManifest(safe.out);
