@@ -1491,6 +1491,15 @@ which is sound only while no arrow node reaches this rung: an arrow-recovering
 rung must run after `public-fields`. `classDefinitionParts` lists every
 computed key before any static field initialiser (evaluation order).
 
+**Inert prefix (2026-12-14).** Between the seed and the first lifted store
+the rung also skips an *inert register store*, `rN = v` / `let rN = v` with
+`v` a literal, `undefined`, an unmarked `globalThis`, `this` (base classes
+only, PF-D) or a register declared earlier in the body: it cannot throw or
+run code, and every lifted initialiser is closed over constructor locals
+(L3), so running the store after the initialisers is unobservable. An impure
+store, a global or member read, or a register read before its declaration
+still ends the prefix (`inertRegisterStore`, tests in public-fields.test.ts).
+
 ## 14. `single-use-inline` (stage B, before `public-fields`)
 
 Design: single-use-register-inliner (C1-C5). In a class constructor's

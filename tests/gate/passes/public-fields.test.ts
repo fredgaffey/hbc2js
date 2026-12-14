@@ -150,3 +150,38 @@ test("public-fields review F7: reachesThis treats a nested function as opaque (a
   assert.equal(reachesThis({ k: "func", name: null, params: [], body: [{ k: "return", arg: { k: "this" } }] }), false);
   assert.equal(reachesThis(call("f", { k: "func", name: null, params: [], body: [{ k: "return", arg: { k: "this" } }] })), false);
 });
+
+// single-use-1214 part (2): inert register stores between the seed and the
+// stores do not end the prefix (orchestrator decision; design
+// single-use-register-inliner, corrections (2)).
+
+test("public-fields inert prefix: literal / undefined / declared register / globalThis / this stores are skipped", () => {
+  const init = (name: string, value: Any): Any => ({ k: "init", kind: "let", name, value });
+  const asg = (name: string, value: Any): Any => ({ k: "expr", expr: { k: "assign", target: id(name), value } });
+  const body = [seed(["first", lit("null")], ["k", lit("2")]), init("r3", id("globalThis")), init("r1", id("undefined")), asg("r3", id("r1")), init("r4", { k: "this" }), asg("r6", lit("7")), { k: "decl", kind: "let", names: ["r6"] }, store("first", call("note", lit('"first"'))), store("k", call("g"))];
+  const out = fold(cls(body));
+  assert.deepEqual(fields(out.cls), ["\"first\"=call", "\"k\"=call"]);
+  const left = ctorOf(out.cls).value.body.filter((s: Any) => s.k !== "comment" && s.k !== "directive");
+  assert.deepEqual(left, body.slice(1, 7), "the inert stores stay in the constructor, in order");
+  assert.deepEqual(foldAll([{ k: "expr", expr: cls(body) }], env()).folded, ["C"]);
+});
+
+test("public-fields inert prefix: an impure store, a TDZ register read, a global or member read still end the prefix", () => {
+  const init = (name: string, value: Any): Any => ({ k: "init", kind: "let", name, value });
+  const asg = (name: string, value: Any): Any => ({ k: "expr", expr: { k: "assign", target: id(name), value } });
+  const ends = (s: Any): void => {
+    const out = fold(cls([seed(["first", lit("null")]), s, store("first", call("note"))]));
+    assert.ok(out === null || !("cls" in out) || fields(out.cls)[0] === "\"first\"=null", JSON.stringify(s));
+  };
+  ends(asg("r3", { k: "call", callee: { k: "member", obj: id("r5"), prop: lit("push"), computed: false }, args: [lit('"ctor"')] }));
+  ends(asg("r3", id("r9")));
+  ends(asg("r3", { k: "ident", name: "log", global: true }));
+  ends(asg("r3", { k: "ident", name: "globalThis", global: true }));
+  ends(asg("r3", { k: "member", obj: id("globalThis"), prop: lit("x"), computed: false }));
+  ends(asg("x", lit("1")));
+  ends(asg("r3", lit("`t${a}`")));
+  // A lifted initialiser that would read an inert-stored register is refused
+  // by closedness (L3), not by the inert skip.
+  const reads = fold(cls([seed(["first", lit("null")]), init("r3", lit("1")), store("first", call("note", id("r3")))]));
+  assert.equal(fields(reads.cls)[0], "\"first\"=null");
+});

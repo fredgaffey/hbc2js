@@ -17,7 +17,7 @@
 // (rules L2-L5 below). Correctness first: anything unproven stays in the
 // constructor, where it already runs in the right order.
 import type { Expr, Stmt } from "../ast.ts";
-import { closedInitialiser, exprChildren, identUses, mapStmts, opcodeAt, originOf, seededDefineOf, walk } from "../ast.ts";
+import { closedInitialiser, exprChildren, identUses, isRegisterName, mapStmts, opcodeAt, originOf, seededDefineOf, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export interface PublicFieldsGroup {
@@ -104,6 +104,23 @@ function registerStore(s: Stmt): { readonly name: string; readonly value: Expr; 
   if (s.k === "init") return { name: s.name, value: s.value, declared: true };
   if (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "ident") return { name: s.expr.target.name, value: s.expr.value, declared: false };
   return null;
+}
+
+/** An inert register store between the seed and the lifted stores: `rN = v`
+ *  / `let rN = v` with `v` a literal, `undefined`, an unmarked `globalThis`,
+ *  `this` (a base class: PF-D) or a register declared earlier in the body
+ *  (never in its TDZ). It cannot throw or run code, and a lifted initialiser
+ *  is closed over constructor locals (L3), so it cannot read `rN`: running
+ *  the store after the initialisers instead of before is unobservable. */
+export function inertRegisterStore(s: Stmt, body: readonly Stmt[], at: number): boolean {
+  const r = registerStore(s);
+  if (r === null || !isRegisterName(r.name)) return false;
+  const v = r.value;
+  if (v.k === "this") return true;
+  if (v.k === "lit") return !v.text.startsWith("`");
+  if (v.k !== "ident" || v.global === true || v.env === true) return false;
+  if (v.name === "undefined" || v.name === "globalThis") return true;
+  return isRegisterName(v.name) && body.slice(0, at).some((t) => (t.k === "decl" && t.names.includes(v.name)) || (t.k === "init" && t.name === v.name));
 }
 
 /** L2: hermesc's own-key store opcodes (defines, or a slot write); never a
@@ -213,6 +230,7 @@ export function foldClass(cls: ClassExpr, env: LiftEnv): { readonly cls: ClassEx
     const reg = registerStore(s);
     const pairStore = reg !== null && i + 1 < body.length ? candidateStore(body[i + 1]!) : null;
     const viaReg = reg !== null && pairStore !== null && pairStore.value.k === "ident" && pairStore.value.name === reg.name;
+    if (!viaReg && inertRegisterStore(s, body, i)) { i++; continue; }
     const storeStmt = viaReg ? body[i + 1]! : s;
     const store = viaReg ? pairStore : candidateStore(s);
     if (store === null) break;
