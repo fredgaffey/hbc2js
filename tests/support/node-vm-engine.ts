@@ -55,7 +55,12 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): NodeVmEngine {
           timeouts.push(timeoutMs);
           if (runs <= (o.killFirst ?? 0)) return result("", "", null, false, "SIGKILL");
           let out = "";
-          const ctx = vm.createContext({ print: (...a: unknown[]) => { out += a.map(String).join(" ") + "\n"; } }, { microtaskMode: "afterEvaluate" });
+          // A plain V8 global (DONT_CONTEXTIFY), as Hermes has: a contextified
+          // global's interceptor writes an assigned value OVER what an accessor's
+          // setter defined, so the prelude's `__d` / `__r` set-traps (and any
+          // other assign-trap) silently lost their wrapped function (BH5).
+          const ctx = vm.createContext(vm.constants.DONT_CONTEXTIFY, { microtaskMode: "afterEvaluate" }) as Record<string, unknown>;
+          ctx.print = (...a: unknown[]): void => { out += a.map(String).join(" ") + "\n"; };
           vm.runInContext("delete globalThis.Intl; delete globalThis.TextEncoder; delete Promise.prototype[Symbol.toStringTag]; var __hbcNodeQ = []; globalThis.setTimeout = function (f) { __hbcNodeQ.push(f); return __hbcNodeQ.length; }; globalThis.setImmediate = globalThis.setTimeout;", ctx);
           try {
             script.runInContext(ctx, { timeout: timeoutMs });

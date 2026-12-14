@@ -278,6 +278,20 @@ out of `src/`, and one Hermes-vs-Node pin per host-fact kind compares its
 `see` lines with pin (c)'s recorded Hermes lines
 (`tests/gate/harness/node-vm-engine.test.ts`).
 
+**The Node-vm global is a plain V8 global (BH5).** The prelude traps
+`__d` / `__r` / `__c` / `__registerSegment` with accessor properties whose
+setter re-defines the name as the wrapped function. Under a contextified
+`vm` global (`vm.createContext({})`) Node's interceptor runs that setter and
+then stores the assigned value over it, so a Metro-shaped runtime
+(`global.__d = define`) ran its factories unwrapped and no `enter` was
+recorded; the same source under Hermes records every enter. That was the
+adapter, not the prelude: the adapter now builds its context with
+`vm.constants.DONT_CONTEXTIFY`, and a mini Metro runtime pins the same
+projection on both engines. A bundle-level `var __d` / `function __d`
+(not Metro's shape) makes `__d` a non-configurable global before the
+prelude runs, on both engines: a loud TypeError and no trace
+(INCONCLUSIVE), never a silently untracked boot.
+
 **Projection in the host (BH4).** Spec 33 §3's boot projection, the B2 run
 observation and the two factory-throw scans `exportBootProof` made inline are
 one call, `project(trace, opts)` (`boot-host/project.ts`); `projectBootTrace`
