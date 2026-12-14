@@ -1,7 +1,7 @@
 // The CLI body: main(), help pre-dispatch and the command if-chain. Entry: src/cli.ts.
 // docs/specs/00-project-skeleton.md §6.3 — src/cli.ts and src/cli/** are the only places in the
 // codebase allowed to touch stdout/stderr or call process.exit.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
