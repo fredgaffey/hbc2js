@@ -73,3 +73,22 @@ test("coverage/1 validator checks `covered` is canonical RLE of functionCount bi
   assert.notDeepEqual(validateCoverage({ ...doc, covered: "0,3" }), []);
   assert.deepEqual(validateCoverage({ ...doc, covered: "2" }), []);
 });
+
+// ---- mutation-testing additions (rle.js) ----
+test("rle: booleans encode as bits; non-strings are rejected; undefined length means any length", () => {
+  assert.equal(encodeBits([true, false, true]), "0,1,1,1");
+  assert.equal(rleError(5 as never, null), "rle: not a string");
+  assert.equal(rleError(undefined, null), "rle: not a string");
+  assert.throws(() => decodeBits(5 as never), /rle: not a string/);
+  assert.equal(rleError("2,3", undefined as never), null);
+  assert.equal(rleError("2,3", 5), null);
+  assert.equal(rleError("", 0), null);
+});
+
+test("rle: very long runs round-trip (no hidden run cap)", () => {
+  const n = 1_500_000;
+  assert.equal(encodeBits(new Uint8Array(n).fill(1)), `0,${n}`);
+  assert.equal(encodeBits(new Uint8Array(n)), `${n}`);
+  assert.equal(rleLength(`2,${n}`), n + 2);
+  assert.equal(rleCount(`2,${n}`), n);
+});

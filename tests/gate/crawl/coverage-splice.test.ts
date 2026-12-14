@@ -165,3 +165,49 @@ test("sweep-tier timing on a large local source (skipped unless HBC2JS_COV_TIMIN
   assert.equal(unsplice(r.code, r.spans), src);
   t.diagnostic(`${src.length} chars, ${r.map.length} functions, ${ms.toFixed(0)} ms, heap ${(process.memoryUsage().heapUsed / 2 ** 20).toFixed(0)} MiB`);
 });
+
+// ---- mutation-testing additions (each pins a hole found by manual mutation of map.ts / splice.ts) ----
+test("nested functions: ids follow start order (outer before inner), not end order", () => {
+  const r = spliceCoverage("function outer() { function inner() { return () => 1; } return inner; }");
+  assert.deepEqual(r.map.map((f) => f.name), ["outer", "inner", null]);
+  assert.deepEqual(r.sites.map((s) => s.kind), ["function", "function", "arrow"]);
+  assert.ok(r.map.every((f, i) => i === 0 || f.start > r.map[i - 1]!.start));
+  assert.equal(r.code, "function outer() {__hbcCov(0); function inner() {__hbcCov(1); return () => (__hbcCov(2), 1); } return inner; }");
+});
+
+test("a semicolon is inserted only after a directive that lacks one", () => {
+  assert.equal(spliceCoverage('function f() { "use strict"; return 1; }').code, 'function f() { "use strict";__hbcCov(0); return 1; }');
+  assert.equal(spliceCoverage("function f() { 'use strict' }").code, "function f() { 'use strict';__hbcCov(0); }");
+});
+
+test("names come from assignments, member assignments and default parameters", () => {
+  const r = spliceCoverage('var o = {}; var x; x = function () {}; o.y = function () {}; o.z = () => 1; o[k] = () => 2; function f(a = () => 3) {}');
+  assert.deepEqual(r.map.map((f) => f.name), ["x", "y", "z", null, "f", "a"]);
+});
+
+test("object/class keys: string and numeric keys name the method, computed identifiers do not", () => {
+  const r = spliceCoverage('var o = { "str-key"() {}, 5() {}, [k]() {}, plain() {} };');
+  assert.deepEqual(r.map.map((f) => f.name), ["str-key", "5", null, "plain"]);
+});
+
+test("metroModuleId: nearest enclosing __d wins; member-call __d works; only the factory argument is inside", () => {
+  const nested = spliceCoverage("__d(function () { __d(function () { return () => 0; }, 2); }, 1);");
+  assert.deepEqual(nested.map.map((f) => f.metroModuleId), [1, 2, 2]);
+  const member = spliceCoverage("global.__d(function () {}, 9);");
+  assert.deepEqual(member.map.map((f) => f.metroModuleId), [9]);
+  const callee = spliceCoverage("(function () {}).__d(function () {}, 5);");
+  assert.deepEqual(callee.map.map((f) => f.metroModuleId), [null, 5]);
+  const noId = spliceCoverage("__d(function () {}, 'x');");
+  assert.deepEqual(noId.map.map((f) => f.metroModuleId), [null]);
+});
+
+test("bad counter names are refused; a custom good one is used", () => {
+  for (const bad of ["1bad", "a b", "x;y", "", "a-b"]) assert.throws(() => spliceCoverage("var q;", bad), /bad counter/, JSON.stringify(bad));
+  assert.equal(spliceCoverage("function f() {}", "$c").code, "function f() {$c(0);}");
+});
+
+test("top-level return (CommonJS-style wrapper bodies) is accepted", () => {
+  const r = spliceCoverage("return function () {};");
+  assert.equal(r.map.length, 1);
+  assert.equal(unsplice(r.code, r.spans), "return function () {};");
+});
