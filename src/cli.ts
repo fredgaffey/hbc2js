@@ -3703,7 +3703,9 @@ function main(): void {
   }
   if (argv.length >= 2 && argv[1] === "-h") argv[1] = "--help";
   // `hbc2js <cmd> [...] --help`: that command's usage, options and verbs.
-  if (argv[0] !== undefined && Object.hasOwn(COMMAND_HELP, argv[0]) && argv.slice(1).some((a) => a === "--help" || a === "-h")) {
+  // `hbcproj <sub> --help` is handled by hbcproj's own per-subcommand help, so only intercept `hbcproj --help`.
+  const ownSubHelp = argv[0] === "hbcproj" && argv[1] !== undefined && !argv[1].startsWith("-");
+  if (!ownSubHelp && argv[0] !== undefined && Object.hasOwn(COMMAND_HELP, argv[0]) && argv.slice(1).some((a) => a === "--help" || a === "-h")) {
     process.stdout.write(`${COMMAND_HELP[argv[0]]}\n`);
     return;
   }
