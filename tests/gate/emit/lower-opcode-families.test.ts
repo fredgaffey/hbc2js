@@ -5,7 +5,9 @@
 // the top-level dispatch guards (`X.test(name)`, `X[name]`, `name === "…"`)
 // across lower.ts and the family files must equal the pre-split set pinned
 // below, and no label may be claimed by two files. The dispatcher calls the
-// families in the pre-split source order, which the last test pins.
+// families in the pre-split source order, which the last test pins. Since L3
+// lower.ts is the dispatcher only: every family, including the environment-
+// creation and `new`-site head blocks, lives in its own lower-<family>.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -60,7 +62,7 @@ function claimedBy(extract: (s: string) => string[]): Map<string, string[]> {
 }
 
 test("the opcode family files exist (the scan is not vacuous)", () => {
-  for (const f of ["lower.ts", "lower-values.ts", "lower-props.ts", "lower-objects.ts"]) assert.ok(FAMILY_FILES.includes(f), `missing src/emit/${f}; found ${FAMILY_FILES.join(", ")}`);
+  for (const f of ["lower.ts", "lower-values.ts", "lower-props.ts", "lower-objects.ts", "lower-env.ts", "lower-closures.ts", "lower-calls.ts", "lower-iteration.ts", "lower-control.ts"]) assert.ok(FAMILY_FILES.includes(f), `missing src/emit/${f}; found ${FAMILY_FILES.join(", ")}`);
 });
 
 test("case labels across the lowering families equal the pre-split set, each in exactly one file", () => {
@@ -79,5 +81,5 @@ test("top-level dispatch guards across the lowering families equal the pre-split
 
 test("lowerInstruction calls the families in the pre-split source order", () => {
   const calls = [...src("lower.ts").matchAll(/^  if \((lower\w+)\(f, insn, index, plan, out\) !== UNHANDLED\) return;$/gm)].map((m) => m[1]);
-  assert.deepEqual(calls, ["lowerValues", "lowerProps", "lowerObjects"]);
+  assert.deepEqual(calls, ["lowerEnvCreate", "lowerNewSite", "lowerValues", "lowerProps", "lowerObjects", "lowerEnv", "lowerClosures", "lowerCalls", "lowerIteration", "lowerControl"]);
 });

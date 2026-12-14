@@ -223,6 +223,24 @@ share with the rest of lowering, moved to lower-regs.ts.
 labels and dispatch guards, each claimed by exactly one file, and the family
 call order.
 
+**lower.ts is the dispatcher (L3).** The remaining opcodes moved the same
+way, so `lowerInstruction` now holds only its head (consumed index, `NO_OP`,
+tree terminators), the family calls and the final `failAt`. The call order is
+`lowerEnvCreate` and `lowerEnv` (`lower-env.ts`: environment creation, slot
+loads/stores, environment handles, with `envHandleMovedAsValue`,
+`viewReadExpr`, `unresolvedEnvMarker`), `lowerNewSite` and `lowerCalls`
+(`lower-calls.ts`: recognised `new` sites, `CALL_N`, `Call*`, `Construct`,
+builtins, `DirectEval`, the unpaired `new` triple, with `frameArgs`,
+`prebuiltThisAliases`), `lowerClosures` (`lower-closures.ts`: closures,
+`CreateGenerator`, classes, with `closureFunctionId`), `lowerIteration`
+(`lower-iteration.ts`: `Iterator*`, `GetPNameList`, `GetNextPName`) and
+`lowerControl` (`lower-control.ts`: arguments, parameters, `this`, globals,
+`DeclareGlobalVar`, throw checks, `Catch`, the v<=96 generator protocol, with
+`argumentsReifiedIn`), interleaved with the L2 families in the pre-split
+source order: env-create, new site, values, props, objects, env, closures,
+calls, iteration, control. lower.ts re-exports `frameArgs`,
+`closureFunctionId` and `argumentsReifiedIn` so importers are unchanged.
+
 **Testing one opcode: `lowerAsm` (LS2).** `tests/support/lower-asm.ts` lowers a
 few lines of disassembly (`lowerAsm({ asm: ["LoadThisNS r0"], strict: true })`)
 through the real `planBlock` + `lowerInstruction` with a fake
