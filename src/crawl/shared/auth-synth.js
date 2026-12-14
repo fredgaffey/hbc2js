@@ -2,8 +2,6 @@
 var __hbcCrawlAuthSynth = (function () {
   var YEAR_S = 31536000;
   var DEFAULT_EPOCH_MS = 1767225600000;
-  var WORDS = { "login": 1, "login-": 0, "signin": 1, "session": 1, "sessions": 1, "auth": 1, "token": 1,
-    "authenticate": 1, "verify": 1, "otp": 1 };
   var SEG = /^(log-?in|sign-?in|sessions?|auth|token|authenticate|verify|otp)$/i;
   var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
