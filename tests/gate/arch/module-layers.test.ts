@@ -74,7 +74,7 @@ const FAMILIES: readonly Family[] = [
       "src/passes/destructure/shapes.ts": 1,
       "src/passes/destructure/array-tail.ts": 2,
       "src/passes/destructure/array-stages.ts": 3,
-      "src/passes/destructure/object.ts": 3,
+      "src/passes/destructure/object.ts": 4,
       "src/passes/destructure/array-elements.ts": 4,
       "src/passes/destructure/array-flow.ts": 4,
       "src/passes/destructure/array-rest.ts": 5,

@@ -195,6 +195,7 @@ const ALLOW = new Set<string>([
   "src/passes/label-clean-late/check.ts", // ditto
   "src/passes/switch-chain/check.ts", // ditto: flow analysis keeps its own per-kind lists
   "src/passes/destructure/match.ts",
+  "src/passes/destructure/array-stages.ts", // onlyWritesOne's private walk (moved verbatim from destructure/match.ts, slice M2)
   "src/passes/global-access/match.ts",
   "src/passes/inline-new/match.ts",
   "src/passes/jsx-recover/match.ts",
