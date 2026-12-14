@@ -84,3 +84,17 @@ test("L3: two concurrent runners with HBC2JS_POOL_TOTAL=2 never exceed 2 live wo
     assert.equal(readdirSync(pool).filter((n) => /^[th]\d+$/.test(n)).length, 0, "every token released");
   } finally { rmSync(state, { recursive: true, force: true }); }
 });
+
+test("a runner gives its test processes HBC2JS_POOL=off (nested runners must not wait on their parent's token)", { timeout: 120_000 }, async () => {
+  const state = mkdtempSync(join(tmpdir(), "hbc2js-pool-env-"));
+  try {
+    const probe = join(state, "probe.jsonl");
+    const saved = fx.slice();
+    fx.splice(0, fx.length, join("tests", "gate", "tooling", "fixtures", "pool", "env.mjs"));
+    let r;
+    try { r = await runner(state, probe); } finally { fx.splice(0, fx.length, ...saved); }
+    assert.equal(r.status, 0, r.out.slice(-3000));
+    const rows = readFileSync(probe, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { pool: string | null });
+    assert.deepEqual(rows, [{ pool: "off" }]);
+  } finally { rmSync(state, { recursive: true, force: true }); }
+});

@@ -150,3 +150,53 @@ test("mkdir atomicity across processes: 8 racing processes on a pool of 3 get ex
     assert.equal(openPool({ dir: d, total: 3, heavy: 1 }).tryAcquire({ kind: "light", want: 3, min: 3 })?.names.length, 3);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+// Mutation-testing additions (manual, 14 Dec): each fails against exactly the mutation named.
+test("reap: a fresh `<slot>.reap` lock blocks reaping; a lock older than reapLockMs is broken", () => {
+  const d = tmp();
+  try {
+    const p = fake(d, 1, 1, { reapLockMs: 1000 });
+    mkdirSync(join(d, "t0"));
+    writeFileSync(join(d, "t0", "owner.json"), JSON.stringify({ pid: DEAD, procStart: `S-${DEAD}` }));
+    mkdirSync(join(d, "t0.reap"));
+    assert.equal(p.tryAcquire({ kind: "light", want: 1, min: 1 }), null, "someone else is reaping t0");
+    const old = (Date.now() - 60_000) / 1000;
+    utimesSync(join(d, "t0.reap"), old, old);
+    assert.equal(p.tryAcquire({ kind: "light", want: 1, min: 1 }), null, "the stale reap lock is broken, not used, on this attempt");
+    assert.ok(!existsSync(join(d, "t0.reap")), "stale reap lock removed");
+    assert.deepEqual(p.tryAcquire({ kind: "light", want: 1, min: 1 })?.names, ["t0"]);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("reap re-checks staleness under the lock: a slot freshly retaken between the check and the reap survives", () => {
+  const d = tmp();
+  try {
+    let calls = 0;
+    const p = fake(d, 1, 1, { isAlive: () => (++calls > 1) }); // dead for the first look, alive for the re-check
+    mkdirSync(join(d, "t0"));
+    writeFileSync(join(d, "t0", "owner.json"), JSON.stringify({ pid: 77, procStart: "S-77" }));
+    assert.equal(p.tryAcquire({ kind: "light", want: 1, min: 1 }), null);
+    assert.ok(existsSync(join(d, "t0", "owner.json")), "the slot was not removed");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("a token held by this very process is never stale, even if liveness says otherwise", () => {
+  const d = tmp();
+  try {
+    const p = fake(d, 1, 1, { isAlive: () => false });
+    assert.ok(p.tryAcquire({ kind: "light", want: 1, min: 1 }));
+    assert.equal(p.tryAcquire({ kind: "light", want: 1, min: 1 }), null);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("want above total is clamped to total (still acquirable), and release empties the token", () => {
+  const d = tmp();
+  try {
+    const p = fake(d, 3, 1);
+    const a = p.tryAcquire({ kind: "light", want: 5, min: 5 });
+    assert.deepEqual(a?.names, ["t0", "t1", "t2"]);
+    p.release(a!);
+    assert.deepEqual(a!.names, []);
+    assert.deepEqual(held(d), []);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
