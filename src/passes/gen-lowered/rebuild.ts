@@ -740,7 +740,7 @@ function rebuild(g: ArmGraph, asyncHandlers: boolean): Stmt[] {
  *    path runs F once after A; an exception runs F and rethrows it);
  *  * a catch body ending with the statements that follow the try sheds that
  *    tail: it falls through into the same statements. */
-function tidyTries(list: readonly Stmt[]): Stmt[] {
+export function tidyTries(list: readonly Stmt[]): Stmt[] {
   const jumps = (x: unknown): boolean => deepSome(x, (e) => (e as { k: string }).k === "return" || (e as { k: string }).k === "break" || (e as { k: string }).k === "continue");
   const js = (x: unknown): string => JSON.stringify(x);
   const xs: Stmt[] = list.map((s): Stmt => {
