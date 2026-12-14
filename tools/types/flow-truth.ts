@@ -35,7 +35,7 @@ export interface FlowFn {
 
 function parseFlow(text: string): N | null {
   try {
-    return parse(text, { sourceType: "module", errorRecovery: true, allowReturnOutsideFunction: true, plugins: ["jsx", ["flow", { all: true, enums: true }]] }) as unknown as N;
+    return parse(text, { sourceType: "module", errorRecovery: true, allowReturnOutsideFunction: true, plugins: ["jsx", ["flow", { all: true }]] }) as unknown as N;
   } catch {
     return null;
   }
@@ -225,8 +225,8 @@ export class FlowResolver {
         return all;
       }
       case "IntersectionTypeAnnotation": {
-        let acc: Kinds | null = null;
-        for (const m of kids(n, "types")) { const k = sub(m); if (k === null) return null; if (k.has("TOP")) continue; acc = acc === null ? k : new Set([...acc].filter((x) => k.has(x))); }
+        let acc = null as Kinds | null;
+        for (const m of kids(n, "types")) { const k = sub(m); if (k === null) return null; if (k.has("TOP")) continue; acc = acc === null ? k : new Set<Kind>([...acc].filter((x) => k.has(x))); }
         return acc === null ? K("TOP") : acc.size ? acc : null;
       }
       case "GenericTypeAnnotation": {

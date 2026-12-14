@@ -1036,3 +1036,106 @@ per round, 2 rounds at about 15–35 s each under load.
 The kind judge (`tools/types/type-kinds.ts`) is unit-tested in
 `tests/gate/tools/types-kinds.test.ts` and was mutation-checked with 30
 mutants.
+
+#### 12.7.1 Measuring `M` on a larger truth set (2026-12-14)
+
+**Verdict for the undimmed tier: NO-GO.** `M ≤ 2%` is **not** established. On
+307 measurable positions, 4 are wrong. That gives `M` = **1.30%**, but the
+exact one-sided 95% upper bound (Clopper-Pearson) is **2.96%**. The
+two-sided bound is 3.30%. However, `M ≤ 5%` *is* established at 95%, so the
+spec's demotion line (§4.4, "above 5%") is cleared. The tier stays
+**dimmed**, as §12.7 already said. No threshold was changed.
+
+**Truth set: still mechanical, and no model judges a type.**
+`tools/types/flow-truth.ts` (unit tests: `tests/gate/tools/types-flow-truth.test.ts`).
+- **Module → source file.** The map comes from the D17d truth file
+  (`tests/fixtures/bundles/rn-template-0.72/truth/deps-truth.json`, module
+  id → Metro source path). That file describes a *rebuild*, so each module
+  is checked by *name agreement*. Of the decompiled function names (Hermes
+  `fn#` labels and createClass keys), at least half must occur as
+  identifiers in the source file. Of the 150 modules that have such names,
+  150 match their own id best, and none shifts.
+  - A first check used string-literal overlap. It was too noisy: it
+    rejected 27 sampled modules that were correctly mapped, and it was
+    dropped.
+- **Function → Flow definition.** The source file is parsed with
+  `@babel/parser` (flow). Functions get the name Hermes would give them:
+  the declaration or expression id, the variable/property/assignment
+  target, the method key, or the class name for a constructor. A decompiled
+  `value`/`get`/`set` is renamed to its createClass `key`. The pair must be
+  **unique** in that file by name and arity (all parameters, or those before
+  the first default or rest).
+- **Flow type → kinds.** Resolution goes through local `type`/`opaque
+  type` aliases (with their generic parameters as `mixed`), interfaces and
+  classes (→ object), `import type` (incl. renames), `export type {…} from`
+  re-exports and the `.js.flow` > `.android.js` > `.js` file order, and the
+  function's and class's type parameters (→ `mixed`). It also handles
+  `$ReadOnly/$Exact/$Shape`, `$Keys`, `$FlowFixMe` (→ `mixed`), and a
+  14-entry table of React library types (`React.Node`, `Element`,
+  `ComponentType`, …). `typeof` imports, `$Values`, indexed access and
+  unknown names stay unmeasurable. The comparison is still `type-kinds.ts`
+  at the kind level (§4.4 "wrong" = disjoint).
+- **Re-measured on the original 200 functions:** 67 concrete positions
+  (before: 13 + 9), 1 wrong.
+- **Extended sample.** There were 300 more vendored functions. They were
+  chosen by a seeded shuffle (1214) from the 419 not-yet-sampled
+  functions whose truth is mappable and that have at least one parameter
+  with a concrete (non-`mixed`) Flow kind. The same Haiku argv was used,
+  10 per call, through
+  `node tools/types/e2-ai.ts extend T ai ai2 <deps-truth> --max 300`, then
+  `suggest ai2 --from 200`, then `gate T ai2`, then
+  `truth2 T ai2 <deps-truth>`.
+  - 30 calls, all parsed on the first try, in 2 min 59 s.
+  - Tokens: input 481,652 (60 uncached + 481,592 cache-creation), output
+    83,685. That is ≈ 1.89M per 1,000 functions, in line with §12.7.
+- **The static gate over all 500** ran 3 rounds and rejected 9 functions
+  (13 of 474 proposed positions = 2.7%). After the gate, 461 positions
+  pass.
+
+| Measure (static-pass positions) | rows | measurable | **concrete** | ok | narrow | wrong | `M_spec` | **95% upper (1-sided)** | `M_strict` (narrow+wrong) | 95% upper |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 320 | 316 | **307** | 301 | 11 | **4** | **1.30%** | **2.96%** | 1.95% | 3.82% |
+| Flow truth (module-mapped) | 311 | 307 | 298 | 292 | 11 | 4 | 1.34% | 3.05% | 2.01% | 3.94% |
+| Metro factory truth | 9 | 9 | 9 | 9 | 0 | 0 | 0% | 28.3% | 0% | 28.3% |
+| original 200 functions | 77 | 75 | 67 | 65 | 9 | 1 | 1.49% | 6.89% | 2.99% | 9.10% |
+| extension 300 functions | 243 | 241 | 240 | 236 | 2 | 3 | 1.25% | 3.20% | 1.67% | 3.77% |
+
+- **Concrete** excludes 9 positions whose source type is `mixed`/`any`/a
+  type parameter. There any AI type is at worst "narrow", so they cannot
+  be wrong. If they are included, the bound is 2.87%.
+- The 307 positions come from 219 functions in 78 source files.
+- Funnel of the 500 functions:
+  - 182 had no proposal (all `any`).
+  - 9 were rejected by the gate.
+  - 60 have a non-Flow source (react, scheduler, promise, …).
+  - 17 could not be paired uniquely.
+  - 6 modules could not be verified (no function names).
+  - 1 had no source path.
+
+**Every wrong case.** All four are **pass-through parameters**: the value is
+only forwarded to another call. That leaves no use the static gate could
+contradict, and Haiku guessed instead of answering `any`.
+
+| fn | function (source) | param | AI | source type (kinds) |
+|---|---|---|---|---|
+| #3218 | `FlatList.scrollToIndex` (`Libraries/Lists/FlatList.js`) | a1 | `number` | `{animated?: ?boolean, index: number, viewOffset?: number, viewPosition?: number, ...}` (object): body is `this._listRef.scrollToIndex(a1)` |
+| #936 | `ExceptionsManager.reportFatalException` (`Libraries/Core/NativeExceptionsManager.js`) | a2 | `string` | `Array<StackFrame>` (array): body forwards `(a1, a2, a3)` to the native module |
+| #937 | `ExceptionsManager.reportSoftException` (same file) | a2 | `string` | `Array<StackFrame>` (array): same shape as #936 |
+| #3350 | `VirtualizedList._updateViewableItems` (`@react-native/virtualized-lists`) | a1 | `number` | `FrameMetricProps` (object): forwarded to `onUpdate(…)` callbacks inside a `forEach` |
+
+**The 2 concrete "narrow" rows** are `unforkEvent(a1)`, where AI `object | null`
+meets source `?AnimatedEvent | ?Function`, and `runAfterInteractions`, where
+AI `object | null` meets `?Task` (a function or an object). The other 9 narrow
+rows have a `mixed` source.
+
+**What would establish `≤ 2%`.**
+- If no further wrong cases appear, about 456 concrete positions are
+  needed.
+- At the observed 1.3%, about 1,030 positions with ≤ 13 wrong are needed.
+  This app has only 119 more mappable functions, so a second truth app
+  would be needed.
+- The cheaper lever is the pattern: all 4 errors are pass-throughs. A
+  rule that forces `any` for a parameter whose only uses are call
+  arguments would have removed all four. It would need its own
+  measurement, because it also drops correct pass-through types.
+- Alternatively, the dynamic gate (§4.2-2) observes the forwarded values.
