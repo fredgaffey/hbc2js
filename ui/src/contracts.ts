@@ -336,6 +336,9 @@ export interface LeadsResult {
   readonly total: number;
   readonly truncated: boolean;
   readonly computing?: boolean;
+  /** The scan failed: `groups` is empty because nothing was computed. A
+   *  later request retries. */
+  readonly error?: string;
 }
 
 export interface SearchPage<T> {

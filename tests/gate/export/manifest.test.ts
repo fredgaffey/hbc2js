@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, exportTo, IMPLEMENTED, readManifest, RN_TEMPLATE } from "./support.ts";
+import { assertExported, cleanup, exportTo, IMPLEMENTED, readManifest, RN_TEMPLATE } from "./support.ts";
 
 const SKIP = { skip: IMPLEMENTED ? false : "docs/specs/29-export.md not implemented yet (lane item 6b)" };
 
@@ -34,8 +34,9 @@ const UNRESOLVED_KINDS = new Set([
 const TIERS = new Set(["passes", "jsx", "flat", "stub"]);
 
 test("spec 29 §6: EXPORT.json carries the documented schema and provenance", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const m = readManifest(out);
     assert.equal(m.schema, "hbc2js-export/1");
     assert.ok(m.producer.hbc2js.length > 0, "producer.hbc2js is empty");
@@ -51,8 +52,9 @@ test("spec 29 §6: EXPORT.json carries the documented schema and provenance", SK
 });
 
 test("spec 29 §6: coverage invariant -- every module id appears exactly once", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const m = readManifest(out);
     const kept = m.modules.map((mod) => mod.id);
     const replaced = m.substitutions.flatMap((s) => [...s.replacedModules]);
@@ -70,8 +72,9 @@ test("spec 29 §6: coverage invariant -- every module id appears exactly once", 
 });
 
 test("spec 29 §6: every unresolved reason comes from the closed set", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const m = readManifest(out);
     for (const u of m.unresolved) {
       assert.ok(UNRESOLVED_KINDS.has(u.kind), `unresolved kind ${u.kind} is not in spec 29 §6's closed set`);
@@ -83,8 +86,9 @@ test("spec 29 §6: every unresolved reason comes from the closed set", SKIP, () 
 });
 
 test("spec 29 §6: counts agree with the arrays they summarise", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const m = readManifest(out);
     const counts = m.counts as Record<string, number>;
     assert.equal(counts["modules"], m.modules.length, "counts.modules disagrees with modules[]");
@@ -101,8 +105,9 @@ test("spec 29 §6: counts agree with the arrays they summarise", SKIP, () => {
 });
 
 test("spec 29 §7.3: every listed module has a real file and a known tier", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const m = readManifest(out);
     for (const mod of m.modules) {
       assert.ok(existsSync(join(out, mod.path)), `module ${mod.id}: ${mod.path} does not exist`);
@@ -128,8 +133,9 @@ test("spec 29 §7.3: every listed module has a real file and a known tier", SKIP
 });
 
 test("spec 29 §7.2: --tier jsx renders only rendersJsx-tagged modules at tier jsx, the rest at passes", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE, ["--tier", "jsx"]);
+  const { out, run } = exportTo(RN_TEMPLATE, ["--tier", "jsx"]);
   try {
+    assertExported(run);
     const m = readManifest(out);
     const jsxTagged = m.modules.filter((mod) => mod.rendersJsx);
     const jsxTiered = m.modules.filter((mod) => mod.tier === "jsx");

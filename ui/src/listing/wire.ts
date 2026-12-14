@@ -81,6 +81,9 @@ export interface SegregationPage {
   };
   readonly depsApplied: boolean;
   readonly computing?: boolean;
+  /** The server's segregation compute failed; treated like `null` (flat
+   *  fallback grouping). A later request retries. */
+  readonly error?: string;
 }
 
 /** Fetches `/api/segregation`, or `null` when it is not available — the mock

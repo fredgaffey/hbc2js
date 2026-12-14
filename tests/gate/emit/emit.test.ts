@@ -8,9 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { m4Binaries, parseM4 } from "../../support/m4.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 import { analyseModule } from "../../../src/cfg/index.ts";
 import { emitModule } from "../../../src/emit/index.ts";
-import { decompile, nodeCheck } from "../../../src/decompile.ts";
+import { nodeCheck } from "../../../src/decompile.ts";
 import { HELPERS } from "../../../src/runtime/helpers.ts";
 import { quote } from "../../../src/emit/names.ts";
 import { Hbc2jsError } from "../../../src/errors.ts";
@@ -39,7 +40,7 @@ test("T1: every gate binary emits JavaScript that passes node --check", async ()
     for (const b of binaries) {
       let code: string;
       try {
-        code = decompile(new Uint8Array(readFileSync(b.path)), { resolveV98Ambiguity: true, moduleName: b.path }).code;
+        code = cachedDecompile(new Uint8Array(readFileSync(b.path)), { resolveV98Ambiguity: true, moduleName: b.path }).code;
       } catch (e) {
         failures.push(`${b.fixture} v${b.version}${b.variant}: ${e instanceof Error ? e.message : String(e)}`);
         continue;
