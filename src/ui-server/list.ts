@@ -145,15 +145,33 @@ function runLeadsWorker(artifactDir: string): Promise<ReturnType<McpResources["l
 /** Never blocks: a fresh artifact returns the `computing: true` placeholder
  *  while the worker runs in the background; once it settles, every later
  *  call for the SAME artifact returns the identical (`===`) cached object,
- *  matching `segregation()`'s own settled-cache contract. */
-export function listLeads(resources: McpResources, artifactDir: string): ReturnType<McpResources["leads"]> {
+ *  matching `segregation()`'s own settled-cache contract.
+ *
+ *  A worker failure (spawn error, throw, `ok:false`) settles to an empty
+ *  result carrying `error`, never a plain "zero leads". That error answer is
+ *  served once; the next request drops it and starts a fresh worker, so a
+ *  transient failure is not cached for the server's lifetime. `run` is the
+ *  worker seam (tests inject a failing one). */
+export function listLeads(
+  resources: McpResources,
+  artifactDir: string,
+  run: (artifactDir: string) => Promise<ReturnType<McpResources["leads"]>> = runLeadsWorker,
+): ReturnType<McpResources["leads"]> {
   const hit = leadsCache.get(resources.artifact);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) {
+    // A failure is reported once, then forgotten, so the next request retries.
+    if (hit.error !== undefined) leadsCache.delete(resources.artifact);
+    return hit;
+  }
   if (!leadsComputing.has(resources.artifact)) {
     leadsComputing.add(resources.artifact);
-    void runLeadsWorker(artifactDir)
-      .then((result) => leadsCache.set(resources.artifact, result))
-      .catch(() => leadsCache.set(resources.artifact, { groups: [], total: 0, truncated: false }));
+    const artifact = resources.artifact;
+    void run(artifactDir)
+      .then((result) => leadsCache.set(artifact, result))
+      .catch((err: unknown) =>
+        leadsCache.set(artifact, { groups: [], total: 0, truncated: false, error: err instanceof Error ? err.message : String(err) }),
+      )
+      .finally(() => leadsComputing.delete(artifact));
   }
   return LEADS_PLACEHOLDER;
 }

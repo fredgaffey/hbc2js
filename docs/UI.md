@@ -179,7 +179,10 @@ are what the perf regression test (`ui/e2e/perf.spec.ts`) enforces:
   other route stays responsive while the scan runs on its own thread.
   `useLeads` (`ui/src/hooks.ts`) polls at 500 ms while `computing` is true
   and stops once the answer settles — the same `refetchInterval` shape
-  `use-segregation.ts` uses for its own `computing` window.
+  `use-segregation.ts` uses for its own `computing` window. A worker
+  failure settles to an empty answer carrying `error` (the Leads tab shows
+  "leads failed: <msg>", not "no leads found"); it is served once and the
+  next request starts a fresh worker.
 
 The HTTP contract is unchanged by all of this: same routes, same bodies,
 byte for byte.

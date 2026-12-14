@@ -522,8 +522,10 @@ export function LeftPane(): ReactNode {
         )}
       </Tabs.Content>
       <Tabs.Content value="leads" className="flex min-h-0 flex-1 flex-col outline-none">
-        {leads.data === undefined ? (
+        {leads.data === undefined || leads.data.computing === true ? (
           <Empty>scanning the bundle for leads…</Empty>
+        ) : leads.data.error !== undefined ? (
+          <Empty>leads failed: {leads.data.error}</Empty>
         ) : (
           <ResultTable
             data={leads.data.groups.flatMap((g) => g.leads.map((l) => ({ cls: g.class, ...l })))}
