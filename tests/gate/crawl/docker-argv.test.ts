@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, symlinkSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, symlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import { buildDockerArgv, type LaunchSpec } from "../../../src/crawl/docker/launcher.ts";
@@ -165,4 +165,86 @@ test("snapshot: pass-through argv", () => {
     "--memory", "6g", "--cpus", "2", "--user", "10001:10001", "--network", "hbc2js-selfhosted_internal",
     "-v", "<root>/in:/in:ro", "-v", "<root>/out:/out:rw", IMAGE,
   ]);
+});
+
+// ---- mutation-testing additions (each pins a hole found by manual mutation of launcher.ts) ----
+test("reserved network names rejected for internal networks", () => {
+  for (const name of ["host", "none", "bridge", "default", "container"]) {
+    assert.throws(() => buildDockerArgv(passThrough({ network: { kind: "internal", name } })), /network/i, name);
+  }
+  assert.throws(() => buildDockerArgv(passThrough({ network: { kind: "internal" } })), /network/i);
+  assert.throws(() => buildDockerArgv(passThrough({ network: { kind: "internal", name: 5 } })), /network/i);
+});
+
+test("image digest must be exactly 64 lowercase hex", () => {
+  for (const hex of ["ab".repeat(31) + "a", "ab".repeat(32) + "a", "AB".repeat(32)]) {
+    assert.throws(() => buildDockerArgv(base({ image: `hbc2js-vm@sha256:${hex}` })), /digest|image/i, hex);
+  }
+});
+
+test("docker.sock anywhere in a path is rejected", () => {
+  assert.throws(() => buildDockerArgv(base({ inDir: join(root, "docker.sock") })), /docker socket/i);
+  assert.throws(() => buildDockerArgv(base({ outDir: join(root, "x-docker.sock-y") })), /docker socket/i);
+});
+
+test("forbidden system prefixes rejected (exact and below), before existence is checked", () => {
+  for (const f of ["/var/run", "/private/var/run", "/run", "/etc", "/proc", "/sys", "/dev", "/root"]) {
+    assert.throws(() => buildDockerArgv(base({ inDir: f })), /forbidden mount/i, f);
+    assert.throws(() => buildDockerArgv(base({ outDir: `${f}/hbc2js-nope` })), /forbidden mount/i, f + "/x");
+  }
+});
+
+test("colon and comma in a path are each rejected on their own", () => {
+  for (const [n, re] of [["c:d", /character/i], ["e,f", /character/i], ["g=h,ro", /character/i]] as const) {
+    const d = join(root, n);
+    mkdirSync(d);
+    assert.throws(() => buildDockerArgv(base({ inDir: d })), re, n);
+  }
+});
+
+test("staged dir nested inside out is rejected too (both directions)", () => {
+  const o = join(root, "outer");
+  const i = join(o, "inner");
+  mkdirSync(o);
+  mkdirSync(i);
+  assert.throws(() => buildDockerArgv(base({ inDir: i, outDir: o })), /distinct|nested/i);
+  assert.throws(() => buildDockerArgv(base({ inDir: o, outDir: i })), /distinct|nested/i);
+});
+
+test("a path crossing a symlinked parent is rejected (realpath differs)", () => {
+  const real = join(root, "realparent");
+  mkdirSync(join(real, "leaf"), { recursive: true });
+  const lp = join(root, "linkparent");
+  symlinkSync(real, lp);
+  assert.throws(() => buildDockerArgv(base({ inDir: join(lp, "leaf") })), /symlink|realpath/i);
+});
+
+test("a regular file is not a staged directory", () => {
+  const f = join(root, "afile");
+  writeFileSync(f, "x");
+  assert.throws(() => buildDockerArgv(base({ inDir: f })), /not a directory/i);
+});
+
+test("HOME given as a symlink: its resolved target is still forbidden", () => {
+  const realHome = join(root, "realhome");
+  mkdirSync(realHome);
+  const linkHome = join(root, "linkhome");
+  symlinkSync(realHome, linkHome);
+  const saved = process.env.HOME;
+  process.env.HOME = linkHome;
+  try {
+    assert.throws(() => buildDockerArgv(base({ inDir: realHome })), /home|forbidden/i);
+  } finally {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+  }
+});
+
+test("limit boundaries: exact edges accepted, one past rejected", () => {
+  const ok = (l: LaunchSpec["limits"]) => assert.doesNotThrow(() => buildDockerArgv(base({ limits: l })), JSON.stringify(l));
+  const bad = (l: LaunchSpec["limits"]) => assert.throws(() => buildDockerArgv(base({ limits: l })), /limit/i, JSON.stringify(l));
+  ok({ cpus: 16 }); bad({ cpus: 17 }); bad({ cpus: 16.5 }); bad({ cpus: -1 }); bad({ cpus: NaN }); bad({ cpus: Infinity });
+  ok({ pids: 1 }); ok({ pids: 1024 }); bad({ pids: 1025 }); bad({ pids: 0 }); bad({ pids: 1.5 });
+  ok({ memory: "1m" }); ok({ memory: "9999g" }); bad({ memory: "10000m" }); bad({ memory: "0g" }); bad({ memory: "0m" });
+  bad({ memory: "6k" }); bad({ memory: "6t" }); bad({ memory: "x6g" }); bad({ memory: "6gx" }); bad({ memory: "06g" }); bad({ memory: "" });
 });
