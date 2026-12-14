@@ -179,7 +179,14 @@ statement `B` in the *same* list containing `call(TAG, [rT, ...SUBS])` where:
    refuse (`duplicated-site-id`). This is not pedantry: the builtin's caching
    means one id is one JS template site with one object identity, and a
    structurer-duplicated block (`finally-dedup`, spec 00 §5.1) would otherwise
-   turn one site into two objects;
+   turn one site into two objects. **The same holds module-wide**
+   (`ctx.module.templateIdSites(ID) === 1`, `src/analysis/template-ids.ts`):
+   hermesc numbers sites by their *string content*, so two content-identical
+   templates in different functions share one id and one object; folding one
+   to a native tagged template while the other stays on the shim (whose cache
+   is its own) split that identity (hunt2-1215, fixture
+   `1900-tagged-template-shared-site-id`). An unresolvable id anywhere in the
+   module makes every id count as shared;
 6. every statement strictly between `A` and `B` is `isPureStmt` and does not
    write any register `SUBS` or `TAG` reads; otherwise refuse
    (`interleaved-effect`). (`A` and `B` adjacent is the common case.)

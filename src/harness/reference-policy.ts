@@ -162,6 +162,7 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // tests/gate/decompile/huntr-1214-helper-vm-semantics.test.ts runs it on the
   // Hermes VM. v84 has no VM and is left unmeasured.
   "1293-array-destructure-fast-path": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
+  "1900-tagged-template-shared-site-id": { 84: "diverges", 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {

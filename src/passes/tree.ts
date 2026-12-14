@@ -21,6 +21,8 @@ import { getBuiltinTable } from "../tables/registry.ts";
 import { argSlotBase } from "../emit/semantics.ts";
 import { babelAsyncSlots } from "../analysis/babel-async.ts";
 import { thisFreeSlots } from "../analysis/this-free.ts";
+import { templateIdCensus } from "../analysis/template-ids.ts";
+import type { TemplateIdCensus } from "../analysis/template-ids.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
 import type { PassContext } from "./types.ts";
 
@@ -74,6 +76,13 @@ export interface ModuleView {
    * module.
    */
   closureSlotNames?(owner: number): readonly ClosureSlotCandidate[];
+  /**
+   * docs/specs/passes/14-template-literal.md section 4, T2 guard 5: how many
+   * `getTemplateObject` sites in the whole module use tagged-template id
+   * `id`; `Infinity` when some site's id is unknown
+   * (`src/analysis/template-ids.ts`). Computed on first call, once per module.
+   */
+  templateIdSites?(id: number): number;
 }
 
 /** Builds `ctx.module` from the same `ModuleAnalysis` the pass pipeline already has in hand. */
@@ -82,6 +91,7 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   let babel: ReadonlySet<string> | undefined;
   let thisFree: ReadonlySet<string> | undefined;
   let closureSlots: ReturnType<typeof closureSlotCensus> | undefined;
+  let templateIds: TemplateIdCensus | undefined;
   return {
     functionCount: mod.functions.length,
     functionName(index: number): string {
@@ -120,6 +130,14 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
         recordPassTime("analysis:closure-slots", t0);
       }
       return closureSlots.byOwner.get(owner) ?? [];
+    },
+    templateIdSites(id: number): number {
+      if (templateIds === undefined) {
+        const t0 = passTimingNow();
+        templateIds = templateIdCensus(analysis);
+        recordPassTime("analysis:template-ids", t0);
+      }
+      return templateIds.incomplete ? Infinity : (templateIds.counts.get(id) ?? 0);
     },
   };
 }
