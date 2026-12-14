@@ -498,3 +498,13 @@ Per `docs/DECISIONS.md` D16's corpus taxonomy:
   output), after which `hermesc -O` compiled it in 44s with only 37
   warnings — confirming again that it's the heavy config's flattening+dead-code
   combination that's pathological, not bundle size or obfuscation per se.
+
+## crawl/ (synthetic UI-crawler fixtures)
+
+`tests/fixtures/crawl/` holds hand-written Metro-shaped bundles for the UI crawler (plan T09). `lib/mini-rn.js`
+is a `__d`/`__r` runtime plus a ~60-line renderer that emits Paper UIManager ops or Fabric ops carrying an
+`instanceHandle.memoizedProps`, and a responder (`receiveTouches`/`receiveEvent`, the Fabric event handler).
+A bundle is composed by `tests/support/crawl-fixtures.ts` as lib + `<name>.<paper|fabric>.js` (arch setter) +
+optional `<name>.mutant-<m>.js` (one flag) + `<name>.app.js`. Scripted taps run on the virtual clock
+(`__MINI_DRIVE`). Mutants: `two-screen` `extra-view` (screen 2 gains an RCTScrollView) and `no-echo` (typing does
+not re-render); `three-deep` `dead-end` (screen 2's button is dead). Gate test: `tests/gate/crawl/fixtures-boot.test.ts`.
