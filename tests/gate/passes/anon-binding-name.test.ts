@@ -6,10 +6,12 @@
 // reads both the printed binding and `.name` back by running the output.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { decompile } from "../../../src/decompile.ts";
+import { findHermesVm, runHermes } from "../../../src/harness/hermes-vm.ts";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
 import { printProgram } from "../../../src/passes/ast.ts";
@@ -156,4 +158,38 @@ for (const version of [84, 94, 96, 98, 99]) {
     new Function("print", code)((...a: unknown[]) => out.push(a.join(" ")));
     assert.equal(out.join("\n") + "\n", readFileSync(join(dir, "expected.txt"), "utf8"));
   });
+}
+
+// Equivalence under the Hermes VM: the decompiled program prints what the
+// fixture's own bytecode prints. 22 at v99 is the explicit regression case
+// (an anonymous `.reduce` callback inside nested counters, fix1090-1214).
+const vmCases: readonly (readonly [string, readonly number[]])[] = [
+  ["22-nested-closures-counters", [99, 84, 94, 96, 98]],
+  ["17-closure-loop-var", [99]],
+  ["931-fn-name-captures-free-name", [99]],
+  ["1090-anon-fn-name-empty", [99]],
+  ["1091-anon-arrow-name-empty", [99]],
+  ["1092-anon-fn-loop-created", [99]],
+  ["1093-anon-fn-callback", [99]],
+  ["1094-anon-fn-computed-key", [99]],
+];
+for (const [name, versions] of vmCases) {
+  const dir = join(repoRoot(), "tests", "fixtures", "constructs", name);
+  for (const v of versions) {
+    test(`equivalence: ${name} v${v} decompiled prints the bytecode's trace under the Hermes VM`, (t) => {
+      const vm = findHermesVm(v);
+      if (vm === null || !existsSync(join(dir, `v${v}.hbc`))) return t.skip("no Hermes VM (tools/hermes-vm) or no .hbc");
+      const reference = runHermes(vm.path, join(dir, `v${v}.hbc`)).lines.join("\n");
+      const code = decompile(new Uint8Array(readFileSync(join(dir, `v${v}.hbc`))), { moduleName: name, resolveV98Ambiguity: true }).code;
+      assert.doesNotMatch(code, /ISOLATED FAILURE/);
+      const tmp = mkdtempSync(join(tmpdir(), "hbc2js-anonbind-"));
+      try {
+        const file = join(tmp, "out.js");
+        writeFileSync(file, code);
+        assert.equal(runHermes(vm.path, file).lines.join("\n"), reference);
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+  }
 }
