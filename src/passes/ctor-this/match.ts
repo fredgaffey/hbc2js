@@ -38,7 +38,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { deadCallStores, identUses, mapStmts, stmtLists, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
-import { isNewObjectParentOf } from "../ast.ts";
+import { isNewObjectParentOf, seededDefine } from "../ast.ts";
 
 export interface CtorThisGroup {
   /** Display name of every class whose constructor this rung rewrote, in
@@ -226,9 +226,8 @@ export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly 
   // {...}))`, one statement in place of one. Never `Object.assign(this, ...)`
   // -- a [[Set]] per key runs an inherited setter of a field's name and
   // throws on a getter-only one (hunt9-1214, constructs/1045).
-  const objCall = (name: string, args: readonly Expr[]): Expr => ({ k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: name }, computed: false }, args });
-  const seededReplacement: Stmt = { k: "expr", expr: objCall("defineProperties", [THIS, objCall("getOwnPropertyDescriptors", [seed ?? THIS])]) };
-  const kept = seed !== null && span === 1 ? body.map((s, i) => (i === at ? seededReplacement : s)) : seed !== null ? body.flatMap((s, i) => (i === at ? [] : i === at + 1 ? [seededReplacement] : [s])) : body.filter((_s, i) => i !== at && i !== at + 1);
+  const seededReplacement: Stmt | null = seed !== null && seed.k === "object" ? seededDefine(seed) : null;
+  const kept = seededReplacement !== null && span === 1 ? body.map((s, i) => (i === at ? seededReplacement : s)) : seededReplacement !== null ? body.flatMap((s, i) => (i === at ? [] : i === at + 1 ? [seededReplacement] : [s])) : body.filter((_s, i) => i !== at && i !== at + 1);
   // The prototype temporary, when it is a register of its own, must die with
   // the allocation: anything still reading or writing it after the two
   // statements go is a use this rung has not accounted for.
