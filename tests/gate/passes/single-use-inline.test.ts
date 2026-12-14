@@ -143,3 +143,12 @@ test("single-use-inline: foldAll/check round trip; the checker rejects a method-
   assert.equal(check(before, before, {} as Any).ok, false, "nothing to re-derive");
   assert.equal(text(ctor((r.after[0] as Any).expr)), text([init("r1", id("undefined")), thisSet("first", call({ k: "seq", exprs: [lit("0"), mem(g("o"), "m")] }, lit("1")))]));
 });
+
+test("single-use-inline: a named (var-named) local read again later is never folded -- the liveness module tracks registers only (constructs 810/871 v98)", () => {
+  const body = [decl("f"), init("create", call(mem(g("Object"), "create"), id("f"))), asg(mem(id("create"), "parts"), lit("1")), ret(id("create"))];
+  assert.equal(code(body, 1), "live-after");
+  const written = [decl("x"), set("x", g("u")), ret(id("x")), set("x", lit("2"))];
+  assert.equal(code(written, 1), "live-after", "a later write of a named local also refuses (no liveness proof)");
+  const once = [decl("x"), set("x", g("u")), ret(id("x"))];
+  assert.equal(code(once, 1), "site");
+});

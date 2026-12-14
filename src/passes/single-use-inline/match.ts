@@ -11,7 +11,7 @@
 // observe or change it, into a read that is the first observable thing its
 // statement evaluates.
 import type { Expr, Stmt } from "../ast.ts";
-import { firstReadOrder, identUses, isPure, isPureStmt, mapStmts, originOf, regDeadAfter, regThrowLive, walk } from "../ast.ts";
+import { firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, mapStmts, originOf, regDeadAfter, regThrowLive, walk } from "../ast.ts";
 import { withOrigin } from "../../emit/origin.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -216,6 +216,13 @@ export function classifySite(fnBody: readonly Stmt[], list: readonly Stmt[], i: 
   // C1 deadness: (b) the use overwrites the register, or (a) the all-edges
   // proof; never the exception-only half alone (N13).
   if (!overwrite && !regDeadAfter(fnBody, list, j, reg)) return { code: "live-after" };
+  // The liveness module tracks register names only (it answers "dead" for
+  // any other name): a var-named local must have no other read or write in
+  // the whole body (constructs 810 / 871 at v98).
+  if (!isRegisterName(reg)) {
+    const all = identUses(fnBody, reg);
+    if (all.reads !== 1 || all.writes !== (overwrite ? 2 : 1)) return { code: "live-after" };
+  }
   if (regThrowLive(fnBody, list, reg)) return { code: "throw-live" };
   return { i, j, reg, value: E, overwrite };
 }
