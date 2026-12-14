@@ -23,7 +23,7 @@ __d(function (g, r, i, a, module) {
 
   function h(type, props) {
     var kids = [];
-    for (var k = 2; k < arguments.length; k++) kids.push(arguments[k]);
+    for (var k = 2; k < arguments.length; k++) if (arguments[k] != null && arguments[k] !== false) kids.push(arguments[k]);
     return { type: type, props: props || {}, kids: kids };
   }
   function Ui() { return g.__MINI_ARCH === "fabric" ? g.nativeFabricUIManager : g.nativeModuleProxy.UIManager; }
@@ -35,6 +35,7 @@ __d(function (g, r, i, a, module) {
     if (el.type === "Button") { props.accessibilityRole = "button"; props.onClick = true; }
     if (el.type === "TextInput") props.text = p.value;
     if (p.testID) props.testID = p.testID;
+    if (p.secureTextEntry) props.secureTextEntry = true;
     var handle = { memoizedProps: {} }, node;
     for (var key in p) handle.memoizedProps[key] = p[key];
     handle.memoizedProps.testID = p.testID;
@@ -84,11 +85,88 @@ __d(function (g, r, i, a, module) {
   var FABRIC_EVENTS = { topPress: "press", topChangeText: "changeText" };
   function fabricEvent(handle, name, payload) { dispatch(0, handle, FABRIC_EVENTS[name], payload && payload.text); }
 
-  // Scripted taps/typing on the virtual clock: "press:<testID>", "type:<testID>:<text>".
+  // Networking: fetch -> Networking.sendRequest (0.72+ shape: method, trackingName, url, headers,
+  // data, responseType, incrementalUpdates, timeout, withCredentials, callback(requestId)).
+  // Responses arrive as RCTDeviceEventEmitter events: didReceiveNetworkResponse, then Data,
+  // then didCompleteNetworkResponse. A host that answers calls the event emitter callable; the
+  // driver step "respond:<status>:<body>" plays that host for the oldest unanswered request.
+  var listeners = {}, reqs = [], reqSeq = 0, pendingGets = [];
+  function on(name, f) { (listeners[name] = listeners[name] || []).push(f); }
+  callables.RCTDeviceEventEmitter = {
+    emit: function (name) {
+      var args = Array.prototype.slice.call(arguments, 1), ls = listeners[name] || [];
+      for (var k = 0; k < ls.length; k++) ls[k].apply(null, args);
+    },
+  };
+  function find(id) { for (var k = 0; k < reqs.length; k++) if (reqs[k].id === id) return reqs[k]; return null; }
+  on("didReceiveNetworkResponse", function (id, status) { var q = find(id); if (q) q.status = status; });
+  on("didReceiveNetworkData", function (id, data) { var q = find(id); if (q) q.body = data; });
+  on("didCompleteNetworkResponse", function (id) {
+    var q = find(id);
+    if (!q) return;
+    reqs.splice(reqs.indexOf(q), 1);
+    q.cb(q.status, q.body);
+  });
+  function fetch(url, opts, cb) {
+    opts = opts || {};
+    var q = { id: ++reqSeq, cb: cb };
+    if (cb) reqs.push(q); // cb === null: fire-and-forget, never answered by the driver
+    g.nativeModuleProxy.Networking.sendRequest(opts.method || "GET", "fixture", url, opts.headers || {}, opts.body === undefined ? null : { string: opts.body }, "text", false, 0, true, function (id) { q.id = id; });
+  }
+  function respond(status, body) {
+    if (reqs.length === 0) return;
+    var id = reqs[0].id, E = callables.RCTDeviceEventEmitter;
+    E.emit("didReceiveNetworkResponse", id, status, {}, "");
+    E.emit("didReceiveNetworkData", id, body);
+    E.emit("didCompleteNetworkResponse", id, null);
+  }
+
+  // Stores. AsyncStorage: callback-style multiGet / multiSet on RNCAsyncStorage; the driver step
+  // "reply:<value>" (or "reply:-" for a missing key) answers the oldest pending read.
+  var AsyncStorage = {
+    getItem: function (key, cb) {
+      var done = false;
+      function once(v) { if (!done) { done = true; cb(v); } }
+      g.nativeModuleProxy.RNCAsyncStorage.multiGet([key], function (err, pairs) { once(pairs && pairs[0] ? pairs[0][1] : null); });
+      pendingGets.push({ key: key, cb: once });
+    },
+    setItem: function (key, value) { g.nativeModuleProxy.RNCAsyncStorage.multiSet([[key, value]], function () {}); },
+  };
+  // MMKV: the JSI installer. install() defines getStringMMKV / setStringMMKV on the global (the
+  // stub host does so from the manifest's installGlobals); reads of a missing key are undefined.
+  var mmkvReady = false;
+  function mmkvInstall() { if (!mmkvReady) { g.nativeModuleProxy.MMKV.install(); mmkvReady = true; } }
+  var mmkv = {
+    getString: function (key) { var G = globalThis; mmkvInstall(); var f = G.getStringMMKV; return typeof f === "function" ? f(key) : undefined; },
+    set: function (key, value) { var G = globalThis; mmkvInstall(); var f = G.setStringMMKV; if (typeof f === "function") f(key, value); },
+  };
+  function b64(str) {
+    var A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", out = "", bits = 0, n = 0;
+    str = str.replace(/-/g, "+").replace(/_/g, "/");
+    for (var k = 0; k < str.length; k++) {
+      var v = A.indexOf(str.charAt(k));
+      if (v < 0) continue;
+      bits = (bits << 6) | v; n += 6;
+      if (n >= 8) { n -= 8; out += String.fromCharCode((bits >> n) & 255); }
+    }
+    return out;
+  }
+  // Client-side JWT exp check (seconds), against Date.now(): the crawl host's virtual clock.
+  function jwtValid(token) {
+    try { return JSON.parse(b64(String(token).split(".")[1])).exp * 1000 > Date.now(); } catch (e) { return false; }
+  }
+
+  // Scripted taps/typing on the virtual clock: "press:<testID>", "type:<testID>:<text>",
+  // "respond:<status>:<body>", "reply:<value>"; a step
+  // with no pending request/read/target does nothing.
   function drive(steps) {
     steps.forEach(function (s, n) {
       setTimeout(function () {
+        var kind = s.slice(0, s.indexOf(":")), rest = s.slice(kind.length + 1);
+        if (kind === "respond") { respond(Number(rest.slice(0, rest.indexOf(":"))), rest.slice(rest.indexOf(":") + 1)); return; }
+        if (kind === "reply") { var q = pendingGets.shift(); if (q) { var v = rest === "-" ? null : rest; q.cb(v); } return; }
         var parts = s.split(":"), t = byTestId[parts[1]];
+        if (!t) return; // an absent target is a no-op (a mutant may drop the control)
         if (g.__MINI_ARCH === "fabric") {
           if (parts[0] === "press") fabricEvent(t.handle, "topPress", {});
           else fabricEvent(t.handle, "topChangeText", { text: parts[2] });
@@ -99,13 +177,15 @@ __d(function (g, r, i, a, module) {
   }
 
   module.exports = {
-    h: h,
+    h: h, fetch: fetch, AsyncStorage: AsyncStorage, mmkv: mmkv, jwtValid: jwtValid,
+    useMount: function (fn) { reg.mount = fn; },
     AppRegistry: {
       registerComponent: function (key, getComponent) { reg.key = key; reg.getComponent = getComponent; },
       runApplication: function (key, params) {
         reg.comp = reg.getComponent(); reg.rootTag = params.rootTag;
         if (g.__MINI_ARCH === "fabric") Ui().registerEventHandler(fabricEvent);
         render(reg.rootTag);
+        if (reg.mount) reg.mount(set);
         drive(g.__MINI_DRIVE || []);
       },
     },
