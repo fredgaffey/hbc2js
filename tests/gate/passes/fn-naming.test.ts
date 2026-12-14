@@ -96,15 +96,15 @@ function runtimeName(list: readonly Stmt[], expr: string): string {
   return new Function(`${printProgram(list)}\nreturn (${expr}).name;`)() as string;
 }
 
-test("anonymous: a `X.key = _fnN` member write no longer names the function (R4b dropped); it stays anonymous through the name-only class", () => {
+test("anonymous: a `X.key = _fnN` member write no longer names the function (R4b dropped); it stays anonymous through the name-only class, the key naming only its binding (section 4b)", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), initStmt("r0", { k: "object", props: [] }), exprStmt(assignExpr(member(id("r0"), "demo"), id("_fn1")))];
   const module = fakeModule({ 1: "" });
   const ctx = ctxFor(before, module);
   const m = match(before, ctx);
   assert.ok(m !== null);
-  assert.deepEqual(m.data, { renames: [], nameOnly: [{ from: "_fn1", raw: "" }] });
+  assert.deepEqual(m.data, { renames: [{ stmtIndex: 0, n: 1, from: "_fn1", to: "demo" }], nameOnly: [{ from: "_fn1", raw: "" }] });
   const after = rewrite(m);
-  assert.deepEqual(after[0], { k: "init", kind: "var", name: "_fn1", value: wrapped(anonFn()) });
+  assert.deepEqual(after[0], { k: "init", kind: "var", name: "demo", value: wrapped(anonFn()) });
   assert.deepEqual(check(before, after, ctx), { ok: true });
   assert.equal(runtimeName(before, "r0.demo"), "_fn1", "the red shape: the declaration names it");
   assert.equal(runtimeName(after, "r0.demo"), "");

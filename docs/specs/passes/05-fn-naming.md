@@ -212,6 +212,21 @@ runtime one: Hermes gives such a function `.name` `""`, and binding the key
 made it `"key"` (observable through a `fn.name || fallback` idiom). Anonymous
 functions now take the name-only class with `raw` `""` (section 4a).
 
+**4b. Binding names for anonymous declarations (fix1090-1214 follow-up).**
+R4b's evidence still names the *binding*: an anonymous declaration the
+name-only class prints as `var _fnN = (0, function () {...})` becomes
+`var key = (0, function () {...})` when the function's only use anywhere in
+the frame (nested closures and its own body included) is one non-computed
+`X.key = _fnN` member write. The `(0, ...)` wrapper stays, so no
+NamedEvaluation applies and `.name` remains `""`. The key must pass the
+rename conditions 3-5 (`IDENT_RE`, not reserved, not an emitter-class or
+literal-global name, `renameHygiene` at the root scope), and a name two
+bindings, or a binding and a recovered name, would share is refused for all
+of them. The rename travels in `renames`; the writer and checker treat the
+`init` statement like a `func` one (a pure alpha-rename on top of the
+name-only rebuild). A binding with no such write (a `.map(_fnN)` argument)
+keeps `_fnN`. Tests: `tests/gate/passes/anon-binding-name.test.ts`.
+
 ## 5. Writer
 
 Rebuild the root list with `mapStmts`/`mapExpr`, once for the whole batch

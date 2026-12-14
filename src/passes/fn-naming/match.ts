@@ -23,7 +23,7 @@
 // batched match is O(B): the body-wide sets are computed once per
 // classification.
 import type { Stmt } from "../ast.ts";
-import { isSafeIdentifier, walk } from "../ast.ts";
+import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { NameOnlySite } from "./name-only.ts";
@@ -44,7 +44,9 @@ export interface FnNamingRename {
 export interface FnNamingSite {
   readonly renames: readonly FnNamingRename[];
   /** Spec 05 section 4a: `captures-free-name` candidates that get `.name`
-   *  without a binding (`name-only.ts`). Disjoint from `renames`. */
+   *  without a binding (`name-only.ts`). Disjoint from `renames`, except
+   *  that an anonymous (raw "") declaration site may also carry its binding
+   *  rename there (section 4b). */
   readonly nameOnly: readonly NameOnlySite[];
 }
 
@@ -281,12 +283,52 @@ export function renameHygiene(index: ScopeIndex, from: string, to: string, decla
  *  candidate, per driver iteration. */
 class BodyFacts {
   readonly #fnBody: readonly Stmt[];
+  #keys: Map<string, string[]> | undefined;
   constructor(fnBody: readonly Stmt[]) {
     this.#fnBody = fnBody;
   }
   scopes(): ScopeIndex {
     return scopeIndex(this.#fnBody);
   }
+  /** Section 4b: the keys of every `X.key = from` member write
+   *  (`computed: false`) anywhere in the function, grouped by the `_fnN`
+   *  they assign, one walk. */
+  keys(from: string): readonly string[] {
+    if (this.#keys === undefined) {
+      this.#keys = new Map();
+      const keys = this.#keys;
+      walk(this.#fnBody, {
+        expr: (e) => {
+          if (e.k !== "assign") return;
+          const { target, value } = e;
+          if (target.k !== "member" || target.computed || target.prop.k !== "lit" || value.k !== "ident" || !FN_RE.test(value.name)) return;
+          const bucket = keys.get(value.name);
+          if (bucket === undefined) keys.set(value.name, [target.prop.text]);
+          else bucket.push(target.prop.text);
+        },
+      });
+    }
+    return this.#keys.get(from) ?? [];
+  }
+  /** `identUses(fnBody, name)` for each of `names`, one walk. */
+  reads(names: readonly string[]): ReadonlyMap<string, { readonly reads: number; readonly writes: number; readonly nested: number }> {
+    return identUsesMany(this.#fnBody, names);
+  }
+}
+
+/** Section 4b: the binding name for anonymous `_fnN` (a root-level
+ *  declaration routed to the name-only class with raw ""), from R4b's
+ *  evidence -- the key of its one `X.key = _fnN` write, when that write is
+ *  the binding's only use anywhere in the function (nested closures and its
+ *  own body included, so no self-reference is renamed) -- or `null`. The
+ *  rename touches the binding only; the value keeps its `(0, ...)` wrapper,
+ *  so `.name` stays "". Subject to the same conditions 3-5 as a rename. */
+function bindingName(facts: BodyFacts, from: string, uses: { readonly reads: number; readonly writes: number; readonly nested: number } | undefined): string | null {
+  const keys = facts.keys(from);
+  if (keys.length !== 1 || uses === undefined || uses.reads + uses.writes + uses.nested !== 1) return null;
+  const key = keys[0]!;
+  if (!IDENT_RE.test(key) || !isSafeIdentifier(key) || EMITTER_NAME_CLASS_RE.test(key) || LITERAL_GLOBAL_NAMES.has(key)) return null;
+  return renameHygiene(facts.scopes(), from, key, true) === null ? key : null;
 }
 
 /** §4 condition 2: the evidence name for function-table index `n`, `""`
@@ -328,6 +370,8 @@ interface CandidateResult {
    *  `reserved-word` (huntm-1214) or `emitter-name-class` (hunto-1214) and the name-only class
    *  (spec 05 section 4a) accepts the candidate instead. */
   readonly nameOnly?: NameOnlySite;
+  /** Section 4b: the binding rename of an anonymous name-only declaration. */
+  readonly binding?: FnNamingRename;
 }
 
 /** Every `_fnN`-named `func` statement directly in `list`, classified —
@@ -366,13 +410,13 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
   const facts = new BodyFacts(fnBody);
   const raw = candidates.map((c) => {
     const r = classifyOne(facts, module, c.n, c.declaration);
-    return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason };
+    return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason, declaration: c.declaration };
   });
   const counts = new Map<string, number>();
   for (const c of raw) {
     if (c.reason === null && c.raw !== null) counts.set(c.raw, (counts.get(c.raw) ?? 0) + 1);
   }
-  return raw.map((c): CandidateResult => {
+  const results = raw.map((c): CandidateResult => {
     if (c.reason === null && c.raw !== null && (counts.get(c.raw) ?? 0) > 1) {
       // Section 4a also takes `duplicate-name`: two functions may share a
       // `.name` when neither binds it (fixture 931: two `probe` members).
@@ -386,6 +430,26 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
     }
     if (c.reason !== null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason } };
     return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: true, site: { stmtIndex: c.stmtIndex, n: c.n, from: `_fn${c.n}`, to: c.raw! } } };
+  });
+  // Section 4b: binding names for the anonymous declarations the name-only
+  // class took. A name two bindings (or a binding and a rename) would share
+  // is refused for all of them (condition 6).
+  const anon = results.filter((r, i) => raw[i]!.declaration && r.nameOnly !== undefined && r.nameOnly.raw === "");
+  if (anon.length === 0) return results;
+  const uses = facts.reads(anon.map((r) => `_fn${r.n}`));
+  const binding = new Map<CandidateResult, string>();
+  const taken = new Map<string, number>();
+  for (const r of results) if (r.result.ok) taken.set(r.result.site.to, (taken.get(r.result.site.to) ?? 0) + 1);
+  for (const r of anon) {
+    const to = bindingName(facts, `_fn${r.n}`, uses.get(`_fn${r.n}`));
+    if (to === null) continue;
+    binding.set(r, to);
+    taken.set(to, (taken.get(to) ?? 0) + 1);
+  }
+  return results.map((r) => {
+    const to = binding.get(r);
+    if (to === undefined || taken.get(to) !== 1) return r;
+    return { ...r, binding: { stmtIndex: r.stmtIndex, n: r.n, from: `_fn${r.n}`, to } };
   });
 }
 
@@ -405,8 +469,10 @@ export function match(list: readonly Stmt[], ctx: PassContext): FnNamingMatch | 
   let first = Infinity;
   for (const c of classifyAll(list, ctx.fnBody, ctx.module)) {
     if (c.result.ok) renames.push(c.result.site);
-    else if (c.nameOnly !== undefined) nameOnly.push(c.nameOnly);
-    else continue;
+    else if (c.nameOnly !== undefined) {
+      nameOnly.push(c.nameOnly);
+      if (c.binding !== undefined) renames.push(c.binding);
+    } else continue;
     first = Math.min(first, c.stmtIndex);
   }
   if (renames.length === 0 && nameOnly.length === 0) return null;
