@@ -1,7 +1,9 @@
 # 37 — Types as a layer: TypeScript-checked output (`--emit ts`)
 
-**Status: design only.** Nothing here is built. §6 is an experiment to run
-*before* any build, with go/no-go criteria; the build in §8 happens only on a GO.
+**Status: experiment run 2026-12-14, verdict NO-GO (§12).** Nothing in §8
+is built. §6 was the experiment to run *before* any build; its results, the
+commands, and the per-criterion verdicts are in §12. The classifier and the
+measuring scripts are kept as the negative result (`tools/types/`).
 
 **The idea in one line.** Emit types *on top of* the JavaScript hbc2js already
 emits, so a type checker can check the decompiled code. It is a **layer, not a
@@ -724,3 +726,192 @@ and stop.
 - Does Static Hermes's typed mode (v99 `TypedLoadParent`, `FastArray*`)
   appear in real bundles? If it does, those opcodes are free rank-3 facts.
   Not observed yet.
+
+## 12. Results of E1 and E2 (2026-12-14)
+
+**Verdict: NO-GO.** The §6.3 NO-GO condition holds: `Y = 0` and `P_D = 0%`
+on both E1 and E2. Every D candidate was explained by the type model, the
+host shim, or the original source, and none by the decompiled code. PARTIAL
+GO needs criterion 1, which fails too, so `hbc2js types check` is not built
+either. Following §6.3, the scripts and the classifier stay in the repo as the
+negative result:
+- `tools/types/classify.ts` holds the §5.2 rules, with two refinements that
+  E1 forced (see "Classifier changes" below).
+- `tests/gate/tools/types-classify.test.ts` is its unit test.
+- `tools/types/e1-constructs.ts` is the E1 driver.
+- `tools/types/measure.ts` is the E2 step 4/6 script.
+
+Machine: the shared Mac, load average 15–270 during the runs (a gate chain
+was running), every run under `nice -n 19`. Times are wall-clock under that
+load. TypeScript 5.9.3, Node 26.
+
+### 12.1 E1: construct corpus
+
+Command: `node tools/types/e1-constructs.ts --out <dir>` (default
+`--versions v96,v99`). It does the default-ladder `decompile()` of every
+`tests/fixtures/constructs/*/<ver>.hbc`, then a TS-API program with
+`allowJs, checkJs, noEmit, strict:false, moduleDetection:force,
+lib:es2022` plus a host shim (`print`, `HermesInternal`, `__DEV__`). It also
+runs the same check over every `source.js` for the differential calibration.
+Wall time was 67–88 s for both versions, decompile included.
+
+| | v96 | v99 |
+|---|---|---|
+| fixtures decompiled / failed | 259 / 0 | 314 / 0 |
+| non-blank lines | 49,352 | 72,096 |
+| errors, non-strict | 599 | 585 |
+| errors, `--strict` | 9,425 | 11,772 |
+| G-register | 286 | 253 |
+| G-shape | 142 | 99 |
+| G-other | 95 | 108 |
+| G-global | 5 | 5 |
+| A (incl. differential) | 64 | 73 |
+| S | 7 | 45 |
+| D (refined classifier) | 0 | 2 |
+| D (first-pass classifier, §5.2 as written) | 6 | 7 |
+| G + A + S per 1,000 lines | 12.14 | 8.09 |
+
+The most common codes at v96 were TS2322 ×211, TS2339 ×154, TS2365 ×38 and
+TS2349 ×37. At v99 they were TS2322 ×215, TS2339 ×140, TS2349 ×39 and
+TS2367 ×21. Of the `source.js` files, 68 have tsc errors of their own.
+
+**Triage of all 13 first-pass D candidates (8 clusters). Confirmed
+miscompiles: 0.** Every fixture involved passes the equivalence gate.
+- **Global created through the global object, 5 + 4 candidates.** The
+  fixtures are `141-define-property-observable-literal` (`g`),
+  `310-review-guard-probes` (`Counted310` ×2), `314-review-guard-outer-local-name`
+  (`Dyn314`) and `860-closure-naming-decl-alias` (`tag`). The source creates
+  the global with `globalThis.X = …` or `Object.defineProperty(globalThis,
+  "X", …)`, which checkJs treats as a declaration. The decompiled code writes
+  through a register that holds the global object, so tsc never sees the
+  declaration. That makes these **G-global**, not D.
+- **`591-reg-reuse-loop-header-intra`, TS1345 on `r0`.** One register holds
+  `print`'s `void` result and then `r3.flag`. This is **G-register**.
+  TS1345 is a *semantic* TS1xxx check, not a syntax error.
+- **`1132-class-accessor-undefined-reg-reused` (v99), TS2349 on `a1`.** The
+  loop variable `r5` is reused for the closure and for the `push` result.
+  `arr` is therefore inferred as `number[]`, and the later `a1()` is "not
+  callable". This is a **G-register** cascade.
+- **`343-private-return-override-stamp` (v99), TS2349 on `print2`.** The code
+  is `print2 = r0.print`, where `r0` is the global object, which tsc types
+  as `{}`. This is **G-global**.
+
+### 12.2 E2: `rn-template-0.72`
+
+Commands, in order:
+1. `HBC2JS_WORKERS=1 nice -n 19 node src/cli.ts export
+   tests/fixtures/bundles/rn-template-0.72/index.android.hbc --out T --tier
+   passes --substitute safe` took 4 min 09 s. It wrote 435 modules: app 3,
+   vendor 429, unclassified 3. **`substitutedPackages: 0`.** RN 0.72.17 was
+   detected (`deps-signature-match`), but every RN module was vendored under
+   `src/_vendor/react-native/`, none substituted.
+2. `npm install --ignore-scripts` and `npm install -D @types/react@~18.2`.
+   Then the §3.2 `tsconfig.json` (plus `moduleDetection:force`,
+   `module:commonjs`, `lib:es2022`) and a hand `types/hbc2js-host.d.ts` of
+   24 lines.
+3. and 4. `NODE_OPTIONS=--max-old-space-size=3072 node tools/types/measure.ts
+   T [--strict] --json e2.json`.
+
+| | non-strict | `--strict` |
+|---|---|---|
+| files / non-blank lines | 437 / 137,691 | same |
+| tsc program + diagnostics | 8.7 s | 12.0 s |
+| errors | 1,124 | 17,120 |
+| by class | G-shape 786, G-other 154, G-register 142, G-global 12, D 30 | G-implicit 15,292 (TS7006 ×7,112, TS7005 ×5,542, TS7034 ×2,445), G-shape 1,055, G-other 521, G-register 197, S 15, G-global 12, D 28 |
+| G + A + S per 1,000 lines | **7.95** | |
+| C (typed / all bindings) | **3,668 / 46,759 = 7.8%** | |
+| C, library-typed slice | 0 bindings (nothing substituted) | |
+| rank-3 headroom (step 6) | **5,137 bindings = 11.0 points** (an upper bound) | |
+| D candidates / clusters | 30 / 14 | |
+
+The most common non-strict codes were TS2339 ×786, TS2322 ×103, TS2469 ×35,
+TS2353 ×34, TS2304 ×32, TS2538 ×25, TS2349 ×22 and TS2367 ×17.
+
+**Triage of all 30 D candidates (14 clusters, all in
+`src/_vendor/react-native/`). Confirmed miscompiles: 0.** None needed an
+`equiv` run, because each one is explained without suspecting the code.
+- **Host globals missing from the shim: 22 candidates, 11 clusters.** The
+  names are `nativeRuntimeScheduler` ×11, `fetch` ×2, `clearImmediate` ×2,
+  `Headers`, `Request`, `Response`, `XMLHttpRequest`, `self`,
+  `MessageChannel`, and `DebuggerInternal`. RN reads them as host globals.
+  The fix is shim scaffolding (S), not a decompiler bug.
+- **`"unknown" === typeof x`, TS2367 ×4.** This is source-faithful (A).
+  The shipped bundle itself contains `"unknown"!=typeof e.returnValue`,
+  React's guard for old IE.
+- **`Error3 = r0.Error; Error3(…)` and `define3`, TS2349 ×3.** `r0` holds the
+  global object through a register that tsc typed `{}`. This is **G-global**.
+- **`v22` "not callable: `[any, any]`", TS2349 ×1 (`module_65`, fn#857).**
+  The `for (let v22 of …)` variable is reassigned to the function `v2` in
+  the loop body. That is register reuse after `reg-split` naming
+  (**G-register**). It is correct JS, because of per-iteration `let`.
+
+### 12.3 Verdict per §6.3 criterion
+
+| Criterion | Threshold | Measured | Verdict |
+|---|---|---|---|
+| 1 bug value | `Y ≥ 1`, or `P_D ≥ 20%` with ≥ 5 candidates | `Y = 0`. `P_D` = 0/13 (E1) and 0/30 (E2) = **0%** | **FAIL** |
+| 2a D clusters | ≤ 30 per app | 14 (E2), 8 (E1) | pass |
+| 2b noise | G + A + S ≤ 5 per 1,000 lines | **7.95** (E2); 12.14 / 8.09 (E1 v96 / v99) | **FAIL** |
+| 3 coverage | `C` with library types ≥ 35%, or rank-3 headroom ≥ 15 points | `C` = **7.8%**, with no library types attached (see below). Headroom ≤ **11.0** points | **FAIL** |
+| PARTIAL GO | (1) holds, (3) fails | (1) fails | not met |
+| NO-GO | `Y = 0` and `P_D < 5%` on E1 and E2 | 0 / 0% on both | **met** |
+| AI sub-gate | ≥ 25% verified, rejection ≤ 50%, `M` ≤ 5% | E2-AI **not run** | not measured |
+
+### 12.4 What could not be measured as written
+
+Each item gives the closest substitute used. No threshold was changed.
+
+- **"`C` with library types" (criterion 3, §6.2's premise that RN types
+  attach).** `--substitute safe` substituted 0 packages on this fixture, so
+  no `react-native` or `react` types reach any binding. That is why the
+  library slice is empty. Substitute: `C` without library types (7.8%) plus
+  the rank-3 headroom (11.0). Even if every bound were reached, 7.8 + 11.0
+  is below 35, and the headroom alone is below 15. Criterion 3 fails on
+  the headroom arm independently of library types. Why spec 29 §5 did not
+  substitute RN here was not investigated (out of scope; a lead for the
+  deps lane).
+- **Step 6, "defs whose opcode is in the §1c table".** The export tree has no
+  per-def opcode link yet (that is the §1c fact collector, which is §8
+  work). Substitute: an AST proxy that counts a binding when at least one
+  def's right-hand side has the result type the §1c opcode would produce:
+  `- * / % < > <= >= == === != !== in instanceof >>>`, `+` with a string
+  operand, `typeof`, `!`, literals, regex, and array literals. It ignores
+  the join rule (one fact-shaped def is enough), so it is an
+  *over*-estimate, and the verdict is unaffected.
+- **Step 5 confirmation by `equiv --hbc` / round-trip.** Not run. No
+  candidate needed it (§12.2), and the lane was low-compute.
+- **E1 differential calibration "by the source line the bytecode maps to".**
+  The matching here is per (fixture, TS code), which is coarser and could
+  hide a D as A. Checked by hand: every A-labelled TS2304/TS2552 row names
+  an identifier the fixture source leaves undeclared on purpose
+  (`noSuchGlobal210`, `Late310`, `Gone310`, `IDBKeyRange`, …).
+- **E2-AI.** Not run. The NO-GO makes the AI sub-gate moot, because there
+  is no emitter to feed. It would also need model spend, and the §4.2-2
+  probe does not exist.
+- **`moduleDetection: "force"`** was added to the §3.2 tsconfig. Without it,
+  checkJs puts script-shaped files in one global scope and reports
+  cross-file redeclarations that do not exist at runtime.
+
+### 12.5 Classifier changes forced by E1
+
+The two rules below are in `classify.ts` and are frozen in its test. The
+first-pass numbers are in the E1 table.
+1. **`G-global`.** An unbound-name code (TS2304/2552/…) is G, not D, when
+   the same file writes that name as a property: a string key, or
+   `.name = …`.
+2. **Only *syntactic* TS1xxx is D.** Semantic TS1xxx (TS1345) follows the
+   register rule like TS2349.
+
+### 12.6 What E1/E2 did show
+
+These are kept as leads, not as reasons to build:
+- **Register reuse and the global object held in a register are what
+  checkJs reports most.** G-register is 286 + 253 + 142 errors, and
+  G-global appears in both E1 and E2. Both are readability leads (spec 28),
+  not bugs.
+- **The tsc run is cheap.** 137k lines checked in 8.7 s, so cost was never
+  the reason to stop.
+- **Strict mode is 89% implicit-any noise**, which confirms §6.0.
+- **If this is revisited,** the precondition is that substitution actually
+  happens. RN must come from `node_modules` before criterion 3 can be
+  measured as intended.
