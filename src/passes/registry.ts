@@ -21,6 +21,7 @@ import { objectLiteral } from "./object-literal/index.ts";
 import { objectLiteralArg } from "./object-literal-arg/index.ts";
 import { methodRead } from "./method-read/index.ts";
 import { privateFields } from "./private-fields/index.ts";
+import { publicFields } from "./public-fields/index.ts";
 import { inlineNew } from "./inline-new/index.ts";
 import { exprRebuild } from "./expr-rebuild/index.ts";
 import { fnNaming } from "./fn-naming/index.ts";
@@ -212,6 +213,10 @@ export const REGISTRY: readonly Pass[] = [
   // needs the `class` node `classRecover` just built, and the same register
   // identity, so it sits immediately after it and before every renaming rung.
   privateFields as Pass,
+  // Spec 24 section 13: the seeded `Object.defineProperties(this, ...)`
+  // ctor-this left back to public field declarations; after private-fields
+  // (it prepends `#x` members) and inline-new (it reads the seed statement).
+  publicFields as Pass,
   // Spec 05 section 7.4: re-fuses a method call the emitter left unfused for
   // evaluation order, once the work in between is folded into literals.
   methodRead as Pass,

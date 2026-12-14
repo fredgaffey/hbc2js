@@ -1,0 +1,32 @@
+; hbc2js disassembly of 1810-public-field-decl-odd-keys/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=2 strings=10 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x0000013c size=110
+  0000  DeclareGlobalVar     s3 "c"
+  0005  LoadConstUndefined   r0
+  0007  CreateBaseClass      r1, r1, r0, 1
+  000d  GetByIdShort         r2, r1, #c0, s8 "prototype"
+  0012  GetGlobalObject      r1
+  0014  NewObjectWithBufferAndParent r2, r2, sh0(numProps=4), lit@0x0000
+  001f  PutByIdLoose         r1, r2, #c0, s3 "c"
+  0025  TryGetById           r5, r1, #c1, s7 "print"
+  002b  TryGetById           r4, r1, #c2, s2 "Object"
+  0031  GetByIdShort         r3, r4, #c3, s6 "keys"
+  0036  GetByIdShort         r2, r1, #c4, s3 "c"
+  003b  Call2                r3, r3, r4, r2
+  0040  GetByIdShort         r2, r3, #c5, s5 "join"
+  0045  Call1                r9, r2, r3
+  0049  GetByIdShort         r2, r1, #c4, s3 "c"
+  004e  GetByIdShort         r8, r2, #c6, s4 "a-b"
+  0053  GetByIdShort         r2, r1, #c4, s3 "c"
+  0058  GetByIndex           r7, r2, 0
+  005c  GetByIdShort         r1, r1, #c4, s3 "c"
+  0061  GetByIdShort         r6, r1, #c0, s8 "prototype"
+  0066  LoadConstUndefined   r10
+  0068  Call                 r1, r5, 5
+  006c  Ret                  r1
+
+function #1 "C"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000001aa size=20
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s8 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh0(numProps=4), lit@0x0000
+  0012  Ret                  r0

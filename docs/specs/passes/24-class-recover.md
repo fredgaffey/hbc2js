@@ -1445,3 +1445,35 @@ byte-identical on the 106 v98/v99 class fixture outputs (none binds a nameless
 class to an identifier). Test:
 `tests/gate/decompile/hunt8-1214-anon-class-name.test.ts` (fixture
 `1081-anon-class-name`, v98/v99; failed before with `derived "r0_2"`).
+
+## 13. Public field declarations: `public-fields` (2026-12-14)
+
+hermesc compiles a base class's public field declarations into the
+constructor's `NewObjectWithBufferAndParent`, which defines every field key in
+declaration order on the new receiver (a constant's value, or a placeholder
+that a later own store overwrites); `ctor-this` prints it as
+`Object.defineProperties(this, Object.getOwnPropertyDescriptors({...}))`
+(matched only through `seededDefineOf`, `src/passes/ast.ts`). Base-class field
+declarations do the same before the constructor body runs, so the rung
+(`src/passes/public-fields/`, after `ctor-this`/`inline-new`/`private-fields`,
+before `fn-naming`) rewrites the seed into fields `k = c;` in seed order and
+lifts the placeholder stores that open the constructor into initialisers while
+each is: an own-store opcode (`PutOwnBySlotIdx*`/`PutOwnById*`/
+`DefineOwnById*`/`PutNewOwnById*`, read through `originOf`+`opcodeAt`, so a
+user `[[Set]]` `this.a = 2` is never lifted), strictly later in seed order,
+closed over the constructor (`closedInitialiser`, shared with private-fields;
+one adjacent single-use register may carry the value), free of evaluated
+`this` and direct `eval` (a real initialiser runs when only earlier keys
+exist; hermesc's runs when all do), and, for an anonymous function/class,
+already named after the key in the bytecode (NamedEvaluation). The first
+statement failing any of these ends the prefix; nothing after it moves. An
+emptied parameterless constructor is dropped. Refusals: PF-K
+(`constructor`/`__proto__` key), PF-M (conflicting or initialised instance
+field), PF-V (non-constant seed value); derived classes and unseeded
+constructors are silently not sites. The checker re-derives, requires an
+unchanged class-definition effect sequence (instance initialisers are not
+definition-time effects: `classDefinitionParts`), re-proves every new
+initialiser closed and `this`-free on its own, compares the field keys to the
+seed's, and requires no new free name and `parses`. Method-less base classes
+(constructs 1801-1803, 1805, 1810) are not raised to `class` at all and stay
+no-lift coverage; 1811-1816 are their method-bearing counterparts.

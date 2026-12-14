@@ -1,0 +1,49 @@
+; hbc2js disassembly of 1815-public-field-decl-odd-keys-method/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=3 strings=10 globalCodeIndex=0
+function #0 "global"  params=1 frame=21 env=0 flags=dbg,overflowed  @0x00000148 size=141
+  0000  DeclareGlobalVar     s3 "c"
+  0005  LoadConstUndefined   r0
+  0007  CreateBaseClass      r1, r2, r0, 1
+  000d  Mov                  r4, r2
+  0010  LoadConstString      r3, s6 "keys"
+  0014  CreateClosure        r2, r0, f2 "keys"
+  0019  DefineOwnByVal       r4, r2, r3, 0
+  001e  GetByIdShort         r2, r1, #c0, s8 "prototype"
+  0023  GetGlobalObject      r1
+  0025  NewObjectWithBufferAndParent r2, r2, sh0(numProps=4), lit@0x0000
+  0030  PutByIdLoose         r1, r2, #c0, s3 "c"
+  0036  TryGetById           r6, r1, #c1, s7 "print"
+  003c  TryGetById           r4, r1, #c2, s2 "Object"
+  0042  GetByIdShort         r3, r4, #c3, s6 "keys"
+  0047  GetByIdShort         r2, r1, #c4, s3 "c"
+  004c  Call2                r3, r3, r4, r2
+  0051  GetByIdShort         r2, r3, #c5, s5 "join"
+  0056  Call1                r12, r2, r3
+  005a  GetByIdShort         r2, r1, #c4, s3 "c"
+  005f  GetByIdShort         r11, r2, #c6, s4 "a-b"
+  0064  GetByIdShort         r2, r1, #c4, s3 "c"
+  0069  GetByIndex           r10, r2, 0
+  006d  GetByIdShort         r2, r1, #c4, s3 "c"
+  0072  GetByIdShort         r9, r2, #c0, s8 "prototype"
+  0077  GetByIdShort         r7, r1, #c4, s3 "c"
+  007c  GetByIdShort         r1, r7, #c3, s6 "keys"
+  0081  Call1                r8, r1, r7
+  0085  LoadConstUndefined   r13
+  0087  Call                 r1, r6, 6
+  008b  Ret                  r1
+
+function #1 "C"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000001d5 size=20
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s8 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh0(numProps=4), lit@0x0000
+  0012  Ret                  r0
+
+function #2 "keys"  params=1 frame=12 env=0 flags=strict,dbg,overflowed,nc  @0x000001e9 size=32
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r2, r0, #c0, s2 "Object"
+  0008  GetByIdShort         r1, r2, #c1, s6 "keys"
+  000d  LoadParam            r0, 0
+  0010  Call2                r1, r1, r2, r0
+  0015  GetByIdShort         r0, r1, #c2, s5 "join"
+  001a  Call1                r0, r0, r1
+  001e  Ret                  r0

@@ -24,10 +24,10 @@ import { foldAll, foldCtorBody } from "../../../src/passes/ctor-this/match.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-const js = (fixture: string, version: "v98" | "v99", mode: "on" | "none" = "on"): string =>
+const js = (fixture: string, version: "v98" | "v99", mode: "on" | "none" | "no-pf" = "on"): string =>
   decompile(new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", fixture, `${version}.hbc`))), {
     resolveV98Ambiguity: true,
-    passes: mode === "none" ? { none: true } : {},
+    passes: mode === "none" ? { none: true } : mode === "no-pf" ? { skip: ["public-fields"] } : {},
   }).code;
 
 /** The text of the first `constructor(...) { ... }` in a decompiled module,
@@ -83,7 +83,9 @@ for (const fixture of ["32-class-basic", "76-class-fields-private"] as const) {
       // contains an INLINED `new C(...)` call site, whose own
       // `{__proto__: C.prototype, ...}` is catalogue row
       // 20a's lowering of `new` and no business of this rung's.
-      const on = ctorBody(js(fixture, version));
+      // `skip: ["public-fields"]`: that rung (spec 24 section 13) turns this
+      // statement into field declarations; this test is about ctor-this alone.
+      const on = ctorBody(js(fixture, version, "no-pf"));
       assert.doesNotMatch(on, /new\.target/);
       assert.doesNotMatch(on, /Object\.create\(/);
       assert.match(on, /Object\.defineProperties\(this, Object\.getOwnPropertyDescriptors\(\{/);
