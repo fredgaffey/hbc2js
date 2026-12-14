@@ -257,3 +257,44 @@ test("rollup: DIVERGENT > INCONCLUSIVE > EQUIVALENT; artifact validates", () => 
   assert.equal(mk([]).verdict, "EQUIVALENT");
   for (const d of [mk([eq, inc, div]), mk([])]) assert.deepEqual(validateEquivCrawl(d), []);
 });
+
+// Mutation-check additions (each fails with the named mutation of normalise.ts / diff.ts applied).
+test("host-node values inside native call args are renumbered (mutation: raw __hbcNode passes through)", () => {
+  const mk = (o: number): CrawlRecord[] => [nat("Mod.measure", { __hbcNode: 7 + o }, 1), { k: "end" } as CrawlRecord];
+  assert.equal(run(mk(0), mk(500)).verdict, "EQUIVALENT");
+});
+
+test("request headers: names are case-insensitive, method case and URL spelling are normalised", () => {
+  const a = edit(segs(), 0, 5, nat("Networking.sendRequest", "GET", "https://api.example.test", 1, { Accept: "x" }, null, "text"));
+  const b = edit(segs(), 0, 5, nat("Networking.sendRequest", "get", "https://API.example.test/", 1, { accept: "x" }, null, "text"));
+  assert.equal(run(flat(a), flat(b)).verdict, "EQUIVALENT", "method case, host case + trailing slash, header-name case");
+});
+
+test("requestId renumbering is by first appearance: aborting a different request diverges (mutation: sendRequest id not renumbered)", () => {
+  const mk = (abort: number): CrawlRecord[] =>
+    [send(5), send(6, "https://api.example.test/b"), nat("Networking.abortRequest", abort), { k: "end" } as CrawlRecord];
+  assert.equal(run(mk(6), mk(6)).verdict, "EQUIVALENT");
+  const r = run(mk(6), mk(5));
+  assert.equal(r.verdict, "DIVERGENT");
+  assert.equal(r.divergence!.kind, "native-call");
+});
+
+test("network: a request appended after the last matching one is 'extra', not 'missing'", () => {
+  const ext = segs();
+  ext[0]!.splice(6, 0, send(9, "https://api.example.test/more"));
+  assert.equal(run(flat(segs()), flat(ext)).divergence!.kind, "network-request-extra");
+});
+
+test("a fatal error in segment 0 (boot-run) does not raise stub-gap-suspect; only fatal after an action does", () => {
+  const t = segs();
+  t[0]!.splice(6, 0, err("Boom", true));
+  const r = run(flat(t), flat(t));
+  assert.deepEqual(r.flags, []);
+});
+
+test("an `end` record together with a `limit` record is a truncated trace -> INCONCLUSIVE cap-hit", () => {
+  const t = flat(segs());
+  const r = run(t, [...t, { k: "limit", why: "events" } as CrawlRecord]);
+  assert.equal(r.verdict, "INCONCLUSIVE");
+  assert.equal(r.reason, "cap-hit");
+});
