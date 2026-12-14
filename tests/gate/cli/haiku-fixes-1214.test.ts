@@ -212,3 +212,31 @@ test("F10: find-string maps matching strings to the functions that load them and
   assert.match(text.stdout, /^s\d+\t"side effects:"\tfns=0\tmodules=-$/m);
   assert.equal(run(["find-string", FIX]).status, 2, "missing regex is a usage error");
 });
+
+test("F11/F12/F13: secrets hosts/paths list the URL literals (was stubbed empty); string-grep shows fns/modules; empty queries say no rows", () => {
+  const RN = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc");
+  const dir = tmp();
+  try {
+    const art = join(dir, "art");
+    const split = run(["decompile", RN, "--split", art]);
+    assert.equal(split.status, 0, split.stderr);
+    const urls = (JSON.parse(run(["find-string", RN, "^https?://[a-z]", "--json"]).stdout) as { rows: { string: string }[] }).rows;
+    assert.ok(urls.length > 0);
+    const host = /^https?:\/\/([^/?#:]+)/.exec(urls[0]!.string)![1]!.toLowerCase();
+    const hosts = run(["secrets", "hosts", "--artifact", art]);
+    assert.equal(hosts.status, 0, hosts.stderr);
+    assert.doesNotMatch(hosts.stdout, /^total:0$/m, "secrets hosts must not be empty when the string table has URLs");
+    assert.match(hosts.stdout, new RegExp(`^${host.replace(/\./g, "\\.")}  paths:\\d+  fns:\\d+$`, "m"));
+    const paths = run(["secrets", "paths", host, "--artifact", art]);
+    assert.doesNotMatch(paths.stdout, /^total:0$/m);
+    const grep = run(["query", "string-grep", "https://", "--artifact", art]);
+    assert.equal(grep.status, 0, grep.stderr);
+    assert.match(grep.stdout, /  fns:[\d,]+  modules:[\d,-]+$/m);
+    const none = run(["query", "global-uses", "noSuchGlobalAnywhere_hf1214", "--artifact", art]);
+    assert.match(none.stdout, /^no rows: /m);
+    const noHost = run(["secrets", "paths", "no-such-host.invalid", "--artifact", art]);
+    assert.match(noHost.stdout, /^no rows: /m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

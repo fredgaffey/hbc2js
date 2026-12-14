@@ -2838,7 +2838,8 @@ function runQuery(argv: readonly string[]): void {
         if (value === undefined) process.stdout.write(`sid:${sid} <no such string>\n`);
         else if ("v" in value) process.stdout.write(`${value.v}\n`);
         else process.stdout.write(showFull ? `${value.head}… [truncated, len:${value.len} sha256:${value.sha256}]\n` : `${value.head}… [head only, len:${value.len}; use --full]\n`);
-        for (const u of uses.rows) process.stdout.write(`fn:${u.fn} ${u.role} n:${u.n}\n`);
+        for (const u of uses.rows) process.stdout.write(`fn:${u.fn} ${u.role} n:${u.n} module:${svc.moduleOfFn(u.fn) ?? "-"}\n`);
+        if (value !== undefined && uses.total === 0) process.stdout.write(`no rows: no function loads sid ${sid} by operand (it may live only in an object/array literal)\n`);
         const tl = truncationLine(uses.total, uses.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
       }
@@ -2849,15 +2850,27 @@ function runQuery(argv: readonly string[]): void {
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else {
         for (const r of result.rows) process.stdout.write(`fn:${r.fn} ${r.fnName ?? "-"} pc:${r.pc} ${r.opcode} ${r.role} module:${r.moduleId ?? "-"}\n`);
+        if (result.total === 0) process.stdout.write(`no rows: no use sites of sid ${sid}${fnFlag !== undefined ? ` in fn ${fnFlag}` : ""}\n`);
         const tl = truncationLine(result.total, result.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
         process.stdout.write(`total:${result.total}\n`);
       }
     } else if (verb === "string-grep") {
-      const result = svc.stringGrep(positional[0] as string, { all });
+      const grep = svc.stringGrep(positional[0] as string, { all });
+      // F12: the functions and modules that load each string, so an agent
+      // doesn't have to run `query string` once per sid.
+      const result = {
+        ...grep,
+        rows: grep.rows.map((r) => {
+          const fns = [...new Set(svc.string(r.sid).uses.rows.map((u) => u.fn))];
+          const modules = [...new Set(fns.map((f) => svc.moduleOfFn(f)).filter((m): m is number => m !== null))];
+          return { ...r, fns, modules };
+        }),
+      };
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else {
-        for (const r of result.rows) process.stdout.write(`${r.sid}  ${r.head}  ${r.uses}\n`);
+        for (const r of result.rows) process.stdout.write(`${r.sid}  ${r.head}  ${r.uses}  fns:${r.fns.join(",") || "-"}  modules:${r.modules.join(",") || "-"}\n`);
+        if (result.total === 0) process.stdout.write(`no rows: no string in this artifact's string table contains ${JSON.stringify(positional[0])}\n`);
         const tl = truncationLine(result.total, result.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
         process.stdout.write(`total:${result.total}\n`);
@@ -2867,6 +2880,7 @@ function runQuery(argv: readonly string[]): void {
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else {
         for (const r of result.rows) process.stdout.write(`fn:${r.fn} ${r.access} n:${r.n} ${r.file ?? "-"}:${r.line ?? "-"}\n`);
+        if (result.total === 0) process.stdout.write(`no rows: no function reads or writes the global ${JSON.stringify(positional[0])} by name (a call through an alias or a property of another object is not counted)\n`);
         const tl = truncationLine(result.total, result.rows.length, "--all");
         if (tl !== null) process.stdout.write(`${tl}\n`);
         process.stdout.write(`total:${result.total}\n`);
@@ -3268,7 +3282,10 @@ function runSecrets(argv: readonly string[]): void {
       const rows = svc.hosts();
       if (json) process.stdout.write(JSON.stringify({ rows, total: rows.length }) + "\n");
       else {
-        for (const r of rows) process.stdout.write(`${r.host}  paths:${r.paths}  fns:${r.fns}\n`);
+        const shown = argv.includes("--all") ? rows : rows.slice(0, 50);
+        for (const r of shown) process.stdout.write(`${r.host}  paths:${r.paths}  fns:${r.fns}\n`);
+        if (shown.length < rows.length) process.stdout.write(`… ${rows.length - shown.length} more (--all)\n`);
+        if (rows.length === 0) process.stdout.write(`no rows: no http(s):// or ws(s):// URL literals in this artifact's string table\n`);
         process.stdout.write(`total:${rows.length}\n`);
       }
     } else if (verb === "paths") {
@@ -3277,7 +3294,10 @@ function runSecrets(argv: readonly string[]): void {
       const rows = svc.paths(host as string);
       if (json) process.stdout.write(JSON.stringify({ rows, total: rows.length }) + "\n");
       else {
-        for (const r of rows) process.stdout.write(`${r.path}  fn:${r.fn}\n`);
+        const shown = argv.includes("--all") ? rows : rows.slice(0, 50);
+        for (const r of shown) process.stdout.write(`${r.path}  fn:${r.fn >= 0 ? r.fn : "-"}\n`);
+        if (shown.length < rows.length) process.stdout.write(`… ${rows.length - shown.length} more (--all)\n`);
+        if (rows.length === 0) process.stdout.write(`no rows: no URL literal with host ${String(host)} (see hbc2js secrets hosts)\n`);
         process.stdout.write(`total:${rows.length}\n`);
       }
     } else {
@@ -3570,7 +3590,7 @@ String-secrets indexer (docs/specs/12-string-secrets.md). <dir> is the directory
 
 /** Whole-bundle commands: queue on a heavy slot (src/util/heavy-lock.ts, F6),
  *  then re-run with a bigger heap when the bundle needs one (F2), else run
- *  here. Bundles under HBC2JS_HEAVY_MIN_BYTES (default 2 MB) skip the queue. */
+ *  here. Bundles under HBC2JS_HEAVY_MIN_BYTES (default 8 MB, about 2.4 GB of heap) skip the queue. */
 function heavyEntry(cmd: string, argv: readonly string[], input: string | undefined, bytesPerByte: number, runHere: () => void, onChildExit: (code: number) => void): void {
   let size = 0;
   try {
@@ -3578,7 +3598,7 @@ function heavyEntry(cmd: string, argv: readonly string[], input: string | undefi
   } catch {
     /* the command reports the missing input */
   }
-  const minBytes = Number(process.env.HBC2JS_HEAVY_MIN_BYTES ?? 2 * 2 ** 20);
+  const minBytes = Number(process.env.HBC2JS_HEAVY_MIN_BYTES ?? 8 * 2 ** 20);
   const slot = input !== undefined && !argv.includes("--no-lock") && size >= minBytes ? acquireHeavySlot({ label: `hbc2js ${cmd} ${input}` }) : null;
   const reexec = maybeReexecForHeap(input, bytesPerByte);
   if (reexec === null) {
