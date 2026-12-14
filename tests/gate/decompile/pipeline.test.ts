@@ -91,7 +91,10 @@ test("every gate binary decompiles with strictEnv and reports no error diagnosti
       // environments a guard left flat (with the reason counts). Refusing is
       // the designed outcome of every guard in that spec's refusal table and
       // changes nothing about the output.
-      const unexpected = r.diagnostics.filter((d) => d.code !== "W_NO_CAPTURE_HOSTED" && d.code !== "W_FORCED_OPCODE_TABLE" && d.code !== "W_LAYOUT_ASSUMED" && d.code !== "W_ORPHAN_FUNCTION" && d.code !== "W_UNUSED_LABEL" && d.code !== "W_EXPANSION_CAP" && d.code !== "W_UNREACHABLE_BLOCK" && d.code !== "W_LOOP_LOCAL_ENV" && d.code !== "W_PASS_ABANDONED" && d.code !== "W_PASS_VERSION_SKIP" && d.code !== "W_PASS_REFUSED" && d.code !== "W_IIFE_RECONSTRUCTED" && d.code !== "W_IIFE_REFUSED");
+      // W_ARROW_DEMOTED (arrows-as-arrows, docs/specs/05-emitter.md section 9)
+      // is the same kind of count: a non-constructible function the printer
+      // kept as `function` because a `const` arrow would not be faithful there.
+      const unexpected = r.diagnostics.filter((d) => d.code !== "W_ARROW_DEMOTED" && d.code !== "W_NO_CAPTURE_HOSTED" && d.code !== "W_FORCED_OPCODE_TABLE" && d.code !== "W_LAYOUT_ASSUMED" && d.code !== "W_ORPHAN_FUNCTION" && d.code !== "W_UNUSED_LABEL" && d.code !== "W_EXPANSION_CAP" && d.code !== "W_UNREACHABLE_BLOCK" && d.code !== "W_LOOP_LOCAL_ENV" && d.code !== "W_PASS_ABANDONED" && d.code !== "W_PASS_VERSION_SKIP" && d.code !== "W_PASS_REFUSED" && d.code !== "W_IIFE_RECONSTRUCTED" && d.code !== "W_IIFE_REFUSED");
       // W_UNPAIRED_NEW is EXPECTED on exactly the two inlined-construction
       // fixtures: their nested functions keep hermesc's dead
       // `CreateThisForNew` ahead of the inlined `new` (lowered directly,
