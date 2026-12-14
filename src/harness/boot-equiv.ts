@@ -27,7 +27,7 @@ import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
 import { isComparable } from "./trace.ts";
 import type { NativeManifest } from "./native-manifest.ts";
 import { asHostPlan, hostPrelude, type HostPlan } from "./boot-host/index.ts";
-import { hermesEngine, type Engine } from "./boot-host/engine.ts";
+import { BOOT_RUN_POLICY, hermesEngine, incompleteReason, runUnderPolicy, type Engine, type PolicyRun, type RunPolicy } from "./boot-host/engine.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
 export const DEFAULT_FIRST_NATIVE = 64;
@@ -110,6 +110,9 @@ export interface BootTraceOptions {
    *  (\`vm\`, else discovered; \`hermesc\` compiles first). Tests inject
    *  tests/support/node-vm-engine.ts; production never does. */
   readonly engine?: Engine;
+  /** BH5: what the host does on a killed run (boot-host/engine.ts RunPolicy).
+   *  Absent: BOOT_RUN_POLICY, one retry at 3x the clock. */
+  readonly policy?: RunPolicy;
 }
 
 export interface BootRunOptions {
@@ -148,14 +151,8 @@ export interface BootTraceResult {
   readonly retried?: boolean;
 }
 
-/** Why a VM run did not finish on its own (bootflake-1213), or null: killed
- *  by the wall-clock budget, or by a signal (load, OOM killer, the output
- *  buffer cap). Its stdout is whatever was flushed before the kill. */
-export function incompleteReason(raw: HermesRunResult, timeoutMs: number): string | null {
-  if (raw.timedOut) return `the Hermes VM run timed out after ${timeoutMs} ms (HBC2JS_BOOT_TIMEOUT_MS) and its output is truncated`;
-  if (raw.signal !== undefined && raw.signal !== null) return `the Hermes VM run was killed by ${raw.signal} and its output is truncated`;
-  return null;
-}
+// incompleteReason moved to boot-host/engine.ts with the run policy (BH5).
+export { incompleteReason };
 
 function resolveVm(override: string | undefined): HermesVm | null {
   if (override !== undefined) return { hbcVersion: 0, path: override };
@@ -1205,21 +1202,26 @@ export function lowerClassSyntax(source: string, fromDir: string | undefined): s
  *  §8). Always concatenates the prelude with `bundleSource`; runs
  *  `hermes <file.js>` in source mode, or, with `opts.hermesc` (spec 33 L2),
  *  compiles that concatenation and runs `hermes -b` on the result. */
-export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): BootTraceResult {
+export function bootTrace(bundleSource: string, opts: BootTraceOptions = {}): BootTraceResult {
+  // BH5: a shim. The engine port (boot-host/engine.ts): the Hermes VM (source
+  // mode, or hermesc + \`hermes -b\`) unless a caller injects one (tests).
+  if (opts.engine !== undefined) return bootWith(opts.engine, bundleSource, opts);
+  const found = resolveVm(opts.vm);
+  if (found === null) {
+    return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
+  }
+  return bootWith(hermesEngine(found, { ...(opts.hermesc !== undefined ? { hermesc: opts.hermesc } : {}), memoryLimitMb: bootVmMemoryMb(), supportsPrivate: classSyntaxSupported, excerpt }), bundleSource, opts);
+}
+
+/** The host's side of one boot on a given engine: lower class syntax the
+ *  engine cannot parse, assemble prelude + bundle, load, run under the run
+ *  policy (\`opts.policy\`, default BOOT_RUN_POLICY), parse the trace.
+ *  \`opts.engine\` / \`vm\` / \`hermesc\` are bootTrace's, ignored here. */
+export function bootWith(engine: Engine, bundleSourceIn: string, opts: BootTraceOptions = {}): BootTraceResult {
   let bundleSource = bundleSourceIn;
   const seed = opts.seed ?? 0;
   const firstNative = opts.firstNative ?? DEFAULT_FIRST_NATIVE;
   const timeout = opts.timeoutMs ?? bootTimeoutMs(bundleSource.length);
-  // BH4: the engine port (boot-host/engine.ts). Production: the Hermes VM
-  // (source mode, or hermesc + \`hermes -b\`); tests may inject a stand-in.
-  let engine = opts.engine;
-  if (engine === undefined) {
-    const found = resolveVm(opts.vm);
-    if (found === null) {
-      return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
-    }
-    engine = hermesEngine(found, { ...(opts.hermesc !== undefined ? { hermesc: opts.hermesc } : {}), memoryLimitMb: bootVmMemoryMb(), supportsPrivate: classSyntaxSupported, excerpt });
-  }
   const vm = engine.vm;
 
   // The engine that parses the concatenated source: hermesc when compiling,
@@ -1237,26 +1239,20 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
 
   const program = engine.load(buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"), timeout);
   if (!program.ok) return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why: program.why };
-  let raw: HermesRunResult;
-  let retried = false;
-  let timeoutUsed = timeout;
+  let run: PolicyRun;
   try {
     // bootflake-1213: a killed run (timeout, signal) is an environmental
-    // failure, not a result. One retry at 3x the clock (T2's unstable-VM
-    // policy, docs/EQUIVALENCE.md §2.5); still killed -> \`incomplete\`.
-    raw = program.run(timeout);
-    if (incompleteReason(raw, timeout) !== null) {
-      retried = true;
-      timeoutUsed = timeout * 3;
-      raw = program.run(timeoutUsed);
-    }
+    // failure, not a result; the policy says how often to retry and at
+    // what clock (docs/EQUIVALENCE.md §2.5); still killed -> \`incomplete\`.
+    run = runUnderPolicy(program, timeout, opts.policy ?? BOOT_RUN_POLICY);
   } finally {
     program.dispose();
   }
+  const { raw, retried, incomplete } = run;
+  const timeoutUsed = run.timeoutMs;
 
   const records = parseTraceLines(raw.stdout);
   if (raw.timedOut) records.push({ k: "limit", why: "timeout" });
-  const incomplete = incompleteReason(raw, timeoutUsed);
   if (incomplete !== null && !raw.timedOut) records.push({ k: "limit", why: "killed" });
   const reachedEnd = records.some((r) => r.k === "end");
   const bootErrRec = records.find((r): r is ErrRecord => r.k === "err" && r.phase === "boot");
@@ -1270,7 +1266,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
     lowered,
     why: ran ? null : `hermes produced no boot trace at all: ${noTraceReason(raw, timeoutUsed)}`,
     raw,
-    incomplete: incomplete === null ? null : `${incomplete}${retried ? " (also on the one retry at 3x the clock)" : ""}`,
+    incomplete,
     retried,
   };
 }

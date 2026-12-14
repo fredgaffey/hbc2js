@@ -278,6 +278,21 @@ out of `src/`, and one Hermes-vs-Node pin per host-fact kind compares its
 `see` lines with pin (c)'s recorded Hermes lines
 (`tests/gate/harness/node-vm-engine.test.ts`).
 
+**Run policy and callers (BH5).** The retry rule is data: `RunPolicy`
+(`retries`, `clockFactor`; `BOOT_RUN_POLICY` = one retry at 3x the clock)
+applied by `runUnderPolicy` in `boot-host/engine.ts`, retry i at
+`clockFactor`^i times the base clock, and a run still killed after the last
+retry is `incomplete` (wording unchanged for the default). `bootTrace` is a
+shim: it picks the engine (the Hermes VM unless one is injected) and calls
+`bootWith(engine, source, opts)`, which owns lowering, assembly, the policy
+(`opts.policy`) and the trace parse. `hbc2js equiv --boot` passes side A's
+`planHost(source, boot-native.json)` as `host` (no `NativeManifest` round
+trip; a bad override schema is exit 3 like an unreadable input), as
+`exportBootProof` already did (`tests/gate/harness/boot-run-policy.test.ts`).
+`NativeManifest.jsiGlobals / installGlobals / jsiValues` stay: they are the
+legacy view pinned by the manifest snapshots (pin (b)) and used by
+export-boot test literals that must pass unchanged.
+
 **The Node-vm global is a plain V8 global (BH5).** The prelude traps
 `__d` / `__r` / `__c` / `__registerSegment` with accessor properties whose
 setter re-defines the name as the wrapped function. Under a contextified
