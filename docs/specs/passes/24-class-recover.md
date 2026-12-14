@@ -1490,3 +1490,23 @@ locals, per folded pair. `reachesThis` treats every nested `func` as opaque,
 which is sound only while no arrow node reaches this rung: an arrow-recovering
 rung must run after `public-fields`. `classDefinitionParts` lists every
 computed key before any static field initialiser (evaluation order).
+
+## 14. `single-use-inline` (stage B, before `public-fields`)
+
+Design: single-use-register-inliner (C1-C5). In a class constructor's
+top-level statement list, a store `rX = E` (or `let rX = E`) to an
+uncaptured local (a register, or a name the constructor already got from
+var-naming when it ran as its own function) whose value is read exactly once,
+by a later statement's own expression, is folded into that read when: the
+value is dead after the read on every edge (or the read statement overwrites
+`rX`), never by exception-only liveness; every crossed statement is a
+declaration or, for an impure `E`, a store of a literal / `undefined` /
+declared local (for a pure `E`, R1a's pure rule); nothing observable is
+evaluated before the read in its statement (`firstReadOrder`) and the read is
+not under `&&`/`?:`/`?.`, `typeof` or `delete`; a member value read as a call
+callee becomes `(0, o.m)`; `Reflect.apply` and method-read consumers are
+refused. An init def still named later becomes `let rX;`, an init def whose
+read overwrites `rX` merges into `let rX = V`. The checker re-derives, then
+independently compares effect sequences (callee shapes normalised to
+method/value), runs the liveness oracle, pins the method-call count and that
+no nested statement list changed. Tests: `tests/gate/passes/single-use-inline*.test.ts`.

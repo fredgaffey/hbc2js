@@ -24,6 +24,7 @@ import { privateFields } from "./private-fields/index.ts";
 import { publicFields } from "./public-fields/index.ts";
 import { inlineNew } from "./inline-new/index.ts";
 import { globalVarRead } from "./global-var-read/index.ts";
+import { singleUseInline } from "./single-use-inline/index.ts";
 import { exprRebuild } from "./expr-rebuild/index.ts";
 import { fnNaming } from "./fn-naming/index.ts";
 import { forHeader } from "./for-header/index.ts";
@@ -219,6 +220,10 @@ export const REGISTRY: readonly Pass[] = [
   // and before `public-fields`, whose L3 needs initialisers free of
   // constructor locals such as `rG = globalThis`.
   globalVarRead as Pass,
+  // Design single-use-register-inliner (spec 24 section 14): a constructor
+  // register read once is folded into its read, so public-fields L3 sees the
+  // value; before it and before every renaming rung.
+  singleUseInline as Pass,
   // Spec 24 section 13: the seeded `Object.defineProperties(this, ...)`
   // ctor-this left back to public field declarations; after private-fields
   // (it prepends `#x` members) and inline-new (it reads the seed statement).
