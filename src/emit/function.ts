@@ -1,4 +1,5 @@
 // docs/specs/05-emitter.md §3, §4, §6, §9 — one function's shell and body.
+import { arrowEligible } from "./arrow-form.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Diagnostic } from "../errors.ts";
 import type { DecodedFunction, Instruction } from "../disasm/decode.ts";
@@ -1138,7 +1139,10 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     const reasons = [...byReason.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => `${reason} x${count}`).join(", ");
     input.diagnostic({ severity: "info", code: "W_IIFE_REFUSED", message: `fn#${fn.index}: left ${rebuilt.refusals.length} sibling environment(s) flat (spec 27): ${reasons}`, context: { functionIndex: fn.index, count: rebuilt.refusals.length, reason: reasons } });
   }
-  return { k: "func", name, params, body: rebuilt.stmts };
+  // Arrows-as-arrows (design arrows-as-arrows.md section 3.2): a bytecode
+  // fact. The `sameFrame` resume closure above never gets here.
+  const arrow = arrowEligible(analysis, fn);
+  return { k: "func", name, params, body: rebuilt.stmts, ...(arrow ? { arrow: true as const } : {}) };
 }
 
 /**

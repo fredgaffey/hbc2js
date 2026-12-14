@@ -102,7 +102,7 @@ export function nameOnlyRewrite(root: readonly Stmt[], sites: readonly NameOnlyS
       rest.push(s);
       continue;
     }
-    const fn: Expr & { readonly k: "func" } = { k: "func", name: null, params: s.params, body: s.body, ...(s.generator ? { generator: true as const } : {}), ...(s.async ? { async: true as const } : {}) };
+    const fn: Expr & { readonly k: "func" } = { ...s, name: null };
     moved.push({ k: "init", kind: "var", name: s.name, value: nameOnlyExpr(raw, fn) });
   }
   if (moved.length === 0) return mapped;
@@ -135,7 +135,7 @@ function undo(after: readonly Stmt[], sites: readonly NameOnlySite[], declared: 
       const w = unwrapNameOnly(s.value);
       const site = sites.find((x) => x.from === s.name);
       if (w === null || site === undefined || w.raw !== site.raw) return null;
-      out.push({ k: "func", name: s.name, params: w.fn.params, body: w.fn.body, ...(w.fn.generator ? { generator: true as const } : {}), ...(w.fn.async ? { async: true as const } : {}) });
+      out.push({ ...w.fn, name: s.name });
     } else out.push(s);
   }
   return out;

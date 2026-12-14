@@ -40,7 +40,7 @@ const CLOSURE_FN_OPERAND: ReadonlyMap<string, number> = new Map([
  *  the hoisted declaration's name. */
 function classCtorExpr(f: LoweringContext, fnId: number, offset: number): Expr {
   const inline = f.inlineClosure(fnId);
-  if (inline !== undefined && inline.k === "func") return { k: "func", name: inline.name, params: inline.params, body: inline.body };
+  if (inline !== undefined && inline.k === "func") return { ...inline };
   return id(f.closureName(fnId, offset));
 }
 
@@ -67,7 +67,7 @@ export function lowerClosures(f: LoweringContext, insn: Instruction, _index: num
         // Captures a loop-local environment, so the closure has to be created
         // *here* to see this iteration's bindings rather than being hoisted to
         // the top of the enclosing function.
-        const fnExpr: Expr = { k: "func", name: inline.name, params: inline.params, body: inline.body };
+        const fnExpr: Expr = { ...inline }; // whole node: keeps `arrow` (design arrows-as-arrows.md 3.1)
         const boundInline = f.closureEnvView(V(insn, 2), insn.offset);
         // G2 closure factory created at its site: call the factory expression.
         if (f.closureFactory(V(insn, 2))) return setReg(out, V(insn, 0), call(fnExpr, [boundInline ?? lit("null")]));

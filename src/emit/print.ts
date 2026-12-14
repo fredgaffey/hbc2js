@@ -3,6 +3,7 @@
 import type { ClassMember, Expr, Origin, Param, Pattern, PatternElement, Stmt } from "./ast.ts";
 import { originOf } from "./origin.ts";
 import { jsxToCall } from "./ast.ts";
+import { arrowDemotion, arrowListDemotions, FN_PLACEHOLDER } from "./arrow-form.ts";
 
 /** F16 §3: render a pattern. `hole` prints as an empty slot (a run of them
  *  is what gives `[a, , b]` its double comma — handled by the caller joining
@@ -85,6 +86,8 @@ const ASSIGNMENT = 3;
 const SEQUENCE = 2;
 
 function precedence(e: Expr): number {
+  // An arrow is an AssignmentExpression, not a primary one: `(() => 1)()`.
+  if (e.k === "func" && e.arrow === true && exprArrowForm(e)) return ASSIGNMENT;
   switch (e.k) {
     case "ident":
     case "lit":
@@ -129,6 +132,9 @@ export interface PrintOptions {
   /** D20 (`--jsx`): render a `jsx` node as JSX. Default `false`: lower it
    *  back to its element-creation call (`jsxToCall`) — runnable JS. */
   readonly jsx?: boolean;
+  /** Arrows-as-arrows: called for every arrow-marked `func` printed as
+   *  `function` instead (the emitter counts these as `W_ARROW_DEMOTED`). */
+  readonly onArrowDemoted?: (name: string | null, reason: string) => void;
   /**
    * P2.1 §2.7 range-recording hook: called once per statement-level
    * `k:"func"` node actually printed (module factories + hoisted `_fnN`
@@ -249,6 +255,8 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
   const savedOrigins = originMarks;
   const savedInline = inlineRecords;
   const savedMemo = plainLineMemo;
+  const savedSink = arrowSink;
+  arrowSink = opts.onArrowDemoted;
   plainLineMemo = undefined;
   const collecting = opts.onFunctionRange !== undefined || opts.onStmtLine !== undefined;
   jsxOutput = opts.jsx === true;
@@ -314,6 +322,7 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
     originMarks = savedOrigins;
     inlineRecords = savedInline;
     plainLineMemo = savedMemo;
+    arrowSink = savedSink;
   }
   return out.join("\n") + "\n";
 }
@@ -363,8 +372,68 @@ function pad(depth: number, opts: PrintOptions): string {
 }
 
 function printBody(body: readonly Stmt[], depth: number, out: string[], opts: PrintOptions): void {
-  for (const s of body) printStmt(s, depth, out, opts);
+  const params = bodyParams;
+  bodyParams = [];
+  const demoted = arrowListDemotions(body, params);
+  const saved = listDemotions;
+  listDemotions = demoted;
+  try {
+    for (const s of body) {
+      listDemotions = demoted;
+      printStmt(s, depth, out, opts);
+    }
+  } finally {
+    listDemotions = saved;
+  }
 }
+
+/** Parameter names of the function whose body `printBody` prints next (a
+ *  statement-level arrow's `const` may not redeclare one). */
+let bodyParams: readonly string[] = [];
+/** Statement-level arrows of the list being printed that print as `function`. */
+let listDemotions: ReadonlyMap<Stmt, string> = new Map();
+/** The `func` value printed where NamedEvaluation names it `func.name`
+ *  (`name = ...`, `let name = ...`, `{ name: ... }`). */
+let namedValue: Expr | undefined;
+/** `PrintOptions.onArrowDemoted` of the live `printProgram` call. */
+let arrowSink: ((name: string | null, reason: string) => void) | undefined;
+
+function paramNames(params: readonly Param[]): string[] {
+  const out: string[] = [];
+  for (const p of params) if (typeof (p as { name?: unknown }).name === "string") out.push((p as { name: string }).name);
+  return out;
+}
+
+/** An arrow-marked `func` expression prints as an arrow (design
+ *  arrows-as-arrows.md 3.4) unless its body names its own frame or itself. */
+function exprArrowForm(e: Extract<Expr, { k: "func" }>): boolean {
+  if (arrowDemotion(e) !== null) return false;
+  return e.name === null || !arrowNamesItself(e);
+}
+
+function arrowNamesItself(e: Extract<Expr, { k: "func" }>): boolean {
+  const self = e.name;
+  if (self === null) return false;
+  let hit = false;
+  const visit = (n: unknown): void => {
+    if (hit || n === null || typeof n !== "object") return;
+    if (Array.isArray(n)) {
+      for (const x of n) visit(x);
+      return;
+    }
+    const o = n as Record<string, unknown>;
+    if (o["k"] === "ident" && o["name"] === self) {
+      hit = true;
+      return;
+    }
+    for (const k of Object.keys(o)) if (k !== "origin") visit(o[k]);
+  };
+  visit(e.body);
+  visit(e.params);
+  return hit;
+}
+
+const BARE_KEY = /^[A-Za-z_$][\w$]*$/;
 
 /** Indent depth of the statement being printed; an inline function expression
  *  (`render()`'s `"func"` case) indents its body one level below and aligns
@@ -441,6 +510,7 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
         out.push(`${p}${s.kind} ${s.name} = ${inc.operand}; ${inc.op}${s.name};`);
         return;
       }
+      if (s.value.k === "func" && s.value.name === s.name) namedValue = s.value;
       out.push(`${p}${s.kind} ${s.name} = ${anonClassGuard(s.value, expr(s.value, ASSIGNMENT))};`);
       return;
     }
@@ -533,9 +603,15 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
       return;
     case "func": {
       const startIdx = out.length;
-      out.push(`${p}${s.async === true ? "async " : ""}function${s.generator === true ? "*" : ""} ${s.name}(${paramList(s.params)}) {`);
+      const demotion = s.arrow === true ? (listDemotions.get(s) ?? (listDemotions.has(s) ? null : arrowDemotion(s))) : null;
+      if (s.arrow === true && demotion !== null) arrowSink?.(s.name, demotion);
+      // Design 3.3: a statement-level arrow is `const N = (p) => {...};` --
+      // NamedEvaluation gives it `.name === N`, the declaration's own name.
+      const asArrow = s.arrow === true && demotion === null;
+      out.push(asArrow ? `${p}const ${s.name} = (${paramList(s.params)}) => {` : `${p}${s.async === true ? "async " : ""}function${s.generator === true ? "*" : ""} ${s.name}(${paramList(s.params)}) {`);
+      bodyParams = paramNames(s.params);
       printBody(s.body, depth + 1, out, opts);
-      out.push(`${p}}`);
+      out.push(asArrow ? `${p}};` : `${p}}`);
       if (funcMarks !== undefined) funcMarks.push({ name: s.name, startIdx, endIdxExclusive: out.length });
       return;
     }
@@ -704,6 +780,7 @@ function render(e: Expr): string {
     case "assign": {
       const inc = incDecUpdate(e.target, e.value);
       if (inc !== null) return inc.operand === inc.name ? `${inc.op}${inc.name}` : `(${inc.name} = ${inc.operand}, ${inc.op}${inc.name})`;
+      if (e.target.k === "ident" && e.value.k === "func" && e.value.name === e.target.name) namedValue = e.value;
       return `${expr(e.target, MEMBER)} = ${e.target.k === "ident" ? anonClassGuard(e.value, expr(e.value, ASSIGNMENT)) : expr(e.value, ASSIGNMENT)}`;
     }
     case "yield": // F25-1
@@ -717,7 +794,7 @@ function render(e: Expr): string {
     case "array":
       return `[${e.elements.map((x) => expr(x, ASSIGNMENT)).join(", ")}]`;
     case "object":
-      return `{${e.props.map((p) => ("k" in p ? `...${expr(p.arg, ASSIGNMENT)}` : `${p.computed ? `[${p.keyExpr !== undefined ? expr(p.keyExpr, ASSIGNMENT) : p.key}]` : p.key}: ${expr(p.value, ASSIGNMENT)}`)).join(", ")}}`;
+      return `{${e.props.map((p) => ("k" in p ? `...${expr(p.arg, ASSIGNMENT)}` : `${p.computed ? `[${p.keyExpr !== undefined ? expr(p.keyExpr, ASSIGNMENT) : p.key}]` : p.key}: ${(!p.computed && p.value.k === "func" && p.value.name !== null && (p.key === p.value.name || p.key === JSON.stringify(p.value.name)) ? (namedValue = p.value) : undefined, expr(p.value, ASSIGNMENT))}`)).join(", ")}}`;
     case "spread": // F17
       return `...${expr(e.arg, ASSIGNMENT)}`;
     case "seq":
@@ -749,7 +826,24 @@ function render(e: Expr): string {
       const out: string[] = [];
       const d = curDepth;
       const closer = `\n${"  ".repeat(d)}}`;
-      const header = `${e.async === true ? "async " : ""}function${e.generator === true ? "*" : ""} ${e.name ?? ""}(${paramList(e.params)}) {`;
+      const named = namedValue === e;
+      namedValue = undefined;
+      const asArrow = e.arrow === true && exprArrowForm(e);
+      if (e.arrow === true && !asArrow) arrowSink?.(e.name, arrowDemotion(e) ?? "own-name");
+      // Design 3.4: `.name` of a bare arrow is "" or its NamedEvaluation
+      // context. A source name (not an emitter `_fnN`) outside such a
+      // context keeps it through fn-naming's keyed form `{ N: () => {} }.N`.
+      const keyed = asArrow && !named && e.name !== null && e.name !== "" && !FN_PLACEHOLDER.test(e.name);
+      const keyText = keyed ? (BARE_KEY.test(e.name!) ? e.name! : JSON.stringify(e.name)) : "";
+      const pre = keyed ? `{${keyText}: ` : "";
+      const post = keyed ? `}${BARE_KEY.test(e.name!) ? `.${keyText}` : `[${keyText}]`}` : "";
+      bodyParams = paramNames(e.params);
+      if (asArrow && !keyed && e.body.length === 1 && e.body[0]!.k === "return" && e.body[0]!.arg !== null && inlineRecords === undefined) {
+        const r = expr(e.body[0]!.arg, ASSIGNMENT);
+        bodyParams = [];
+        return `(${paramList(e.params)}) => ${r.startsWith("{") ? `(${r})` : r}`;
+      }
+      const header = asArrow ? `${pre}(${paramList(e.params)}) => {` : `${e.async === true ? "async " : ""}function${e.generator === true ? "*" : ""} ${e.name ?? ""}(${paramList(e.params)}) {`;
       // §16.2: this body prints into a SEPARATE array whose text is then
       // spliced into the middle of an enclosing `out` entry, so a mark taken
       // here cannot name a physical line. With no hook live there is nothing
@@ -757,7 +851,7 @@ function render(e: Expr): string {
       // the code that shipped before the sentinel existed.
       if (inlineRecords === undefined) {
         printBody(e.body, d + 1, out, { indent: "  " });
-        return `${header}\n${out.join("\n")}${closer}`;
+        return `${header}\n${out.join("\n")}${closer}${post}`;
       }
       // With a hook live: collect this body's marks against its OWN array,
       // convert them to lines relative to this function's own text (line 1 is
@@ -786,7 +880,7 @@ function render(e: Expr): string {
       if (typeof e.name === "string" && e.name.length > 0) ranges.push({ name: e.name, relStart: 1, relEnd: relStart[out.length]! });
       const id = inlineRecords.length;
       inlineRecords.push({ marks, ranges });
-      return `${SENTINEL_OPEN}${id.toString(36)}${SENTINEL_CLOSE}${header}\n${out.join("\n")}${closer}`;
+      return `${pre}${SENTINEL_OPEN}${id.toString(36)}${SENTINEL_CLOSE}${header.slice(pre.length)}\n${out.join("\n")}${closer}${post}`;
     }
   }
 }

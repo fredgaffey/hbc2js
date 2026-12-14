@@ -814,6 +814,23 @@ One ES module, this order:
   sample fixtures have `functionSourceCount = 2`. **But** verify the recovered
   text parses and matches the expected arity before trusting it, and put it
   behind `--use-function-sources` (default on) so a mismatch can be isolated.
+* **Arrows print as arrows** (design arrows-as-arrows, landing 1;
+  `src/emit/arrow-form.ts`). A function whose header says
+  `prohibitInvoke = construct`, that only a plain `CreateClosure` creates, and
+  whose bytecode never reads its own `this`/`arguments`/`new.target`
+  (`LoadParam 0`, `LoadThisNS`, `CoerceThisNS`, `DirectEval`,
+  `ReifyArguments*`, `GetArgumentsLength`, `GetArgumentsPropByVal*`,
+  `CreateArguments*`, `GetNewTarget`) gets `arrow: true` on its `func` node.
+  A hoisted one prints `const _fnN = (p) => {...};` (NamedEvaluation keeps
+  `.name === _fnN`); an expression prints `(p) => ...`, or `{ N: (p) => ... }.N`
+  when it carries a source name `N` outside a naming context. As `function`
+  it gained a `.prototype` and `new f()` succeeded where the VM throws
+  (fixture 1870). The printer keeps `function` and reports `W_ARROW_DEMOTED`
+  when the printed body names its own frame or itself, or when a `const`
+  would follow an executable statement of its body or redeclare a name there.
+  Shorthand methods are non-constructible only from v98 (`docs/HBC-FORMAT.md`
+  3.3a), so they become arrows there only. Lexical `this` is still read from
+  the env slot hermesc stored it in (landing 2, the `lexical-this` rung).
 
 ---
 
