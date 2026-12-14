@@ -6,7 +6,7 @@
  *  fold.ts), each with mandatory examples that the catalog test runs.
  *  The data tables below moved verbatim from native-manifest.ts. */
 
-import type { FactRule, KnownFact, RuleFact, NativeConstants } from "./facts.ts";
+import type { FactRule, InstallerFact, KnownFact, RuleFact, NativeConstants } from "./facts.ts";
 import type { Catalog } from "./fold.ts";
 import { bundleEvidence, installGlobalEvidence, jsiGlobalEvidence, jsiValueEvidence } from "./evidence.ts";
 
@@ -93,6 +93,25 @@ export const EMBEDDED_MANIFEST = { name: "app", slug: "app", scheme: "hbc2jsboot
 
 const entries = <V>(t: Readonly<Record<string, V>>): [string, V][] => Object.entries(t);
 
+/** Native installers every device has, in the order the prelude applies
+ *  them (landing plan BH3: the prelude's one generic installer interpreter
+ *  reads these; they were name-regex branches in hostStub). The `module`
+ *  sources are the bytes the old prelude ran: its \. had collapsed to `.`
+ *  inside the template literal, so they match any character there, kept so
+ *  for verdict identity (an open finding, not fixed here). */
+export const KNOWN_INSTALLERS: readonly InstallerFact[] = [
+  // A JSI library's <X>TurboModule.installTurboModule() (worklets,
+  // reanimated) installs globalThis.__<x>ModuleProxy, read next.
+  { kind: "installer", module: ".([A-Za-z]+?)(?:TurboModule|Module)$", method: "installTurboModule", installs: [{ name: "__{lib}ModuleProxy", value: { stub: "jsiObject" } }], returns: "void" },
+  // expo-modules-core's installModules() installs the JSI globalThis.expo.
+  { kind: "installer", module: "ExpoModulesCore$", method: "installModules", installs: [{ name: "expo", value: { stub: "expo" } }], returns: "void" },
+  // react-native-nitro-modules: install() installs NitroModulesProxy and is void.
+  { kind: "installer", module: ".NitroModules$", method: "install", installs: [{ name: "NitroModulesProxy", value: { stub: "jsiObject" } }], returns: "void" },
+  // #37612: a bridge module's JSI installer install() returns true (the
+  // install-globals rule adds what it defines).
+  { kind: "installer", module: "", method: "install", installs: [], returns: "true" },
+];
+
 /** Unconditional facts, from the tables above (their order is the order the
  *  prelude's serialised tables keep). */
 export const KNOWN: readonly KnownFact[] = [
@@ -101,9 +120,10 @@ export const KNOWN: readonly KnownFact[] = [
   ...entries(KNOWN_CONSTANTS).map(([module, constants]): KnownFact => ({ kind: "constants", module, constants })),
   ...entries(SYNC_METHODS).flatMap(([module, t]) => entries(t).map(([method, value]): KnownFact => ({ kind: "sync", module, method, value }))),
   ...entries(PROMISE_METHODS).flatMap(([module, t]) => entries(t).map(([method, value]): KnownFact => ({ kind: "promise", module, method, value }))),
+  ...KNOWN_INSTALLERS,
 ];
 
-const fn = { stub: "fn" } as const;
+const fn = { stub: "emptyFn" } as const;
 
 /** Evidence rules, in fold order. */
 export const RULES: readonly FactRule[] = [

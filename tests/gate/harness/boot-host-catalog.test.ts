@@ -6,7 +6,7 @@
 //  2. The real catalog: every rule's mandatory examples, run in Node.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CATALOG } from "../../../src/harness/boot-host/catalog.ts";
+import { CATALOG, KNOWN_INSTALLERS } from "../../../src/harness/boot-host/catalog.ts";
 import { foldManifest, HostRuleError, ruleFacts, type Catalog } from "../../../src/harness/boot-host/fold.ts";
 import type { FactRule, RuleFact } from "../../../src/harness/boot-host/facts.ts";
 
@@ -23,7 +23,7 @@ const FAKE: Catalog = {
     rule("libs", (s) => [...s.matchAll(/use\((\w+)\)/g)].map((m): RuleFact => ({ kind: "module", name: m[1]! }))),
     rule("lib-manifest", (s) => s.includes("cfg") ? [{ kind: "constants", module: "Lib", constants: { m: "rule" } }] : []),
     rule("startup", (s) => s.includes("proxy") ? [{ kind: "global", name: "__xModuleProxy", at: "startup", value: { stub: "jsi" } }, { kind: "global", name: "_V", at: "startup", value: { json: "3.3.0" } }] : []),
-    rule("install", (s) => s.includes("install()") ? [{ kind: "installer", module: "", method: "install", installs: [{ name: "getX", value: { stub: "fn" } }, { name: "setX", value: { stub: "fn" } }], returns: "true" }] : []),
+    rule("install", (s) => s.includes("install()") ? [{ kind: "installer", module: "", method: "install", installs: [{ name: "getX", value: { stub: "emptyFn" } }, { name: "setX", value: { stub: "emptyFn" } }], returns: "true" }] : []),
   ],
 };
 
@@ -71,7 +71,7 @@ test("boot-host fold: a rule fact the fold does not consume is rejected, not sil
     ["absent", { kind: "absent", name: "X" }],
     ["sync", { kind: "sync", module: "M", method: "f", value: 1 }],
     ["promise", { kind: "promise", module: "M", method: "f", value: 1 }],
-    ["global-fn", { kind: "global", name: "g", at: "startup", value: { stub: "fn" } }],
+    ["global-emptyFn", { kind: "global", name: "g", at: "startup", value: { stub: "emptyFn" } }],
     ["global-json-object", { kind: "global", name: "g", at: "startup", value: { json: { a: 1 } } }],
   ] as const) {
     assert.throws(() => foldManifest("x", {}, bad(id, f)), (e: unknown) => e instanceof HostRuleError && e.id === id && /not consumed/.test(String((e.cause as Error).message)), id);
@@ -111,7 +111,7 @@ test("boot-host plan: planHost over a fake catalog carries modules, the catalog'
     modules: { Core: { a: 1, b: 2 }, Lib: { k: "known", m: null } },
     sync: { Lib: { get: [1] } }, promise: { Lib: { url: null } },
     startup: [{ name: "__xModuleProxy", value: { stub: "jsi" } }, { name: "_V", value: { json: "3.3.0" } }],
-    installers: [{ kind: "installer", module: "", method: "install", installs: [{ name: "getX", value: { stub: "fn" } }, { name: "setX", value: { stub: "fn" } }], returns: "true" }],
+    installers: [{ kind: "installer", module: "", method: "install", installs: [{ name: "getX", value: { stub: "emptyFn" } }, { name: "setX", value: { stub: "emptyFn" } }], returns: "true" }],
   });
   assert.equal(JSON.stringify(planHost("use(Lib) proxy install()", {}, FAKE)), JSON.stringify(p), "pure: same input, same plan");
 });
@@ -123,7 +123,7 @@ test("boot-host plan: planFromManifest(deriveNativeManifest(s)) deep-equals plan
 });
 
 test("boot-host plan: the open host is planFromManifest(null), with the real device tables", () => {
-  assert.deepEqual(planFromManifest(null), { schema: "boot-host/1", open: true, modules: {}, sync: SYNC_METHODS, promise: PROMISE_METHODS, startup: [], installers: [] });
+  assert.deepEqual(planFromManifest(null), { schema: "boot-host/1", open: true, modules: {}, sync: SYNC_METHODS, promise: PROMISE_METHODS, startup: [], installers: KNOWN_INSTALLERS });
   assert.deepEqual(hostInputs(planFromManifest(null)), { natives: null, promises: PROMISE_METHODS, sync: SYNC_METHODS, installGlobals: [], jsiGlobals: [], jsiValues: {} });
 });
 
@@ -137,7 +137,7 @@ test("boot-host plan: buildPrelude reads the plan; a plan and its manifest give 
   const plan = planHost(src);
   assert.equal(buildPrelude(7, 3, true, null, plan, false, false), buildPrelude(7, 3, true, null, deriveNativeManifest(src), false, false));
   const fake: HostPlan = { ...plan, sync: { Lib: { get: [42] } } };
-  assert.match(buildPrelude(7, 3, true, null, fake, false, false), /var __hbcSync = \{"Lib":\{"get":\[42\]\}\};/);
+  assert.ok(buildPrelude(7, 3, true, null, fake, false, false).includes(`var __hbcHost = ${JSON.stringify(fake)};`));
 });
 
 test("boot-host plan: boot-native.json is read as data; schema boot-host/1 or legacy (none / boot-native/1), anything else is rejected", () => {

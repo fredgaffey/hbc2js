@@ -228,13 +228,31 @@ schema `boot-host/1`): present modules, the device-answer tables (`sync`,
 what the host answers), startup globals and installers. `planHost(source,
 override)` is the one entry a comparison consults: `export-boot` passes the
 same plan to both sides as `bootTrace`'s `host` option, and `buildPrelude`
-reads only the plan (`hostInputs`). `NativeManifest` is now a legacy view
+reads only the plan. `NativeManifest` is now a legacy view
 (`deriveNativeManifest` = `manifestFromPlan(planHost(...))`); the deprecated
 `natives` option and manifest literals go through `planFromManifest`, which
 inverts it for the real catalog (pinned over every sentinel input). The
 override file is read as JSON data only; a `schema` other than `boot-host/1`
 or the legacy forms (none, `boot-native/1`) is an error. The prelude bytes
 and manifests are unchanged (sentinel pins identical, no regen).
+
+**One injection site (BH3).** The native side reaches the prelude only as
+`var __hbcHost = <plan JSON>`, in the host section `hostPrelude(plan)`
+(`boot-host/index.ts`) that `buildPrelude` splices in first; a sentinel test
+checks the prelude templates interpolate nothing else but run settings and
+`TRACE_PREFIX`. A generic interpreter reads it: `hostStartup()` defines the
+`startup` globals (each only if undefined, in plan order) where the old
+jsiGlobals / jsiValues loops ran, and `hostInstall` serves every installer
+call from the plan's `installer` facts: the catalog's `KNOWN_INSTALLERS`
+(installTurboModule's `__{lib}ModuleProxy`, Expo `installModules`, Nitro
+`install`, the generic `install()` that returns true on a bridge stub) then
+the install-globals rule's. These were name-regex branches in `hostStub`; a
+new library installer is now one catalog line. `module` is a RegExp source
+over the stub's dotted name; the known ones keep the bytes the old prelude
+ran (its `\.` had collapsed to `.` in the template literal, so `.` matches
+any character: an open finding, kept for verdict identity). Prelude hashes
+(pin a) were re-recorded once here; the Hermes trace pin (c,
+`stub-host-trace-pin.test.ts`, recorded before the change) is byte-identical.
 
 ## 5. The boot trace — reuse existing records, add none
 

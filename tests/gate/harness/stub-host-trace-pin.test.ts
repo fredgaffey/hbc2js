@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { bootTrace, type BootTraceOptions } from "../../../src/harness/boot-equiv.ts";
 import { findAllHermesVms } from "../../../src/harness/hermes-vm.ts";
 import { planHost } from "../../../src/harness/boot-host/index.ts";
+import type { NativeOverride } from "../../../src/harness/native-manifest.ts";
 
 const FILE = new URL("../../golden/stubhost/trace-pins.json", import.meta.url);
 const UPDATE = process.env.HBC2JS_UPDATE_STUBHOST === "1";
@@ -56,7 +57,7 @@ see("install.nitroLike", function () { return P.NitroModulesX.install(); });
 throw new Error(obs.join("\\n"));
 `;
 
-const OVERRIDE = { present: { NitroModules: true, ExpoModulesCore: true, ReanimatedModule: true, WorkletsTurboModule: true, MMKVStorage: true, RNQuickSQLite: true, RNDeviceInfo: true, RNLocalize: true, IntentAndroid: true, NitroModulesX: true } };
+const OVERRIDE: NativeOverride = { present: { NitroModules: true, ExpoModulesCore: true, ReanimatedModule: true, WorkletsTurboModule: true, MMKVStorage: true, RNQuickSQLite: true, RNDeviceInfo: true, RNLocalize: true, IntentAndroid: true, NitroModulesX: true } };
 
 function vmOrSkip(t: TestContext): boolean {
   if (findAllHermesVms().length === 0) { t.skip("no Hermes VM"); return false; }

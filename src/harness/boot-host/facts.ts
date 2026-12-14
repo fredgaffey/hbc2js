@@ -6,21 +6,36 @@
 
 export type NativeConstants = Readonly<Record<string, unknown>>;
 
-/** A value the host stands in: a recording host object (the prelude's
- *  hostStub kinds) or a plain value, deep-copied per read. */
+/** A value the host stands in (boot-host/index.ts hostPrelude, `hostValue`):
+ *  a recording host object, or a plain value (a fresh JSON copy).
+ *  - "jsi": a callable JSI host value, whose methods return further callable
+ *    host values (a startup global: reanimated 2's module proxy);
+ *  - "jsiObject": a JSI host object (an installer's proxy: Nitro, worklets);
+ *  - "emptyFn": a natively installed function on a fresh install: its call
+ *    returns undefined, as an empty store's getter does (#37617);
+ *  - "expo": expo-modules-core's JSI `globalThis.expo` namespace. */
 export type HostValue =
-  | { readonly stub: "jsi" | "bridge" | "fn" | "emptyFn" }
+  | { readonly stub: "jsi" | "jsiObject" | "emptyFn" | "expo" }
   | { readonly json: unknown };
 
 export interface InstallerFact {
   readonly kind: "installer";
-  /** Suffix-match on the stub's dotted name; "" matches any module (today's
-   *  generic `install()` arm: any stub's install() defines every name). */
+  /** A RegExp source tested against the called stub's dotted name
+   *  ("nativeModule.X", "turboModule.X", "expo.modules.X"); "" matches any
+   *  stub (the generic `install()`: any stub's install() defines every name).
+   *  Its first capture group, if any, is `{lib}` below. */
   readonly module: string;
   readonly method: string;
-  /** Defined at the call, in order, each only if still undefined. */
+  /** Defined at the call, in order, each only if still undefined. A name may
+   *  contain `{lib}`: the module match's first group, first letter lowercased
+   *  (installTurboModule: `__{lib}ModuleProxy`); no group, no install. */
   readonly installs: readonly { readonly name: string; readonly value: HostValue }[];
-  readonly returns: "true" | "void" | "stub";
+  /** "true": the call returns true on a bridge (non-JSI) stub (JSI
+   *  installers report success so: MMKV, quick-sqlite). "void": the call
+   *  returns what any stub method does (a JSI stub's child host object, else
+   *  undefined), and vetoes another matching installer's "true" (Nitro's
+   *  install() is void). Installers apply in plan order (KNOWN first). */
+  readonly returns: "true" | "void";
 }
 
 export type KnownFact =
@@ -35,14 +50,17 @@ export type KnownFact =
    *  keys the override sets. */
   | { readonly kind: "constants"; readonly module: string; readonly constants: NativeConstants }
   | { readonly kind: "sync"; readonly module: string; readonly method: string; readonly value: unknown }
-  | { readonly kind: "promise"; readonly module: string; readonly method: string; readonly value: unknown };
+  | { readonly kind: "promise"; readonly module: string; readonly method: string; readonly value: unknown }
+  /** A library's native installer every device has (installTurboModule,
+   *  Expo installModules, Nitro install, the generic install() result). */
+  | InstallerFact;
 
 /** Facts a RULE may emit (derived from the bundle text). `absent`, `sync` and
  *  `promise` are KNOWN-only: the fold reads them from the catalog's known
  *  list, so a rule emitting one is a type error (and a HostRuleError at run
  *  time for casts / JS). A `global` must be `{stub:"jsi"}` or a string
- *  `{json}`: other values are not consumed until the prelude reads them (BH3),
- *  and are rejected. */
+ *  `{json}` (the legacy NativeManifest view, jsiGlobals / jsiValues, can
+ *  carry no other); other values are rejected. */
 export type RuleFact =
   | Extract<KnownFact, { kind: "module" | "constants" }>
   /** A global the native side defines before any JS runs. */

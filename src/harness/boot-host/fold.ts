@@ -20,7 +20,7 @@
  *  not raises HostRuleError instead of being silently dropped. */
 
 import type { NativeManifest, NativeOverride } from "../native-manifest.ts";
-import type { FactRule, HostPlan, KnownFact, NativeConstants, RuleFact } from "./facts.ts";
+import type { FactRule, HostPlan, InstallerFact, KnownFact, NativeConstants, RuleFact } from "./facts.ts";
 
 export interface Catalog {
   readonly known: readonly KnownFact[];
@@ -98,7 +98,7 @@ export function foldPlan(source: string, ov: NativeOverride, catalog: Catalog): 
   const sorted: Record<string, NativeConstants> = {};
   for (const k of Object.keys(present).sort()) sorted[k] = present[k]!;
   const startup: { name: string; value: HostPlan["startup"][number]["value"] }[] = [];
-  const installers: HostPlan["installers"][number][] = [];
+  const installers: HostPlan["installers"][number][] = catalog.known.filter((f): f is InstallerFact => f.kind === "installer");
   for (const f of facts) {
     if (f.kind === "global") startup.push({ name: f.name, value: f.value });
     else if (f.kind === "installer") installers.push(f);
@@ -106,9 +106,11 @@ export function foldPlan(source: string, ov: NativeOverride, catalog: Catalog): 
   return { schema: "boot-host/1", open: false, modules: sorted, sync: methodTable(catalog.known, "sync"), promise: methodTable(catalog.known, "promise"), startup, installers };
 }
 
-/** The values the prelude injects (boot-equiv.ts buildPrelude), read off a
- *  plan. ruleFacts admits only `{stub:"jsi"}` and string `{json}` startup
- *  globals, which is what the prelude can stand in today (BH3 generalises). */
+/** The legacy NativeManifest fields read off a plan (manifestFromPlan; since
+ *  BH3 the prelude reads the plan itself, boot-host/index.ts hostPrelude).
+ *  ruleFacts admits only `{stub:"jsi"}` and string `{json}` startup globals,
+ *  the two this view can carry; installGlobals are the names of the generic
+ *  (module "") installers, never the KNOWN library installers'. */
 export function hostInputs(plan: HostPlan): { natives: HostPlan["modules"] | null; promises: HostPlan["promise"]; sync: HostPlan["sync"]; installGlobals: string[]; jsiGlobals: string[]; jsiValues: Record<string, string> } {
   const jsiGlobals: string[] = [];
   const jsiValues: Record<string, string> = {};
@@ -116,7 +118,7 @@ export function hostInputs(plan: HostPlan): { natives: HostPlan["modules"] | nul
     if ("stub" in g.value && g.value.stub === "jsi") jsiGlobals.push(g.name);
     else if ("json" in g.value && typeof g.value.json === "string") jsiValues[g.name] = g.value.json;
   }
-  return { natives: plan.open ? null : plan.modules, promises: plan.promise, sync: plan.sync, installGlobals: plan.installers.flatMap((f) => f.installs.map((i) => i.name)), jsiGlobals, jsiValues };
+  return { natives: plan.open ? null : plan.modules, promises: plan.promise, sync: plan.sync, installGlobals: plan.installers.flatMap((f) => f.module === "" ? f.installs.map((i) => i.name) : []), jsiGlobals, jsiValues };
 }
 
 /** The legacy NativeManifest view of a (closed) plan. */
