@@ -223,7 +223,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   for (const p of inp.packages ?? []) {
     for (const sdk of sdkForPackage(p.name, table)) {
       const conf: Confidence = p.how === "signature-match" ? "high" : p.how === "guess" ? "medium" : "low";
-      add(sdk, { kind: "package", detail: `${p.name}${p.version !== null ? `@${p.version}` : ""} (${p.how === "signature-match" ? "bytecode signature match" : p.how === "guess" ? "deps guess" : "APK hint"}${p.evidence !== undefined && p.evidence.length > 0 ? `: ${preview(p.evidence.slice(0, 2).join("; "), 80)}` : ""})`, confidence: conf });
+      add(sdk, { kind: "package", detail: `${p.name}${p.version !== null ? `@${p.version}` : ""} (${p.how === "signature-match" ? "bytecode signature match" : p.how === "guess" ? "deps guess" : "deps hint, from the same strings/hosts"}${p.evidence !== undefined && p.evidence.length > 0 ? `: ${preview(p.evidence.slice(0, 2).join("; "), 80)}` : ""})`, confidence: conf });
     }
   }
   for (const hit of inp.hits) {
