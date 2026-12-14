@@ -16,7 +16,10 @@ import { listModules } from "../../src/ui-server/list.ts";
 import { cachedSplitProject as splitProject } from "../support/decompiled.ts";
 import { repoRoot } from "../support/paths.ts";
 
-const FIXTURE_HBC = join(repoRoot(), "tests", "fixtures", "constructs", "59-jsx-runtime-calls", "v96.hbc");
+// rn-template (about 3 s to index): it has a module tree (435 modules) with
+// both JSX and non-JSX functions and modules. The small 59-jsx-runtime-calls
+// construct has no modules, so the module comparison would be vacuous there.
+const FIXTURE_HBC = join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc");
 const bytes = readFileSync(FIXTURE_HBC);
 const split = splitProject(bytes, {});
 const rows = buildIndexRows({ bytes, splitResult: split, passes: {}, strictEnv: false, form: "flat" });
@@ -28,7 +31,6 @@ db.close();
 test.after(() => rmSync(dbDir, { recursive: true, force: true }));
 
 test("DB-backed rendersJsx agrees with the IndexRows for every function and module", () => {
-  assert.ok(rows.functionRows.some((f) => f.rendersJsx), "fixture must render JSX for this test to mean anything");
   const rdb = openProjectDbReadonly(dbDir);
   let back;
   try {
@@ -41,4 +43,15 @@ test("DB-backed rendersJsx agrees with the IndexRows for every function and modu
   const modJsx = (ms: readonly { id: number; rendersJsx: boolean }[]): [number, boolean][] => ms.map((m) => [m.id, m.rendersJsx]);
   assert.deepEqual(modJsx(back.modulesIndex.modules), modJsx(rows.modulesIndex.modules));
   assert.deepEqual(modJsx(listModules(dbDir).rows), modJsx(rows.modulesIndex.modules));
+  // Non-vacuous: both values occur, for functions and modules, on every path.
+  const both = (label: string, xs: readonly { rendersJsx: boolean }[]): void => {
+    assert.ok(xs.length > 0, `${label}: no rows`);
+    assert.ok(xs.some((x) => x.rendersJsx === true), `${label}: no rendersJsx === true row`);
+    assert.ok(xs.some((x) => x.rendersJsx === false), `${label}: no rendersJsx === false row`);
+  };
+  both("IndexRows functions", rows.functionRows);
+  both("IndexRows modules", rows.modulesIndex.modules);
+  both("loadIndexRowsFromDb functions", back.functionRows);
+  both("loadIndexRowsFromDb modules", back.modulesIndex.modules);
+  both("listModules (DB)", listModules(dbDir).rows);
 });
