@@ -1,0 +1,4 @@
+__proto__ true undefined
+__proto__,y true undefined
+q 2
+q 3

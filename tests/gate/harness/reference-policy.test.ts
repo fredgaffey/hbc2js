@@ -68,8 +68,8 @@ test("the two adversarial-tier (D22a) known divergences are populated for 94/96/
   }
 });
 
-test("KNOWN_DIVERGENT_FIXTURES contains exactly the construct-tier four, the adversarial-tier two and the per-version lowering ones (840, 1041, 1130) — no untracked entries", () => {
-  const expected = ["18-closure-loop-let", "20-let-const-tdz", "42-rest-params", "49-arguments-object", "06-closure-loop-var-vs-let", "30-tdz-shadowing", "840-destructure-default-throw-open", "1041-literal-proto-own-key", "1130-fn-length-default-before-rest"];
+test("KNOWN_DIVERGENT_FIXTURES contains exactly the construct-tier four, the adversarial-tier two and the per-version lowering/VM ones (840, 1041, 1130, 1290, 1293) — no untracked entries", () => {
+  const expected = ["18-closure-loop-let", "20-let-const-tdz", "42-rest-params", "49-arguments-object", "06-closure-loop-var-vs-let", "30-tdz-shadowing", "840-destructure-default-throw-open", "1041-literal-proto-own-key", "1130-fn-length-default-before-rest", "1290-copy-data-properties-defines-not-sets", "1293-array-destructure-fast-path"];
   assert.deepEqual(Object.keys(KNOWN_DIVERGENT_FIXTURES).sort(), expected.sort());
 });
 
