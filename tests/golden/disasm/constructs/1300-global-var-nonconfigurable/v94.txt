@@ -1,0 +1,71 @@
+; hbc2js disassembly of 1300-global-var-nonconfigurable/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=3 strings=15 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000188 size=196
+  0000  DeclareGlobalVar     s14 "x"
+  0005  DeclareGlobalVar     s10 "d"
+  000a  DeclareGlobalVar     s3 "g"
+  000f  CreateEnvironment    r1
+  0011  CreateClosure        r0, r1, f1 "g"
+  0016  GetGlobalObject      r2
+  0018  PutById              r2, r0, #c1, s3 "g"
+  001e  LoadConstUInt8       r0, 1
+  0021  PutById              r2, r0, #c2, s14 "x"
+  0027  TryGetById           r5, r2, #c1, s6 "Object"
+  002d  GetByIdShort         r4, r5, #c2, s11 "getOwnPropertyDescriptor"
+  0032  TryGetById           r3, r2, #c3, s4 "globalThis"
+  0038  LoadConstString      r0, s14 "x"
+  003c  Call3                r0, r4, r5, r3, r0
+  0042  PutById              r2, r0, #c3, s10 "d"
+  0048  TryGetById           r6, r2, #c4, s13 "print"
+  004e  GetByIdShort         r0, r2, #c5, s10 "d"
+  0053  GetByIdShort         r5, r0, #c6, s7 "configurable"
+  0058  GetByIdShort         r0, r2, #c5, s10 "d"
+  005d  GetByIdShort         r4, r0, #c7, s8 "enumerable"
+  0062  GetByIdShort         r0, r2, #c5, s10 "d"
+  0067  GetByIdShort         r3, r0, #c8, s5 "writable"
+  006c  LoadConstUndefined   r0
+  006e  Call4                r3, r6, r0, r5, r4, r3
+  0075  TryGetById           r6, r2, #c4, s13 "print"
+  007b  TryGetById           r3, r2, #c3, s4 "globalThis"
+  0081  DelById              r5, r3, s14 "x"
+  0086  GetByIdShort         r3, r2, #c9, s14 "x"
+  008b  GetByIdShort         r4, r2, #c9, s14 "x"
+  0090  TypeOf               r3, r3
+  0093  Call4                r3, r6, r0, r5, r3, r4
+  009a  TryGetById           r4, r2, #c4, s13 "print"
+  00a0  TryGetById           r3, r2, #c3, s4 "globalThis"
+  00a6  DelById              r3, r3, s3 "g"
+  00ab  GetByIdShort         r2, r2, #c10, s3 "g"
+  00b0  TypeOf               r2, r2
+  00b3  Call3                r2, r4, r0, r3, r2
+  00b9  CreateClosure        r1, r1, f2 ""
+  00be  Call1                r1, r1, r0
+  00c2  Ret                  r0
+
+function #1 "g"  params=1 frame=1 env=0 flags=none  @0x0000024c size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #2 ""  params=1 frame=11 env=0 flags=strict,exc,dbg  @0x00000250 size=63
+  .try T1..T2 -> L1 ; handler 0
+T1:
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r1, r0, #c1, s4 "globalThis"
+  0008  DelById              r1, r1, s14 "x"
+  000d  TryGetById           r2, r0, #c2, s13 "print"
+  0013  LoadConstUndefined   r1
+  0015  LoadConstString      r0, s2 "no throw"
+  0019  Call2                r0, r2, r1, r0
+T2:
+  001e  Jmp                  L2
+L1:
+  0020  Catch                r0
+  0022  GetGlobalObject      r1
+  0024  TryGetById           r2, r1, #c2, s13 "print"
+  002a  GetByIdShort         r0, r0, #c3, s9 "constructor"
+  002f  GetByIdShort         r1, r0, #c4, s12 "name"
+  0034  LoadConstUndefined   r0
+  0036  Call2                r0, r2, r0, r1
+L2:
+  003b  LoadConstUndefined   r0
+  003d  Ret                  r0

@@ -1,0 +1,26 @@
+; hbc2js disassembly of 1301-global-var-reassign-after-define/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=1 strings=7 globalCodeIndex=0
+function #0 "global"  params=1 frame=16 env=0 flags=dbg  @0x00000108 size=111
+  0000  DeclareGlobalVar     s6 "y"
+  0005  GetGlobalObject      r0
+  0007  TryGetById           r4, r0, #c1, s5 "print"
+  000d  GetByIdShort         r2, r0, #c2, s6 "y"
+  0012  TryGetById           r1, r0, #c3, s1 "globalThis"
+  0018  LoadConstString      r6, s6 "y"
+  001c  IsIn                 r1, r6, r1
+  0020  LoadConstUndefined   r3
+  0022  Call3                r1, r4, r3, r2, r1
+  0028  LoadConstUInt8       r1, 2
+  002b  PutById              r0, r1, #c1, s6 "y"
+  0031  TryGetById           r2, r0, #c3, s1 "globalThis"
+  0037  LoadConstUInt8       r1, 3
+  003a  PutById              r2, r1, #c1, s6 "y"
+  0040  TryGetById           r2, r0, #c1, s5 "print"
+  0046  GetByIdShort         r1, r0, #c2, s6 "y"
+  004b  TryGetById           r5, r0, #c4, s2 "Object"
+  0051  GetByIdShort         r4, r5, #c5, s4 "getOwnPropertyDescriptor"
+  0056  TryGetById           r0, r0, #c3, s1 "globalThis"
+  005c  Call3                r0, r4, r5, r0, r6
+  0062  GetByIdShort         r0, r0, #c6, s3 "configurable"
+  0067  Call3                r0, r2, r3, r1, r0
+  006d  Ret                  r0
