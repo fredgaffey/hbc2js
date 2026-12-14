@@ -528,7 +528,8 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
   test(`spread-rest: ctorrest-1213 nested function expressions get rest params (811-fn-expr-rest-params, ${version})`, () => {
     const code = decompileFixture("811-fn-expr-rest-params", version);
     assert.equal(helperCallCount(code), 0);
-    assert.match(code, /function bound\(\.\.\.\w+\)/);
+    // arrows-as-arrows: the source arrow `bound` now prints as an arrow.
+    assert.match(code, /(function bound\(|bound: \(|const bound = \()\.\.\.\w+\)/);
   });
 }
 
