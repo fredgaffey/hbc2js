@@ -156,6 +156,23 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // as PASS-with-caveat because the fixture is name-registered here.
   // docs/BUGS.md row "A v98/v99 method is printed constructible".
   "1310-method-not-constructible": { 94: "diverges", 96: "diverges" },
+  // huntr-1214: the v94 VM's HermesBuiltin.copyDataProperties drops every
+  // source key that is `in` the excluded-keys object, inherited ones included
+  // (`__proto__`, a user-added `Object.prototype.q`), so the original v94
+  // bytecode prints " true undefined" / " undefined" for the rest objects.
+  // The decompile follows the language (own-key exclusion), as Node and the
+  // v96-v99 VMs do; tools/hermes-vm/v94..v99 checked, land16-1214. Same class
+  // as 1130: a per-version VM builtin quirk, not the bytecode.
+  "1290-copy-data-properties-defines-not-sets": { 94: "diverges" },
+  // huntr-1214: Hermes destructures and for-ofs a real array by index (the
+  // interpreter's IteratorBegin fast path) and never calls
+  // %ArrayIteratorPrototype%.next, so the fixture's override prints nothing on
+  // every VM (tools/hermes-vm/v94, v96, v98, v99); Node, and so expected.txt,
+  // calls the override for every step. The decompile is VM-faithful at every
+  // version, passes on (native for-of) and off (helper fast path):
+  // tests/gate/decompile/huntr-1214-helper-vm-semantics.test.ts runs it on the
+  // Hermes VM. v84 has no VM and is left unmeasured.
+  "1293-array-destructure-fast-path": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {

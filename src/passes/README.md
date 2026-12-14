@@ -151,6 +151,72 @@ property define — and `PutById` — a full `[[Set]]` — both print `o.k = v`)
 `ast.ts` may therefore import `src/emit/ast.ts`, `src/emit/print.ts`,
 `src/emit/origin.ts` and `src/cfg/types.ts`; a pass still may not.
 
+**Base layer** (`src/passes/ast-walk.ts`, deepen-liveness-1214). The
+traversal (`walk`, `exprChildren`, `mapExpr`, `mapStmts`, pattern walkers),
+the statement-list structure (`stmtLists`, `continuationAfter`,
+`exceptionLiveRegisters`, `spliceList`, `handlerEndsAbruptly`, `leavesEarly`)
+and the uses / def-use / liveness helpers (`registerUses`, `liveOnEntry`,
+`storeLiveAfter`, ...) live here, moved verbatim out of `ast.ts`, which
+re-exports the public names (rungs see no change; D12a still allows only
+`../ast.ts`). It imports nothing from `ast.ts`, so modules behind the facade
+(`liveness.ts`) take what they need from it without an `ast.ts` <-> module
+import cycle. `tests/gate/passes/facade-layering.test.ts` enforces that no
+module `ast.ts` imports or re-exports from imports `./ast.ts` back (shrink-only
+allowlist: `scoped-check.ts`).
+
+**Liveness module** (`src/passes/liveness.ts`, re-exported from `ast.ts`;
+landing LV1 of the liveness plan). New rung code asks liveness through it, not
+through the helpers above: `regDeadAfter(fnBody, list, i, reg)` (true only with
+a proof over every path: rest of list, continuation, loop re-entry, exception
+edges, sameFrame resume), `regDeadAfterTail` (the rest of `origin` already
+rewritten), `liveAfter` (set form), `edit(fnBody, before, after, deleted?)`
+(checker oracle, tagged violations `exposed` / `throw-live-drop` /
+`store-live` / `throw-live-deletion`, one per legacy checker so a migrating
+rung filters to what it checks today) and `uses`. `regThrowLive(fnBody, list, reg)` is the
+exception-edge-only question (`exceptionLiveRegisters(...).has(reg)` exactly),
+for the rung sites that prove the normal path themselves: they migrate to it
+byte-identically (`regDeadAfter` would be stricter and move goldens); it
+answers in live polarity and is never a deadness proof. No query takes an options
+bag or edge subset; internally a "dead" verdict is a branded value only the
+all-edges analysis constructs. In LV1 it is a wrapper over the helpers above;
+the all-edges rule itself has one copy, `ast-walk.ts`'s `liveAfterTail`, which
+`storeLiveAfter`, `regDeadAfter`, `regDeadAfterTail` and `liveAfter` all call
+(identical answers; `tests/gate/passes/liveness-module.test.ts` holds the edge
+table and the construct-corpus differential). A list not identity-reachable
+from `fnBody` still gets the legacy answer but is counted
+(`livenessStrayQueries`); `setLivenessStrict(true)` (test switches, imported
+from `liveness.ts` directly, not re-exported by `ast.ts`) makes it throw
+`LivenessUnknownList`; `tests/gate/passes/liveness-stray.test.ts` decompiles a
+construct-corpus sample (every `#private` fixture plus every 6th) in strict
+mode and asserts zero stray queries from migrated callers.
+`tests/gate/passes/liveness-ratchet.test.ts` pins the
+rung-private liveness helpers and legacy-helper imports (shrink-only; the
+legacy list includes `hoistCrossesLiveThrow`, `handlerEndsAbruptly` and
+`leavesEarly`, added on main after LV1).
+First caller (LV2): private-fields' `deadAfter` (match) asks `regDeadAfter`
+directly, and `deletedStoreLiveAfterGuard` (check) re-keys each deleted store
+to the statement liveness is asked after and takes `edit(...)`'s `store-live`
+violation; private-fields no longer imports `storeLiveAfter`.
+Pre-landing fixes (prelanding-liveness): the corpus differential's oracle is
+`tests/support/liveness-legacy.ts`, a frozen copy of the pre-item-2 formulas
+(`storeLiveAfter`'s two-step rule and its own `exceptionLiveRegisters`), so a
+change to `liveAfterTail` fails it; a deliberate rule change updates that copy
+in the same commit. Strict mode also counts two more strays: an `edit`
+`deleted` key that is not a statement of `fnBody`'s frame (the legacy helpers
+skip it, reading "no violation"), and, inside `applyAstPasses` (which names its
+per-iteration snapshot via `setLivenessFrame`), a `fnBody` that is neither that
+snapshot nor a function body of its own (only a same-frame sub-list of the
+snapshot is stray; a separate function's liveness depends on its own body, so
+rebuilt hypothetical bodies are accepted). The `deleted`-key check also runs
+in strict mode only. The facade-layering walk skips `import type`/`export
+type` edges (erased at runtime). Known limits (review F5/F6): a strict throw
+inside `rewrite`/`check` is wrapped into `E_PASS_CRASH`, so the sentinel's
+"threw" branch only sees `match` throws; the `!regThrowLive(` ratchet misses
+`=== false`, temp-variable and ternary spellings, and the direct-import scan
+does not strip comments. The stray sentinel runs v99/v98 plus the
+generator/async fixtures at v84/v94/v96 (~3 s; only the two private-fields sites query today, so the
+opcode-era runs guard future migrations).
+
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)
 
 Files under `src/passes/<name>/` may import **only**:
