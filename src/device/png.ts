@@ -9,9 +9,9 @@ import { inflateSync, deflateSync } from "node:zlib";
 // both produce. Anything else (16-bit, palette, interlaced) throws; that is a
 // capture-classified-as-failure, never a silent guess.
 
-export const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-export function paeth(a: number, b: number, c: number): number {
+function paeth(a: number, b: number, c: number): number {
   const p = a + b - c;
   const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
   if (pa <= pb && pa <= pc) return a;
@@ -98,7 +98,7 @@ export function decodePng(buf: Buffer | Uint8Array): Frame {
   return { width, height, pixels };
 }
 
-export function crc32(buf: Buffer): number {
+function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
     crc ^= buf[i] as number;
@@ -109,7 +109,7 @@ export function crc32(buf: Buffer): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function pngChunk(type: string, data: Buffer): Buffer {
+function pngChunk(type: string, data: Buffer): Buffer {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length, 0);
   const typeBuf = Buffer.from(type, "ascii");

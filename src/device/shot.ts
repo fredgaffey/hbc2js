@@ -43,7 +43,7 @@ export function handleShot({ detected, flags, env, capture }: HandlerArgs): Hand
  * once per frame without re-running the refusal gate (which the burst runs
  * ONCE, up front -- see its own doc comment for why).
  */
-export function captureFrame(detected: DetectedPlatform, capture: Capture): HandlerResult {
+function captureFrame(detected: DetectedPlatform, capture: Capture): HandlerResult {
   const shotCapture = (capture.screenshot as NonNullable<Capture["screenshot"]>)({ platform: detected.platform, serial: detected.serial, udid: detected.udid });
   if (!shotCapture || !shotCapture.buffer) {
     return {

@@ -10,25 +10,25 @@ import type { CaptureContext, ScreenshotResult, TextResult, Capture } from "./ty
 
 // --- capture edge (the only impure part; never run in the gate) ---------------
 
-export function safeRun(file: string, args: readonly string[]): string | null {
+function safeRun(file: string, args: readonly string[]): string | null {
   const r = spawnSync(file, args, { encoding: "utf8" });
   if (r.error || r.status !== 0) return null;
   return r.stdout;
 }
 
-export function safeRunBuffer(file: string, args: readonly string[]): Buffer | null {
+function safeRunBuffer(file: string, args: readonly string[]): Buffer | null {
   const r = spawnSync(file, args, { maxBuffer: 64 * 1024 * 1024 });
   if (r.error || r.status !== 0) return null;
   return r.stdout;
 }
 
-export function saveBuffer(buf: Buffer, prefix: string): string {
+function saveBuffer(buf: Buffer, prefix: string): string {
   const path = join(tmpdir(), `hbc2js-device-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`);
   writeFileSync(path, buf);
   return path;
 }
 
-export function defaultScreenshot({ platform, serial, udid }: CaptureContext): ScreenshotResult | null {
+function defaultScreenshot({ platform, serial, udid }: CaptureContext): ScreenshotResult | null {
   if (platform === "android") {
     const args = serial ? ["-s", serial, "exec-out", "screencap", "-p"] : ["exec-out", "screencap", "-p"];
     const buf = safeRunBuffer("adb", args);
@@ -50,7 +50,7 @@ export function defaultScreenshot({ platform, serial, udid }: CaptureContext): S
   return null;
 }
 
-export function defaultText({ platform, serial }: CaptureContext): TextResult {
+function defaultText({ platform, serial }: CaptureContext): TextResult {
   if (platform === "android") {
     const args = serial
       ? ["-s", serial, "exec-out", "uiautomator", "dump", "/dev/tty"]
@@ -67,7 +67,7 @@ export function defaultText({ platform, serial }: CaptureContext): TextResult {
 
 // --- capture edge for status (T4; impure, never run in the gate) --------------
 
-export function defaultLock({ platform, serial }: CaptureContext): string | null {
+function defaultLock({ platform, serial }: CaptureContext): string | null {
   if (platform === "android") {
     const args = serial ? ["-s", serial, "shell", "dumpsys", "window"] : ["shell", "dumpsys", "window"];
     return safeRun("adb", args);
@@ -75,7 +75,7 @@ export function defaultLock({ platform, serial }: CaptureContext): string | null
   return null; // iOS: simulators have no queryable lock-screen state
 }
 
-export function defaultProcess({ platform, serial, udid, app }: CaptureContext): string | null {
+function defaultProcess({ platform, serial, udid, app }: CaptureContext): string | null {
   if (platform === "android") {
     if (!app) return null;
     const shellCmd = `ps -A -o PID,ETIME,NAME | grep ${app}`;
@@ -98,7 +98,7 @@ export function defaultProcess({ platform, serial, udid, app }: CaptureContext):
   return null;
 }
 
-export function defaultDeployedBundleSha({ platform, serial, udid, app }: CaptureContext, deployedBundlePath: string | null): string | null {
+function defaultDeployedBundleSha({ platform, serial, udid, app }: CaptureContext, deployedBundlePath: string | null): string | null {
   if (!deployedBundlePath) return null;
   if (platform === "android") {
     const shellCmd = `sha256sum ${deployedBundlePath}`;
@@ -116,7 +116,7 @@ export function defaultDeployedBundleSha({ platform, serial, udid, app }: Captur
   return null;
 }
 
-export function defaultColdLaunchRuns(runs: number, { platform, serial, udid, app }: CaptureContext): string[] {
+function defaultColdLaunchRuns(runs: number, { platform, serial, udid, app }: CaptureContext): string[] {
   const logs: string[] = [];
   for (let i = 0; i < runs; i++) {
     if (platform === "android") {
