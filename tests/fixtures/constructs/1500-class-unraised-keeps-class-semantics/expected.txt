@@ -1,0 +1,6 @@
+false,false,false false,false,false 2 Made Anon
+undefined 5
+Made() TypeError Class constructor invoked without new
+Anon() TypeError Class constructor invoked without new
+inner() TypeError Class constructor invoked without new
+true function

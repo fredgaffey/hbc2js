@@ -1174,6 +1174,9 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     const reasons = [...byReason.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => `${reason} x${count}`).join(", ");
     input.diagnostic({ severity: "info", code: "W_IIFE_REFUSED", message: `fn#${fn.index}: left ${rebuilt.refusals.length} sibling environment(s) flat (spec 27): ${reasons}`, context: { functionIndex: fn.index, count: rebuilt.refusals.length, reason: reasons } });
   }
+  // A class constructor keeps its role on the node: if class-recover does not
+  // raise it, the printer still prints a class (fixture 1500).
+  if (fn.header.flags.prohibitInvoke === "call") return { k: "func", name, params, body: rebuilt.stmts, classCtor: true };
   return { k: "func", name, params, body: rebuilt.stmts };
 }
 

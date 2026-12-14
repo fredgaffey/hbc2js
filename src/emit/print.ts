@@ -363,7 +363,29 @@ function pad(depth: number, opts: PrintOptions): string {
 }
 
 function printBody(body: readonly Stmt[], depth: number, out: string[], opts: PrintOptions): void {
-  for (const s of body) printStmt(s, depth, out, opts);
+  let safe = true;
+  for (const s of body) {
+    classCtorDeclSafe = safe;
+    printStmt(s, depth, out, opts);
+    if (!(s.k === "func" || s.k === "comment" || s.k === "directive" || s.k === "decl")) safe = false;
+  }
+}
+
+/** Fixture 1500: whether the statement being printed has only declarations
+ *  ahead of it in its list, so nothing can run before it. An unraised class
+ *  constructor declaration prints as `var N = class { ... };` there -- a class
+ *  is not hoisted like the function declaration it replaces, so this is the
+ *  only position where the two are indistinguishable. */
+let classCtorDeclSafe = false;
+
+/** A class constructor (`classCtor`) left a plain function by every rung,
+ *  printed as the constructor-only class it is: non-writable `prototype`,
+ *  and a call without `new` throws the class-constructor TypeError (fixture
+ *  1500). A class body is strict code, so a leading `"use strict"` goes (a
+ *  directive is a SyntaxError beside non-simple parameters). */
+function ctorOnlyClass(name: string | null, params: readonly Param[], body: readonly Stmt[]): Extract<Expr, { k: "class" }> {
+  const rest = body.filter((st, i) => !(st.k === "directive" && body.slice(0, i).every((b) => b.k === "directive" || b.k === "comment")));
+  return { k: "class", name, superClass: null, members: [{ kind: "method", static: false, computed: false, key: { k: "ident", name: "constructor" }, value: { k: "func", name: null, params, body: rest } }] };
 }
 
 /** Indent depth of the statement being printed; an inline function expression
@@ -532,6 +554,10 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
       out.push(`${p}}`);
       return;
     case "func": {
+      if (s.classCtor === true && classCtorDeclSafe && s.generator !== true && s.async !== true) {
+        out.push(`${p}var ${s.name} = ${withMarksSuspended(() => renderClass(ctorOnlyClass(null, s.params, s.body)))};`);
+        return;
+      }
       const startIdx = out.length;
       out.push(`${p}${s.async === true ? "async " : ""}function${s.generator === true ? "*" : ""} ${s.name}(${paramList(s.params)}) {`);
       printBody(s.body, depth + 1, out, opts);
@@ -746,6 +772,7 @@ function render(e: Expr): string {
       // section 16's "partial by design").
       return withMarksSuspended(() => renderClass(e));
     case "func": {
+      if (e.classCtor === true && e.generator !== true && e.async !== true) return withMarksSuspended(() => renderClass(ctorOnlyClass(e.name, e.params, e.body)));
       const out: string[] = [];
       const d = curDepth;
       const closer = `\n${"  ".repeat(d)}}`;

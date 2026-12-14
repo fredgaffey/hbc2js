@@ -502,7 +502,7 @@ const CLOSURE_FN_OPERAND: ReadonlyMap<string, number> = new Map([
  *  the hoisted declaration's name. */
 function classCtorExpr(f: FunctionEmitter, fnId: number, offset: number): Expr {
   const inline = f.inlineClosure(fnId);
-  if (inline !== undefined && inline.k === "func") return { k: "func", name: inline.name, params: inline.params, body: inline.body };
+  if (inline !== undefined && inline.k === "func") return { k: "func", name: inline.name, params: inline.params, body: inline.body, ...(inline.classCtor === true ? { classCtor: true as const } : {}) };
   return id(f.closureName(fnId, offset));
 }
 

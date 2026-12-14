@@ -21,6 +21,7 @@ export function inlineAt(body: readonly Stmt[], site: ClosureInlineSite): readon
         body: s.body,
         ...(s.generator === true ? { generator: true as const } : {}),
         ...(s.async === true ? { async: true as const } : {}),
+        ...(s.classCtor === true ? { classCtor: true as const } : {}),
       });
     } else if (s.k === "init" && moving.has(s.name) && nameOnlyDecl(s) !== null) {
       // fn-naming's `{ raw: function () {...} }.raw` moves as written; read as

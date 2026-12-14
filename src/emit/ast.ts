@@ -177,6 +177,10 @@ export type Expr =
       readonly name: string | null;
       readonly params: readonly Param[];
       readonly body: readonly Stmt[];
+      /** A class constructor (header `prohibitInvoke: "call"`) that no rung
+       *  raised into a `class`: the printer prints it as a constructor-only
+       *  class so it keeps class semantics (fixture 1500). */
+      readonly classCtor?: true;
       /** `true` only for the generator/async resume-dispatcher closure
        *  `emit/function.ts` returns from an `isOpcodeGeneratorBody` function
        *  (docs/BUGS.md, the `r3`/`r15` `E_UNBOUND_IDENT` family). Every other
@@ -390,7 +394,7 @@ export type Stmt =
   | { readonly k: "switch"; readonly disc: Expr; readonly cases: readonly SwitchCase[]; readonly origin?: Origin }
   /** F25-1: `generator`/`async` mark a `function*` / `async function`
    *  declaration recovered by the spec-25 rungs. */
-  | { readonly k: "func"; readonly name: string; readonly params: readonly Param[]; readonly body: readonly Stmt[]; readonly generator?: true; readonly async?: true }
+  | { readonly k: "func"; readonly name: string; readonly params: readonly Param[]; readonly body: readonly Stmt[]; readonly generator?: true; readonly async?: true; readonly classCtor?: true }
   /** F24-1: `class N ... { }` in declaration position. The `class-recover`
    *  rung emits an assignment of a `class` *expression* instead whenever the
    *  constructor value is held in a register; this node is the
