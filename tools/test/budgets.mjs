@@ -113,3 +113,10 @@ export function readJsonl(p) {
   if (!existsSync(p)) return [];
   return readFileSync(p, "utf8").split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
+
+/** Passing top-level tests of a run, for updateBaselines: `verdicts` are readVerdict() results (one per
+ *  outcomes.jsonl: a stage, or a heavy part of the gate stage), `rel` maps a file to its repo path. */
+export function passedTopTests(verdicts, rel = (f) => f) {
+  return verdicts.flatMap((v) => v?.outcomes ?? [])
+    .filter((o) => o.path?.length === 1 && o.status === "pass" && o.file).map((o) => ({ file: rel(o.file), title: o.path[0], durationMs: o.durationMs }));
+}

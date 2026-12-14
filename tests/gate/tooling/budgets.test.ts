@@ -194,3 +194,20 @@ test("T-mem-4: per-test RSS attributes in-process growth, a node child's peak, a
   assert.ok((a.riseMB ?? 0) > (c.riseMB ?? 0) + 100, "the allocating test, not the idle one, raised the high-water mark");
   assert.ok(c.riseMB != null && c.riseMB < 100 && c.children === 0, `idle: ${JSON.stringify(c)}`);
 });
+
+// Regression (L3 review of run-tests.mjs): the baseline update flat-mapped readVerdict()'s result object
+// as if it were the outcome rows, so `tests` was always empty and no per-test baseline was ever written.
+test("passedTopTests: passing top-level rows from readVerdict() results of every stage and heavy part", async () => {
+  const { passedTopTests } = await import("../../../tools/test/budgets.mjs");
+  // readVerdict()'s shape (tools/test/rerun-verdict.mjs): {outcomes, end, bad} per outcomes.jsonl.
+  const readVerdict = (text: string) => {
+    const rows = text.split("\n").map((l) => JSON.parse(l) as { end?: boolean; path?: string[]; status?: string; file?: string; durationMs?: number });
+    return { outcomes: rows.filter((o) => !o.end), end: rows.find((o) => o.end) ?? null, bad: 0 };
+  };
+  const row = (file: string, path: string[], status: string, durationMs: number) => JSON.stringify({ file, path, status, durationMs });
+  const light = readVerdict([row("/r/a.test.ts", ["A"], "pass", 10), row("/r/a.test.ts", ["A", "leaf"], "pass", 4),
+    row("/r/a.test.ts", ["B"], "fail", 3), JSON.stringify({ end: true, counts: {} })].join("\n"));
+  const heavy = readVerdict(row("/r/h.test.ts", ["H"], "pass", 99));
+  assert.deepEqual(passedTopTests([light, heavy, null], (f: string) => f.replace("/r/", "")), [
+    { file: "a.test.ts", title: "A", durationMs: 10 }, { file: "h.test.ts", title: "H", durationMs: 99 }]);
+});

@@ -16,3 +16,4 @@ export function updateBaselines(b: Baselines, o: { tests?: Array<{ file: string;
 export interface RssRow { file: string; title: string; ownMaxRssMB: number | null; riseMB: number | null; childMaxRssMB: number; children: number; peakRssMB: number }
 export function peakRss(records: Array<Record<string, any>>): RssRow[];
 export function readJsonl(p: string): Array<Record<string, any>>;
+export function passedTopTests(verdicts: Array<{ outcomes: Array<{ path?: string[]; status?: string; file?: string; durationMs?: number | null }> } | null>, rel?: (f: string) => string): Array<{ file: string; title: string; durationMs: number | null | undefined }>;

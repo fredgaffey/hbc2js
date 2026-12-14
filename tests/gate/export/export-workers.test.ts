@@ -1,3 +1,4 @@
+// @test-pool heavy (spec-test-speed §3.6.3, L3: fans out CLI/worker children; at most 2 heavy files at once machine-wide)
 // The export render pool (src/export/render-pool.ts) must not change a byte:
 // `hbc2js export` with one render thread (the serial main-thread path) and
 // with several (the pool, which hands the main thread's env graph to workers)

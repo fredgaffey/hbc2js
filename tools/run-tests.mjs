@@ -19,18 +19,19 @@
 // HBC2JS_ADMIT=off (default under CI) disables; HBC2JS_SLOTS_FILE (no default: set it explicitly)
 // is read when fresh; <state>/admission/<pid>.json is published while running.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, cpus, loadavg } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runGuarded } from "./test/run-guarded.mjs";
 import { GATE_GLOBS } from "./test/gate-globs.mjs";
 import { pruneByAge, stateDirFor } from "./test/state-dir.mjs";
+import { isHeavyFile, openPool, poolConfig, poolDir } from "./test/pool.mjs";
 import { admit, admitConfig, describe, makeReader, pruneStaleAdmissions, readSlots, writeAdmissionState } from "./test/admit.mjs";
 import { between, probe } from "./test/mem.mjs";
 import { buildRows, chronic, recordFindings } from "./test/findings-record.mjs";
 import { addCalibSamples, calibSample, capFromEnv, hostKey, isQuietSample, median, quietOf, readCalib, readSamples, sampleLine, writeCalib } from "./test/calib.mjs";
-import { baselinesPath, budgetsOn, ceilMsFromEnv, peakRss, readBaselines, readJsonl, runQualifies, updateBaselines, writeBaselines } from "./test/budgets.mjs";
+import { baselinesPath, budgetsOn, passedTopTests, ceilMsFromEnv, peakRss, readBaselines, readJsonl, runQualifies, updateBaselines, writeBaselines } from "./test/budgets.mjs";
 import { classify, exactTitlePattern, parseJsonl, loadEvidence, planRerun, readVerdict, rerunPassed, slotsBusyCores, verdictProblem } from "./test/rerun-verdict.mjs";
 
 // Hang guards: --test-timeout is the last-resort ceiling (L2: HBC2JS_TEST_TIMEOUT_CEIL, 1800 s; the
@@ -134,7 +135,9 @@ process.on("exit", () => { try { sampler.kill(); } catch { /* gone */ } });
 const preloadAbs = fileURLToPath(new URL("./test/preload.mjs", import.meta.url));
 const baselineFile = baselinesPath(stateDir, host);
 /** Env for node test processes: ŝ, calibQuiet, baselines, and the preload in every node descendant. */
-const l2Env = () => ({ HBC2JS_STATE_DIR: stateDir, HBC2JS_SLOWDOWN_FILE: slowFile, HBC2JS_CALIB_QUIET: calibQuiet == null ? "" : String(calibQuiet), HBC2JS_BASELINES_FILE: baselineFile,
+// HBC2JS_POOL=off: a runner nested inside a test already runs inside one of this run's tokens; sharing
+// the pool would make it wait on its own parent.
+const l2Env = () => ({ HBC2JS_POOL: "off", HBC2JS_STATE_DIR: stateDir, HBC2JS_SLOWDOWN_FILE: slowFile, HBC2JS_CALIB_QUIET: calibQuiet == null ? "" : String(calibQuiet), HBC2JS_BASELINES_FILE: baselineFile,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ? process.env.NODE_OPTIONS + " " : ""}--import ${JSON.stringify(preloadAbs)}` });
 const admission = { config: admitCfg, gate: null, rerun: null };
 const admissionDir = join(stateDir, "admission");
@@ -169,38 +172,110 @@ const rerunWallMs = Number(process.env.HBC2JS_RERUN_WALL_MS || 20 * 60_000);
 const readOutcomes = (dir) => readVerdict(existsSync(join(dir, "outcomes.jsonl")) ? readFileSync(join(dir, "outcomes.jsonl"), "utf8") : "");
 const readTimeouts = (dir) => parseJsonl(existsSync(join(dir, "child-timeouts.jsonl")) ? readFileSync(join(dir, "child-timeouts.jsonl"), "utf8") : "");
 
+// L3 (§3.6.3, tools/test/pool.mjs): machine-wide worker tokens. Every test worker this run spawns
+// holds one token of <pool>/t<i> (HBC2JS_POOL_TOTAL, default min(8, cores) on darwin, cores on Linux);
+// a `// @test-pool heavy` file runs as its own node --test and also holds one of <= 2 heavy slots. A run
+// that cannot get tokens waits (logged, report pools.waitedS), never fails. HBC2JS_POOL=off disables.
+const poolCfg = poolConfig({ env: process.env, cores });
+const pool = poolCfg.on ? openPool({ dir: poolDir(stateDir), total: poolCfg.total, heavy: poolCfg.heavy, label: runId,
+  pollMs: Number(process.env.HBC2JS_POOL_POLL_MS || 500) }) : null;
+const heldTokens = new Set();
+process.on("exit", () => { for (const t of heldTokens) pool?.release(t); });
+const poolRec = { config: poolCfg, dir: pool?.dir ?? null, waitedS: 0, parts: [] };
+async function withTokens(spec, what, file, fn) {
+  if (!pool) return fn(null);
+  let lastLog = -Infinity;
+  const { token, waitedMs } = await pool.acquire(spec, { onWait: (s) => {
+    if (s.waitedMs - lastLog < 60_000) return;
+    lastLog = s.waitedMs;
+    console.log(`pool: waiting for ${spec.kind === "heavy" ? "a heavy token" : `${spec.min ?? 1}+ worker token(s)`} (${what}): ${s.held}/${s.total} held by pid ${s.pids.join(",") || "?"}, ${Math.round(s.waitedMs / 1000)} s`);
+  } });
+  heldTokens.add(token);
+  poolRec.waitedS += waitedMs / 1000;
+  poolRec.parts.push({ what, kind: token.kind, file, tokens: token.names.filter((n) => n.startsWith("t")).length, waitedS: +(waitedMs / 1000).toFixed(1) });
+  try { return await fn(token); } finally { pool.release(token); heldTokens.delete(token); }
+}
+/** Split node --test targets into light (order kept) and `// @test-pool heavy` files; globs are
+ *  expanded only when the pool is on and some file is heavy (else the args are returned unchanged). */
+function splitHeavy(rest) {
+  const expand = (t) => {
+    if (t.startsWith("-")) return null;
+    try { if (statSync(t).isFile()) return [t]; } catch { /* a glob */ }
+    try { const g = globSync(t, { exclude: (n) => n === "node_modules" }).filter((f) => { try { return statSync(f).isFile(); } catch { return false; } }); return g.length ? g.sort() : null; } catch { return null; }
+  };
+  const ex = rest.map((x) => ({ x, files: expand(x) }));
+  const heavy = [...new Set(ex.flatMap((e) => (e.files ?? []).filter(isHeavyFile)))];
+  if (heavy.length === 0) return { light: rest, heavy };
+  const light = ex.flatMap((e) => (e.files ? e.files.filter((f) => !heavy.includes(f)) : [e.x]));
+  return { light, heavy, flags: rest.filter((x) => x.startsWith("-")) };
+}
+const nodeArgs = (pre, outFile, rest) => [...NODE_FLAGS, ...pre, ...reporters(outFile), "--test", ...rest];
+const partDirs = (d) => [d, ...(existsSync(d) ? readdirSync(d).filter((n) => n.startsWith("heavy-")).sort().map((n) => join(d, n)) : [])];
+
 for (const [cmd, a, env, stage] of plan) {
   const dir = join(runDir, stage);
   mkdirSync(dir, { recursive: true });
   const isNodeTest = cmd === process.execPath;
-  let pre = [];
-  if (stage === "gate") {
-    const given = a.find((x) => x.startsWith("--test-concurrency="));
-    const L = given ? Number(given.split("=")[1]) : Math.max(1, availableParallelism() - 1);
-    admission.gate = await admitStage("gate", L);
-    if (admission.gate.Lprime != null && !given) pre = [`--test-concurrency=${admission.gate.Lprime}`];
-  }
-  const fullArgs = isNodeTest ? [...a.slice(0, NODE_FLAGS.length), ...pre, ...reporters(join(dir, "outcomes.jsonl")), ...a.slice(NODE_FLAGS.length)] : a;
   const stageEnv = { ...env, ...(isNodeTest ? l2Env() : {}), HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "0" };
   const st = Date.now();
   const samples = [sampleLoad("stage-start")];
   const loadTimer = setInterval(() => samples.push(sampleLoad("stage")), 10_000);
-  const r = await run(cmd, fullArgs, stageEnv, stage);
+  /** @type {Array<{dir: string, file: string|null, args: string[], r: {status: number, timedOut: boolean}}>} */
+  let parts;
+  if (stage === "gate") {
+    const given = a.find((x) => x.startsWith("--test-concurrency="));
+    const L = given ? Number(given.split("=")[1]) : Math.max(1, availableParallelism() - 1);
+    admission.gate = await admitStage("gate", L);
+    const rest = a.slice(NODE_FLAGS.length + 1);
+    if (!pool) {
+      const pre = admission.gate.Lprime != null && !given ? [`--test-concurrency=${admission.gate.Lprime}`] : [];
+      const args = nodeArgs(pre, join(dir, "outcomes.jsonl"), rest);
+      parts = [{ dir, file: null, args, r: await run(cmd, args, stageEnv, stage) }];
+    } else {
+      const Lwant = given ? L : (admission.gate.Lprime ?? L);
+      const split = splitHeavy(rest.filter((x) => !x.startsWith("--test-concurrency=")));
+      const want = Math.max(poolCfg.minShare, Math.min(Lwant, poolCfg.total - Math.min(poolCfg.heavy, split.heavy.length)));
+      const lightP = split.light.some((x) => !x.startsWith("-"))
+        ? withTokens({ kind: "light", want, min: Math.min(poolCfg.minShare, want) }, "gate", null, async (tok) => {
+          const args = nodeArgs([`--test-concurrency=${tok.names.length}`], join(dir, "outcomes.jsonl"), split.light);
+          return { dir, file: null, args, r: await run(cmd, args, stageEnv, stage) };
+        })
+        : null;
+      const heavyPs = split.heavy.map((f, i) => withTokens({ kind: "heavy" }, "gate heavy", f, async () => {
+        const hdir = join(dir, `heavy-${i}`);
+        mkdirSync(hdir, { recursive: true });
+        const args = nodeArgs(["--test-concurrency=1"], join(hdir, "outcomes.jsonl"), [...split.flags, f]);
+        const r = await runGuarded(cmd, args, { env: { ...stageEnv, HBC2JS_RUN_DIR: hdir }, timeoutMs: STAGE_MS.gate, capture: true, label: `heavy ${f}` });
+        process.stdout.write(`\nrun-tests: heavy file ${f} (exit ${r.status})\n${r.stdout}`); // buffered: never interleaved
+        return { dir: hdir, file: f, args, r };
+      }));
+      parts = (await Promise.all([lightP, ...heavyPs])).filter(Boolean);
+    }
+  } else {
+    const args = isNodeTest ? nodeArgs([], join(dir, "outcomes.jsonl"), a.slice(NODE_FLAGS.length + 1)) : a;
+    parts = [await withTokens({ kind: "light", want: 1, min: 1 }, stage, null, async () => ({ dir, file: null, args, r: await run(cmd, args, stageEnv, stage) }))];
+  }
   clearInterval(loadTimer);
   samples.push(sampleLoad("stage-end"));
-  stages.push({ stage, args: fullArgs, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st, load: loadEvidence(samples, cores), loadSamples: samples });
-  const v = isNodeTest ? readOutcomes(dir) : null;
-  const found = v ? classify(v.outcomes, readTimeouts(dir)) : [];
-  for (const g of found) groups.push({ stage, env, ...g, attempts: [{ durationMs: g.durationMs, leaves: g.leaves }] });
-  // A real sentinel whenever the outcomes cannot account for the exit: a hang, a non-zero exit with
-  // no failure rows, or an unreliable outcomes file (torn line, missing end line, count mismatch).
-  const problem = v && !r.timedOut ? verdictProblem(v, r.status) : null;
-  if (problem) {
-    groups.push({ stage, env, file: null, title: `stage ${stage} outcomes unreliable: ${problem}`,
-      eligible: false, classes: ["verdict-incomplete"], leaves: [], attempts: [] });
-  } else if (r.status !== 0 && (r.timedOut || found.length === 0)) {
-    groups.push({ stage, env, file: null, title: r.timedOut ? `stage ${stage} hung` : `stage ${stage} exited ${r.status}`,
-      eligible: false, classes: [r.timedOut ? "stage-hung" : "stage-exit"], leaves: [], attempts: [] });
+  const bad = parts.find((p) => p.r.status !== 0);
+  const r = { status: bad ? bad.r.status : 0, timedOut: parts.some((p) => p.r.timedOut) };
+  stages.push({ stage, args: parts[0]?.args ?? a, status: r.status, timedOut: r.timedOut, wallMs: Date.now() - st, load: loadEvidence(samples, cores), loadSamples: samples,
+    ...(parts.length > 1 ? { parts: parts.map((p) => ({ file: p.file, status: p.r.status, timedOut: p.r.timedOut, dir: p.dir })) } : {}) });
+  for (const p of parts) {
+    const where = p.file ? ` (heavy ${p.file})` : "";
+    const v = isNodeTest ? readOutcomes(p.dir) : null;
+    const found = v ? classify(v.outcomes, readTimeouts(p.dir)) : [];
+    for (const g of found) groups.push({ stage, env, ...g, attempts: [{ durationMs: g.durationMs, leaves: g.leaves }] });
+    // A real sentinel whenever the outcomes cannot account for the exit: a hang, a non-zero exit with
+    // no failure rows, or an unreliable outcomes file (torn line, missing end line, count mismatch).
+    const problem = v && !p.r.timedOut ? verdictProblem(v, p.r.status) : null;
+    if (problem) {
+      groups.push({ stage, env, file: null, title: `stage ${stage}${where} outcomes unreliable: ${problem}`,
+        eligible: false, classes: ["verdict-incomplete"], leaves: [], attempts: [] });
+    } else if (p.r.status !== 0 && (p.r.timedOut || found.length === 0)) {
+      groups.push({ stage, env, file: null, title: p.r.timedOut ? `stage ${stage}${where} hung` : `stage ${stage}${where} exited ${p.r.status}`,
+        eligible: false, classes: [p.r.timedOut ? "stage-hung" : "stage-exit"], leaves: [], attempts: [] });
+    }
   }
   // A real failure stops the run as before; a stage whose failures are all eligible continues.
   if (r.status !== 0 && groups.some((g) => !g.eligible)) break;
@@ -230,7 +305,8 @@ if (toRerun.length > 0) {
     const file = relative(process.cwd(), resolve(gs[0].file));
     const rArgs = [...NODE_FLAGS, ...reporters(join(dir, "outcomes.jsonl")), "--test", "--test-concurrency=1",
       ...gs.map((g) => `--test-name-pattern=${exactTitlePattern(g.title)}`), file];
-    const rr = await run(process.execPath, rArgs, { ...gs[0].env, ...l2Env(), HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left);
+    const rr = await withTokens(isHeavyFile(file) ? { kind: "heavy" } : { kind: "light", want: 1, min: 1 }, "rerun", file,
+      () => run(process.execPath, rArgs, { ...gs[0].env, ...l2Env(), HBC2JS_RUN_DIR: dir, HBC2JS_RERUN: "1" }, "rerun", left));
     const rv = readOutcomes(dir);
     const rerunProblem = rr.timedOut ? "rerun hung" : verdictProblem(rv, rr.status);
     const outcomes = rv.outcomes;
@@ -268,12 +344,11 @@ const maxS = sVals.length ? Math.max(...sVals) : null;
 const runCalibMs = median(samples.map((x) => x.calibMs));
 const quietNew = samples.filter((x) => isQuietSample(x, { target: admitCfg.target, swapMax: admitCfg.swapMax })).map((x) => ({ t: x.t, ms: x.calibMs, source: "run" }));
 if (quietNew.length) { try { writeCalib(stateDir, addCalibSamples(readCalib(stateDir), host, quietNew)); } catch { /* best effort */ } }
-const stageDirs = [...stages.map((st) => st.stage), ...readdirSync(runDir).filter((d) => d.startsWith("rerun-"))].map((d) => join(runDir, d));
+const stageDirs = [...stages.flatMap((st) => partDirs(join(runDir, st.stage))), ...readdirSync(runDir).filter((d) => d.startsWith("rerun-")).map((d) => join(runDir, d))];
 const rssRows = peakRss(stageDirs.flatMap((d) => readJsonl(join(d, "rss.jsonl"))));
 const perfSkips = stageDirs.reduce((n, d) => n + readJsonl(join(d, "perf-skips.jsonl")).length, 0);
 const qualifies = budgetsOn() && runQualifies({ maxS, acceptance: !!process.env.HBC2JS_LOAD_ACCEPTANCE, seeded: calibQuiet != null });
-const passedTop = stages.filter((st) => st.stage === "gate" || st.stage === "e2e").flatMap((st) => readOutcomes(join(runDir, st.stage)))
-  .filter((o) => o.path?.length === 1 && o.status === "pass" && o.file).map((o) => ({ file: rel(o.file), title: o.path[0], durationMs: o.durationMs }));
+const passedTop = passedTopTests(stages.filter((st) => st.stage === "gate" || st.stage === "e2e").flatMap((st) => partDirs(join(runDir, st.stage)).map(readOutcomes)), rel);
 try { writeBaselines(baselineFile, updateBaselines(readBaselines(baselineFile), { tests: passedTop, calibMs: runCalibMs, qualifies, rss: rssRows })); } catch { /* best effort */ }
 const rssOf = (g) => rssRows.find((x) => g.file && x.file === rel(g.file) && x.title === g.title)?.peakRssMB ?? null;
 const sFmt = (v) => (v == null ? "n/a" : v.toFixed(2));
@@ -284,16 +359,16 @@ mkdirSync(reportDir, { recursive: true });
 const reportPath = join(reportDir, `${sha.slice(0, 12)}-${stamp}-${process.pid}.json`);
 const report = {
   version: 1, sha, runId, runDir, argv: args, startedAt: new Date(t0).toISOString(), wallMs: Date.now() - t0, exitStatus,
-  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: perfSkips, admissionWaitedS, maxSlowdown: maxS },
+  summary: { real: real.length, loadFlaky: flaky.length, perfSkippedUnderLoad: perfSkips, admissionWaitedS, poolWaitedS: Math.round(poolRec.waitedS), maxSlowdown: maxS },
   overloaded, rerun: { mode: rerunMode, max: rerunMax, wallMs: rerunWallMs, ran },
   stages,
   failures: groups.map(({ env: _env, leaves: _leaves, durationMs: _d, eligible, loadFlaky, unexplained, ...g }) => ({ ...g, file: g.file ? rel(g.file) : null, eligible,
     verdict: loadFlaky ? "load-flaky" : unexplained ? "rerun-passed-unexplained" : "real",
     rerunRatio: g.attempts?.[1]?.durationMs && g.attempts[0]?.durationMs ? +(g.attempts[1].durationMs / g.attempts[0].durationMs).toFixed(3) : null, peakRssMB: rssOf(g) })),
-  cores, slotsFile, load: loadSamples, slowdown: slowdownReport, rss: { tests: rssRows.length, top: rssRows.slice(0, 20) }, pools: null, admission, // L3: pools
+  cores, slotsFile, load: loadSamples, slowdown: slowdownReport, rss: { tests: rssRows.length, top: rssRows.slice(0, 20) }, pools: { ...poolRec, waitedS: +poolRec.waitedS.toFixed(1) }, admission,
 };
 writeFileSync(reportPath, JSON.stringify(report, null, 1));
-console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load ${perfSkips} · admission waited ${admissionWaitedS} s · ŝ max ${sFmt(maxS)} (calib ${slowdownReport.calib}) · top RSS ${rssRows[0] ? `${rssRows[0].peakRssMB} MB ${rel(rssRows[0].file)} › ${rssRows[0].title}` : "n/a"}`);
+console.log(`\nrun-tests: REAL FAILURES ${real.length} · load-flaky ${flaky.length} · perf-skipped-under-load ${perfSkips} · admission waited ${admissionWaitedS} s · ŝ max ${sFmt(maxS)} (calib ${slowdownReport.calib}) · top RSS ${rssRows[0] ? `${rssRows[0].peakRssMB} MB ${rel(rssRows[0].file)} › ${rssRows[0].title}` : "n/a"}${pool ? ` · pool waited ${Math.round(poolRec.waitedS)} s (${poolCfg.total} tokens)` : ""}`);
 for (const g of flaky) console.log(`  load-flaky: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}; ${secs(g.attempts[0]?.durationMs)} s → rerun ${secs(g.attempts[1]?.durationMs)} s; run ŝ max ${sFmt(maxS)})`);
 const why = (g) => (g.unexplained ? `; rerun passed, no load evidence: ${g.loadEvidence.signal} ${g.loadEvidence.peak ?? "n/a"} <= ${g.loadEvidence.cores} cores` : "");
 for (const g of real) console.log(`  real: ${rel(g.file)} › ${g.title} (${g.classes.join(", ")}${why(g)})`);
