@@ -63,6 +63,9 @@ const FAMILIES: readonly Family[] = [
       "src/passes/ast-dead-store.ts": 6,
       "src/passes/scoped-check.ts": 7,
       "src/passes/driver.ts": 8,
+      // stage-B driver (design 3a puts it in driver.ts; it moved to its own
+      // file in A4 because driver.ts already binds `Stmt` to the stage-A IR)
+      "src/passes/ast-driver.ts": 8,
       "src/passes/ast.ts": 9,
     },
   },
@@ -108,7 +111,7 @@ const FAMILIES: readonly Family[] = [
 ];
 
 /** Known upward / same-rank edges (may only shrink). */
-const LAYER_ALLOW = new Set<string>(["src/passes/scoped-check.ts -> src/passes/ast.ts"]);
+const LAYER_ALLOW = new Set<string>([]);
 
 const layerProblems = (g: Map<string, string[]>): { unranked: string[]; upward: string[] } => {
   const unranked: string[] = [];
@@ -189,9 +192,9 @@ const sccs = (g: Map<string, string[]>): string[][] => {
 
 /** Pinned: number of non-trivial import-cycle components over src/ (runtime
  *  edges). May only shrink; lower the pin when a cycle is removed. */
-const CYCLE_COMPONENTS = 5;
+const CYCLE_COMPONENTS = 4;
 /** Pinned: total files inside those components. */
-const CYCLE_FILES = 10;
+const CYCLE_FILES = 8;
 
 test("module layers: import-cycle components across src/ are pinned and only shrink", () => {
   const comps = sccs(graph(repoRoot()));
@@ -326,4 +329,26 @@ test("module layers: src/passes/ast.ts exported names are pinned", () => {
     'walkPattern'
   ];
   assert.deepEqual(actual, PINNED, "ast.ts export list changed: update PINNED deliberately (R5)");
+});
+
+// ---- R2: the ast.ts facade is pure re-export (slice A4) -------------------
+/** Statements of a facade file that are not `export {…} from` / `export type
+ *  {…} from` (comments and blank lines ignored): local declarations, imports,
+ *  anything else. Design split-ast-match-lower R2 pins this at zero. */
+const facadeLocals = (text: string): string[] => {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const stmts = code.split(/;\s*(?:\n|$)/).map((t) => t.trim()).filter((t) => t !== "");
+  return stmts.filter((t) => !/^export\s+(type\s+)?\{[^}]*\}\s*from\s*"[^"]+"$/.test(t));
+};
+
+test("module layers: src/passes/ast.ts has zero local declarations (R2)", () => {
+  assert.deepEqual(facadeLocals(readFileSync(join(repoRoot(), "src/passes/ast.ts"), "utf8")), [], "ast.ts is re-exports only: declare it in an ast-*.ts module and re-export it");
+});
+
+test("module layers: R2 vacuity, a local declaration or import in a facade is flagged", () => {
+  const ok = '// c\nexport { a, b } from "./x.ts";\nexport type {\n  C,\n  D,\n} from "./y.ts";\n/** doc */\nexport { e, type F } from "./z.ts";\n';
+  assert.deepEqual(facadeLocals(ok), []);
+  assert.equal(facadeLocals(ok + "export function f(): void {}\n").length, 1);
+  assert.equal(facadeLocals(ok + 'import { g } from "./g.ts";\n').length, 1);
+  assert.equal(facadeLocals(ok + "const h = 1;\n").length, 1);
 });
