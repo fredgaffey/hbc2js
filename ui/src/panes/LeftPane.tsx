@@ -117,7 +117,9 @@ export function LeftPane(): ReactNode {
   // exactly like `null` here so the tree shows the flat fallback grouping
   // meanwhile instead of an (empty) segregated one; `useSegregation`'s poll
   // loop re-fetches until it settles.
-  const segData = seg.data?.computing === true ? null : (seg.data ?? null);
+  // A failed compute (`error`) also falls back to the flat grouping rather
+  // than an empty segregated tree.
+  const segData = seg.data?.computing === true || seg.data?.error !== undefined ? null : (seg.data ?? null);
   const segById = useMemo(() => segregationById(segData), [segData]);
   const groups = useMemo(
     () => groupModulesSegregated(modules.data?.rows ?? [], segData),
@@ -129,7 +131,7 @@ export function LeftPane(): ReactNode {
   // deep each screen sits, and which arrows hang under it. Both are pure
   // (`ui/src/listing/screens.ts`) and both drop anything the answer cannot
   // also show as a row.
-  const screenData = screens.data?.computing === true ? null : (screens.data ?? null);
+  const screenData = screens.data?.computing === true || screens.data?.error !== undefined ? null : (screens.data ?? null);
   const screenNodes = useMemo(() => screensTree(screenData), [screenData]);
   const screenRowByMod = useMemo(() => screensByMod(screenData), [screenData]);
   const screenDepthOf = useMemo(() => screenDepths(screenNodes), [screenNodes]);

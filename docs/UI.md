@@ -183,6 +183,10 @@ are what the perf regression test (`ui/e2e/perf.spec.ts`) enforces:
   failure settles to an empty answer carrying `error` (the Leads tab shows
   "leads failed: <msg>", not "no leads found"); it is served once and the
   next request starts a fresh worker.
+  `/api/segregation` does the same: a failed segregate worker answers
+  `{modules: [], depsApplied: true, error}` (not `null`, which is the 404
+  "no module files"), the tree shows the flat fallback grouping, and the next
+  request retries; `/api/screens` passes the `error` through uncached.
 
 The HTTP contract is unchanged by all of this: same routes, same bodies,
 byte for byte.

@@ -68,6 +68,12 @@ export interface SegregationResult {
    *  `JSON.stringify` of a normal answer carries no `computing` key at
    *  all. */
   readonly computing?: boolean;
+  /** Set only when the base compute FAILED (worker spawn error, throw,
+   *  `ok:false`): `modules` is then empty because nothing was computed, not
+   *  because nothing segregates — distinct from `null` ("no module files").
+   *  `depsApplied` is `true` on it so the UI's poll loop stops; the error is
+   *  served once and the next request retries. */
+  readonly error?: string;
 }
 
 /** Everything this module needs from `UiServerCtx` (structural, so routes.ts
@@ -78,6 +84,8 @@ export interface SegregationResult {
 export interface SegregationCtx {
   readonly artifactDir: string;
   readonly resources: McpResources;
+  /** Worker seam (tests inject a failing one); defaults to `runSegregateWorker`. */
+  readonly segregateWorker?: (artifactDir: string, deps: DepsReport | null, depsApplied: boolean) => Promise<SegregationResult | null>;
 }
 
 export const SCREENS_PREFIX = "src/screens/";
@@ -172,7 +180,8 @@ const cache = new WeakMap<SegregationCtx, SegregationResult | null>();
  *  load or worker run) has been STARTED for it — guards `segregation()`
  *  against spawning a second worker (or a second DB read) on every poll
  *  while the first is still in flight. Distinct from `cache`: `computing`
- *  flips true immediately and stays true forever; `cache` only gains an
+ *  flips true immediately and stays true (cleared only to retry a failed
+ *  base compute); `cache` only gains an
  *  entry once that first compute lands. */
 const computing = new WeakSet<SegregationCtx>();
 
@@ -286,7 +295,7 @@ async function applyDepsWhenReady(ctx: SegregationCtx): Promise<void> {
   if (settled === undefined || settled === null) return;
   let recomputed: SegregationResult | null;
   try {
-    recomputed = await runSegregateWorker(ctx.artifactDir, report, true);
+    recomputed = await (ctx.segregateWorker ?? runSegregateWorker)(ctx.artifactDir, report, true);
   } catch {
     recomputed = null;
   }
@@ -321,9 +330,13 @@ async function computeBase(ctx: SegregationCtx, dir: string): Promise<void> {
   }
   let result: SegregationResult | null;
   try {
-    result = await runSegregateWorker(ctx.artifactDir, null, false);
-  } catch {
-    result = null;
+    result = await (ctx.segregateWorker ?? runSegregateWorker)(ctx.artifactDir, null, false);
+  } catch (err) {
+    // Not `null`: that means "no module files" (the route's 404). Not
+    // persisted, no deps recompute on top of it; `segregation()` serves it
+    // once and then retries.
+    cache.set(ctx, { modules: [], counts: ZERO_COUNTS, depsApplied: true, error: err instanceof Error ? err.message : String(err) });
+    return;
   }
   cache.set(ctx, result);
   if (db !== null && result !== null) writeSegCache(db, segCacheKey(dir), toCacheEntry(result));
@@ -346,6 +359,13 @@ async function computeBase(ctx: SegregationCtx, dir: string): Promise<void> {
 export function segregation(ctx: SegregationCtx): SegregationResult | null {
   if (cache.has(ctx)) {
     const cached = cache.get(ctx) ?? null;
+    if (cached?.error !== undefined) {
+      // A failed base compute is reported once, then forgotten so the next
+      // request starts a fresh one.
+      cache.delete(ctx);
+      computing.delete(ctx);
+      return cached;
+    }
     startDepsIfNeeded(ctx);
     return cached;
   }
