@@ -84,7 +84,7 @@ import { HelpTopicError, isHelpTopic, loadHelpTopic } from "./mcp/help.ts";
 import { acquireOutLock } from "./util/out-lock.ts";
 import type { OutLock } from "./util/out-lock.ts";
 import { enableProgress, progress } from "./util/progress.ts";
-import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap, scopedHeapBytes } from "./util/heap-reexec.ts";
+import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap, SCOPED_HEAP_BASE_BYTES, SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE, scopedHeapBytes } from "./util/heap-reexec.ts";
 import { acquireHeavySlot } from "./util/heavy-lock.ts";
 import { currentInvocation, envUnresolvedHint, rerunCommand } from "./util/cli-rerun.ts";
 import { fileURLToPath } from "node:url";
@@ -399,7 +399,7 @@ function runDisasm(argv: readonly string[]): void {
   try {
     bytes = readFileSync(args.input);
   } catch (e) {
-    fail(ErrorCode.E_IO, `cannot read ${args.input}: ${e instanceof Error ? e.message : String(e)}`, 2, false);
+    fail(ErrorCode.E_IO, `cannot read ${args.input}: ${e instanceof Error ? e.message : String(e)}${args.outPath !== undefined ? ` (no output was written to ${args.outPath})` : ""}`, 2, false);
   }
 
   let fd: number | undefined;
@@ -857,7 +857,28 @@ function runDecompile(argv: readonly string[]): void {
   if (args.json) {
     // Spec 34: the machine path handles --fn N / --module M and reports a
     // missing selector itself.
-    process.exitCode = runMachineDecompile(args);
+    if (args.outPath === undefined) {
+      process.exitCode = runMachineDecompile(args);
+      return;
+    }
+    // R7 (findstr-r3-1214): `-o` gets the reply, error replies included.
+    const chunks: string[] = [];
+    const stdoutWrite = process.stdout.write;
+    process.stdout.write = ((c: string | Uint8Array): boolean => (chunks.push(typeof c === "string" ? c : Buffer.from(c).toString("utf8")), true)) as typeof process.stdout.write;
+    let code: number;
+    try {
+      code = runMachineDecompile(args);
+    } finally {
+      process.stdout.write = stdoutWrite;
+    }
+    try {
+      writeFileSync(args.outPath, chunks.join(""));
+    } catch (e) {
+      process.stdout.write(chunks.join(""));
+      fail(ErrorCode.E_IO, `cannot write ${args.outPath}: ${e instanceof Error ? e.message : String(e)} (the reply went to stdout)`, 2, false);
+    }
+    process.stderr.write(`hbc2js decompile: wrote the ${code === 0 ? "reply" : `error reply (exit ${code})`} to ${args.outPath}\n`);
+    process.exitCode = code;
     return;
   }
   if (wantProgress(args.progress, false) && args.scopedFn === undefined) enableProgress("decompile");
@@ -865,7 +886,7 @@ function runDecompile(argv: readonly string[]): void {
   try {
     bytes = readFileSync(args.input);
   } catch (e) {
-    fail(ErrorCode.E_IO, `cannot read ${args.input}: ${e instanceof Error ? e.message : String(e)}`, 2, false);
+    fail(ErrorCode.E_IO, `cannot read ${args.input}: ${e instanceof Error ? e.message : String(e)}${args.outPath !== undefined ? ` (no output was written to ${args.outPath})` : ""}`, 2, false);
   }
   try {
     const opts = {
@@ -3559,12 +3580,22 @@ the queryable project database (docs/specs/16-project-db.md). Then:
 init always renders leniently (unresolved environment accesses become __hbc_unresolved_env markers);
 --lenient-env is accepted for symmetry with decompile. Heap and heavy-slot handling as for decompile.
 Refuses to overwrite an existing project.hbcproj.`,
-  "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]
-String-table entries matching <regex>, each with the function ids whose bytecode loads it and their
-Metro module ids. Decode-only, no decompile: seconds on a real app. Then read a function with
-  hbc2js decompile <in.hbc> --fn N        (or --module M --json for a whole module)
-Example: hbc2js find-string app.hbc 'https?://' ; hbc2js find-string app.hbc 'advertising|deviceid' -i
-Not seen: strings used only inside object/array literal buffers or string switch tables.`,
+  "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N] [--full] [--all] [--no-cache]
+String-table entries matching <regex>, each with the function ids that use it and their Metro module
+ids. Decode-only, no decompile; the decode is cached per bundle hash (~/.cache/hbc2js/find-string,
+HBC2JS_CACHE_DIR / XDG_CACHE_HOME), so the 2nd+ search of a bundle takes seconds. --no-cache skips it.
+<regex> is a JavaScript RegExp (ECMAScript syntax, as new RegExp(<regex>)): unanchored, no /slashes/,
+-i for case-insensitive; quote it for the shell and escape dots: \\. or [.]
+Example: hbc2js find-string app.hbc 'https?://[^/]*example\\.com' ; hbc2js find-string app.hbc 'advertising|deviceid' -i
+Output, one line per string:  s<id>  <string>  fns=<ids>  modules=<ids>  use=<kinds>  <tag>
+  <string>  whole if <=120 chars, else @<offset>/<length> …"<120-char window around the match>"… (--full: whole)
+  use=      code (an instruction loads it), array (array-literal element), key / value (object-literal
+            property name / value; fns = the function that builds the literal); use=none (no function or
+            literal names it: a string switch table, or unused) -> fns=-
+  <tag>     code-used | string-only (nothing uses it) | link-or-doc (a URL inside prose: doc/error links)
+Strings over 4096 chars (embedded scripts, minified libraries) are collapsed into one stderr line; --all lists them.
+These are string-table hits, not proof of a call. Next step: read a function with
+  hbc2js decompile <in.hbc> --fn N        (or --module M --json for a whole module)`,
   info: `Usage: hbc2js --info <in.hbc> [--json] [--verify] [--layout=<A..E>] [--opcode-table=<id>]
        hbc2js info <in.hbc> [--json] ...
 Header/layout/section info (version, function and string counts); no decompile, instant on any bundle.`,
@@ -3668,6 +3699,15 @@ function runHelpCmd(argv: readonly string[]): number {
 function decompileEntry(argv: readonly string[]): void {
   const a = parseDecompileArgs(argv);
   const whole = !a.help && !a.json && a.scopedFn === undefined && a.input !== undefined;
+  // R9 (findstr-r3-1214): a scoped run (--fn N, or --json --fn/--module) sizes
+  // its own heap too -- from the scoped estimate, without the heavy-slot queue.
+  if (!a.help && !whole && a.input !== undefined && (a.scopedFn !== undefined || a.moduleId !== undefined)) {
+    const reexec = maybeReexecForHeap(a.input, SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE, SCOPED_HEAP_BASE_BYTES);
+    if (reexec !== null) {
+      void reexec.then((code) => process.exit(code));
+      return;
+    }
+  }
   heavyEntry("decompile", argv, whole ? a.input : undefined, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, () => runDecompile(argv), (code) => process.exit(code));
 }
 

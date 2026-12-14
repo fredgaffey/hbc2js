@@ -12,8 +12,19 @@ hbc2js decompile "$B" --module M --json            # or one whole Metro module
 Each recipe starts from an APK (or IPA) and uses the cheapest hbc2js command
 that answers the question. A whole-bundle decompile of a real app (30 MB,
 70k functions) takes about 10 minutes and 8+ GB of heap; most questions don't need
-one. Commands below assume `hbc2js` is on PATH; from a checkout use
-`node dist/cli.js` (built) or `node src/cli.ts` (sources) instead.
+one. Commands below assume `hbc2js` is on PATH; from a checkout put `<checkout>/bin`
+on PATH (`bin/hbc2js` runs the sources) or run `npm link`. Don't store the command in a
+shell variable (`H="node cli.js"; $H ...` breaks in zsh, which does not word-split).
+
+**Reading find-string output.** One line per string: `s<id> <string> fns= modules= use= <tag>`.
+Long strings print as `@<offset>/<length> …"<window>"…` (`--full` for all of it); `use=` says how
+the functions in `fns=` use it (`code`, or `array`/`key`/`value` for a literal they build; `none`
+means nothing names it, so `fns=-`); the tag is `code-used`, `string-only` or `link-or-doc` (a URL
+inside prose). Strings over 4096 chars are collapsed (`--all`). A hit is a string-table hit, not
+proof of a call: read the function (`decompile --fn N`). The decode is cached per bundle hash under
+`~/.cache/hbc2js/find-string`, so only the first search of a 30 MB bundle is slow.
+`decompile --fn N` sizes its own heap like the whole-bundle commands; `decompile --json -o f`
+writes the reply, error replies included, to `f`.
 
 **Get the bundle out.** An APK is a zip:
 ```sh
