@@ -19,7 +19,7 @@ import { stageAContext, stageBContext } from "../../../src/passes/index.ts";
 import type { ModuleView } from "../../../src/passes/tree.ts";
 import { forHeader } from "../../../src/passes/for-header/index.ts";
 import { loopCond } from "../../../src/passes/loop-cond/index.ts";
-import type { LadderPoint, Pass, PassContext } from "../../../src/passes/types.ts";
+import type { RungObservation, Pass, PassContext } from "../../../src/passes/types.ts";
 import { countingLoop, deepFreeze } from "./synth.ts";
 
 type BaseA = Omit<PassContext, "applied" | "structured" | "parentOf">;
@@ -28,7 +28,7 @@ const baseA = (cfg: ReturnType<typeof countingLoop>): BaseA => ({ analysis: null
 test("H1 stage A: observe sees every rung in order, with the tree that rung receives, then <end>", () => {
   const cfg = countingLoop();
   const fn = deepFreeze(structure(cfg));
-  const seen: LadderPoint[] = [];
+  const seen: RungObservation[] = [];
   const r = applyPasses(fn, [loopCond as Pass<Stmt>, forHeader as Pass<Stmt>], baseA(cfg), (p) => seen.push(p));
   assert.deepEqual(seen.map((p) => p.before), ["loop-cond", "for-header", "<end>"]);
   assert.ok(seen.every((p) => p.stage === "A" && p.functionIndex === 0));
@@ -58,11 +58,11 @@ const toy = (name: string, from: string, to: string): Pass<readonly AstStmt[]> =
 });
 type BaseB = Omit<PassContext, "applied" | "structured" | "parentOf" | "fnBody">;
 const baseB: BaseB = { analysis: null as unknown as PassContext["analysis"], functionIndex: 3, cfg: null as unknown as PassContext["cfg"], hbcVersion: 96, layoutClass: "hbc96" as PassContext["layoutClass"], diagnostic: () => {} };
-const texts = (t: LadderPoint["tree"]): string[] => (t as readonly AstStmt[]).map((s) => (s.k === "comment" ? s.text : s.k));
+const texts = (t: RungObservation["tree"]): string[] => (t as readonly AstStmt[]).map((s) => (s.k === "comment" ? s.text : s.k));
 
 test("H1 stage B: observe sees every rung in order (after the interpose), then <end>", () => {
   const body: readonly AstStmt[] = deepFreeze([{ k: "comment", text: "a" }]);
-  const seen: LadderPoint[] = [];
+  const seen: RungObservation[] = [];
   const interpose = { before: "p2", apply: (b: readonly AstStmt[]) => [...b, { k: "comment", text: "x" } as AstStmt] };
   const passes = [toy("p1", "a", "b"), toy("p2", "b", "c"), toy("p3", "zzz", "q")];
   const r = applyAstPasses(body, passes, baseB, interpose, (p) => seen.push(p));
@@ -80,7 +80,7 @@ test("H1 stage B: observe sees every rung in order (after the interpose), then <
 });
 
 test("H1 stage B: an interpose with no matching rung runs before <end>", () => {
-  const seen: LadderPoint[] = [];
+  const seen: RungObservation[] = [];
   const r = applyAstPasses([{ k: "comment", text: "a" }], [toy("p1", "a", "b")], baseB, { before: "nope", apply: (b) => [...b, { k: "comment", text: "x" } as AstStmt] }, (p) => seen.push(p));
   assert.deepEqual(seen.map((p) => p.before), ["p1", "<end>"]);
   assert.equal(seen[1]!.tree, r.body);
@@ -112,7 +112,7 @@ test("H1: stageAContext/stageBContext build the context the hooks use", () => {
 
 test("H1: decompile with passes.observe sees both stages and produces identical output", () => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests/fixtures/constructs/04-for-loop-basic/v96.hbc")));
-  const seen: LadderPoint[] = [];
+  const seen: RungObservation[] = [];
   const observed = decompile(bytes, { moduleName: "x", passes: { observe: (p) => seen.push(p) } }).code;
   assert.equal(observed, decompile(bytes, { moduleName: "x" }).code);
   for (const stage of ["A", "B"] as const) {

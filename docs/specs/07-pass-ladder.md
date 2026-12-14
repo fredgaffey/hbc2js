@@ -121,7 +121,7 @@ matcher is too eager: a pass abandoning 30% of its sites is matching things it
 should not.
 
 **Observing the ladder (explicit-ladder H1).** Both drivers (`applyPasses`,
-`applyAstPasses`) take an optional `observe(p: LadderPoint)`, threaded from
+`applyAstPasses`) take an optional `observe(p: RungObservation)`, threaded from
 `PassPipelineOptions.observe`. It is called immediately before each pass in the
 already-gated list (stage B: after the `beforeVarNaming` interpose) and once
 with `before: "<end>"`, with `{ stage, before, functionIndex, tree, applied,
@@ -131,6 +131,26 @@ sets it, so output cannot change (pinned by `tests/gate/passes/observe.test.ts`)
 The per-function context bases are built by `stageAContext` / `stageBContext`
 in `src/passes/index.ts`, which the hooks and the single-rung test harness both
 call, so tests never assemble a `PassContext` of their own.
+
+**Testing one rung (explicit-ladder H2).** `tests/support/rung.ts` is the
+single-rung harness. `snapshotBefore(rung, { construct, v })` decompiles the
+fixture once, serially (an `observe` closure cannot cross the stage-A worker
+boundary), and records the exact input the default ladder (plus `optIn`; an
+opt-in rung switches itself on) handed every rung for every function, cached
+in-process per (bytes, opt-in set). It is the production run's own tree, never
+a re-run prefix: stage B runs children first, so a parent's input already holds
+fully laddered children. `runRung(point, { pass? })` runs that one rung (or a
+mutated variant) alone through the real drivers and `stageAContext` /
+`stageBContext`; the result has per-function `before`/`after`/`applied`/
+`abandoned`/`diagnostics` and printed `text`. A gated-out rung gives
+`gatedOut: true` and no inputs. `tests/gate/passes/rung-harness.test.ts` proves
+the claim "rung alone == rung in the ladder": for every rung, every `targets`
+fixture and version, every function, the alone result deep-equals the tree the
+pipeline handed the next rung, and fires iff it fired in the ladder (declared
+exception: functions that hit `W_PASS_BUDGET`, whose budget is shared across
+rungs). The alone run starts with an empty `ctx.applied` and a fresh budget; no
+rung reads `ctx.applied`, and the fidelity test would catch one that started to.
+Example rung tests: `tests/gate/passes/rung-examples.test.ts`.
 
 ### 2.2 What `check` actually checks
 

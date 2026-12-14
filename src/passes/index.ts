@@ -22,7 +22,7 @@ export { applyAstPasses } from "./ast.ts";
 export { enabledPasses, REGISTRY } from "./registry.ts";
 export { buildModuleView } from "./tree.ts";
 export type { ModuleView } from "./tree.ts";
-export type { Pass, PassContext, Match, CheckResult, AppliedRecord, AbandonedRecord, LadderPoint, LadderObserver } from "./types.ts";
+export type { Pass, PassContext, Match, CheckResult, AppliedRecord, AbandonedRecord, RungObservation, LadderObserver } from "./types.ts";
 
 export interface PassPipelineOptions extends EnabledPassOptions {
   /** `--passes=none`: run nothing, reproduce the M4 baseline byte for byte. */

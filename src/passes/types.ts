@@ -15,7 +15,7 @@ export type Stage = "A" | "B";
  *  the input `before` is about to receive (`"<end>"`: the driver's result).
  *  Stage A hands the whole `StructuredFunction`, stage B the body list. Trees
  *  are immutable, so recording `tree` is free; `applied` is a copy. */
-export interface LadderPoint {
+export interface RungObservation {
   readonly stage: Stage;
   readonly before: string;
   readonly functionIndex: number;
@@ -24,7 +24,7 @@ export interface LadderPoint {
   /** Stage B only: the work budget already spent on this function. */
   readonly workSpent?: number;
 }
-export type LadderObserver = (p: LadderPoint) => void;
+export type LadderObserver = (p: RungObservation) => void;
 
 export interface PassContext {
   readonly analysis: ModuleAnalysis;
