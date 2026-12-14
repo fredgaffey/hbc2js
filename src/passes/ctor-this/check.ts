@@ -14,10 +14,10 @@
 import type { Stmt } from "../ast.ts";
 import { effectSequence, freeNames, parses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { foldAll } from "./match.ts";
+import { foldAll, scopeOf } from "./match.ts";
 
-export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: PassContext): CheckResult {
-  const rebuilt = foldAll(before);
+export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+  const rebuilt = foldAll(before, undefined, scopeOf(ctx));
   if (rebuilt.folded.length === 0) return { ok: false, reason: "ctor-this produced no constructor to re-derive" };
   if (rebuilt.after.length !== after.length) return { ok: false, reason: "ctor-this changed a statement count the re-derived fold does not account for" };
   for (let i = 0; i < after.length; i++) {

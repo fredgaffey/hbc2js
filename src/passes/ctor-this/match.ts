@@ -153,7 +153,7 @@ export interface CtorRefusal {
 }
 
 /** Rewrites one base-class constructor body, or explains why not. Pure. */
-export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly body: readonly Stmt[] } | CtorRefusal {
+export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[], objectBound = false): { readonly body: readonly Stmt[] } | CtorRefusal {
   if (cls.superClass !== null) return { code: "R-CT1", reason: "derived class: `this` comes from super(), not from an allocation this rung can prove" };
 
   // The stand-in must be the first executable statement (pair): everything
@@ -197,6 +197,9 @@ export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly 
     if (first.value.k === "object" && first.value.props[0] !== undefined && "key" in first.value.props[0] && first.value.props[0].key === "__proto__" && isNewTargetPrototype(first.value.props[0].value)) return { code: "R-CT2", reason: "constructor allocates its receiver in a seeded form ({__proto__: new.target.prototype, ...}) this rung does not fold yet" };
     return { code: "R-CT0", reason: "constructor does not open with the new.target.prototype stand-in" };
   }
+  // R-CT6: the seeded fold prints a call through the global `Object`; where
+  // the site binds that name itself the call would reach the local instead.
+  if (seed !== null && objectBound) return { code: "R-CT6", reason: "the site binds the name `Object`, which the seeded fold's `Object.defineProperties` would resolve to" };
   // Both holders must be the constructor's OWN locals. A register name is
   // the usual spelling, but not the guaranteed one: `var-naming` runs on a
   // constructor's own function long before `class-recover` moves its body
@@ -264,13 +267,44 @@ export function classesIn(before: readonly Stmt[]): readonly ClassExpr[] {
   return found;
 }
 
-export function foldAll(before: readonly Stmt[], onRefusal?: (cls: ClassExpr, r: CtorRefusal) => void): { readonly after: readonly Stmt[]; readonly folded: readonly string[] } {
+/** True when `name` is bound anywhere in `stmts`, nested functions and
+ *  classes included: a declaration, a function or class name, a parameter,
+ *  a catch parameter or an assignment target. Conservative on purpose (an
+ *  inner binding that does not enclose the class still counts). */
+export function bindsName(stmts: readonly Stmt[], name: string): boolean {
+  let found = false;
+  const params = (ps: readonly { readonly name: string }[]): void => { if (ps.some((p) => p.name === name)) found = true; };
+  walk(stmts, {
+    stmt: (t) => {
+      if (t.k === "decl" && t.names.includes(name)) found = true;
+      else if (t.k === "init" && t.name === name) found = true;
+      else if (t.k === "func") { if (t.name === name) found = true; params(t.params); }
+      else if (t.k === "try" && t.param === name) found = true;
+    },
+    expr: (e) => {
+      if (e.k === "assign" && e.target.k === "ident" && e.target.name === name) found = true;
+      else if (e.k === "func") { if (e.name === name) found = true; params(e.params); }
+      else if (e.k === "class" && e.name === name) found = true;
+    },
+  });
+  return found;
+}
+
+export interface CtorScope {
+  /** The whole function the site is in (`ctx.fnBody`), when known. */
+  readonly fnBody?: readonly Stmt[];
+  /** Its parameter names (`ctx.fnParams`). */
+  readonly boundNames?: readonly string[];
+}
+
+export function foldAll(before: readonly Stmt[], onRefusal?: (cls: ClassExpr, r: CtorRefusal) => void, scope?: CtorScope): { readonly after: readonly Stmt[]; readonly folded: readonly string[] } {
+  const objectBound = (scope?.boundNames ?? []).includes("Object") || bindsName(before, "Object") || (scope?.fnBody !== undefined && bindsName(scope.fnBody, "Object"));
   const replacements = new Map<Expr, Expr>();
   const folded: string[] = [];
   for (const cls of classesIn(before)) {
     const ctor = ctorMember(cls);
     if (ctor === null) continue;
-    const outcome = foldCtorBody(cls, ctor.body);
+    const outcome = foldCtorBody(cls, ctor.body, objectBound);
     if ("code" in outcome) {
       if (outcome.code !== "R-CT0") onRefusal?.(cls, outcome);
       continue;
@@ -283,8 +317,12 @@ export function foldAll(before: readonly Stmt[], onRefusal?: (cls: ClassExpr, r:
   return { after: mapStmts(before, (s) => s, (e) => replacements.get(e) ?? e), folded };
 }
 
+export function scopeOf(ctx: PassContext): CtorScope {
+  return { ...(ctx.fnBody !== undefined ? { fnBody: ctx.fnBody } : {}), ...(ctx.fnParams !== undefined ? { boundNames: ctx.fnParams.names } : {}) };
+}
+
 export function match(before: readonly Stmt[], ctx: PassContext): Match<readonly Stmt[], CtorThisGroup> | null {
-  const { folded } = foldAll(before, (_cls, r) => ctx.refuse?.(before, `${r.code}: ${r.reason}`));
+  const { folded } = foldAll(before, (_cls, r) => ctx.refuse?.(before, `${r.code}: ${r.reason}`), scopeOf(ctx));
   if (folded.length === 0) return null;
   return { root: before, nodes: [before], data: { folded }, at: { functionIndex: ctx.functionIndex, offset: 0 } };
 }

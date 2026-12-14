@@ -178,6 +178,7 @@ function of the statement list, which is what lets the checker re-derive it.
 | R-CT3 | The stand-in register is written again, or the prototype temporary outlives the allocation. |
 | R-CT4 | Some path returns something other than the stand-in, or nothing returns it. |
 | R-CT5 | The stand-in name also occurs inside a nested closure. |
+| R-CT6 | The site binds the name `Object` (a declaration, function or class name, parameter, catch parameter or assignment target anywhere in the function, or a site parameter): the seeded fold's `Object.defineProperties(this, Object.getOwnPropertyDescriptors(...))` would resolve to that binding, so the seeded allocation is left as emitted. The emitter never binds an intrinsic name itself (a function declared `Object` prints as `_fnN`), so this is defence in depth; construct 1840 pins both shapes (a parameter and a local function named `Object`). An ancestor function's binding is not visible to the site; the emitter's own `Object.create` lowering shares that assumption. |
 
 ## 7. Checker (`check.ts`)
 
