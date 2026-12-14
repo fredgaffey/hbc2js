@@ -65,7 +65,7 @@ export interface RungInput {
   readonly fnNode?: FuncNode;
 }
 
-export interface LadderPoint {
+export interface RungSnapshot {
   readonly rung: string;
   readonly fixture: FixtureRef;
   readonly hbcVersion: number;
@@ -90,7 +90,7 @@ export interface RungFunctionResult {
 export interface RungResult {
   readonly fired: boolean;
   readonly perFunction: ReadonlyMap<number, RungFunctionResult>;
-  /** Printed `after` trees, same layout as `LadderPoint.text`. */
+  /** Printed `after` trees, same layout as `RungSnapshot.text`. */
   readonly text: string;
 }
 
@@ -207,7 +207,7 @@ function snapshot(bytes: Uint8Array, optIn: readonly string[]): Snapshot {
 /** Input to rung `name` for every function, as the default pipeline (plus
  *  `optIn`; an opt-in rung switches itself on) delivers it. Cached per
  *  (fixture bytes, opt-in set). */
-export function snapshotBefore(name: string, fx: FixtureRef, opts: { readonly optIn?: readonly string[] } = {}): LadderPoint {
+export function snapshotBefore(name: string, fx: FixtureRef, opts: { readonly optIn?: readonly string[] } = {}): RungSnapshot {
   const entry = ladderEntry(name);
   const optIn = [...(opts.optIn ?? []), ...(entry.optIn === true && !(opts.optIn ?? []).includes(name) ? [name] : [])];
   const snap = snapshot(fixtureBytes(fx), optIn);
@@ -218,7 +218,7 @@ export function snapshotBefore(name: string, fx: FixtureRef, opts: { readonly op
 }
 
 /** Run exactly that rung (or a variant via `opts.pass`) on a snapshot's inputs, nothing else. */
-export function runRung(point: LadderPoint, opts: { readonly pass?: Pass } = {}): RungResult {
+export function runRung(point: RungSnapshot, opts: { readonly pass?: Pass } = {}): RungResult {
   const pass = opts.pass ?? ladderEntry(point.rung);
   const perFunction = new Map<number, RungFunctionResult>();
   const rows: { functionIndex: number; tree: Tree }[] = [];

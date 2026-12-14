@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { REGISTRY } from "../../../src/passes/registry.ts";
 import type { StructuredFunction } from "../../../src/structure/ir.ts";
 import { repoRoot } from "../../support/paths.ts";
-import { fixtureVersions, printRungTree, runRung, snapshotBefore, type LadderPoint } from "../../support/rung.ts";
+import { fixtureVersions, printRungTree, runRung, snapshotBefore, type RungSnapshot } from "../../support/rung.ts";
 
 const constructDir = (c: string): string => join(repoRoot(), "tests", "fixtures", "constructs", c);
-const treeOf = (t: LadderPoint["inputs"][number]["tree"]): unknown => (Array.isArray(t) ? t : (t as StructuredFunction).root);
+const treeOf = (t: RungSnapshot["inputs"][number]["tree"]): unknown => (Array.isArray(t) ? t : (t as StructuredFunction).root);
 
 test("H2 fidelity: every rung alone on its recorded input == that rung inside the ladder (all targets, all versions)", (t) => {
   let checked = 0;
