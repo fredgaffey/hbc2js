@@ -356,11 +356,42 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
     parentOf.set(f, host);
     noCaptureHosted++;
   }
+  // Fixture 1804. The same non-capturing function created at sites in SEVERAL
+  // functions -- hermesc inlines a class constructor into its single `new C()`
+  // caller, so every field-initialiser closure is created both in `C` and in
+  // the caller -- used to stay a module-level orphan: ONE `function _fn2(){}`
+  // shared by every site, so `.name` was `_fn2` instead of the field key and
+  // `new C().f === new C().f`. It captures nothing, so any host every site can
+  // see is valid: host it at the lowest common ancestor of its creators, and
+  // `perCreatorInline` below then makes it a function expression at each site
+  // (a fresh object per execution, named as the single-site form is). Done
+  // after the single-creator pass, whose hosting the ancestor chains need.
+  const noCaptureJoined = new Set<number>();
+  for (let f = 0; f < mod.functions.length; f++) {
+    if (f === globalIndex) continue;
+    if (envGraph.closureEnvOf.get(f) !== null) continue;
+    if ((parentOf.get(f) ?? null) !== null) continue;
+    if (envGraph.closureCopies.has(f)) continue;
+    const sites = envGraph.closureCreationSites.get(f);
+    if (sites === undefined || sites.size === 0) continue;
+    const creators = [...new Set([...sites.keys()].map((k) => Number(k.slice(0, k.indexOf(":")))))];
+    if (creators.length < 2 || creators.some((c) => !Number.isInteger(c) || c === f || isAncestor(f, c))) continue;
+    let common = chainUp(creators[0]!);
+    for (const c of creators.slice(1)) {
+      const up = new Set(chainUp(c));
+      common = common.filter((x) => up.has(x));
+    }
+    const host = common[0];
+    if (host === undefined || host === f || isAncestor(f, host)) continue;
+    parentOf.set(f, host);
+    noCaptureJoined.add(f);
+    noCaptureHosted++;
+  }
   if (noCaptureHosted > 0) {
     diagnostics.push({
       severity: "info",
       code: "W_NO_CAPTURE_HOSTED",
-      message: `${noCaptureHosted} function(s) capture no environment and are created at sites in exactly one function; each is emitted inside that function rather than at module level`,
+      message: `${noCaptureHosted} function(s) capture no environment and are created at sites in exactly one function (emitted inside it) or in several (emitted at their lowest common ancestor, then inlined at each site), rather than at module level`,
       context: {},
     });
   }
@@ -913,7 +944,9 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
         } catch {
           return false;
         }
-        return ccfg.blocks.every((b) => b.instructions.every((insn) => closureFunctionId(insn) !== child || CREATE_CLOSURE_OPS.has(insn.name)));
+        // A joined non-capturing class constructor (fixture 1804's `h =
+        // class {}`) is inlined too: `classCtorExpr` takes the inline form.
+        return ccfg.blocks.every((b) => b.instructions.every((insn) => closureFunctionId(insn) !== child || CREATE_CLOSURE_OPS.has(insn.name) || (noCaptureJoined.has(child) && CREATE_CLASS_OPS.has(insn.name))));
       });
       if (!ok) continue;
       perCreatorFns.add(child);

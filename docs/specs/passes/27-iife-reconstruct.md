@@ -538,6 +538,28 @@ the rename keeps spec 05's conditions 4-5 over the whole function: no
 reference inside can resolve to another binding of that name. A refused name
 keeps `_fnN` (docs/BUGS.md, open row).
 
+**fix1804-1214: a non-capturing function with creators in several functions
+is joined, not orphaned.** The "several creators keep the declaration"
+sentence above was worst for a function that captures nothing: with no single
+creator and no environment owner it had no host at all, so it stayed a
+module-level orphan, ONE `function _fn<n>` shared by every site. hermesc makes
+exactly this out of every class-field initialiser when it inlines the class
+constructor into its one `new C()` caller (the closure is created both in `C`
+and in the caller): `.name` read `_fn2` instead of the field key `f`, and
+`new C().f === new C().f` was true. Such a function (`closureEnvOf` is the
+known `none`, no closure copies, no creator inside its own subtree) is now
+hosted at the lowest common ancestor of its creators, which is legal for any
+host because the body names no environment; section 11's per-creator rule
+then emits it as a function expression at every site, and for these joined
+functions a `Create*Class` site counts as plain too (`classCtorExpr` takes the
+inline form, so a field `h = class {}` is a fresh constructor per
+construction). Tests: `tests/gate/decompile/fix1804-1214-class-field-closure-joined.test.ts`
+(fixtures `1804-public-field-decl-fn-name`, `1850-class-field-closure-identity-inlined-ctor`,
+v98/v99; 1850 printed `true true _fn2 _fn3 object` before, VM `false false f k object`).
+The `.obf` variants still diverge at v98 for the separate open BUGS.md row
+"A function the source leaves anonymous gets a non-empty `.name`" (the
+obfuscator's computed field keys make Hermes record `""`).
+
 ## 13. A captured parameter is its environment slot
 
 **Problem.** Round-trip bucket `diff:StoreToEnvironment/LoadParam` (#1 on the
