@@ -4,7 +4,7 @@
 // `FunctionEmitter`, so no lower*.ts imports anything (not even a type) from
 // ./function.ts and the lower <-> function import cycle stays gone. Inside the
 // lowering family, runtime imports only go down the rank order
-// lower-core 0 < lower-regs 1 < lower-plan 2 < opcode families 3 < lower 4
+// lower-core 0 < lower-plan 1 < lower-regs 2 < opcode families 3 < lower 4
 // (docs/specs/05-emitter.md §4, design split-ast-match-lower §2), so the split
 // files cannot form a cycle among themselves either.
 import { test } from "node:test";
@@ -16,7 +16,7 @@ import { repoRoot } from "../../support/paths.ts";
 
 const EMIT = join(repoRoot(), "src", "emit");
 const LOWER_FILES = readdirSync(EMIT).filter((n) => /^lower(-[\w-]+)?\.ts$/.test(n)).sort();
-const RANK: Readonly<Record<string, number>> = { "lower-core.ts": 0, "lower-regs.ts": 1, "lower-plan.ts": 2, "lower-values.ts": 3, "lower-props.ts": 3, "lower-objects.ts": 3, "lower-env.ts": 3, "lower-closures.ts": 3, "lower-calls.ts": 3, "lower-iteration.ts": 3, "lower-control.ts": 3, "lower.ts": 4 };
+const RANK: Readonly<Record<string, number>> = { "lower-core.ts": 0, "lower-plan.ts": 1, "lower-regs.ts": 2, "lower-values.ts": 3, "lower-props.ts": 3, "lower-objects.ts": 3, "lower-env.ts": 3, "lower-closures.ts": 3, "lower-calls.ts": 3, "lower-iteration.ts": 3, "lower-control.ts": 3, "lower.ts": 4 };
 const rankOf = (file: string): number => {
   const r = RANK[file];
   assert.ok(r !== undefined, `declare a rank for ${file} in RANK`);

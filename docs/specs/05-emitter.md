@@ -204,7 +204,7 @@ files beside `src/emit/lower.ts`, moved verbatim: `lower-core.ts`
 liveness `slotLiveAfter`, which reads `CALL_N`/`CONSTRUCT`). lower.ts keeps
 `lowerInstruction` and re-exports the public names, so no caller changed.
 Runtime imports inside the family only go down the rank order lower-core <
-lower-regs < lower-plan < opcode families < lower.ts (type-only imports are
+lower-plan < lower-regs < opcode families < lower.ts (type-only imports are
 free); `tests/gate/emit/lower-no-cycle.test.ts` checks that and the
 no-function.ts rule for every `src/emit/lower*.ts`.
 
