@@ -48,7 +48,7 @@ const CALL_NEW = new Set(["Construct", "ConstructLong", "CallWithNewTarget", "Ca
  *  these names, later used as a call's callee, is the `rendersJsx` signal
  *  (`resolveCallSite`'s `"member"` case below) — the artifact's own call
  *  detection, never a text grep over rendered source. */
-const JSX_FACTORY_NAMES = new Set(["jsx", "jsxs", "jsxDEV", "createElement"]);
+export const JSX_FACTORY_NAMES: ReadonlySet<string> = new Set(["jsx", "jsxs", "jsxDEV", "createElement"]);
 
 type RegVal =
   | { readonly t: "globalThis" }

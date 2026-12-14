@@ -80,7 +80,14 @@ test("evidenced paths are unaffected: every canonical fixture version still deco
     let count = 0;
     for (const fn of decodeModule(mod)) {
       count += 1;
-      assert.ok(fn.instructions.length >= 0);
+      // Real decode invariant: instructions tile the bytecode exactly (each
+      // starts where the previous ended; the last ends at the declared size).
+      let at = 0;
+      for (const ins of fn.instructions) {
+        assert.equal(ins.offset, at, `v${version} fn ${fn.index}: gap/overlap at ${ins.offset}, expected ${at}`);
+        at += ins.length;
+      }
+      assert.equal(at, fn.header.bytecodeSizeInBytes, `v${version} fn ${fn.index}: decoded ${at} bytes, header declares ${fn.header.bytecodeSizeInBytes}`);
     }
     assert.ok(count > 0, `v${version} decoded at least one function`);
   }

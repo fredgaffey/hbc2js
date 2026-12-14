@@ -30,6 +30,7 @@ import { cook, decodeStringLiteral, deriveSites, escapeForTemplate, match } from
 import { rewrite } from "../../../src/passes/template-literal/rewrite.ts";
 import type { Pass, PassContext } from "../../../src/passes/types.ts";
 import { measureTemplateLiteral, measureTemplateLiteralBundle } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 // ---------------------------------------------------------------------------
 // Hand-built-AST helpers.
@@ -344,7 +345,7 @@ test("43-template-literals: concat calls become template literals at all five ve
       const bytes = fixture("43-template-literals", v, variant);
       if (bytes === null) continue;
       const off = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true, passes: { skip: ["template-literal"] } }).code;
-      const on = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
+      const on = cachedDecompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
       if (variant !== ".obf") assert.ok(count(off, INLINE_CONCAT_RE) >= 3, `v${v}${variant}: baseline should carry inline concat sites`); // .obf spills every callee
       assert.equal(count(on, INLINE_CONCAT_RE), 0, `v${v}${variant}: an inline concat site survived`);
       assert.equal(count(off, /`/g), 0, `v${v}${variant}: baseline prints no template`);
@@ -367,7 +368,7 @@ test("44-tagged-templates: getTemplateObject sites become tagged templates at al
       const bytes = fixture("44-tagged-templates", v, variant);
       if (bytes === null) continue;
       const off = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true, passes: { skip: ["template-literal"] } }).code;
-      const on = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
+      const on = cachedDecompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
       assert.equal(count(off, TEMPLATE_OBJECT_CALL_RE), 3, `v${v}${variant}: baseline should carry three template-object sites`);
       // .obf: the hardened build's state machine defines the site ids
       // (`r56 = r32`, `r32` written twice in the frame) outside the site's

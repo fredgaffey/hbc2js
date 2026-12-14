@@ -469,12 +469,36 @@ child-process spawns), not by assertions. What is shared or overlapped:
   edit or a touched-back mtime can never serve a stale tree. ~5.7 MB hashed once per process). Every call gets its own fresh *copy* of
   the cached tree (tests may still mutate/build in it); the output path in
   stdout/stderr is stored as a token and re-substituted. Non-zero exits are
-  never cached. First cold run in a parallel gate may still export the same
-  bundle in several files at once (races are safe: write to a temp dir, then
-  atomic rename). Clear: `rm -rf "$TMPDIR/hbc2js-test-export-cache-v1"`
+  never cached. Args whose value is the CLI default (`--substitute safe`,
+  `--tier passes`) are dropped from the key. A cold export is single-flight
+  (`tests/gate/export/export-cache.ts`): the first process takes
+  `<key>.lock` (atomic mkdir + owner pid; a dead pid's lock is reclaimed), the
+  others wait and copy its entry, so a gate exports each (bundle, args, src)
+  once. The export child gets an explicit timeout, the bundle's expected quiet
+  time x `HBC2JS_TIME_SCALE` x max(1, load/cores), clamped to 180 s..30 min,
+  instead of the preload's blanket 180 s default (findings row 7: a cold
+  rn-template export took ~600 s at load ~200 and was SIGKILLed); when it
+  fires the error names the bundle, elapsed ms and budget. Callers check
+  `run.status` (`assertExported`) before reading the tree. Note the per-test
+  `--test-timeout` (10 min) still bounds a test that needs several cold
+  exports. `HBC2JS_EXPORT_CACHE_DIR` points the cache elsewhere (an empty dir
+  forces the cold path). Clear: `rm -rf "$TMPDIR/hbc2js-test-export-cache-v1"`
   (`os.tmpdir()` on Linux). Invalidation is automatic on any `src/` edit.
 - **Decompile/split cache** (`tests/support/decompiled.ts`): pre-existing; same
   invalidation scheme, `hbc2js-test-decompile-cache-v1`.
+  Single-flight since 2026-12-14: the first process to miss a key holds
+  `<key>.lock` (its pid) and the others wait for its entry; a dead holder's
+  lock is broken. `cachedDecompile` drops a plain `moduleName` from the key
+  (it only names the module in the header comment) and substitutes it back,
+  so the default-options construct-corpus decompile is computed once per run
+  and shared by emit T1, pipeline strictEnv, if-chain, template-literal and
+  the `tools/passes-metrics.mjs` "after" halves (`useSharedDecompile`). The
+  whole-bundle rn-template decompiles in babel-async, async/yield-recovery,
+  env-slot-order, trace-stmt-scan and dep-site-comments go through it too.
+  Not cached on purpose: timing tests (pipeline-speed, and render-module-batch,
+  whose bound is relative to its own split time),
+  tests asserting side effects of the decompile itself (scoped-check), and
+  tool wrappers that read their own bytes (`measureApp`, `measure*Bundle`).
 - **hermes-dec oracle diff** (`tests/gate/oracle/disasm/hermes-dec.test.ts`):
   438 subtests run with `concurrency: 8` over an async oracle spawn
   (`runOracleAsync`); each uses its own output file.

@@ -44,6 +44,8 @@ export interface ScreensPage {
   readonly screens: readonly ScreenRow[];
   readonly total: number;
   readonly computing?: boolean;
+  /** The segregation it derives from failed; treated like `null`. */
+  readonly error?: string;
 }
 
 /** One node of the rendered hierarchy. */

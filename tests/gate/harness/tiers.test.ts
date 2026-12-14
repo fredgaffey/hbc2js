@@ -62,8 +62,25 @@ const mutatedDecompiler: DecompilerFn = (input) => {
   const ms = mutants(input.sourceJs, 10, 0);
   const dropped = ms.find((m) => m.operator === "drop-statement");
   if (dropped === undefined) throw new Error(`no drop-statement mutant could be generated for ${input.fixtureName} — pick a different fixture for this control`);
-  return dropped.text;
+  return boundLoops(dropped.text);
 };
+
+/**
+ * Make a mutant's non-termination deterministic. A drop-statement mutant can
+ * remove a loop's update (`i++` in 02-while-loop), so the candidate spins
+ * forever; whether that was classified DIVERGENT or INCONCLUSIVE depended on
+ * a 500 ms race between the child's sync timeout and the parent's wall clock.
+ * Every `while (cond) {` gets an iteration bound that THROWS at 100000 turns:
+ * a thrown error is an ordinary trace record, so a runaway loop diverges from
+ * the source (which prints) with no timer involved. Terminating programs
+ * never reach the bound, so their behaviour is unchanged.
+ */
+function boundLoops(text: string): string {
+  return text.replace(
+    /\bwhile \((.*)\) \{/g,
+    (_m, cond: string) => `while ((globalThis.__loopTurns = (globalThis.__loopTurns || 0) + 1) > 100000 ? (() => { throw new Error("mutant loop bound exceeded"); })() : (${cond})) {`,
+  );
+}
 
 test("3-fixture subset, single control-flow mutation: every fixture DIVERGES", async () => {
   const report = await runTier({ tier: "gate", only: SUBSET, versions: [94], decompiler: mutatedDecompiler });

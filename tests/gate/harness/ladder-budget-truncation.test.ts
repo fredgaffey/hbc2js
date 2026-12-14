@@ -24,12 +24,12 @@ import { runOracleLadder, VERDICT } from "../../../src/harness/ladder.ts";
  *  `count` copies of each line in `lines`, in order — standing in for a VM
  *  that ran far longer than the candidate's record budget allowed. */
 function writeFakeVm(dir: string, prologue: readonly string[], repeated: string, count: number): string {
-  const vmPath = join(dir, "fake-hermes-vm.js");
-  writeFileSync(
-    vmPath,
-    `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(prologue)}.concat(new Array(${count}).fill(${JSON.stringify(repeated)})).join("\\n") + "\\n");\n`,
-    { mode: 0o755 },
-  );
+  // /bin/sh, not a node script: node's own startup exceeded the 1.5 s budget
+  // under load (2.2 s measured), so the VM emitted nothing and the verdict
+  // flipped. sh starts in milliseconds; `yes | head` emits the lines.
+  const vmPath = join(dir, "fake-hermes-vm.sh");
+  const pro = prologue.map((l) => `printf '%s\\n' ${JSON.stringify(l)}\n`).join("");
+  writeFileSync(vmPath, `#!/bin/sh\n${pro}yes ${JSON.stringify(repeated)} | head -n ${count}\n`, { mode: 0o755 });
   return vmPath;
 }
 
@@ -64,7 +64,7 @@ test("P-16: a non-terminating program whose VM side ran past the candidate's rec
         hbcBytes: new Uint8Array([0]),
         hbcVersion: 99,
         oracles: ["syntax", "trace"],
-        timeoutMs: 1500,
+        timeoutMs: 15000,
         maxRecords: 50,
       });
       verdicts.push(r.verdict);
@@ -96,7 +96,7 @@ test("P-16 guard: a non-terminating program that diverges from the VM *before* t
       hbcBytes: new Uint8Array([0]),
       hbcVersion: 99,
       oracles: ["syntax", "trace"],
-      timeoutMs: 1500,
+      timeoutMs: 15000,
       maxRecords: 50,
     });
     assert.equal(r.verdict, VERDICT.DIVERGENT, `a real disagreement inside the capped prefix must survive the P-16 fix: ${JSON.stringify(r.oracles)} caveats=${JSON.stringify(r.caveats)}`);

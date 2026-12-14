@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { requireSweep } from "../../support/tiers.ts";
-import { cleanup, exportTo, HELD_OUT, IMPLEMENTED, readPackageJson, RN_TEMPLATE, walk } from "./support.ts";
+import { assertExported, cleanup, exportTo, HELD_OUT, IMPLEMENTED, readPackageJson, RN_TEMPLATE, walk } from "./support.ts";
 
 const SKIP = { skip: IMPLEMENTED ? false : "docs/specs/29-export.md not implemented yet (lane item 6a)" };
 
@@ -44,8 +44,9 @@ test("spec 29 §3: export writes the documented project tree on rn-template", SK
 });
 
 test("spec 29 §3.1: export never writes a node_modules directory", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const offending = walk(out).filter((f) => f === "node_modules" || f.startsWith("node_modules/"));
     assert.deepEqual(offending, [], "export wrote into node_modules/, which npm install owns");
   } finally {
@@ -54,8 +55,9 @@ test("spec 29 §3.1: export never writes a node_modules directory", SKIP, () => 
 });
 
 test("spec 29 §7.3: every emitted .js file parses", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const jsFiles = walk(out).filter((f) => f.endsWith(".js"));
     assert.ok(jsFiles.length > 0, "no .js files emitted");
     for (const f of jsFiles) {
@@ -67,8 +69,9 @@ test("spec 29 §7.3: every emitted .js file parses", SKIP, () => {
 });
 
 test("spec 29 §4.1/§4.2: index.js boots the registry and app.json names the registered component", SKIP, () => {
-  const { out } = exportTo(RN_TEMPLATE);
+  const { out, run } = exportTo(RN_TEMPLATE);
   try {
+    assertExported(run);
     const indexJs = readFileSync(join(out, "index.js"), "utf8");
     const registryAt = indexJs.indexOf("_hbc/registry.js");
     const entryAt = indexJs.indexOf("src/index.js");
