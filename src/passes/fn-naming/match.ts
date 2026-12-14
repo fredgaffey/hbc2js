@@ -23,7 +23,7 @@
 // batched match is O(B): the body-wide sets are computed once per
 // classification, the per-name read counts in one walk (`identUsesMany`).
 import type { Stmt } from "../ast.ts";
-import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
+import { EMITTED_INTRINSIC_NAMES, identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { NameOnlySite } from "./name-only.ts";
@@ -84,7 +84,7 @@ const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // the body's read of them. Binding a function under one of these makes that
 // read resolve to the function; they are always `captures-free-name`, which
 // routes them to the name-only class (section 4a) instead.
-const LITERAL_GLOBAL_NAMES: ReadonlySet<string> = new Set(["undefined", "NaN", "Infinity"]);
+const LITERAL_GLOBAL_NAMES: ReadonlySet<string> = new Set(["NaN", "Infinity", ...EMITTED_INTRINSIC_NAMES]);
 
 // ---------------------------------------------------------------------------
 // §4 condition 5 — names already declared anywhere in the function.

@@ -439,6 +439,14 @@ const RESERVED = new Set([
   "await",
 ]);
 
+/** Intrinsics the emitter and src/runtime/helpers.ts reference by bare name
+ *  (Object.create, Reflect.apply, String(...), ...). No printed binding may
+ *  take one of these names (tests/gate/emit/intrinsic-shadow.test.ts). */
+export const EMITTED_INTRINSIC_NAMES: readonly string[] = [
+  "Object", "Reflect", "Array", "Function", "Symbol", "Promise", "Error", "TypeError", "ReferenceError",
+  "globalThis", "undefined", "Math", "JSON", "Map", "Set", "String", "WeakMap",
+];
+
 /** A rung may introduce `name` as a plain identifier only if this holds. */
 export function isSafeIdentifier(name: string): boolean {
   return IDENT_RE.test(name) && !RESERVED.has(name);
