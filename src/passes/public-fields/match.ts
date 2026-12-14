@@ -116,6 +116,12 @@ export function isOwnStoreOpcode(op: string | null): boolean {
 /** L4: no `this` that the initialiser itself would evaluate. A nested `func`
  *  (never an arrow here: an arrow capturing `this` is an env-slot store and
  *  ends the prefix before this is asked) binds its own. */
+//
+// GUARD (review F7): this is sound only because no arrow node reaches this
+// rung -- every `func` here is a non-arrow function with its own `this`. Any
+// rung that recovers arrows (an arrows-as-arrows emitter or rung) must run
+// AFTER public-fields, or this must descend into arrows. Pinned by
+// tests/gate/passes/public-fields.test.ts ("review F7").
 export function reachesThis(e: Expr): boolean {
   if (e.k === "this") return true;
   if (e.k === "func") return false;
@@ -190,7 +196,8 @@ export function foldClass(cls: ClassExpr, env: LiftEnv): { readonly cls: ClassEx
   for (const m of cls.members) {
     if (m.kind !== "field" || m.static) continue;
     if (m.value !== null) return { code: "PF-M", reason: "the class already has an initialised instance field" };
-    const name = m.computed || m.key.k !== "lit" ? null : keyName(m.key.text);
+    // Review F4: an identifier-keyed field names its key as much as a literal one.
+    const name = m.computed ? null : m.key.k === "lit" ? keyName(m.key.text) : m.key.k === "ident" ? m.key.name : null;
     if (m.computed || (name !== null && order.has(name))) return { code: "PF-M", reason: "an instance field member conflicts with a seed key" };
   }
 
@@ -249,25 +256,32 @@ export function foldClass(cls: ClassExpr, env: LiftEnv): { readonly cls: ClassEx
   return { cls: { ...cls, members: [...fields, ...rest] } };
 }
 
-/** Every recovered `class` node in `before`, in tree order. */
-export function classesIn(before: readonly Stmt[]): readonly ClassExpr[] {
-  const found: ClassExpr[] = [];
-  walk(before, { expr: (e) => { if (e.k === "class") found.push(e); } });
-  return found;
+/** One folded class: the node the fold read (inner classes already folded)
+ *  and the node it wrote. The checker re-proves its obligations per pair. */
+export interface FoldedPair {
+  readonly before: ClassExpr;
+  readonly after: ClassExpr;
 }
 
-export function foldAll(before: readonly Stmt[], env: LiftEnv, onRefusal?: (cls: ClassExpr, r: PfRefusal) => void): { readonly after: readonly Stmt[]; readonly folded: readonly string[] } {
-  const replacements = new Map<Expr, Expr>();
+/** Folds every seeded class, innermost first: `mapStmts` is post-order and
+ *  hands the callback each class with its nested classes (in method bodies,
+ *  the constructor or initialisers) already rebuilt, so the outer fold reads
+ *  the rebuilt node instead of missing an identity-keyed replacement
+ *  (review of public-fields-1214, F3). */
+export function foldAll(before: readonly Stmt[], env: LiftEnv, onRefusal?: (cls: ClassExpr, r: PfRefusal) => void): { readonly after: readonly Stmt[]; readonly folded: readonly string[]; readonly pairs: readonly FoldedPair[] } {
   const folded: string[] = [];
-  for (const cls of classesIn(before)) {
-    const out = foldClass(cls, env);
-    if (out === null) continue;
-    if ("code" in out) { onRefusal?.(cls, out); continue; }
-    replacements.set(cls, out.cls);
-    folded.push(cls.name ?? "<anonymous>");
-  }
-  if (replacements.size === 0) return { after: before, folded: [] };
-  return { after: mapStmts(before, (s) => s, (e) => replacements.get(e) ?? e), folded };
+  const pairs: FoldedPair[] = [];
+  const after = mapStmts(before, (s) => s, (e) => {
+    if (e.k !== "class") return e;
+    const out = foldClass(e, env);
+    if (out === null) return e;
+    if ("code" in out) { onRefusal?.(e, out); return e; }
+    folded.push(e.name ?? "<anonymous>");
+    pairs.push({ before: e, after: out.cls });
+    return out.cls;
+  });
+  if (folded.length === 0) return { after: before, folded: [], pairs: [] };
+  return { after, folded, pairs };
 }
 
 export function match(before: readonly Stmt[], ctx: PassContext): Match<readonly Stmt[], PublicFieldsGroup> | null {

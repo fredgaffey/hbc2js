@@ -1477,3 +1477,16 @@ initialiser closed and `this`-free on its own, compares the field keys to the
 seed's, and requires no new free name and `parses`. Method-less base classes
 (constructs 1801-1803, 1805, 1810) are not raised to `class` at all and stay
 no-lift coverage; 1811-1816 are their method-bearing counterparts.
+
+Review fixes (2026-12-14, reviews of public-fields-1214). The seed is
+recognised only as the very statement `ctor-this`'s `seededDefine` built (a
+brand, not its text): a user's own `Object.defineProperties(this,
+Object.getOwnPropertyDescriptors({...}))` is two real calls and is never
+lifted (construct 1817). Classes fold innermost first inside one post-order
+rebuild, so a seeded class nested in a seeded class's method lifts both
+(1817's `A`/`B`). M4 also sees identifier-keyed instance fields. The
+checker re-proves closedness against the ORIGINAL constructor's params and
+locals, per folded pair. `reachesThis` treats every nested `func` as opaque,
+which is sound only while no arrow node reaches this rung: an arrow-recovering
+rung must run after `public-fields`. `classDefinitionParts` lists every
+computed key before any static field initialiser (evaluation order).

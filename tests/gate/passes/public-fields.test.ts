@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
-import { seededDefine } from "../../../src/passes/ast.ts";
-import { foldAll, foldClass, type LiftEnv } from "../../../src/passes/public-fields/match.ts";
+import { seededDefine, seededDefineOf } from "../../../src/passes/ast.ts";
+import { foldAll, foldClass, reachesThis, type LiftEnv } from "../../../src/passes/public-fields/match.ts";
 import { checkClasses } from "../../../src/passes/public-fields/check.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -109,4 +109,44 @@ test("public-fields: 1045 v99 declares its fields; 1816 v99 keeps the user's [[S
   const b = js("1816-public-field-decl-mixed-prefix");
   assert.doesNotMatch(b, /getOwnPropertyDescriptors/);
   assert.match(b, /this\.b = /);
+});
+
+// Review of public-fields-1214 (reviews/review-public-fields.md).
+
+test("public-fields review F1: a hand-written statement that prints like the seed is not a seed", () => {
+  const objectCall = (name: string, args: Any[]): Any => ({ k: "call", callee: { k: "member", obj: id("Object"), prop: lit(name), computed: false }, args });
+  const lookalike: Any = { k: "expr", expr: objectCall("defineProperties", [{ k: "this" }, objectCall("getOwnPropertyDescriptors", [{ k: "object", props: [{ key: "a", computed: false, value: lit("1") }] }])]) };
+  assert.equal(seededDefineOf(lookalike), null);
+  assert.equal(fold(cls([lookalike])), null);
+  assert.notEqual(seededDefineOf(seed(["a", lit("1")])), null, "the statement ctor-this wrote is still recognised");
+});
+
+test("public-fields review F2: the checker's closedness re-proof reads the ORIGINAL constructor", () => {
+  const before = cls([seed(["a", lit("null")]), { k: "init", kind: "let", name: "r1", value: call("f") }, store("a", id("r1"))]);
+  // A wrong rewrite: the initialiser names the constructor register, and the
+  // constructor (now empty) is dropped, so the rewritten class binds nothing.
+  const bad = { ...before, members: [{ kind: "field", static: false, computed: false, key: lit('"a"'), value: { k: "call", callee: id("g"), args: [id("r1")] } }] };
+  assert.match(checkClasses([before], [bad]) ?? "", /constructor local/);
+});
+
+test("public-fields review F3: a seeded class nested in a seeded class's method folds both", () => {
+  const inner = cls([seed(["b", lit("2")])]);
+  const method = { kind: "method", static: false, computed: false, key: lit('"make"'), value: { k: "func", name: null, params: [], body: [{ k: "return", arg: inner }] } };
+  const outer = cls([seed(["a", lit("1")])], { extra: [method] });
+  const out = foldAll([{ k: "expr", expr: outer }], env());
+  assert.equal(out.folded.length, 2);
+  const a = (out.after[0] as Any).expr;
+  assert.deepEqual(fields(a), ['"a"=1']);
+  const m = a.members.find((x: Any) => x.kind === "method");
+  assert.deepEqual(fields(m.value.body[0].arg), ['"b"=2']);
+});
+
+test("public-fields review F4: an existing identifier-keyed instance field conflicts with a seed key (PF-M)", () => {
+  assert.equal(fold(cls([seed(["a", lit("1")])], { extra: [{ kind: "field", static: false, computed: false, key: id("a"), value: null }] })).code, "PF-M");
+});
+
+test("public-fields review F7: reachesThis treats a nested function as opaque (an arrow rung must run after public-fields)", () => {
+  assert.equal(reachesThis(call("f", { k: "this" })), true);
+  assert.equal(reachesThis({ k: "func", name: null, params: [], body: [{ k: "return", arg: { k: "this" } }] }), false);
+  assert.equal(reachesThis(call("f", { k: "func", name: null, params: [], body: [{ k: "return", arg: { k: "this" } }] })), false);
 });

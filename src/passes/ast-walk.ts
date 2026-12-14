@@ -58,10 +58,13 @@ export function jsxParts(e: Extract<Expr, { k: "jsx" }>): readonly Expr[] {
 }
 
 
-/** F24-1: every sub-expression of a `class` node that is *evaluated when the
- *  class is defined*, in evaluation order: the `extends` expression, then per
- *  member its computed key and (for a field) its initialiser. A method body is
- *  not evaluated and is deliberately absent. */
+/** F24-1: every sub-expression of a `class` node outside its method bodies:
+ *  the `extends` expression, then per member its computed key and (for a
+ *  field) its initialiser. This is MEMBER order, not evaluation order (all
+ *  computed keys run before any static initialiser, and instance
+ *  initialisers run per construction): a caller that needs the
+ *  definition-time order uses `classDefinitionParts` (review of
+ *  public-fields-1214, F5). A method body is deliberately absent. */
 export function classParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
   const out: Expr[] = [];
   if (e.superClass !== null) out.push(e.superClass);
@@ -72,9 +75,9 @@ export function classParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
   return out;
 }
 
-/** The parts of a `class` node that actually RUN when the class is defined:
- *  the `extends` expression, then per member its computed key and, for a
- *  STATIC field only, its initialiser. An instance field initialiser is
+/** The parts of a `class` node that actually RUN when the class is defined,
+ *  in evaluation order: the `extends` expression, every computed key, then
+ *  every STATIC field initialiser. An instance field initialiser is
  *  absent for the same reason a method body is: it runs once per
  *  construction, inside [[Construct]], never at definition time (ES2024
  *  15.7.14 ClassDefinitionEvaluation vs. 10.2.1.3 InitializeInstanceElements).
@@ -83,10 +86,11 @@ export function classParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
 export function classDefinitionParts(e: Extract<Expr, { k: "class" }>): readonly Expr[] {
   const out: Expr[] = [];
   if (e.superClass !== null) out.push(e.superClass);
-  for (const m of e.members) {
-    if (m.computed) out.push(m.key);
-    if (m.kind === "field" && m.static && m.value !== null) out.push(m.value);
-  }
+  // ClassDefinitionEvaluation evaluates every element's computed key first
+  // (ClassElementEvaluation, in member order) and only then runs the static
+  // field initialisers, in member order (review of public-fields-1214, F5).
+  for (const m of e.members) if (m.computed) out.push(m.key);
+  for (const m of e.members) if (m.kind === "field" && m.static && m.value !== null) out.push(m.value);
   return out;
 }
 

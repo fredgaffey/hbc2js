@@ -8,6 +8,7 @@ import { bin, id, lit } from "../../../src/emit/ast.ts";
 import {
   applyAstPasses,
   defUse,
+  classDefinitionParts,
   effectSequence,
   expressionOnlyCheck,
   freeNames,
@@ -436,4 +437,15 @@ test("effectSequence: a class's instance field initialiser is not a definition-t
   const cls = (members: Any[]): Stmt[] => [{ k: "expr", expr: { k: "class", name: "C", superClass: null, members } }];
   assert.deepEqual(effectSequence(cls([field(false, call("f"))])), effectSequence(cls([])));
   assert.notDeepEqual(effectSequence(cls([field(true, call("f"))])), effectSequence(cls([])));
+});
+
+// Review of public-fields-1214 F5: all computed keys are evaluated (in
+// ClassElementEvaluation) before any static field initialiser runs.
+test("classDefinitionParts: every computed key before any static field initialiser", () => {
+  const k = (n: string): Expr => ({ k: "call", callee: id(n), args: [] });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const m = (computed: boolean, kind: string, isStatic: boolean, key: Expr, value: Expr | null): any => ({ kind, static: isStatic, computed, key, value });
+  const fn: Expr = { k: "func", name: null, params: [], body: [] };
+  const parts = classDefinitionParts({ k: "class", name: "C", superClass: null, members: [m(true, "method", false, k("k1"), fn), m(false, "field", true, lit('"s"'), k("f")), m(true, "method", false, k("k2"), fn)] });
+  assert.deepEqual(parts.map((p) => (p.k === "call" && p.callee.k === "ident" ? p.callee.name : "?")), ["k1", "k2", "f"]);
 });

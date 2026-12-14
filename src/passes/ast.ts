@@ -1892,12 +1892,21 @@ const objectCall = (name: string, args: readonly Expr[]): Expr => ({ k: "call", 
  *  `ctor-this`'s fold of a base constructor's `NewObjectWithBufferAndParent`
  *  seed onto the real `this` -- a define per key, as the VM's are. */
 export function seededDefine(seed: ObjectExpr): Stmt {
-  return { k: "expr", expr: objectCall("defineProperties", [{ k: "this" }, objectCall("getOwnPropertyDescriptors", [seed])]) };
+  const s: Stmt = { k: "expr", expr: objectCall("defineProperties", [{ k: "this" }, objectCall("getOwnPropertyDescriptors", [seed])]) };
+  SEEDED.add(s);
+  return s;
 }
+
+/** Statements `seededDefine` built (review of public-fields-1214, F1): a
+ *  user's own `Object.defineProperties(this, Object.getOwnPropertyDescriptors(
+ *  {...}))` prints identically but is two real calls, never a seed. A rung
+ *  that rebuilds the statement loses the brand, which only makes the reader
+ *  more conservative. */
+const SEEDED = new WeakSet<Stmt>();
 
 /** The seed literal of a statement `seededDefine` wrote, or null. */
 export function seededDefineOf(s: Stmt): ObjectExpr | null {
-  if (s.k !== "expr") return null;
+  if (s.k !== "expr" || !SEEDED.has(s)) return null;
   const isObjectCall = (e: Expr, name: string, n: number): e is Extract<Expr, { k: "call" }> =>
     e.k === "call" && e.args.length === n && e.callee.k === "member" && !e.callee.computed && e.callee.obj.k === "ident" && e.callee.obj.name === "Object" && e.callee.prop.k === "lit" && e.callee.prop.text === name;
   const outer = s.expr;

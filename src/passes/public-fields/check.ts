@@ -6,7 +6,8 @@
 //     initialiser is an INSTANCE field initialiser, which runs per
 //     construction and is not a definition-time effect (`classDefinitionParts`).
 // (3) Every non-constant instance field initialiser in a class this rung
-//     changed is re-proved closed over the constructor (L3), `this`-free (L4)
+//     changed is re-proved closed over the ORIGINAL constructor (L3),
+//     `this`-free (L4)
 //     and free of direct `eval`, on its own -- not trusted from the matcher.
 // (4) Each such class's public field keys are exactly its seed's keys in
 //     seed order.
@@ -14,7 +15,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { effectSequence, freeNames, parses, seededDefineOf } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { classesIn, envOf, foldAll, initialiserSafe, keyName } from "./match.ts";
+import { envOf, foldAll, initialiserSafe, keyName } from "./match.ts";
 
 type ClassExpr = Extract<Expr, { k: "class" }>;
 
@@ -34,6 +35,11 @@ const seedKeys = (cls: ClassExpr): readonly string[] | null => {
   return null;
 };
 
+/** Per folded pair: the public field keys are the seed's keys in order, and
+ *  every non-constant initialiser is closed over the ORIGINAL constructor
+ *  (its params and locals: review F2 -- the rewritten one has lost the
+ *  claimed registers, and a dropped one binds nothing), `this`-free and
+ *  free of direct eval. */
 export function checkClasses(beforeClasses: readonly ClassExpr[], afterClasses: readonly ClassExpr[]): string | null {
   if (beforeClasses.length !== afterClasses.length) return "public-fields changed the number of classes";
   for (let i = 0; i < afterClasses.length; i++) {
@@ -42,9 +48,9 @@ export function checkClasses(beforeClasses: readonly ClassExpr[], afterClasses: 
     if (a === b) continue;
     const keys = seedKeys(b);
     if (keys === null) return `public-fields changed class ${i}, which has no seeded constructor`;
-    const ctor = ctorOf(a);
-    const ctorBody = ctor?.body ?? [];
-    const params = ctor?.params.map((p) => p.name) ?? [];
+    const ctor = ctorOf(b)!;
+    const ctorBody = ctor.body;
+    const params = ctor.params.map((p) => p.name);
     const publicFields = a.members.filter((m) => m.kind === "field" && !m.static && !(m.key.k === "lit" && m.key.text.startsWith("#")));
     const names = publicFields.map((m) => (m.key.k === "lit" ? keyName(m.key.text) : null));
     if (JSON.stringify(names) !== JSON.stringify(keys)) return `public-fields declared fields ${JSON.stringify(names)}, not the seed keys ${JSON.stringify(keys)} in order`;
@@ -61,7 +67,7 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   if (rebuilt.folded.length === 0) return { ok: false, reason: "public-fields produced no class to re-derive" };
   if (JSON.stringify(rebuilt.after) !== JSON.stringify(after)) return { ok: false, reason: "public-fields rewrote the site differently from its own re-derivation" };
   if (JSON.stringify(effectSequence(after)) !== JSON.stringify(effectSequence(before))) return { ok: false, reason: "public-fields changed the class-definition effect sequence" };
-  const bad = checkClasses(classesIn(before), classesIn(after));
+  const bad = checkClasses(rebuilt.pairs.map((p) => p.before), rebuilt.pairs.map((p) => p.after));
   if (bad !== null) return { ok: false, reason: bad };
   const beforeFree = freeNames(before);
   for (const name of freeNames(after)) if (!beforeFree.has(name)) return { ok: false, reason: `public-fields introduced the free name ${name}` };
