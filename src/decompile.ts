@@ -132,7 +132,11 @@ function printTimings(label: string, marks: Record<string, number>): void {
 
 export function prepareModule(bytes: Uint8Array, opts: DecompileOptions = {}): PreparedModule {
   const { module, forced } = parseForDecompile(bytes, opts);
-  const analysis = analyseModule(module, { strictEnv: opts.strictEnv ?? true, ...opts.analysis });
+  // A scoped render (`--fn N`) must not be refused for an unresolved access in
+  // some OTHER function of the bundle: the module-wide R3 check is skipped and
+  // emit (still strict) refuses only sites inside the functions it renders.
+  const scoped = opts.emit?.onlyFunction !== undefined;
+  const analysis = analyseModule(module, { strictEnv: scoped ? false : (opts.strictEnv ?? true), ...opts.analysis });
   return { module, forced, analysis };
 }
 
