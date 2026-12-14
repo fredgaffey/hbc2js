@@ -420,6 +420,9 @@ export interface Diagnostic {
 by `src/cli/index.ts` (later its command table) alone. `src/cli/**` has no top-level side effects, a
 command module never imports another command or the dispatcher, and no library module imports the
 CLI (`tests/gate/cli/layering.test.ts`, which also baselines today's out-of-CLI writers).
+Each command lives in `src/cli/commands/<name>.ts` (first line `// cli-heads: <head>...`) and exports
+its run function; `index.ts` dispatches to it. `commands/device.ts` is the adapter that writes the pure
+result of `src/device/device.ts`, and `help` receives the forwardable command list as a parameter.
 
 | Code | Meaning |
 |---|---|

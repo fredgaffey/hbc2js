@@ -57,13 +57,8 @@ import { gateRewrite, rewriteSidecar } from "../readability/rewrite.ts";
 import type { RewriteProposal } from "../readability/types.ts";
 import { computeSrcScope } from "../readability/scope.ts";
 import type { NamePassTarget } from "../readability/name-pass.ts";
-import { readSplitDir, segregateSplitTree, writeSegregateResult } from "../split/segregate.ts";
 import { exportProject as exportBundleProject, writeExportResult } from "../export/index.ts";
 import type { ExportTier } from "../export/index.ts";
-import { checkBundle } from "../tooling/check-bundle.ts";
-import { sizeDiff } from "../tooling/sizediff.ts";
-import { assertRnDirExists, runSeams } from "../tooling/seams.ts";
-import { main as runDeviceMain } from "../device/device.ts";
 import type { SubstituteMode } from "../export/substitute.ts";
 import type { DepsReport } from "../deps/report.ts";
 import { reconstructNativeProject } from "../native/reconstruct.ts";
@@ -77,20 +72,26 @@ import { startUiServer, buildReadabilityCtx } from "../ui-server/server.ts";
 import { dbPath as projectDbPath } from "../projdb/artifact-read.ts";
 import { McpContext } from "../mcp/context.ts";
 import { buildToolTable, serveMcpStdio } from "../mcp/server.ts";
-import { HelpTopicError, isHelpTopic, loadHelpTopic } from "../mcp/help.ts";
 import { acquireOutLock } from "../util/out-lock.ts";
 import type { OutLock } from "../util/out-lock.ts";
 import { enableProgress } from "../util/progress.ts";
 import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, maybeReexecForHeap } from "../util/heap-reexec.ts";
-import { spawnSync } from "node:child_process";
-import { userVmDir } from "../harness/hermes-vm.ts";
 import type { Tier as SecretTier } from "../secrets/patterns.ts";
 import { USAGE } from "./usage.ts";
 import { exitCodeFor, fail } from "./shared/io.ts";
 import { flagValue } from "./shared/args.ts";
 import { truncationLine } from "./shared/text.ts";
 import { buildAnalysis, defaultStorePath, llmFillBackend } from "./shared/naming.ts";
-import { packageRoot } from "./shared/paths.ts";
+import { runCheckBundleCmd } from "./commands/check-bundle.ts";
+import { runSizeDiffCmd } from "./commands/sizediff.ts";
+import { runSeamsCmd } from "./commands/seams.ts";
+import { runTracePropCmd } from "./commands/trace-prop.ts";
+import { runScreensCmd } from "./commands/screens.ts";
+import { runActionsCmd } from "./commands/actions.ts";
+import { runSegregateCmd } from "./commands/segregate.ts";
+import { runSetupVm } from "./commands/setup-vm.ts";
+import { runHelpCmd } from "./commands/help.ts";
+import { runDevice } from "./commands/device.ts";
 
 interface ParsedArgs {
   readonly help: boolean;
@@ -1301,489 +1302,6 @@ async function runDepsCmd(argv: readonly string[]): Promise<number> {
     if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
     else process.stderr.write(`hbc2js deps: ${message}\n`);
     return e instanceof Hbc2jsError ? exitCodeFor(e.code) : 3;
-  }
-}
-
-interface CheckBundleArgs {
-  readonly help: boolean;
-  readonly input: string | undefined;
-  readonly root: string | undefined;
-  readonly json: boolean;
-}
-
-function parseCheckBundleArgs(argv: readonly string[]): CheckBundleArgs {
-  let help = false;
-  let input: string | undefined;
-  let root: string | undefined;
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--root") root = argv[++i];
-    else if (a === "--json") json = true;
-    else if (input === undefined && !a.startsWith("-")) input = a;
-  }
-  return { help, input, root, json };
-}
-
-async function runCheckBundleCmd(argv: readonly string[]): Promise<number> {
-  const args = parseCheckBundleArgs(argv);
-  if (args.help || args.input === undefined) {
-    process.stdout.write(USAGE);
-    return args.help ? 0 : 2;
-  }
-  let text: string;
-  try {
-    text = readFileSync(args.input, "utf8");
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
-    else process.stderr.write(`hbc2js check-bundle: cannot read ${args.input}: ${message}\n`);
-    return 2;
-  }
-  const root = args.root ?? dirname(resolve(args.input));
-  const result = await checkBundle(text, { root, fileExists: existsSync });
-  if (args.json) {
-    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
-  } else {
-    process.stdout.write(`hbc2js check-bundle ${args.input}\n`);
-    process.stdout.write(`  ok:               ${result.ok}\n`);
-    process.stdout.write(`  modules:          ${result.modules}\n`);
-    process.stdout.write(`  missingRequires:  ${result.missingRequires.length}\n`);
-    for (const r of result.missingRequires) process.stdout.write(`    ${r.from} -> ${r.to} (not registered)\n`);
-    process.stdout.write(`  duplicateIds:     ${result.duplicateIds.join(", ") || "(none)"}\n`);
-    process.stdout.write(`  freeGlobals:      ${result.freeGlobals.length}\n`);
-    for (const g of result.freeGlobals) process.stdout.write(`    ${g.name} (modules: ${g.modules.join(", ")})\n`);
-    process.stdout.write(`  missingAssets:    ${result.missingAssets.length}\n`);
-    for (const a of result.missingAssets) process.stdout.write(`    module ${a.module}: ${a.resolvedPath}\n`);
-  }
-  return 0;
-}
-
-interface SizeDiffArgs {
-  readonly help: boolean;
-  readonly original: string | undefined;
-  readonly rebuilt: string | undefined;
-  readonly by: "module" | "function";
-  readonly json: boolean;
-}
-
-function parseSizeDiffArgs(argv: readonly string[]): SizeDiffArgs {
-  let help = false;
-  let original: string | undefined;
-  let rebuilt: string | undefined;
-  let by: "module" | "function" = "module";
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--by") {
-      const v = argv[++i];
-      if (v === "module" || v === "function") by = v;
-    } else if (a === "--json") json = true;
-    else if (!a.startsWith("-")) {
-      if (original === undefined) original = a;
-      else if (rebuilt === undefined) rebuilt = a;
-    }
-  }
-  return { help, original, rebuilt, by, json };
-}
-
-async function runSizeDiffCmd(argv: readonly string[]): Promise<number> {
-  const args = parseSizeDiffArgs(argv);
-  if (args.help || args.original === undefined || args.rebuilt === undefined) {
-    process.stdout.write(USAGE);
-    return args.help ? 0 : 2;
-  }
-  let originalBytes: Uint8Array;
-  let rebuiltBytes: Uint8Array;
-  try {
-    originalBytes = new Uint8Array(readFileSync(args.original));
-    rebuiltBytes = new Uint8Array(readFileSync(args.rebuilt));
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
-    else process.stderr.write(`hbc2js sizediff: cannot read input: ${message}\n`);
-    return 2;
-  }
-  let result: Awaited<ReturnType<typeof sizeDiff>>;
-  try {
-    result = await sizeDiff(originalBytes, rebuiltBytes);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
-    else process.stderr.write(`hbc2js sizediff: could not measure: ${message}\n`);
-    return e instanceof Hbc2jsError ? exitCodeFor(e.code) : 3;
-  }
-  if (args.json) {
-    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
-    return 0;
-  }
-  process.stdout.write(`hbc2js sizediff ${args.original} ${args.rebuilt}\n`);
-  process.stdout.write(`  totals:      original=${result.totals.original} rebuilt=${result.totals.rebuilt} delta=${result.totals.delta}\n`);
-  process.stdout.write(`  ratio:       ${result.ratio.toFixed(4)}\n`);
-  process.stdout.write(`  unmatched:   originalOnly=${result.unmatched.originalOnly} rebuiltOnly=${result.unmatched.rebuiltOnly}\n`);
-  process.stdout.write(
-    `  unmatchedModules: originalOnly=${result.unmatchedModules.originalOnly} rebuiltOnly=${result.unmatchedModules.rebuiltOnly} ambiguous=${result.unmatchedModules.ambiguous}\n`,
-  );
-  process.stdout.write(`  histogram:   reflect-apply=${result.histogram["reflect-apply"]} labelled-break=${result.histogram["labelled-break"]} state-machine-switch=${result.histogram["state-machine-switch"]} other=${result.histogram.other} (of ${result.functionCount} functions)\n`);
-  if (args.by === "module") {
-    process.stdout.write(`  byModule (${result.byModule.length}):\n`);
-    for (const m of result.byModule) {
-      const orig = m.originalModule === null ? "-" : String(m.originalModule);
-      const reb = m.rebuiltModule === null ? "-" : String(m.rebuiltModule);
-      process.stdout.write(
-        `    module original=${orig} rebuilt=${reb} [${m.status}]: original=${m.originalSize} (${m.originalFunctions} fns) rebuilt=${m.rebuiltSize} (${m.rebuiltFunctions} fns) delta=${m.delta}\n`,
-      );
-    }
-  } else {
-    process.stdout.write(`  byFunction (${result.byFunction.length}):\n`);
-    for (const f of result.byFunction) {
-      const o = f.original === null ? "-" : `fn${f.original.fn}:${f.original.size}`;
-      const r = f.rebuilt === null ? "-" : `fn${f.rebuilt.fn}:${f.rebuilt.size}`;
-      const origMod = f.originalModule === null ? "(none)" : f.originalModule;
-      const rebMod = f.rebuiltModule === null ? "(none)" : f.rebuiltModule;
-      process.stdout.write(
-        `    module original=${origMod} rebuilt=${rebMod} ord ${f.ordinal}: original=${o} rebuilt=${r} delta=${f.delta ?? "-"} shape=${f.shape ?? "-"}\n`,
-      );
-    }
-  }
-  return 0;
-}
-
-interface SeamsArgs {
-  readonly help: boolean;
-  readonly bundle: string | undefined;
-  readonly rn: string | undefined;
-  readonly platform: "ios" | "android" | undefined;
-  readonly json: boolean;
-}
-
-function parseSeamsArgs(argv: readonly string[]): SeamsArgs {
-  let help = false;
-  let bundle: string | undefined;
-  let rn: string | undefined;
-  let platform: "ios" | "android" | undefined;
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--rn") rn = argv[++i];
-    else if (a === "--platform") {
-      const v = argv[++i];
-      if (v === "ios" || v === "android") platform = v;
-    } else if (a === "--json") json = true;
-    else if (bundle === undefined && !a.startsWith("-")) bundle = a;
-  }
-  return { help, bundle, rn, platform, json };
-}
-
-async function runSeamsCmd(argv: readonly string[]): Promise<number> {
-  const args = parseSeamsArgs(argv);
-  if (args.help || args.bundle === undefined || args.rn === undefined || args.platform === undefined) {
-    process.stdout.write(USAGE);
-    return args.help ? 0 : 2;
-  }
-  let bundleBytes: Uint8Array;
-  try {
-    bundleBytes = new Uint8Array(readFileSync(args.bundle));
-    assertRnDirExists(args.rn);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
-    else process.stderr.write(`hbc2js seams: cannot read input: ${message}\n`);
-    return 2;
-  }
-  let result: Awaited<ReturnType<typeof runSeams>>;
-  try {
-    result = await runSeams(bundleBytes, { rnDir: args.rn, platform: args.platform });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
-    else process.stderr.write(`hbc2js seams: could not measure: ${message}\n`);
-    return e instanceof Hbc2jsError ? exitCodeFor(e.code) : 3;
-  }
-  if (args.json) {
-    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
-    return 0;
-  }
-  process.stdout.write(`hbc2js seams ${args.bundle} --rn ${args.rn} --platform ${args.platform}\n`);
-  process.stdout.write(`  bundleModules:   ${result.bundleModuleCount}\n`);
-  process.stdout.write(`  variantModules:  ${result.variantModuleCount}\n`);
-  process.stdout.write(`  neutralModules:  ${result.neutralModuleCount}\n`);
-  process.stdout.write(`  hermesc:         ${result.hermescSource}\n`);
-  process.stdout.write(`  seams:           ${result.seams.length}\n`);
-  for (const s of result.seams) {
-    process.stdout.write(`    ${s.name}: module ${s.bundleModuleId ?? "(unknown id)"} (fn ${s.bundleFactoryFunctionIndex}) matches the ${s.matchedPlatform} variant (${s.matchTier})\n`);
-  }
-  process.stdout.write(`  unclassifiable:  ${result.unclassifiable.length}\n`);
-  for (const u of result.unclassifiable) {
-    process.stdout.write(`    ${u.name}: ${u.reason}\n`);
-  }
-  return 0;
-}
-
-interface TracePropArgs {
-  readonly help: boolean;
-  readonly name: string | undefined;
-  readonly artifact: string | undefined;
-  readonly module: number | undefined;
-  readonly all: boolean;
-  readonly json: boolean;
-}
-
-function parseTracePropArgs(argv: readonly string[]): TracePropArgs {
-  let help = false;
-  let name: string | undefined;
-  let artifact: string | undefined;
-  let moduleArg: string | undefined;
-  let all = false;
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--artifact") artifact = argv[++i];
-    else if (a === "--module") moduleArg = argv[++i];
-    else if (a === "--all") all = true;
-    else if (a === "--json") json = true;
-    else if (name === undefined && !a.startsWith("-")) name = a;
-  }
-  const module = moduleArg === undefined ? undefined : Number(moduleArg);
-  return { help, name, artifact, module, all, json };
-}
-
-function tracePropRowLine(r: import("../artifact/trace-prop.ts").TracePropRow): string {
-  return `m:${r.module ?? "-"} fn:${r.fn} ${r.kind} n:${r.n}`;
-}
-
-async function runTracePropCmd(argv: readonly string[]): Promise<number> {
-  const args = parseTracePropArgs(argv);
-  if (args.help) {
-    process.stdout.write(`hbc2js trace-prop <name> --artifact <dir> [--module N] [--all] [--json]\n`);
-    return 0;
-  }
-  if (args.name === undefined || args.artifact === undefined) {
-    process.stderr.write("hbc2js: E_USAGE: trace-prop <name> --artifact <dir> [--module N] [--all] [--json]\n");
-    return 2;
-  }
-  const { ArtifactService } = await import("../artifact/service.ts");
-  const { traceProp } = await import("../artifact/trace-prop.ts");
-  let svc: InstanceType<typeof ArtifactService>;
-  try {
-    svc = new ArtifactService(args.artifact);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    process.stderr.write(`hbc2js: E_IO: ${message}\n`);
-    return 2;
-  }
-  if (args.module !== undefined && !svc.hasModule(args.module)) {
-    process.stderr.write(`hbc2js: E_USAGE: --module ${args.module}: no such module in this artifact (see \`hbc2js query module ${args.module} --artifact <dir>\`)\n`);
-    return 2;
-  }
-  const result = traceProp(svc, args.name, { ...(args.module !== undefined ? { module: args.module } : {}), all: args.all });
-  if (args.json) {
-    process.stdout.write(JSON.stringify(result) + "\n");
-    return 0;
-  }
-  process.stdout.write(`hbc2js trace-prop ${args.name}\n`);
-  process.stdout.write(`  note: ${result.note}\n`);
-  if (!result.found) {
-    process.stdout.write(`  no string literal named "${args.name}" found in this artifact's string table\n`);
-    return 0;
-  }
-  for (const r of result.rows) process.stdout.write(`  ${tracePropRowLine(r)}\n`);
-  const tl = truncationLine(result.total, result.rows.length, "--all");
-  if (tl !== null) process.stdout.write(`  ${tl}\n`);
-  process.stdout.write(`  total:${result.total}\n`);
-  return 0;
-}
-
-interface ScreensArgs {
-  readonly help: boolean;
-  readonly artifact: string | undefined;
-  readonly all: boolean;
-  readonly json: boolean;
-}
-
-function parseScreensArgs(argv: readonly string[]): ScreensArgs {
-  let help = false;
-  let artifact: string | undefined;
-  let all = false;
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--artifact") artifact = argv[++i];
-    else if (a === "--all") all = true;
-    else if (a === "--json") json = true;
-  }
-  return { help, artifact, all, json };
-}
-
-async function runScreensCmd(argv: readonly string[]): Promise<number> {
-  const args = parseScreensArgs(argv);
-  if (args.help) {
-    process.stdout.write(`hbc2js screens --artifact <dir> [--all] [--json]\n`);
-    return 0;
-  }
-  if (args.artifact === undefined) {
-    process.stderr.write("hbc2js: E_USAGE: screens --artifact <dir> [--all] [--json]\n");
-    return 2;
-  }
-  const { ArtifactService } = await import("../artifact/service.ts");
-  const { screens } = await import("../artifact/screens.ts");
-  let svc: InstanceType<typeof ArtifactService>;
-  try {
-    svc = new ArtifactService(args.artifact);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    process.stderr.write(`hbc2js: E_IO: ${message}\n`);
-    return 2;
-  }
-  const result = screens(svc, { all: args.all });
-  if (args.json) {
-    process.stdout.write(JSON.stringify(result) + "\n");
-    return 0;
-  }
-  process.stdout.write(`hbc2js screens\n`);
-  process.stdout.write(`  note: ${result.note}\n`);
-  process.stdout.write(`  navigators (${result.totalNavigators}):\n`);
-  for (const n of result.navigators) process.stdout.write(`    m:${n.module ?? "-"} fn:${n.fn} kind:${n.kind} via:${n.exportName} evidence:${n.evidence}\n`);
-  process.stdout.write(`  screens (${result.totalScreens}):\n`);
-  for (const s of result.screens) {
-    const comp = s.component !== null ? `component:m:${s.component.module}` : `component:none (${s.componentNote})`;
-    process.stdout.write(`    ${s.name} registry:m:${s.registryModule} fn:${s.registryFn} ${comp}\n`);
-  }
-  const tl = truncationLine(result.totalScreens, result.screens.length, "--all");
-  if (tl !== null) process.stdout.write(`  ${tl}\n`);
-  process.stdout.write(`  navigateSites (${result.totalNavigateSites}, weak evidence only):\n`);
-  for (const s of result.navigateSites) process.stdout.write(`    ${s.name} m:${s.module ?? "-"} fn:${s.fn}\n`);
-  return 0;
-}
-
-interface ActionsArgs {
-  readonly help: boolean;
-  readonly artifact: string | undefined;
-  readonly all: boolean;
-  readonly json: boolean;
-}
-
-function parseActionsArgs(argv: readonly string[]): ActionsArgs {
-  let help = false;
-  let artifact: string | undefined;
-  let all = false;
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--artifact") artifact = argv[++i];
-    else if (a === "--all") all = true;
-    else if (a === "--json") json = true;
-  }
-  return { help, artifact, all, json };
-}
-
-async function runActionsCmd(argv: readonly string[]): Promise<number> {
-  const args = parseActionsArgs(argv);
-  if (args.help) {
-    process.stdout.write(`hbc2js actions --artifact <dir> [--all] [--json]\n`);
-    return 0;
-  }
-  if (args.artifact === undefined) {
-    process.stderr.write("hbc2js: E_USAGE: actions --artifact <dir> [--all] [--json]\n");
-    return 2;
-  }
-  const { ArtifactService } = await import("../artifact/service.ts");
-  const { actions } = await import("../artifact/actions.ts");
-  let svc: InstanceType<typeof ArtifactService>;
-  try {
-    svc = new ArtifactService(args.artifact);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    process.stderr.write(`hbc2js: E_IO: ${message}\n`);
-    return 2;
-  }
-  const result = actions(svc, { all: args.all });
-  if (args.json) {
-    process.stdout.write(JSON.stringify(result) + "\n");
-    return 0;
-  }
-  process.stdout.write(`hbc2js actions\n`);
-  process.stdout.write(`  note: ${result.note}\n`);
-  process.stdout.write(`  actions (${result.totalActions}):\n`);
-  for (const a of result.actions) {
-    const creator = a.creator !== null ? `creator:m:${a.creator.module ?? "-"} fn:${a.creator.fn}` : `creator:none (${a.creatorNote})`;
-    process.stdout.write(`    ${a.value} ${creator} reducers:${a.reducers.length} dispatchSites:${a.dispatchSites.length}\n`);
-  }
-  const tl = truncationLine(result.totalActions, result.actions.length, "--all");
-  if (tl !== null) process.stdout.write(`  ${tl}\n`);
-  return 0;
-}
-
-// ---------------------------------------------------------------------------
-// `hbc2js segregate` — docs/specs/08-segregation.md, milestone 1 (§6). CLI
-// shape chosen per that spec's open question 1 (recommendation): a separate
-// stage from `--split`/`deps`, so re-running segregation (e.g. after a
-// future naming-heuristic milestone) never re-decompiles.
-// ---------------------------------------------------------------------------
-
-interface SegregateArgs {
-  readonly help: boolean;
-  readonly splitDir: string | undefined;
-  readonly out: string | undefined;
-  readonly depsReport: string | undefined;
-  readonly json: boolean;
-}
-
-function parseSegregateArgs(argv: readonly string[]): SegregateArgs {
-  let help = false;
-  let splitDir: string | undefined;
-  let out: string | undefined;
-  let depsReport: string | undefined;
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--help" || a === "-h") help = true;
-    else if (a === "--deps-report") depsReport = argv[++i];
-    else if (a === "--json") json = true;
-    else if (!a.startsWith("-") && splitDir === undefined) splitDir = a;
-    else if (!a.startsWith("-") && out === undefined) out = a;
-  }
-  return { help, splitDir, out, depsReport, json };
-}
-
-function runSegregateCmd(argv: readonly string[]): number {
-  const args = parseSegregateArgs(argv);
-  if (args.help || args.splitDir === undefined) {
-    process.stdout.write(USAGE);
-    return args.help ? 0 : 2;
-  }
-  const outDir = args.out ?? `${args.splitDir.replace(/\/+$/, "")}-segregated`;
-  try {
-    const splitFiles = readSplitDir(args.splitDir);
-    const deps: DepsReport | null = args.depsReport !== undefined ? (JSON.parse(readFileSync(args.depsReport, "utf8")) as DepsReport) : null;
-    const result = segregateSplitTree(splitFiles, deps);
-    writeSegregateResult(result, outDir);
-    const counts = { src: 0, node_modules: 0, unclassified: 0 };
-    for (const m of result.modules) counts[m.bucket]++;
-    if (args.json) {
-      process.stdout.write(JSON.stringify({ outDir, moduleCount: result.modules.length, counts }, null, 2) + "\n");
-    } else {
-      process.stdout.write(
-        `hbc2js segregate: ${result.modules.length} module(s) -> ${outDir} (src=${counts.src}, node_modules=${counts.node_modules}, unclassified=${counts.unclassified})\n`,
-      );
-      if (args.depsReport === undefined) {
-        process.stderr.write(
-          `hbc2js segregate: no --deps-report given; navigator/screen names came from call/config shape alone (lower confidence); modules with no name signal landed in _unclassified/ (no library/src guess without classify.ts's verdict)\n`,
-        );
-      }
-    }
-    return 0;
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
-    else process.stderr.write(`hbc2js segregate: ${message}\n`);
-    return 3;
   }
 }
 
@@ -3145,36 +2663,6 @@ async function runRenderModulesCmd(argv: readonly string[]): Promise<void> {
   });
 }
 
-function runSetupVm(argv: readonly string[]): number {
-  const SETUP_USAGE = `hbc2js setup-vm [84|94|96|98|99|all]
-
-Fetch a prebuilt Hermes VM (and hermesc) with a pinned 'npm pack' of the same
-packages tools/get-hermesc.sh uses (npm verifies the tarball integrity). Needed
-by 'equiv --boot'. Installs to ${userVmDir()} (override: XDG_CACHE_HOME).
-Explicit only: hbc2js never downloads anything on its own. Default version: 96.
-A prebuilt VM exists only for v84 and v96 (v96: facebook/hermes v0.13.0 release,
-sha256-pinned, macOS and Linux x64); for 94/98/99 it installs hermesc and says
-so. 'equiv --boot' runs source mode under any VM, so v96 serves every app.
-Same-version VMs for the others: tools/build-hermes-vm.sh <version>.
-`;
-  if (argv.includes("--help") || argv.includes("-h")) {
-    process.stdout.write(SETUP_USAGE);
-    return 0;
-  }
-  const version = argv.find((a) => !a.startsWith("-")) ?? "96";
-  if (!["84", "94", "96", "98", "99", "all"].includes(version)) {
-    process.stderr.write(`hbc2js setup-vm: unknown version ${version}\n${SETUP_USAGE}`);
-    return 2;
-  }
-  const script = join(packageRoot(), "tools", "get-hermesc.sh");
-  if (!existsSync(script)) {
-    process.stderr.write(`hbc2js setup-vm: ${script} is missing from this install\n`);
-    return 3;
-  }
-  const r = spawnSync("bash", [script, version], { stdio: "inherit", env: { ...process.env, HERMESC_OUT_DIR: userVmDir() } });
-  return r.status ?? 3;
-}
-
 /** Subcommands whose own `--help` `help <command>` forwards to. */
 const HELP_COMMANDS: readonly string[] = [
   "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
@@ -3195,34 +2683,10 @@ const GROUP_HELP: Readonly<Record<string, string>> = {
   render: "Usage: hbc2js render --hbc <input.hbc> [--fn N] [--store <path>] [--out <file>]",
 };
 
-function runHelpCmd(argv: readonly string[]): number {
-  const topic = argv.find((a) => !a.startsWith("-"));
-  if (topic === "skill") {
-    const skill = join(packageRoot(), ".claude", "skills", "hbc2js", "SKILL.md");
-    process.stdout.write(`${readFileSync(skill, "utf8").trim()}\n`);
-    return 0;
-  }
-  // `help <command>`: the same text as "<command> --help" (one source of truth).
-  if (topic !== undefined && !isHelpTopic(topic) && HELP_COMMANDS.includes(topic)) {
-    const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1] as string, topic, "--help"], { stdio: "inherit" });
-    return r.status ?? 3;
-  }
-  try {
-    process.stdout.write(`${loadHelpTopic(topic)}\n`);
-    return 0;
-  } catch (e) {
-    if (e instanceof HelpTopicError) {
-      process.stderr.write(`${e.message}\n`);
-      return 2;
-    }
-    throw e;
-  }
-}
-
 export function main(): void {
   const argv = process.argv.slice(2);
   if (argv[0] === "help") {
-    process.exitCode = runHelpCmd(argv.slice(1));
+    process.exitCode = runHelpCmd(argv.slice(1), HELP_COMMANDS);
     return;
   }
   if (argv.length >= 2 && argv[1] === "-h") argv[1] = "--help";
@@ -3345,10 +2809,7 @@ export function main(): void {
     return;
   }
   if (argv[0] === "device") {
-    const { exitCode, stdout, stderr } = runDeviceMain(argv.slice(1));
-    if (stdout) process.stdout.write(stdout);
-    if (stderr) process.stderr.write(stderr);
-    process.exitCode = exitCode;
+    process.exitCode = runDevice(argv.slice(1));
     return;
   }
   if (argv[0] === "init") {
