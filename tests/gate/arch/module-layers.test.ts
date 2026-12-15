@@ -48,8 +48,8 @@ const FAMILIES: readonly Family[] = [
     files: (r) => /^src\/passes\/(ast(-[^/]+)?|liveness|scoped-check|driver)\.ts$/.test(r),
     rank: {
       "src/passes/ast-children.ts": 0,
-      // today holds children, walk, sites, uses and def-use
-      "src/passes/ast-walk.ts": 4,
+      // A5 (astwalk-split-1215): walk/mapExpr/mapStmts/mapPattern only
+      "src/passes/ast-walk.ts": 1,
       "src/passes/ast-sites.ts": 2,
       "src/passes/ast-uses.ts": 3,
       "src/passes/ast-defuse.ts": 4,

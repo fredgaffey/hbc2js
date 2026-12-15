@@ -209,7 +209,9 @@ const ALLOW = new Set<string>([
   "src/structure/ir.ts",
   "src/passes/ast-effects.ts", // (moved from ast.ts in A4) expression-aware walkers, not yet on the table (re-added in the livefix merge)
   "src/passes/ast-frame.ts", // walkFrame (moved verbatim from ast.ts, split slice A3), not yet on the table
-  "src/passes/ast-walk.ts", // exceptionLiveRegisters/leavesEarly (moved verbatim from ast.ts), not yet on the table
+  "src/passes/ast-defuse.ts", // exceptionLiveRegisters (moved verbatim from ast.ts, then ast-walk.ts), not yet on the table
+  "src/passes/ast-sites.ts", // leavesEarly (moved verbatim from ast.ts, then ast-walk.ts), not yet on the table
+  "src/passes/ast-walk.ts", // walk's hand-written `if` arm (moved verbatim from ast.ts; the old entry covered all three files' code), not yet on the table
 ]);
 
 // critique-stmtshape-1213 item 5: other spellings of a private copy are caught

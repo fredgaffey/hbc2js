@@ -1,6 +1,6 @@
 // Moved verbatim from ./ast.ts (split slice A3, docs design split-ast-match-lower §3a); rungs import it via ../ast.ts (D12a).
 import type { Expr, Stmt } from "../emit/ast.ts";
-import { propParts } from "./ast-walk.ts";
+import { propParts } from "./ast-children.ts";
 
 // Moved from var-naming/frame.ts (shared with closure-naming).
 export interface FrameVisitor {

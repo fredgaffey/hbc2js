@@ -1,8 +1,8 @@
 // Moved verbatim from ./ast.ts (split slice A4, docs design split-ast-match-lower §3a); rungs import it via ../ast.ts (D12a).
 import type { Stmt } from "../emit/ast.ts";
 import type { CheckResult } from "./types.ts";
-import { defUseWalk } from "./ast-walk.ts";
-import type { DefUse } from "./ast-walk.ts";
+import { defUseWalk } from "./ast-defuse.ts";
+import type { DefUse } from "./ast-defuse.ts";
 import { effectSequence } from "./ast-effects.ts";
 
 // `expressionOnlyCheck`'s read-before-def half only ever asks "is read

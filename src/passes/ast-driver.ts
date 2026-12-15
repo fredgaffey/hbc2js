@@ -8,7 +8,7 @@ import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Stmt } from "../emit/ast.ts";
 import type { AbandonedRecord, AppliedRecord, CheckResult, Pass, PassContext } from "./types.ts";
-import { spliceList, stmtLists } from "./ast-walk.ts";
+import { spliceList, stmtLists } from "./ast-sites.ts";
 import { setLivenessFrame } from "./liveness.ts";
 import { parses } from "./ast-guard.ts";
 

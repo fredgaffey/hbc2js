@@ -1,6 +1,8 @@
 // Moved verbatim from ./ast.ts (split slice A3, docs design split-ast-match-lower §3a); rungs import it via ../ast.ts (D12a).
 import type { Stmt } from "../emit/ast.ts";
-import { exceptionLiveRegisters, identUses, spliceList, stmtLists } from "./ast-walk.ts";
+import { spliceList, stmtLists } from "./ast-sites.ts";
+import { identUses } from "./ast-uses.ts";
+import { exceptionLiveRegisters } from "./ast-defuse.ts";
 
 /** Stores to `reg` whose value can never be read: a store whose value is a
  *  call and whose very next statement in the SAME list is an unconditional

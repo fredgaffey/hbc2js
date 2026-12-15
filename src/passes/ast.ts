@@ -28,10 +28,17 @@ export { printProgram } from "../emit/print.ts";
 export type { JsxAttr, JsxChild, JsxFactory } from "../emit/ast.ts";
 export { jsxToCall } from "../emit/ast.ts";
 export type { ClassMember } from "../emit/ast.ts";
-// The traversal, list-structure and uses/liveness layer lives in ./ast-walk.ts
-// (imports nothing from this file); the facade re-exports its public names.
-export { classParts, continuationAfter, defUse, deletedStoreLive, droppedExceptionLiveWrite, enclosingResumeBody, exceptionLiveDeletion, exceptionLiveRegisters, exprChildren, handlerEndsAbruptly, identUses, identUsesMany, isRegisterName, jsxParts, leavesEarly, liveOnEntry, mapExpr, mapExprChildren, mapPattern, mapStmts, newlyLiveOnEntry, noteRegisterUsesSplice, propParts, registerUses, registerUsesIfMemoised, renderComputedKey, sameFrameBody, spliceList, stmtLists, stmtRegisterUses, storeLiveAfter, walk, walkPattern } from "./ast-walk.ts";
-export type { DefUse, IdentUses, Visitor } from "./ast-walk.ts";
+// The traversal, list-structure and uses/liveness layer lives in ./ast-children.ts,
+// ./ast-walk.ts, ./ast-sites.ts, ./ast-uses.ts and ./ast-defuse.ts (they import
+// nothing from this file); the facade re-exports its public names.
+export { classParts, exprChildren, jsxParts, mapExprChildren, propParts, renderComputedKey, walkPattern } from "./ast-children.ts";
+export { mapExpr, mapPattern, mapStmts, walk } from "./ast-walk.ts";
+export { continuationAfter, enclosingResumeBody, handlerEndsAbruptly, leavesEarly, sameFrameBody, spliceList, stmtLists } from "./ast-sites.ts";
+export { identUses, identUsesMany, isRegisterName, noteRegisterUsesSplice, registerUses, registerUsesIfMemoised, stmtRegisterUses } from "./ast-uses.ts";
+export { defUse, deletedStoreLive, droppedExceptionLiveWrite, exceptionLiveDeletion, exceptionLiveRegisters, liveOnEntry, newlyLiveOnEntry, storeLiveAfter } from "./ast-defuse.ts";
+export type { Visitor } from "./ast-walk.ts";
+export type { IdentUses } from "./ast-uses.ts";
+export type { DefUse } from "./ast-defuse.ts";
 // Leaf framework modules split out of this file (slice A3); the facade re-exports them.
 export { isHelperCall, isSafeIdentifier, nameOnlyExpr, unwrapNameOnly } from "./ast-names.ts";
 export { classSiteAt, opcodeAt, originOf } from "./ast-provenance.ts";

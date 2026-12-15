@@ -1,7 +1,9 @@
 // Moved verbatim from ./ast.ts (split slice A4, docs design split-ast-match-lower §3a); rungs import it via ../ast.ts (D12a).
 import type { Expr, Stmt } from "../emit/ast.ts";
 import { jsxToCall } from "../emit/ast.ts";
-import { classParts, exceptionLiveRegisters, isRegisterName, walkPattern } from "./ast-walk.ts";
+import { classParts, walkPattern } from "./ast-children.ts";
+import { isRegisterName } from "./ast-uses.ts";
+import { exceptionLiveRegisters } from "./ast-defuse.ts";
 
 // ---------------------------------------------------------------------------
 // Purity.

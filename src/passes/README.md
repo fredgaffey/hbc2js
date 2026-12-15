@@ -151,15 +151,19 @@ property define — and `PutById` — a full `[[Set]]` — both print `o.k = v`)
 `ast.ts` may therefore import `src/emit/ast.ts`, `src/emit/print.ts`,
 `src/emit/origin.ts` and `src/cfg/types.ts`; a pass still may not.
 
-**Base layer** (`src/passes/ast-walk.ts`, deepen-liveness-1214). The
-traversal (`walk`, `exprChildren`, `mapExpr`, `mapStmts`, pattern walkers),
-the statement-list structure (`stmtLists`, `continuationAfter`,
-`exceptionLiveRegisters`, `spliceList`, `handlerEndsAbruptly`, `leavesEarly`)
-and the uses / def-use / liveness helpers (`registerUses`, `liveOnEntry`,
-`storeLiveAfter`, ...) live here, moved verbatim out of `ast.ts`, which
-re-exports the public names (rungs see no change; D12a still allows only
-`../ast.ts`). It imports nothing from `ast.ts`, so modules behind the facade
-(`liveness.ts`) take what they need from it without an `ast.ts` <-> module
+**Base layer** (deepen-liveness-1214; split into five files in
+astwalk-split-1215, moved verbatim out of `ast.ts`). Ranked bottom-up, each
+importing only lower ranks (`tests/gate/arch/module-layers.test.ts`):
+`ast-children.ts` (one-level children: `exprChildren`, `mapExprChildren`,
+`jsxParts`/`classParts`/`propParts`, `walkPattern`), `ast-walk.ts` (the
+recursion: `walk`, `mapExpr`, `mapStmts`, `mapPattern`), `ast-sites.ts` (the
+statement-list structure: `stmtLists`, `continuationAfter`, `spliceList`,
+`handlerEndsAbruptly`, `leavesEarly`), `ast-uses.ts` (`identUses`,
+`registerUses` and its memo, `isRegisterName`) and `ast-defuse.ts`
+(`exceptionLiveRegisters`, `defUse`, `liveOnEntry`, `storeLiveAfter`, ...).
+`ast.ts` re-exports the public names (rungs see no change; D12a still allows
+only `../ast.ts`). None imports `ast.ts`, so modules behind the facade
+(`liveness.ts`) take what they need from them without an `ast.ts` <-> module
 import cycle. `tests/gate/passes/facade-layering.test.ts` enforces that no
 module `ast.ts` imports or re-exports from imports `./ast.ts` back (shrink-only
 allowlist: `scoped-check.ts`).
@@ -179,7 +183,7 @@ byte-identically (`regDeadAfter` would be stricter and move goldens); it
 answers in live polarity and is never a deadness proof. No query takes an options
 bag or edge subset; internally a "dead" verdict is a branded value only the
 all-edges analysis constructs. In LV1 it is a wrapper over the helpers above;
-the all-edges rule itself has one copy, `ast-walk.ts`'s `liveAfterTail`, which
+the all-edges rule itself has one copy, `ast-defuse.ts`'s `liveAfterTail`, which
 `storeLiveAfter`, `regDeadAfter`, `regDeadAfterTail` and `liveAfter` all call
 (identical answers; `tests/gate/passes/liveness-module.test.ts` holds the edge
 table and the construct-corpus differential). A list not identity-reachable

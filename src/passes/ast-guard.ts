@@ -2,7 +2,8 @@
 import vm from "node:vm";
 import type { Stmt } from "../emit/ast.ts";
 import { printParseCheckSource } from "../emit/print.ts";
-import { stmtLists, walk } from "./ast-walk.ts";
+import { walk } from "./ast-walk.ts";
+import { stmtLists } from "./ast-sites.ts";
 
 // ---------------------------------------------------------------------------
 // Free names / parseability.
