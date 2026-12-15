@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import ts from "typescript";
 import { claudeCliArgs } from "../../src/workers/backends/claude-cli.ts";
 import { judge } from "./type-kinds.ts";
+import { applyPassThrough } from "./pass-through.ts";
 import { FlowResolver, cpUpper, effectiveName, flowFunctions, nameAgreement, pair, truthFor } from "./flow-truth.ts";
 
 const [phase, a1, a2] = process.argv.slice(2);
@@ -93,7 +94,10 @@ function proposals(work) {
   const sample = JSON.parse(readFileSync(join(work, "sample.json"), "utf8"));
   const res = JSON.parse(readFileSync(join(work, "suggest.json"), "utf8"));
   const byFn = new Map(); for (const r of res) for (const [k, v] of Object.entries(r.json ?? {})) byFn.set(Number(String(k).replace(/\D/g, "")), v);
-  return sample.map((f) => { const v = byFn.get(f.fn) ?? {}; const types = {}; for (const p of f.params) { const t = typeof v[p] === "string" ? v[p].trim() : null; if (t && !/^(any|\*|unknown|\?)$/.test(t)) types[p] = t; } return { ...f, types, answered: byFn.has(f.fn) }; });
+  // optional post-processing rules (work/rules.json): {"passThrough": true} -> forwarded-only params stay `any` (§12.7.1)
+  const rules = existsSync(join(work, "rules.json")) ? JSON.parse(readFileSync(join(work, "rules.json"), "utf8")) : {};
+  const exportDir = rules.passThrough ? JSON.parse(readFileSync(join(work, "meta.json"), "utf8")).exportDir : null;
+  return sample.map((f) => { const v = byFn.get(f.fn) ?? {}; let types = {}; for (const p of f.params) { const t = typeof v[p] === "string" ? v[p].trim() : null; if (t && !/^(any|\*|unknown|\?)$/.test(t)) types[p] = t; } if (rules.passThrough && Object.keys(types).length) types = applyPassThrough(readFileSync(join(exportDir, f.file), "utf8"), f.start, types); return { ...f, types, answered: byFn.has(f.fn) }; });
 }
 
 if (phase === "gate") {

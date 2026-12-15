@@ -1139,3 +1139,61 @@ rows have a `mixed` source.
   arguments would have removed all four. It would need its own
   measurement, because it also drops correct pass-through types.
 - Alternatively, the dynamic gate (§4.2-2) observes the forwarded values.
+
+#### 12.7.2 The pass-through rule (2026-12-14, same data, no new model calls)
+
+**Rule.** `tools/types/pass-through.ts`, unit tests in
+`tests/gate/tools/types-pass-through.test.ts`. A parameter is
+*pass-through* when every one of its uses is an argument of a call or
+`new`. Uses through plain copies count too (`r4 = a1`, `const r = a1`, copy
+chains in any order, and captures in closures). A pass-through parameter
+keeps `any`, whatever the AI proposed. Any other use keeps the type: a
+property access, an operator, a test, a return, a callee, a spread, an
+object-literal value, an element index, or a read in a default initializer.
+Unused parameters are not pass-through.
+- The rule is applied as a post-processing step on the suggestions
+  (`work/rules.json` `{"passThrough": true}`, read by `proposals()` in
+  `e2-ai.ts`). The static gate and truth2 were then re-run on the same 500
+  functions.
+
+**Results.**
+
+| Measure | without rule (§12.7.1) | with rule |
+|---|---|---|
+| static-pass positions / sampled `any` positions | 461 / 872 = **52.9%** | 347 / 872 = **39.8%** |
+| concrete truth positions | 307 | 215 |
+| wrong | 4 | **0** |
+| `M_spec` (95% upper, 1-sided Clopper-Pearson) | 1.30% (2.96%) | **0% (1.38%)**; 2-sided 1.70% |
+| `M_strict` (narrow + wrong) | 1.95% (3.82%) | 0.93% (2.90%) |
+| Flow truth | 4 / 298 | 0 / 206, upper bound 1.44% |
+| factory truth | 0 / 9 | 0 / 9, upper bound 28.3% |
+| extension functions only | 3 / 240 | 0 / 168, upper bound 1.77% |
+
+- **Coverage cost.** The rule removes 114 static-pass positions, a 24.7%
+  relative drop in typed positions.
+- Of the truth rows it removed:
+  - 88 were **correct** (`ok`).
+  - 4 were the wrong cases.
+  - 5 were narrow against a `mixed` source.
+  - 2 were unmeasurable.
+- So the rule pays about 22 correct types per wrong one removed.
+
+**Verdict.** On this data, `M ≤ 2%` is **established at 95%**: 0 / 215,
+with a one-sided upper bound of 1.38%. The caveat is that the rule was
+designed *after* seeing these four errors, on the same sample, so the
+bound is optimistic. A held-out confirmation is needed before the tier is
+shown undimmed: the 119 unused mappable functions of this app, or a second
+truth app. That run costs about 12 Haiku calls. Until then the result is a
+**conditional GO**: undimmed with the pass-through rule, pending held-out
+confirmation.
+
+Mutation check of `pass-through.ts`:
+- 22 mutants in total.
+- 17 were caught by the first tests.
+- 5 survived and are now killed by the new "property names, object keys,
+  copy chains in any order, defaults and methods" test:
+  - property-name and object-key identifiers counted as reads
+  - the alias fixpoint loop
+  - method declarations
+  - walking only the body. This fixed a real gap: default initializers
+    were not counted as reads.
