@@ -283,8 +283,12 @@ correct by construction.
   the body's catch-all with the handler slot `v`, so any exception it throws
   (an implicit one, a user `throw`, a rejected `await` resumed by `.throw()`)
   lands in state K with the thrown slot holding it, which is what the
-  emitted `catch` does; values written outside the try are unchanged by a
-  boundary. Refused (AR-L7): a loop in a body with a handler slot, a
+  emitted `catch` does. A boundary changes no value, but the copy
+  propagation must not move a statement across it: a register copy of a
+  non-register name (a global read, which can throw ReferenceError) is
+  written out before the boundary, so it stays on the side where it ran
+  (review F1, fixture 1715); only register, sent-value and catch-binding
+  copies, which cannot throw, stay sunk across it. Refused (AR-L7): a loop in a body with a handler slot, a
   boundary inside a compound statement or leaving a block that did not enter
   it, an unmapped or ambiguous handler value, a handler state that does not
   leave its try first. A finally holding an `await` keeps the catch+rethrow

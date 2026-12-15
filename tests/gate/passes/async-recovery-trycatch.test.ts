@@ -16,7 +16,7 @@ import { repoRoot } from "../../support/paths.ts";
 
 const CONSTRUCTS = join(repoRoot(), "tests", "fixtures", "constructs");
 const VERSIONS = [84, 94, 96, 98, 99] as const;
-const FIXTURES = ["1710-async-try-catch-await", "1711-async-try-finally-await", "1712-async-try-nested", "1713-async-await-in-handler", "1714-async-try-await-refused"];
+const FIXTURES = ["1710-async-try-catch-await", "1711-async-try-finally-await", "1712-async-try-nested", "1713-async-await-in-handler", "1714-async-try-await-refused", "1715-async-try-throwing-read"];
 
 const cache = new Map<string, string | null>();
 const decompiled = (fixture: string, v: number): string | null => {
@@ -70,6 +70,8 @@ const SHAPES: Record<string, Record<string, readonly [number, number, number, nu
   "1712-async-try-nested": { nested: [1, 2, 2, 0], innerFinally: [2, 2, 1, 1] },
   // A finally holding an await keeps the exact catch+rethrow form (its two
   // copies differ by a register copy), so the await appears twice.
+  // Review F1: a throwing global read stays inside the try (finally runs).
+  "1715-async-try-throwing-read": { refCatch: [1, 1, 1, 0], refFin: [1, 1, 0, 1], refNested: [1, 2, 1, 1] },
   "1713-async-await-in-handler": { awaitInCatch: [2, 1, 1, 0], awaitInFinally: [3, 1, 1, 0], awaitInFinallyThrow: [3, 1, 1, 0] },
 };
 

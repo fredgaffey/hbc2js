@@ -238,9 +238,14 @@ function cleanTree(raw: RawNode, cx: Ctx, preLen: number, map0?: Map<string, Exp
     if (t && inPre && !(cx.isReg(t.name) && pure(subst(t.value)))) refuse("protocol-shape", "a non-copy statement before the dispatch");
     if (inPre && !t) refuse("protocol-shape", "a non-copy statement before the dispatch");
     if (t && cx.asyncHandlers && t.name === cx.handler) {
-      // A try boundary: it changes no value, so the copy map stays.
+      // A try boundary. It changes no value, but a sunk copy that reads a
+      // non-register name (a global read can throw ReferenceError, review
+      // F1) must be written out on the side of the boundary where it ran:
+      // materialise those first. Registers, the sent value, the action and
+      // the catch binding cannot throw and stay sunk.
       const v = subst(t.value);
       if (v.k !== "lit" || !/^\d+$/.test(v.text)) refuse("handler-ambiguous", "a non-constant handler write");
+      invalidate(i, nonLocal);
       out.push(marker(Number((v as { text: string }).text)));
       return;
     }
@@ -608,6 +613,7 @@ function rebuild(g: ArmGraph, asyncHandlers: boolean): Stmt[] {
   const catchBody = (v: number): Structured => {
     const body = emitState(hstate.get(v)!, null, { stops: new Map(), depth: 0 });
     const i = body.findIndex((x) => markerValue(x) !== null);
+    if (i < 0) refuse("handler-ambiguous", `handler value ${v}: its catch body does not leave the try`);
     return structureList([...body.slice(0, i), ...body.slice(i + 1)], parent.get(v)!, true);
   };
   interface Frame {
