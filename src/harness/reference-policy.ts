@@ -168,8 +168,11 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // decompile prints the arrow as an arrow, which recompiled by hermesc v84
   // and run on tools/hermesc/v84/hermes reproduces the original trace
   // byte-for-byte; under Node it follows the language. `function` would be
-  // wrong on both (constructible). Same class as 1130: a VM quirk.
-  "1870-arrow-not-constructible": { 84: "diverges" },
+  // wrong on both (constructible). Same class as 1130: a VM quirk. 94/96:
+  // hermesc leaves shorthand methods constructible (prohibitInvoke none,
+  // HBC-FORMAT 3.3a), so the original bytecode itself differs from Node's
+  // "method TypeError false"; v98/v99 match Node.
+  "1870-arrow-not-constructible": { 84: "diverges", 94: "diverges", 96: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {

@@ -371,7 +371,7 @@ one, so the arrow form stays at v84 too: the printed arrow, recompiled by
 hermesc v84 and run on the v84 `hermes`, reproduces the original trace
 byte-for-byte, while `function` would be constructible on every engine.
 Under Node the arrow follows the language, so 1870 is registered
-`{ 84: "diverges" }` in `KNOWN_DIVERGENT_FIXTURES`
+`{ 84, 94, 96: "diverges" }` in `KNOWN_DIVERGENT_FIXTURES` (94/96: the constructible shorthand methods)
 (src/harness/reference-policy.ts).
 
 ### 3.4 Verified: v94 function table
