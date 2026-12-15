@@ -50,6 +50,10 @@ export interface EmitOptions {
    */
   readonly astPasses?: (fn: Stmt, cfg: FunctionCfg) => { readonly fn: Stmt; readonly diagnostics: readonly Diagnostic[] };
   readonly onlyFunction?: number;
+  /** tool-ux-r4 F3: with `onlyFunction`, leave the runtime helper prelude
+   *  out of the text (a comment names the helpers used instead). The CLI's
+   *  `decompile --fn` sets it; export renders never do. */
+  readonly omitPrelude?: boolean;
   readonly returnAnnotations?: boolean;
   /** Function-granularity parallel rendering of one scoped module (spec 29
    *  §12, `src/export/render-pool.ts`), with `onlyFunction`. See
@@ -1452,7 +1456,9 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
     if (captured.length > 0) {
       scoped.push({ k: "comment", text: `identifiers captured from enclosing functions are declared by parents not shown here and appear free: ${captured.join(", ")}.` });
     }
-    if (prelude.code.length > 0) scoped.push({ k: "raw", text: prelude.code });
+    if (prelude.code.length > 0 && opts.omitPrelude === true) {
+      scoped.push({ k: "comment", text: `runtime helpers used (definitions omitted; pass --with-prelude to include them): ${prelude.names.join(", ")}` });
+    } else if (prelude.code.length > 0) scoped.push({ k: "raw", text: prelude.code });
     scoped.push(node);
     const code = printProgram(scoped, { indent, jsx: opts.jsx === true });
     return { code, helpersUsed: prelude.names, lineMap: [], diagnostics, stubbedFunctions };
