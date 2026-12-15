@@ -1197,3 +1197,39 @@ Mutation check of `pass-through.ts`:
   - method declarations
   - walking only the body. This fixed a real gap: default initializers
     were not counted as reads.
+
+**Held-out confirmation (2026-12-15).** The pass-through rule was frozen at
+e70c808d *before* this run, and nothing was changed after seeing the
+results.
+- **Sample.** The 119 remaining mappable vendored functions of this app,
+  none of them used before (172 `any` positions). They were run with
+  `extend T ai3 ai4 … --max 300`, then `suggest ai4 --from 500`, then
+  `gate`, then `truth2`.
+  - 12 Haiku calls, all parsed.
+  - Tokens: input 191,959, output 35,158.
+- **Gate.** Over the full 619 functions it ran 3 rounds. 369 of 1,044
+  positions pass (35.3%, with the rule).
+  - Round 1 found 26 new diagnostics, against 20 before.
+  - The function-level attribution of those diagnostics also rejected a
+    few functions from the first 500. That is why that subset shows 211
+    concrete positions here instead of 215.
+
+| Set | concrete | wrong | `M_spec` | 95% upper (1-sided) | `M_strict` | 95% upper |
+|---|---|---|---|---|---|---|
+| **held-out 119 functions** | **63** | **0** | 0% | **4.64%** | 0% | 4.64% |
+| earlier 500 functions (re-gated) | 211 | 0 | 0% | 1.41% | 0.95% | 2.95% |
+| **pooled** | **274** | **0** | 0% | **1.09%** | 0.73% | 2.28% |
+
+**What the held-out run shows.**
+- The held-out set has **no wrong case**. So the rule's 0-error result
+  repeats on data it was not designed on.
+- On the held-out set **alone, `M ≤ 2%` is not established.** With 63
+  positions, the best possible one-sided bound is 4.64%. Getting it under
+  2% would need at least 149 positions with 0 wrong, which is more than
+  this app has left.
+- The pooled bound of 1.09% **is** under 2%. But the pool contains the
+  data the rule was designed from.
+- **Verdict.** It stays a **conditional GO** for the undimmed tier with
+  the pass-through rule. The rule is supported out of sample, but a clean
+  ≤ 2% bound needs a second truth app: about 150 more concrete positions
+  with 0 wrong.
