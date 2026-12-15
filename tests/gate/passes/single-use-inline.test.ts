@@ -152,3 +152,10 @@ test("single-use-inline: a named (var-named) local read again later is never fol
   const once = [decl("x"), set("x", g("u")), ret(id("x"))];
   assert.equal(code(once, 1), "site");
 });
+
+test("single-use-inline mutation-check survivors: write at the use, env slot before the read, pure E past a call, global store target", () => {
+  assert.equal(code([decl("r1"), set("r1", mem(g("o"), "g")), ret({ k: "assign", target: id("r1"), value: { k: "bin", op: "+", left: id("r1"), right: lit("1") } })], 1), "write-at-use", "M13: a non-overwrite statement writing rX");
+  assert.equal(code([decl("f"), init("r1", mem(g("o"), "g")), ret(call(id("f"), id("_e0_1", { env: true }), id("r1")))], 1), "env-slot-order", "M20: an env slot read before the read moves after the getter");
+  assert.equal(code([decl("r2"), init("r1", id("r2")), ex(call(g("f"))), ret(id("r1"))], 1), "impure-cross", "M23: a pure E never crosses a call");
+  assert.equal(code([decl("r1"), asg(g("r1"), lit("1")), ret(id("r1"))], 1), null, "M03: a global-marked target is no local store");
+});
