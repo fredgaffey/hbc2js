@@ -18,6 +18,14 @@ export type HostValue =
   | { readonly stub: "jsi" | "jsiObject" | "emptyFn" | "expo" }
   | { readonly json: unknown };
 
+/** Deterministic prelude D4: a sync / promise table value that the host
+ *  answers from the seeded native-random stream (stream 2), not as JSON.
+ *  "base64": n bytes as base64 (arg 0 = n); "fill": fills the typed array
+ *  (arg 0) in place and returns it; "uuid": a v4 UUID string; "bytes-cb":
+ *  calls arg 1 (err, base64 of arg 0 bytes), react-native-randombytes. */
+export type RandomShape = "base64" | "fill" | "uuid" | "bytes-cb";
+export interface RandomValue { readonly __hbcRandom: RandomShape }
+
 export interface InstallerFact {
   readonly kind: "installer";
   /** A RegExp source tested against the called stub's dotted name

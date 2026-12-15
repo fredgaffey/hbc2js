@@ -131,6 +131,10 @@ export interface HermesRunOptions {
    *  of growing until the kernel OOM killer takes it, or the machine, down.
    *  The VM reserves ~1-2 GiB of address space at startup: keep it >= 2048. */
   readonly memoryLimitMb?: number;
+  /** VM flags placed before the file (boot runs: \`-Xmicrotask-queue\`). */
+  readonly vmFlags?: readonly string[];
+  /** The VM's environment (boot runs: the host's plus \`TZ=UTC\`). */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 export interface HermesRunResult {
@@ -168,7 +172,7 @@ function splitLines(s: string): string[] {
 export function runHermes(vmPath: string, file: string, opts: HermesRunOptions = {}): HermesRunResult {
   const timeout = opts.timeout ?? 10000;
   const isHbc = opts.bytecode ?? file.endsWith(".hbc");
-  const vmArgs = isHbc ? ["-b", file] : opts.quiet === true ? ["-w", file] : [file];
+  const vmArgs = [...(opts.vmFlags ?? []), ...(isHbc ? ["-b", file] : opts.quiet === true ? ["-w", file] : [file])];
   const cap = opts.memoryLimitMb !== undefined && opts.memoryLimitMb > 0 && process.platform !== "win32" ? Math.floor(opts.memoryLimitMb) : 0;
   const exe = cap > 0 ? "/bin/sh" : vmPath;
   const args = cap > 0 ? ["-c", `ulimit -v ${cap * 1024} 2>/dev/null; exec "$0" "$@"`, vmPath, ...vmArgs] : vmArgs;
@@ -176,6 +180,7 @@ export function runHermes(vmPath: string, file: string, opts: HermesRunOptions =
     const out = execFileSync(exe, args, {
       timeout,
       encoding: "utf8",
+      ...(opts.env !== undefined ? { env: opts.env } : {}),
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
     });

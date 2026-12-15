@@ -40,6 +40,8 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): NodeVmEngine {
     vm: { hbcVersion: 0, path: "node-vm" },
     parserPath: "node-vm",
     parsesPrivate: () => o.parsesPrivate ?? true,
+    // microtaskMode "afterEvaluate" drains jobs after the script and every task
+    microtasks: () => "engine",
     load(source) {
       let script: vm.Script;
       try {
@@ -55,6 +57,9 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): NodeVmEngine {
           timeouts.push(timeoutMs);
           if (runs <= (o.killFirst ?? 0)) return result("", "", null, false, "SIGKILL");
           let out = "";
+          // the Hermes adapter spawns with TZ=UTC; Node reads TZ on change
+          const tz = process.env.TZ;
+          process.env.TZ = "UTC";
           // A plain V8 global (DONT_CONTEXTIFY), as Hermes has: a contextified
           // global's interceptor writes an assigned value OVER what an accessor's
           // setter defined, so the prelude's `__d` / `__r` set-traps (and any
@@ -62,6 +67,13 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): NodeVmEngine {
           const ctx = vm.createContext(vm.constants.DONT_CONTEXTIFY, { microtaskMode: "afterEvaluate" }) as Record<string, unknown>;
           ctx.print = (...a: unknown[]): void => { out += a.map(String).join(" ") + "\n"; };
           vm.runInContext("delete globalThis.Intl; delete globalThis.TextEncoder; delete Promise.prototype[Symbol.toStringTag]; var __hbcNodeQ = []; globalThis.setTimeout = function (f) { __hbcNodeQ.push(f); return __hbcNodeQ.length; }; globalThis.setImmediate = globalThis.setTimeout;", ctx);
+          try {
+            return runIt();
+          } finally {
+            if (tz === undefined) delete process.env.TZ;
+            else process.env.TZ = tz;
+          }
+          function runIt(): HermesRunResult {
           try {
             script.runInContext(ctx, { timeout: timeoutMs });
             while (vm.runInContext("__hbcNodeQ.length", ctx) as number > 0) vm.runInContext("__hbcNodeQ.shift()()", ctx, { timeout: timeoutMs });
@@ -71,6 +83,7 @@ export function nodeVmEngine(o: NodeVmEngineOptions = {}): NodeVmEngine {
             return result(out, `Uncaught ${String(err.name)}: ${String(err.message)}\n`, 1, false);
           }
           return result(out, "", 0, false);
+          }
         },
       };
     },

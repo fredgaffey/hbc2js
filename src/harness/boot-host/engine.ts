@@ -26,6 +26,11 @@ export interface Engine {
   readonly parserPath: string;
   /** Whether that parser accepts class private members (else the host lowers them). */
   parsesPrivate(): boolean;
+  /** Deterministic prelude D2: whether the engine drains its job queue
+   *  (Promise jobs, \`HermesInternal.enqueueJob\`) after the script and after
+   *  every task ("engine"), or runs jobs as FIFO tasks ("fifo"). Recorded in
+   *  meta v2; the prelude's queueMicrotask follows it. */
+  microtasks(): "engine" | "fifo";
   /** `timeoutMs` bounds a compile step, if the engine has one. */
   load(source: string, timeoutMs: number): EngineProgram;
 }
@@ -40,13 +45,43 @@ export interface HermesEngineOptions {
   readonly excerpt: (s: string) => string;
 }
 
+const microtaskProbe = new Map<string, boolean>();
+/** Whether this VM accepts \`-Xmicrotask-queue\` (cached per VM path, like
+ *  classSyntaxSupported): a one-line script must run and print under it. */
+export function microtaskQueueSupported(vmPath: string): boolean {
+  const hit = microtaskProbe.get(vmPath);
+  if (hit !== undefined) return hit;
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-mtq-"));
+  let ok = false;
+  try {
+    const f = join(dir, "p.js");
+    writeFileSync(f, `Promise.resolve().then(function () { print("job"); }); print("sync");`);
+    const r = spawnSync(vmPath, [MICROTASK_FLAG, f], { encoding: "utf8", timeout: 20000 });
+    ok = r.status === 0 && r.stdout === "sync\njob\n";
+  } catch {
+    ok = false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  microtaskProbe.set(vmPath, ok);
+  return ok;
+}
+export const MICROTASK_FLAG = "-Xmicrotask-queue";
+/** Boot runs see UTC local time on every host (Mac, Linux, deb). */
+export function bootEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, TZ: "UTC" };
+}
+
 export function hermesEngine(vm: HermesVm, o: HermesEngineOptions): Engine {
   const parserPath = o.hermesc ?? vm.path;
+  const mtq = (): boolean => microtaskQueueSupported(vm.path);
+  const flags = (): string[] => (mtq() ? [MICROTASK_FLAG] : []);
   return {
     kind: "hermes",
     vm,
     parserPath,
     parsesPrivate: () => o.supportsPrivate(parserPath, o.hermesc !== undefined ? "hermesc" : "vm"),
+    microtasks: () => (mtq() ? "engine" : "fifo"),
     load(source, timeoutMs) {
       const dir = mkdtempSync(join(tmpdir(), "hbc2js-boot-equiv-"));
       const dispose = (): void => rmSync(dir, { recursive: true, force: true });
@@ -54,7 +89,7 @@ export function hermesEngine(vm: HermesVm, o: HermesEngineOptions): Engine {
         const file = join(dir, "boot.js");
         writeFileSync(file, source);
         if (o.hermesc === undefined) {
-          return { ok: true, dispose, run: (t) => runHermes(vm.path, file, { timeout: t, bytecode: false, quiet: true, memoryLimitMb: o.memoryLimitMb }) };
+          return { ok: true, dispose, run: (t) => runHermes(vm.path, file, { timeout: t, bytecode: false, quiet: true, memoryLimitMb: o.memoryLimitMb, vmFlags: flags(), env: bootEnv() }) };
         }
         const hbc = join(dir, "boot.hbc");
         const c = spawnSync(o.hermesc, ["-w", "-emit-binary", `-out=${hbc}`, file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: Math.max(timeoutMs, 120000) });
@@ -62,7 +97,7 @@ export function hermesEngine(vm: HermesVm, o: HermesEngineOptions): Engine {
           dispose();
           return { ok: false, why: `hermesc could not compile the prelude+bundle: ${o.excerpt(c.stderr !== "" ? c.stderr : String(c.error ?? c.status))}` };
         }
-        return { ok: true, dispose, run: (t) => runHermes(vm.path, hbc, { timeout: t, bytecode: true, memoryLimitMb: o.memoryLimitMb }) };
+        return { ok: true, dispose, run: (t) => runHermes(vm.path, hbc, { timeout: t, bytecode: true, memoryLimitMb: o.memoryLimitMb, vmFlags: flags(), env: bootEnv() }) };
       } catch (e) {
         dispose();
         throw e;

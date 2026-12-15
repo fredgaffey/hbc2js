@@ -27,6 +27,7 @@ import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
 import { isComparable } from "./trace.ts";
 import type { NativeManifest } from "./native-manifest.ts";
 import { asHostPlan, hostPrelude, type HostPlan } from "./boot-host/index.ts";
+import { CREEP_AFTER, DEFAULT_DETERMINISM, PRNG_JS, STREAM_CRYPTO, STREAM_NATIVE_RANDOM, clockPreludeJs, runLoopJs, type DeterminismSettings } from "./boot-host/clock.ts";
 import { BOOT_RUN_POLICY, hermesEngine, incompleteReason, runUnderPolicy, type Engine, type PolicyRun, type RunPolicy } from "./boot-host/engine.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
@@ -62,7 +63,12 @@ export function acquireBootSource(inputPath: string, opts: { readonly lenientEnv
 }
 
 export interface BootTraceOptions {
+  /** Deterministic prelude: the uint32 seed of Math.random (stream 0) and the
+   *  native random modules (stream 2); default 0. Both sides use the same. */
   readonly seed?: number;
+  /** The virtual clock's epoch: \`Date.now()\` at virtual time 0; default
+   *  2026-01-01T00:00:00Z (clock.ts DEFAULT_DETERMINISM). */
+  readonly epochMs?: number;
   readonly firstNative?: number;
   /** Override VM discovery (`--vm <path>`); source mode, so the HBC version
    *  of the VM is irrelevant (spec §1 item 1). */
@@ -121,6 +127,8 @@ export interface BootRunOptions {
 
 export interface BootTraceResult {
   readonly trace: Trace;
+  /** The determinism settings this boot ran with (also in meta v2). */
+  readonly settings?: DeterminismSettings;
   /** True iff the trace contains an `EndRecord` — the bundle's top-level IIFE
    *  ran to completion under the stub host (spec §4.1's "natural stopping
    *  point"). */
@@ -188,8 +196,16 @@ function excerpt(s: string): string {
  *  cannot collide with a top-level `var` the bundle itself declares; only the
  *  specific global names spec §4.1 lists, plus the two boot-orchestration
  *  hooks `__hbcBootEnd`/`__hbcBootErr`, are left on `globalThis`. */
-export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false): string {
+/** The clock / microtask side of one boot (deterministic prelude D3). */
+export interface PreludeClock {
+  readonly epochMs?: number;
+  /** The engine's job-queue mode (Engine.microtasks); default "engine". */
+  readonly microtasks?: "engine" | "fifo";
+}
+
+export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false, clock: PreludeClock = {}): string {
   const plan = asHostPlan(host);
+  const det: DeterminismSettings = { seed: seed >>> 0, epochMs: clock.epochMs ?? DEFAULT_DETERMINISM.epochMs, clock: "virtual/1" };
   return `
 (function () {
   "use strict";
@@ -237,9 +253,9 @@ ${hostPrelude(plan)}
   var __hbcRun = ${JSON.stringify(run)};
   var __hbcRealSetTimeout = typeof globalThis.setTimeout === "function" ? globalThis.setTimeout : null;
   var __hbcKeys = [];
-  var __hbcQueue = [];
-  var __hbcMicro = [];
   var __hbcSeed = ${JSON.stringify(seed)};
+  var __hbcEpoch = ${JSON.stringify(det.epochMs)};
+  var __hbcMicrotasks = ${JSON.stringify(clock.microtasks ?? "engine")};
   var __hbcFirstNative = ${JSON.stringify(firstNative)};
   var __hbcNativeCount = 0;
   var __hbcNativeLimited = false;
@@ -392,10 +408,11 @@ ${hostPrelude(plan)}
           // Spec 33 apps stub-host addition (spec 31 §4.2): a device's
           // promise methods (PROMISE_METHODS) resolve, on both sides.
           var pmod = __hbcPromises[name.slice(name.lastIndexOf(".") + 1)];
-          if (pmod && Object.prototype.hasOwnProperty.call(pmod, p)) return Promise.resolve(pmod[p]);
-          // …and its sync value getters (SYNC_METHODS: a device locale).
+          if (pmod && Object.prototype.hasOwnProperty.call(pmod, p)) return Promise.resolve(isRandom(pmod[p]) ? hostRandom(pmod[p].__hbcRandom, arguments) : pmod[p]);
+          // …and its sync value getters (SYNC_METHODS: a device locale), or a
+          // seeded native random source (catalog RandomValue, stream 2).
           var smod = __hbcSync[name.slice(name.lastIndexOf(".") + 1)];
-          if (smod && Object.prototype.hasOwnProperty.call(smod, p)) return JSON.parse(JSON.stringify(smod[p]));
+          if (smod && Object.prototype.hasOwnProperty.call(smod, p)) return isRandom(smod[p]) ? hostRandom(smod[p].__hbcRandom, arguments) : JSON.parse(JSON.stringify(smod[p]));
           // A library's native installer (installTurboModule, Expo
           // installModules, Nitro / MMKV-style install()): the plan's
           // installer facts (boot-host/catalog.ts KNOWN_INSTALLERS + the
@@ -455,11 +472,12 @@ ${hostPrelude(plan)}
     if (/Timing$/.test(name)) {
       if (p === "createTimer") {
         var d = Number(a[1]) || 0;
-        __hbcQueue.push({ id: ++__hbcTimerSeq, at: __hbcVirtualNow + Math.max(0, d), rn: a[0], fn: null, args: [], every: a[3] === true ? Math.max(1, d) : 0, dead: false });
+        __hbcRnTimers[String(a[0])] = __hbcSched.addRn(a[0], d, a[3] === true ? Math.max(1, d) : 0);
         return { v: undefined };
       }
       if (p === "deleteTimer") {
-        for (var i = 0; i < __hbcQueue.length; i++) if (__hbcQueue[i].rn === a[0]) __hbcQueue[i].dead = true;
+        var sid = __hbcRnTimers[String(a[0])];
+        if (sid !== undefined) __hbcSched.clear(sid);
         return { v: undefined };
       }
     }
@@ -554,11 +572,57 @@ ${hostPrelude(plan)}
   globalThis.nativeFabricUIManager = hostStub("nativeFabricUIManager");
   globalThis.__fbBatchedBridge = hostStub("__fbBatchedBridge");
 
-  var __hbcVirtualNow = 0;
-  globalThis.nativePerformanceNow = function () {
-    return __hbcVirtualNow;
-  };
-  globalThis.performance = { now: function () { return __hbcVirtualNow; } };
+  // Deterministic prelude D3 (docs/EQUIVALENCE.md "Deterministic boots"):
+  // one virtual clock (Date, performance.now, nativePerformanceNow, timers)
+  // from a fixed epoch, a seeded Math.random (stream 0) and seeded native
+  // random modules (stream 2). Time moves only between tasks (and by the
+  // recorded creep in a busy-wait). globalThis.crypto is never created.
+  globalThis.nativePerformanceNow = function () { return 0; };
+  globalThis.performance = {};
+  function __hbcOnCreep(now) { callRecord("host.clockCreep", [enc(now)], undefined); }
+  function __hbcOnDiag(m) { callRecord("host.diag", [enc(m)], undefined); }
+  function __hbcRunGuarded(fn, args) { guarded(fn, args); }
+  function __hbcRunRn(rn) { guarded(function () { globalThis.__fbBatchedBridge.callFunctionReturnFlushedQueue("JSTimers", "callTimers", [[rn]]); }, []); }
+${PRNG_JS}
+${clockPreludeJs(det)}
+${runLoopJs()}
+  var __hbcRnTimers = Object.create(null);
+  var __hbcNativeRnd = __hbcStream(${det.seed}, ${STREAM_NATIVE_RANDOM});
+  // A future engine that has crypto: seed it at the source (stream 1).
+  if (typeof globalThis.crypto === "object" && globalThis.crypto !== null) {
+    var __hbcCryptoRnd = __hbcStream(${det.seed}, ${STREAM_CRYPTO});
+    try {
+      if (typeof globalThis.crypto.getRandomValues === "function") globalThis.crypto.getRandomValues = function (t) { return fillRandom(t, __hbcCryptoRnd); };
+    } catch (e) { /* frozen: left real, reported */ __hbcOnDiag("crypto.getRandomValues not seeded"); }
+  }
+  function isRandom(v) { return v !== null && typeof v === "object" && typeof v.__hbcRandom === "string"; }
+  function randBytes(n) { var b = []; var k = Math.max(0, Math.floor(Number(n)) || 0); for (var i = 0; i < k; i++) b.push(Math.floor(__hbcNativeRnd() * 256)); return b; }
+  function b64(b) {
+    var T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", s = "";
+    for (var i = 0; i < b.length; i += 3) {
+      var x = (b[i] << 16) | ((i + 1 < b.length ? b[i + 1] : 0) << 8) | (i + 2 < b.length ? b[i + 2] : 0);
+      s += T.charAt((x >>> 18) & 63) + T.charAt((x >>> 12) & 63) + (i + 1 < b.length ? T.charAt((x >>> 6) & 63) : "=") + (i + 2 < b.length ? T.charAt(x & 63) : "=");
+    }
+    return s;
+  }
+  function fillRandom(t, rnd) {
+    if (t === null || typeof t !== "object" || typeof t.length !== "number") return t;
+    var bpe = t.BYTES_PER_ELEMENT || 1;
+    for (var i = 0; i < t.length; i++) { var v = 0; for (var j = 0; j < bpe && j < 4; j++) v = v * 256 + Math.floor(rnd() * 256); t[i] = v; }
+    return t;
+  }
+  function hostRandom(shape, a) {
+    if (shape === "base64") return b64(randBytes(a[0]));
+    if (shape === "fill") return fillRandom(a[0], __hbcNativeRnd);
+    if (shape === "uuid") {
+      var u = randBytes(16), h = "";
+      u[6] = (u[6] & 15) | 64; u[8] = (u[8] & 63) | 128;
+      for (var k = 0; k < 16; k++) { h += (u[k] < 16 ? "0" : "") + u[k].toString(16); if (k === 3 || k === 5 || k === 7 || k === 9) h += "-"; }
+      return h;
+    }
+    if (shape === "bytes-cb") { var s = b64(randBytes(a[0])); if (typeof a[1] === "function") a[1](null, s); return undefined; }
+    return undefined;
+  }
 
   globalThis.__fbGenNativeModule = function () {
     if (nativeGate()) callRecord("__fbGenNativeModule", [], undefined);
@@ -574,19 +638,21 @@ ${hostPrelude(plan)}
   var __hbcTimerSeq = 0;
   // B2 (spec 33 §4(c)): the callback is kept with its virtual due time; a
   // frame (rAF, idle) is due at the next 16 ms boundary.
+  // D3: B2 schedules go on the run loop (clock.ts runLoopJs, __hbcSched):
+  // immediates FIFO before timers, timers by (due, creation), rAF/idle at
+  // the next 16 ms boundary, a re-armed interval takes a fresh creation seq.
   function schedule(name, delay, fn, args, every, frame) {
-    var id = ++__hbcTimerSeq;
     callRecord(name, [enc(delay)], undefined);
     if (__hbcRun !== null && typeof fn === "function") {
-      var d = Math.max(0, Number(delay) || 0);
-      var at = frame ? (Math.floor(__hbcVirtualNow / 16) + 1) * 16 : __hbcVirtualNow + d;
-      __hbcQueue.push({ id: id, at: at, rn: undefined, fn: fn, args: args, every: every ? Math.max(1, d) : 0, dead: false });
+      if (name === "setImmediate") return __hbcSched.setImmediate.apply(null, [fn].concat(args));
+      if (frame) return name === "requestIdleCallback" ? __hbcSched.requestIdleCallback(fn) : __hbcSched.requestAnimationFrame(fn);
+      return (every ? __hbcSched.setInterval : __hbcSched.setTimeout).apply(null, [fn, delay].concat(args));
     }
-    return id;
+    return ++__hbcTimerSeq;
   }
   function unschedule(name, id) {
     callRecord(name, [enc(id)], undefined);
-    for (var i = 0; i < __hbcQueue.length; i++) if (__hbcQueue[i].id === id && __hbcQueue[i].rn === undefined) __hbcQueue[i].dead = true;
+    __hbcSched.clear(id);
   }
   function rest(a, n) { return Array.prototype.slice.call(a, n); }
   globalThis.setTimeout = function (fn, delay) { return schedule("setTimeout", delay, fn, rest(arguments, 2), false, false); };
@@ -597,7 +663,12 @@ ${hostPrelude(plan)}
   globalThis.clearImmediate = function (id) { unschedule("clearImmediate", id); };
   globalThis.queueMicrotask = function (fn) {
     callRecord("queueMicrotask", [], undefined);
-    if (__hbcRun !== null && typeof fn === "function") __hbcMicro.push(fn);
+    // D3: a real microtask (the engine's job queue), not a turn-late array.
+    if (__hbcRun !== null && typeof fn === "function") {
+      var job = function () { guarded(fn, []); };
+      if (__hbcMicrotasks === "engine" && typeof HermesInternal === "object" && HermesInternal !== null && typeof HermesInternal.enqueueJob === "function") HermesInternal.enqueueJob(job);
+      else Promise.resolve().then(job);
+    }
   };
   globalThis.requestAnimationFrame = function (fn) { return schedule("requestAnimationFrame", 0, fn, [], false, true); };
   globalThis.cancelAnimationFrame = function (id) { unschedule("cancelAnimationFrame", id); };
@@ -935,32 +1006,16 @@ ${hostPrelude(plan)}
   }
   var __hbcSteps = 0;
   function finish(why) {
-    emit({ k: "call", fn: "__hbcRunEnd", args: [enc(__hbcVirtualNow), why], ret: undefined, throws: undefined });
+    emit({ k: "call", fn: "__hbcRunEnd", args: [enc(__hbcSched.now()), why], ret: undefined, throws: undefined });
   }
-  function step() {
-    while (__hbcMicro.length > 0) guarded(__hbcMicro.shift(), []);
-    var best = null;
-    for (var i = 0; i < __hbcQueue.length; i++) {
-      var t = __hbcQueue[i];
-      if (t.dead) continue;
-      if (best === null || t.at < best.at || (t.at === best.at && t.id < best.id)) best = t;
-    }
-    if (best === null || best.at > __hbcRun.horizonMs) return "drained";
-    if (++__hbcSteps > 100000) return "step-cap";
-    if (best.at > __hbcVirtualNow) __hbcVirtualNow = best.at;
-    if (best.every > 0) best.at += best.every;
-    else best.dead = true;
-    if (best.rn !== undefined) {
-      var rnId = best.rn;
-      guarded(function () { globalThis.__fbBatchedBridge.callFunctionReturnFlushedQueue("JSTimers", "callTimers", [[rnId]]); }, []);
-    } else guarded(best.fn, best.args);
-    return null;
-  }
+  // One virtual task per real turn; the engine drains microtasks between
+  // turns. Without a real setTimeout the loop iterates (no recursion).
   function loop() {
-    var done = step();
-    if (done !== null) { finish(done); return; }
-    if (__hbcRealSetTimeout !== null) __hbcRealSetTimeout(loop, 0);
-    else loop();
+    for (;;) {
+      var done = __hbcSched.step(__hbcRun.horizonMs, 100000);
+      if (done !== null) { finish(done); return; }
+      if (__hbcRealSetTimeout !== null) { __hbcRealSetTimeout(loop, 0); return; }
+    }
   }
   // Crawler DD2 / X1: bridgeless RN registers its callable modules
   // (RCTEventEmitter, RCTDeviceEventEmitter, ...) through the host global
@@ -975,8 +1030,16 @@ ${hostPrelude(plan)}
       if (typeof __hbcCrawlHooks.registerCallableModule === "function") __hbcCrawlHooks.registerCallableModule(String(name), factory);
     };
   }
+  // D3: runApplication runs in its own turn, after the boot's microtasks
+  // settled (bundle evaluation and runApplication are separate native->JS
+  // entries on a device).
+  globalThis.__hbcDrive = function () {
+    if (__hbcRealSetTimeout !== null) __hbcRealSetTimeout(globalThis.__hbcRunApp, 0);
+    else globalThis.__hbcRunApp();
+  };
   globalThis.__hbcRunApp = function () {
     if (__hbcRun === null || !__hbcEnded) return;
+    __hbcClock.startTurn();
     // Spec 33 L4: RN registers its own "LogBox" surface (opened only for the
     // LogBox overlay, never as the app's main component); a real host runs
     // the app's key, so the first registered key that is not LogBox.
@@ -997,7 +1060,9 @@ ${hostPrelude(plan)}
       callRecord("host.runApplication", [enc(key), "__fbBatchedBridge"], undefined);
       guarded(function () { globalThis.__fbBatchedBridge.callFunctionReturnFlushedQueue("AppRegistry", "runApplication", [key, params]); }, []);
     }
-    loop();
+    // D3: the first task runs in the next turn, after runApplication's microtasks.
+    if (__hbcRealSetTimeout !== null) __hbcRealSetTimeout(loop, 0);
+    else loop();
   };
   globalThis.__hbcBootErr = function (e) {
     var name = "Thrown";
@@ -1013,14 +1078,14 @@ ${hostPrelude(plan)}
     emit(rec);
   };
 
-  emit({ k: "meta", v: 1, engine: "hermes", seed: __hbcSeed });
+  emit({ k: "meta", v: 2, engine: "hermes", seed: __hbcSeed, epochMs: __hbcEpoch, clock: "virtual/1", microtasks: __hbcRealSetTimeout === null ? "none" : __hbcMicrotasks, creepAfter: ${CREEP_AFTER} });
 })();
 `;
 }
 
-export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false): string {
-  const drive = run !== null ? "__hbcRunApp();\n" : "";
-  return `${buildPrelude(seed, firstNative, wrapFactories, run, host, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false, clock: PreludeClock = {}): string {
+  const drive = run !== null ? "__hbcDrive();\n" : "";
+  return `${buildPrelude(seed, firstNative, wrapFactories, run, host, webpack, throwStack, clock)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
 }
 
 // --- #37611: Unicode property escapes the executing VM lacks ----------
@@ -1237,8 +1302,10 @@ export function bootWith(engine: Engine, bundleSourceIn: string, opts: BootTrace
     lowered = true;
   }
 
-  const program = engine.load(buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"), timeout);
-  if (!program.ok) return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why: program.why };
+  const epochMs = opts.epochMs ?? DEFAULT_DETERMINISM.epochMs;
+  const settings: DeterminismSettings = { seed: seed >>> 0, epochMs, clock: "virtual/1" };
+  const program = engine.load(buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1", { epochMs, microtasks: engine.microtasks() }), timeout);
+  if (!program.ok) return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why: program.why, settings };
   let run: PolicyRun;
   try {
     // bootflake-1213: a killed run (timeout, signal) is an environmental
@@ -1259,6 +1326,7 @@ export function bootWith(engine: Engine, bundleSourceIn: string, opts: BootTrace
   const ran = records.length > 0;
   return {
     trace: { kind: "full", records },
+    settings,
     reachedEnd,
     bootError: bootErrRec !== undefined ? { name: bootErrRec.name, message: bootErrRec.message } : null,
     vm,
@@ -1287,9 +1355,23 @@ export interface BootComparison {
  *  stub-host gap for *that* input, not evidence about the two bundles'
  *  relationship, so it is INCONCLUSIVE rather than being compared record for
  *  record (spec §7 criterion 5). */
+/** A side's determinism settings: its meta v2 record, else \`settings\`. */
+function settingsOf(r: BootTraceResult): { seed: unknown; epochMs: unknown; clock: unknown } | null {
+  const m = r.trace.records.find((x) => x.k === "meta");
+  if (m !== undefined && m.k === "meta" && m.v === 2) return { seed: m.seed, epochMs: m.epochMs, clock: m.clock };
+  return r.settings !== undefined ? { seed: r.settings.seed, epochMs: r.settings.epochMs, clock: r.settings.clock } : null;
+}
+
 export function compareBootTraces(a: BootTraceResult, b: BootTraceResult): BootComparison {
   if (a.vm === null || b.vm === null) {
     return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: a.why ?? b.why ?? "no Hermes VM found", cmp: null };
+  }
+  // Deterministic prelude D2: both sides of one comparison must run with the
+  // same seed, epoch and clock; otherwise values differ by construction.
+  const sa = settingsOf(a);
+  const sb = settingsOf(b);
+  if (sa !== null && sb !== null && (sa.seed !== sb.seed || sa.epochMs !== sb.epochMs || sa.clock !== sb.clock)) {
+    return { verdict: TRACE_VERDICT.INCONCLUSIVE, why: `determinism settings differ: ${JSON.stringify(sa)} vs ${JSON.stringify(sb)} (a run-setup error, not a measured difference)`, cmp: null };
   }
   // bootflake-1213: a killed VM run's trace is a truncated prefix; comparing
   // it as complete read as DIVERGENT on a loaded host.
