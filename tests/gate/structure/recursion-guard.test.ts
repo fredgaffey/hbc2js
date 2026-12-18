@@ -139,3 +139,31 @@ test("deep genuine nesting at the default maxDepth refuses cleanly, never with a
     },
   );
 });
+
+/**
+ * Regression, target-app-1 hub (2026-12-14): a code-point classifier written
+ * as `if (a <= c && c <= b || c == d || …) return K;` over ~2000 terms. Each
+ * test block branches to one shared exit (a merge point, so a `break`) or on
+ * to the next test; that is a chain, not nesting, but it used to spend one
+ * `doTree` frame per term and refuse with "structurer recursion exceeded 1500
+ * levels". Blocks 0..n-1 branch [exit, next]; block n returns; block n+1 is
+ * the shared exit.
+ */
+function exitLadder(n: number): FunctionCfg {
+  const succs: number[][] = [];
+  for (let i = 0; i < n; i++) succs.push([n + 1, i + 1]);
+  succs.push([]);
+  succs.push([]);
+  return synthCfg(succs);
+}
+
+test("an || ladder of 3000 tests to one shared exit structures under the default maxDepth (target-app-1)", () => {
+  const s = structure(exitLadder(3000), { verify: true });
+  assert.equal(s.dispatchVars.length, 0);
+  assert.ok(maxNesting(s.root) < 200, `ladder produced nesting ${maxNesting(s.root)}`);
+});
+
+test("a short || ladder keeps its nested if/else shape (flattening only past the depth threshold)", () => {
+  const s = structure(exitLadder(20), { verify: true });
+  assert.ok(maxNesting(s.root) >= 20, `short ladder nesting ${maxNesting(s.root)}`);
+});
