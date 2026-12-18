@@ -1,0 +1,726 @@
+# 37 — Types as a layer: TypeScript-checked output (`--emit ts`)
+
+**Status: design only.** Nothing here is built. §6 is an experiment to run
+*before* any build, with go/no-go criteria; the build in §8 happens only on a GO.
+
+**The idea in one line.** Emit types *on top of* the JavaScript hbc2js already
+emits, so a type checker can check the decompiled code. It is a **layer, not a
+replacement**: the emitted JavaScript stays byte-identical (modulo comments),
+types erase to that same JavaScript, and so every equivalence and exactness
+result (D2, D3, D14, spec 31/33) carries over unchanged.
+
+**What it is for, in priority order.**
+
+1. **A bug detector.** `tsc` run over the typed output finds places where the
+   decompiled code contradicts itself: a value proved to be a number that gets
+   called, a name used that is never bound, a comparison that can never be
+   true. Some of these are decompiler bugs that equivalence never reached,
+   because no trace ran that path (§5).
+2. **Safer editing for humans and agents.** A typed tree tells an editor or
+   an agent what a value is (a `react-native` `View` prop bag, a `Promise`, a
+   string), so it can edit with less reading and fewer mistakes (spec 28's
+   audience, §4).
+3. **Less complexity.** Types document intent that register-shaped code hides,
+   such as which `r3` holds a string and which holds a callback.
+
+---
+
+## 0. Finish line, and what this spec is NOT
+
+Finish line for the build (§8), not for this document: on
+`tests/fixtures/bundles/rn-template-0.72`, run
+`hbc2js export … --emit ts --out T`, then `cd T && npm install && npx tsc -p .`.
+It must exit with zero errors of class **D** (§5.2) that are not already
+filed, and every emitted annotation must carry a provenance row (§2.3).
+Removing every comment from `T/src/**/*.js` must give the same bytes as the
+`--emit js` tree (§3.4, the identity gate).
+
+Not in scope:
+- **Changing emitted code for the type checker's benefit.** We never add a
+  cast, a `!`, an `as`, a narrowing `if`, or a class-field declaration. If
+  the checker needs one, the annotation is wrong or missing. The code is
+  never right to change.
+- **Source-level TypeScript recovery.** Type *names* from the original
+  source (interfaces, enums) are erased by Babel/Metro before Hermes ever
+  sees them. We infer *structural* types. We never claim the author's types.
+- **Flow.** React Native's own sources are Flow, but bundled code carries no
+  Flow. RN 0.71+ ships `.d.ts`, and that is what we consume.
+
+---
+
+## 1. Type sources, ranked
+
+Ranked by trust first and yield second. Each source has a **provenance label**
+(§2.3) that travels with every annotation it produces.
+
+| Rank | Source | Label | Sound? | Where it applies |
+|---|---|---|---|---|
+| 1 | Library types for `deps`-identified packages | `library` | no (DefinitelyTyped can be wrong), but *external*: we never write these into app code | every `require("P")` that §5 of spec 29 substituted |
+| 2 | RN / Hermes host API types | `library` (host) | the same as rank 1, for RN's `.d.ts`; our hand-written host shim is checked by fixtures | globals: `HermesInternal`, `nativeModuleProxy`, `__turboModuleProxy`, `__d`, `__r`, `__DEV__`, `print` (fixtures) |
+| 3 | Bytecode-derived facts | `bytecode` | **yes**, by construction | opcode result kinds, literal buffers, `CreateClass` / class-recover |
+| 4 | Usage-based inference (our own, beyond tsc's) | `inferred` | yes only under the join rule (§2.1) | parameters, environment slots, module exports |
+| 5 | Cross-module flow (Metro ids → exports) | `inferred` (cross-module) | the same as what it carries | `require(<id>)` edges in `index/modules.json` |
+| 6 | AI proposals (§4) | `ai-suggested` → `ai-verified` | no until verified, then bounded (§4.4) | whatever ranks 1–5 left `any` |
+
+**Top source: rank 1.** It has the largest yield for the least work. A
+confirmed package that spec 29 §5 substitutes becomes a real
+`require("react-native")`, and the export tree's `npm install` brings in that
+package's own `.d.ts` (RN ≥ 0.71, most modern libraries) or its `@types/P`. tsc
+then types every value that crosses that boundary, for free. The value of
+rank 3 is different: it is the only source that can be *wrong only if the
+decompiler is wrong*. That makes it the one that powers the bug detector.
+
+### 1a. Library types (`deps` → `.d.ts`)
+
+- **Which packages.** Exactly the packages spec 29 §5.2 substitutes (S1–S4
+  hold): one boundary module, closed, confirmed, with a known version. There
+  the import specifier is the bare package name, so TypeScript's normal
+  `node_modules` resolution attaches the types and we write nothing.
+- **Vendored packages get no library types.** A package that fails S2/S3
+  stays under `src/_vendor/<pkg>/`, and §5.1's granularity problem applies:
+  we do not know which *file* of `P` a vendored module is. So we never write
+  `@type {typeof import("P")}` onto it. That type is unsound when the module
+  is `P/lib/utils`. Vendored modules get ranks 3–5 only.
+- **Versions.** The exact `confirmedDeps[].version` goes in `package.json`
+  `dependencies`, as it does today. For types:
+  1. If the installed package has a `types`/`typings` field or an `index.d.ts`,
+     use it. Nothing is added.
+  2. Otherwise add `@types/P` to `devDependencies` at `~<major>.<minor>` of
+     the confirmed version. DefinitelyTyped tracks major.minor.
+  3. If no such `@types` version exists, emit a one-line
+     `declare module "P";` in `types/untyped-modules.d.ts`. The package's
+     exports are then `any`, and that row is logged.
+  `react` is special, because RN ≤ 0.70 needs `@types/react` at the
+  `reactVersion` major. The export manifest records each choice:
+  `EXPORT.json types[] = {package, version, typesFrom: "bundled"|"@types@x.y"|"untyped", confidence}`.
+- **Never across a guessed version.** `guessedDeps`/`hintedDeps` never
+  contribute types. This is the same D17a rule as code substitution.
+
+### 1b. RN and host API types
+
+- `react-native`'s own types cover `NativeModules`, `StyleSheet`, components,
+  and `AppRegistry` whenever RN is substituted. If it is not substituted (S4,
+  the RN version is unknown), we attach no RN types at all. We do not guess
+  the framework version for types either.
+- **`types/hbc2js-host.d.ts`** is hand-written and small, one per HBC version
+  band. It declares the Hermes/Metro globals the decompiled tree touches, with
+  the narrowest type that is still certainly true. Examples:
+  `declare var __DEV__: boolean;`,
+  `declare function __d(factory: Function, id: number, deps?: number[]): void;`,
+  and `declare var HermesInternal: any;`. That last one is `any` on purpose:
+  its surface changes between versions and we have no oracle for it. The
+  runtime helpers hbc2js emits itself (`__hbc_makeGeneratorLowered`, the D9
+  shim, the `str` helper in fixture 43) get exact JSDoc in their own emitter
+  source. They are ours, so they are rank-3 trust.
+- **Native modules (spec 27).** The native-side index knows which method
+  *names* a native module exports, but not their parameter types. We emit
+  `{ [method]: (...args: any[]) => any }` for that module. Here
+  `any`, not `unknown`, is deliberate (§2.2).
+
+### 1c. Bytecode-derived facts (the sound core)
+
+These facts are true for every execution, because the Hermes VM gives the
+opcode's *result* one fixed type. Opcode names come from the MIT
+`BytecodeList.def` (`third_party/hermes/hbc94/`) and our generated
+`src/tables/`:
+
+| Opcode(s) | Result type | Note |
+|---|---|---|
+| `AddN`, `SubN`, `MulN`, `DivN` | `number` | hermesc emits them only when it has proved both operands are numbers |
+| `AddS`, `AddEmptyString`, `TypeOf` | `string` | |
+| `Not`, `Less`, `Greater`, `Eq`, `StrictEq`, … `IsIn`, `InstanceOf` | `boolean` | |
+| `ToNumber`, `URshift`, `GetArgumentsLength` | `number` | `URshift` throws on a bigint, so the result is never a bigint |
+| `ToNumeric`, `Inc`, `Dec`, `Negate`, `BitAnd`, … | `number \| bigint` | **not** `number`: fixture 46 (`bigint-arithmetic`) is the counter-example |
+| `ToInt32` | `number` | |
+| `LoadConstString`, `LoadConstDouble`, `LoadConstInt`, `LoadConstZero`, `LoadConstTrue`, `LoadConstBigInt` | the literal's type | printed as `string`/`number`/…, never the literal type, so the binding stays widenable |
+| `CreateRegExp` | `RegExp` | |
+| `NewArrayWithBuffer` | `any[]` (with the element type only if every element is one primitive kind) | arrays are mutable, so this is an *open* element type |
+| `NewObjectWithBuffer` | **no annotation** (see below) | |
+| `CreateClass` / `class-recover` output | the class itself | tsc infers it from the `class` syntax already. We add nothing |
+
+**Object shapes are never annotated.** A literal buffer proves the object's
+shape *at creation*, and nothing after. Fixture `38-destructuring-object`
+reads `obj.b` from `{a: 1}` (the source does this deliberately, to hit a
+default), and a closed shape annotation would turn correct code into an
+error. We let tsc infer the literal's fresh type and classify any
+missing-property error as `G-shape` (§5.2), not D.
+
+**Facts are per instruction, but annotations are per binding.** This is the
+join rule in §2.1. A fact needs to reach the printed AST. Today `Origin`
+(`src/emit/ast.ts`) is carried on *statements* (`init`, `expr`, …), not on
+expressions. So the fact collector keys on the defining statement's
+`{fn, start, end}` origin, which is enough for `let x = <expr>` and
+`x = <expr>` defs (the only places an annotation attaches). When
+`expr-rebuild` has inlined a def into a larger expression, there is no
+binding left to annotate, and tsc infers the type from the expression
+itself. Expression-level origins are **not** needed for the first build.
+
+### 1d. Usage-based inference
+
+This is our own inference, beyond tsc's. It is deliberately narrow:
+- **Parameters.** If every call site of `_fnN` that the call graph resolves
+  (artifact `calls-resolved.jsonl`) passes a rank-1/3-typed argument of the
+  same type `T`, *and* the function does not escape (it is not stored to a
+  property, returned, or passed as a value), annotate `@param {T}`. One
+  unresolved or escaping use is enough to emit no annotation. In JS files,
+  tsc treats unannotated parameters as `any`, so this is where most of the
+  coverage gain is.
+- **Environment slots (`_e<d>_<s>`).** The join over every store to the slot,
+  across all closures that write it (spec 26 points-to / the env graph).
+- We do **not** do property-type inference from reads (`x.foo()` ⇒ `x` has
+  `foo`). That is the AI's job (§4), and it must be verified.
+
+### 1e. Cross-module flow
+
+In `checkJs` mode, TypeScript already follows CommonJS: a module's
+`module.exports = …` is typed from its body, and `require("./path")` resolves
+to it. The export tree (spec 29 §3.2) writes real relative specifiers, so
+**cross-module types come for free**, as long as the requires are literal
+paths. Our work is limited to:
+- the `--tier flat` / registry-call forms (`__r(412)`, `_$$_REQUIRE(_dependencyMap[3])`),
+  which tsc cannot follow. For each one we emit a JSDoc
+  `@type {typeof import("./path/to/module_412.js")}` on the binding. This is
+  sound, because the edge target comes from `index/modules.json`'s `DepEdge`;
+- modules whose `exports` are mutated after the factory returns (lazy
+  `Object.defineProperty(exports, …)` getters): tsc sees these, and we add
+  nothing.
+
+---
+
+## 2. The soundness rule
+
+> **An annotation we emit is either provably true of every execution under
+> the Hermes VM, or it is not emitted.** The fallback is no annotation, which
+> leaves tsc's own inference, and that is `any` for a JS parameter.
+
+### 2.1 The join rule
+
+A binding `x` gets `@type {T}` only if **every** def of `x` that reaches any
+use has a fact (rank 3, or a resolved rank 1/5 type) and the union of those
+facts is `T`. If even one def has no fact, there is no annotation. This is
+why the layer runs **after `reg-split`** (§7). Before it, one register
+carries many unrelated values. The pilot (§6.0) shows exactly this:
+`02-while-loop`'s `r1` holds `print`, then a call result, then a number, and
+7 of the 14 non-strict errors are this pattern.
+
+### 2.2 `any` vs `unknown`
+
+The brief's fallback is "`unknown`/`any`". We pick **`any` for every emitted
+fallback** and use `unknown` only *in metrics*. Here is why. `unknown`
+forces a narrowing at every use, and decompiled code (like the original JS)
+does not narrow. So an `unknown` produces a false error at every property
+read. That is wrong for both purposes: it buries real D-class errors, and it
+misleads readers by implying the code is broken. The metric "% typed" (§6)
+counts `any` and `unknown` alike as untyped.
+
+### 2.3 Provenance, per annotation
+
+Every annotation the layer writes has one row in `types.jsonl` (in the
+artifact, spec 10, and in `EXPORT.json`'s `typesRef`):
+
+```json
+{"module":412,"fn":1234,"binding":{"fn":1234,"reg":7},"name":"count",
+ "type":"number","label":"bytecode",
+ "evidence":[{"k":"opcode","op":"AddN","fn":1234,"ip":88}],
+ "verifiedBy":null}
+```
+
+- **`label`** is one of `library | bytecode | inferred | ai-suggested | ai-verified`
+  (§4.3).
+- **`binding`** is the Design-D binding id `{fn, reg}` (docs/RENAME.md).
+  Types are stored as an **overlay**, the same as names: they are applied at
+  render time and are revertible, and the faithful render is untouched.
+  `hbc2js type get|set|revert|list` mirrors `hbc2js name`.
+- **`--types-provenance=inline`** prints a short tag next to the JSDoc
+  (`/** @type {number} */ // t:bytecode`) for reviewing. It is off by default.
+
+### 2.4 Interaction with D11, D12, D14
+
+- **D11 (fixture-driven).** Each fact kind lands with a construct fixture
+  that exercises it. Its red→green test is "the annotation appears, and
+  `tsc --checkJs` over the fixture output gives zero D-class errors". The
+  full-corpus run is the regression gate (§9).
+- **D12 (matcher + writer + checker).** The type layer is **not a rung**,
+  because it never rewrites the AST. It does reuse the D12 shape: a *fact
+  matcher* (opcode → type), a *writer* (overlay row → JSDoc at render), and a
+  *checker*. The checker is twofold: (a) the identity gate (stripping
+  comments gives the untyped bytes, §3.4), and (b) a per-fixture `tsc` run
+  that rejects an annotation causing a new error, exactly as a D12 `check`
+  failure leaves the correct-but-ugly form.
+  `docs/LOWERING-CATALOGUE.md` gets a "type facts" table, one row per opcode
+  group above.
+- **D14 (the Hermes VM is ground truth).** A fact describes what the
+  **bytecode** computes, never what `source.js` says. Where Hermes and the
+  spec disagree (per-iteration `let`, TDZ with shadowing, sloppy `arguments`
+  aliasing), types follow the VM. Two consequences. First, `arguments`-
+  aliased parameters (fixture 49) get **no** `@param` type, because a write
+  to `arguments[i]` retypes them in a way tsc cannot model. Second, `tsc`'s
+  TS2448/TS2454 ("used before declaration/assigned") on a TDZ-divergent
+  fixture is a *model* difference, not a bug. Those fixtures go in the
+  classifier's known-divergence set.
+  Exactness (equivalence verdicts) is untouched **by construction**. Types
+  are comments, the oracle runs the same bytes, and §3.4 proves "the same
+  bytes".
+
+---
+
+## 3. Output forms, designed twice and compared
+
+### 3.1 (i) `.ts` files
+
+Each `module_<id>.js` becomes `.ts`, with inline annotations
+(`let count: number = …`, `function f(a: string)`).
+- **For:** the most readable form, the native TS idiom, and agents like it.
+- **Against:**
+  - Erasure is not free. To get the JS back, something has to strip the
+    types (tsc, Babel, or ts-blank-space), and "byte-identical after erasure"
+    has to be *proven* for every file, on every toolchain version. That is a
+    new exactness surface.
+  - `.ts` mode is stricter about *JavaScript* than `checkJs`. A class that
+    sets `this.label` through `Object.assign(this, {...})` (fixture
+    `32-class-basic` at v99) is an error in `.ts` until a field declaration
+    is added. A declared field (`label: string;`) **changes semantics** under
+    `useDefineForClassFields` (it adds an own-property define). Only
+    `declare label: string;` is safe. So the writer must know a trap the
+    reader cannot see.
+  - The export tree's Metro + Babel preset handles `.ts`, but the D3
+    round-trip and `equiv --boot` harnesses consume `.js`. Every harness
+    would gain an erase step.
+- **Tiers:** `flat` output is register soup, and `.ts` would be mostly `any`.
+  `jsx` needs `.tsx`.
+
+### 3.2 (ii) JSDoc in `.js`, checked with `checkJs`
+
+Each file keeps its `.js` name and its bytes. Annotations are block comments
+(`/** @type {number} */`, `/** @param {string} a1 */`) on declarations and
+functions only, plus a `// @ts-check` header. A `tsconfig.json`
+(`allowJs, checkJs, noEmit, strict:false, skipLibCheck, jsx: preserve`) sits
+at the tree root.
+- **For:**
+  - Erasure is the identity. Comments are already part of the output
+    (`// fn#N "name"`), every harness ignores them, and the identity gate is
+    a token-stream compare, which is trivial.
+  - The export tree's build is unchanged (spec 29 §0's finish line holds
+    as-is).
+  - `checkJs` already understands CommonJS `require`/`module.exports` (§1e)
+    and constructor-assigned `this.x` properties.
+  - Every tier works: `flat` gets the few facts that survive, and `jsx` works
+    under `jsx: preserve`.
+- **Against:** JSDoc is noisier than inline types, and casts
+  (`/** @type {T} */ (e)`) need parentheses. We never emit casts (§0), so
+  that does not matter.
+
+### 3.3 (iii) A sidecar `.d.ts` per module
+
+`module_412.d.ts` describes `module.exports` of `module_412.js`.
+- **For:** zero change to `.js`, and a clean module-surface contract for
+  agents.
+- **Against:** a `.d.ts` covers only **exports**. Locals, parameters,
+  registers, and environment slots get nothing, and that is where the
+  bytecode facts and the bug detector live. In `checkJs` the `.d.ts`
+  *shadows* the `.js` (TS prefers the declaration). So a wrong export type
+  hides the inferred real one, and the bug detector goes blind exactly at
+  module boundaries. It also duplicates what §1e gets for free.
+
+### 3.4 Decision: (ii) JSDoc + `checkJs`
+
+Rationale:
+1. **Exactness by construction.** The only transformation is adding
+   comments. Gate test: `stripComments(typed) === stripComments(untyped)`
+   for every construct fixture at every version and every export tier. It
+   runs in milliseconds and covers all of it.
+2. **Every tier and the rebuild path are unchanged.** `--emit ts` is a flag
+   on top of `--tier passes|flat|jsx` and `--substitute`. The tree still
+   passes spec 29 §0 and spec 33's boot proof with no new step.
+3. **Coverage where the bugs are.** Locals and parameters are covered, which
+   the `.d.ts` form does not do.
+4. **(i) can still be derived later.** If the owner wants `.ts` for
+   readability, a mechanical JSDoc → TS transform of a typed tree is
+   possible (`tsc --declaration` handles the surfaces, and a codemod handles
+   the locals). It becomes a *view*, not the source of truth, so the
+   exactness argument stays with (ii).
+
+`.d.ts` files *do* appear, but only for things that are not modules:
+`types/hbc2js-host.d.ts` (§1b), `types/untyped-modules.d.ts` (§1a), and
+the native-module shim. The name `--emit ts` is kept for the CLI because it
+is the owner's term. The manifest says `"emit": "ts-jsdoc"`.
+
+---
+
+## 4. AI as a type source (owner addition)
+
+Ranks 1–5 leave many bindings `any`, mostly function parameters of
+first-party code and object shapes. A cheap model (Haiku, the spec 28
+backend) can propose types in bulk. The goal is the same as spec 28's names:
+**less complexity, safer editing**. A wrong type cannot change behaviour,
+but it can mislead. So an AI type follows spec 28's discipline exactly: it is
+a hypothesis until it is verified.
+
+### 4.1 Fitting the readability architecture
+
+- **New job kind `suggest-types`** on the spec 23 queue, run by the existing
+  `WorkerBackend` (`HaikuBackend` / `ClaudeCliBackend`). The context is the
+  same `get_context` bundle (function source, xrefs, strings), plus the
+  bindings' *current* types and labels, so the model only fills `any`s.
+- **The output is overlay rows** (§2.3) with `label: "ai-suggested"`,
+  `who: "worker:haiku"`, `tier: "suggested"`, and a model confidence. A
+  worker never promotes its own rows (READABILITY.md, "What an accepted
+  rewrite is stored as"). `promote_change` refuses `who: worker:*`.
+- **Scope** is spec 28 §3's: `src/` only, evidence-directed order (high fan-in
+  first), cached by content hash `(kind, body, context, current-types)`, and
+  `--budget-usd` caps the batch.
+- **Shape proposals are typedefs, not edits.** For an object parameter the
+  model proposes `@typedef {{id: string, onPress?: Function}} ItemProps`.
+  This is an *open-enough* shape (optional members for properties seen only
+  on some paths).
+
+### 4.2 Verification gates
+
+An `ai-suggested` row becomes **`ai-verified`** only if it passes both gates.
+Failing either one rejects it (the row is kept as `rejected` with its reason,
+for the cost/quality metric).
+
+**(1) Static: the type must agree with every use and every other source.**
+Insert the type into the overlay, re-render the affected module *and every
+module that imports it* (through the `DepEdge` reverse index), and run `tsc`
+incrementally (a `--build` project with one project per module group, so the
+check is local). The gate passes iff the **set of tsc diagnostics does not
+grow**. Any new error, whether a contradiction with a use, a library type,
+a bytecode fact, or another verified type, rejects the proposal. A
+proposal that is *wider* than what ranks 1–3 already prove is rejected as
+useless. Cost: one incremental tsc per proposal batch (proposals are batched
+per module, and one rejected member re-runs that batch without it). This is
+about 1–3 s per module on rn-template's size.
+
+**(2) Dynamic: observed values must inhabit the type.**
+- **Recording point:** function entry and return, for the functions that
+  carry proposals only. The spec 31 boot harness already runs the bundle
+  under a recording host. We add a `typeProbe` hook that the instrumented
+  render inserts at those boundaries only (like spec 29 §4.5's
+  `--instrument=modules`). The hook records a **type summary**, never a
+  value: `typeof`, `Array.isArray`, own-key set (capped at 32), constructor
+  name, `null`. So no app data is recorded (privacy, and spec 12's secrets
+  rule).
+- **Sources of runs:** `equiv --boot` (spec 31/33), and crawl/device runs
+  (spec 30) when available. Fixtures run under the Hermes VM harness.
+- **The check:** each summary must be assignable to the proposed type (a
+  small structural checker over summaries, not tsc). A violation rejects.
+  **Not observed** is not a pass. A row that passes static but was never
+  reached stays `ai-suggested`, with `verifiedBy: "static-only"`, and is
+  shown as such.
+- **Cost:** a probe on a function boundary is one `typeof` plus a
+  `Object.keys` on objects. It is bounded, because only proposal-carrying
+  functions are instrumented and one boot run serves every pending
+  proposal. Expect less than 2× boot time. The probe is never on the
+  default path.
+- `ai-verified` = static PASS and dynamic PASS with ≥1 observation per
+  annotated position. **Auto-promote is off.** A human or an opt-in
+  evaluator (READABILITY.md landing 5) promotes, the same as names.
+
+### 4.3 Provenance labels and how trust is surfaced
+
+| Label | Meaning | Shown as |
+|---|---|---|
+| `library` | from a substituted package's `.d.ts` or the host shim (tsc-resolved, not written by us) | normal |
+| `bytecode` | rank 3 fact, sound | normal |
+| `inferred` | rank 4/5 under the join rule | normal |
+| `ai-verified` | AI, passed both gates | normal, with a `✓ai` marker in the UI and MCP |
+| `ai-suggested` | AI, static-only or unverified | **dimmed** in the UI. The JSDoc is printed only with `--types ai-suggested`; by default it is *omitted from the emitted tree* |
+
+- **MCP / agent surface:** `get_context` returns each binding's type *with*
+  its label and evidence. An agent prompt (skills) states that `ai-*` types
+  are hints, and that only `bytecode`/`library` types may be relied on for a
+  rewrite's safety argument.
+- **In the emitted tree** (default `--types verified`): `library`,
+  `bytecode`, `inferred`, and `ai-verified` are emitted. `ai-suggested` is
+  not. The provenance tag is inline only on request (§2.3).
+- **The bug detector (§5) uses only `bytecode`/`library`/`inferred`.** An
+  error that involves an AI type is never filed as a decompiler bug.
+
+### 4.4 The safety argument and the "misleading" risk
+
+- **Behaviour.** Types are comments (§3.4). The identity gate proves the
+  bytes are unchanged, so a wrong type, AI or otherwise, **cannot change
+  behaviour or any equivalence verdict**. This holds unconditionally.
+- **Misleading.** The real risk is that a reader or agent trusts a wrong
+  type, and then makes an *edit* that is wrong. Edits through spec 28's
+  rewrite path are equiv-gated, so a wrong edit is *caught* when a trace
+  covers it. The residual risk is an edit on an uncovered path that was
+  made because of a wrong type.
+- **Quantified:** define the **misleading rate** `M` = the share of emitted
+  `ai-verified` annotations that are wrong. It is measured on **truth apps**
+  (D17d: our own builds, where the TypeScript/Flow source types exist). There
+  we compare each verified type with the source-declared type, *structurally
+  and after erasure-relevant widening* (a source type `UserId` = `string`
+  counts as matching `string`). Wrong means "not a supertype of the source
+  type, and not inhabited by it". Gates bound `M` as follows:
+  - Static gate: any type contradicted by an existing use is rejected, so
+    the surviving errors are only those no use can contradict. Those are
+    *over-narrow on unobserved paths* (for example, `string` where `null`
+    also flows on an error path).
+  - Dynamic gate: rejects over-narrowing on every *observed* path.
+  - So `M ≤` (the share of annotations whose counter-example lies only on
+    unobserved paths). We report `M` together with the boot-coverage of the
+    verified functions. **Target: `M ≤ 2%`** on the truth app. Above 5%,
+    `ai-verified` is demoted to "dimmed" too, until the gates improve.
+  - Compare the `ai-suggested` rejection rate. If the static gate rejects
+    more than 50% of proposals, the model or skill is the problem and the
+    batch stops (the budget guard).
+
+---
+
+## 5. Types as a bug detector
+
+### 5.1 The run
+
+`hbc2js types check <export-dir> [--json]` runs `tsc -p` through the
+TypeScript compiler API (not the CLI, so the classifier gets nodes, not
+text). It classifies each diagnostic and writes `types-check.jsonl`. `tools/
+findings.mjs import --source tsc` takes the D-class rows. The sweep runner
+(`tools/sweep/run-app.sh`) gains it as a static step, next to
+`tools/sweep/static.ts`.
+
+### 5.2 The error classes
+
+Each diagnostic is classified by (TS code, the binding labels involved,
+where it is):
+
+| Class | Meaning | Typical codes and signals | Goes to |
+|---|---|---|---|
+| **D** decompiler-bug candidate | the decompiled code contradicts a *sound* fact | TS2304 / TS2552 (unbound name: the `STUB:E_UNBOUND_IDENT` family); TS2349 / TS2722 (calling a `bytecode`-typed non-function); TS2367 (a comparison with no overlap, both sides `bytecode`); TS2448 / TS2454 on a non-register binding outside the D14 divergence set; TS2588 / TS2300 (const reassignment, duplicate declaration); TS1xxx (syntax) | findings DB, `kind: miscompile` candidate |
+| **G** inference gap | our types or tsc's model are too weak | TS2322 / TS2365 on an unsplit `rN` (register polymorphism); TS2339 on a literal-inferred shape (`G-shape`); TS2339 on `this.x` set via `Object.assign(this, …)` (`G-field`, a class-recover readability lead); TS7xxx (implicit any, strict mode only) | metrics; `G-field` and `G-shape` leads go to readability |
+| **L** library boundary | a value that crosses into a `library` type does not conform | an error whose related information points into `node_modules/**/*.d.ts` | sample triage: a `.d.ts` gap or a genuine app bug |
+| **A** source-faithful | the original JS did this on purpose | TS2698 (spread of `null`/`undefined`); TS2339 on a fixture whose `source.js` also errors | ignored |
+| **S** our scaffolding | inside an hbc2js helper | the file region of a runtime helper (`__hbc_*`, the D9 shim, the `str` helper) | fix the helper's JSDoc once |
+
+**Calibration by differential tsc.** Where the source exists (every
+construct fixture's `source.js`, and D17d truth apps), we run tsc over the
+source *and* over the decompiled output, and match diagnostics by code and
+by the source line the bytecode maps to. **An error in both is A.** An error
+only in the decompiled output is D or G. This gives the classifier a
+labelled training set before it meets a wild app.
+
+### 5.3 The metric
+
+- **Detector precision `P_D`** = confirmed decompiler bugs ÷ D-class
+  candidates triaged (bugs are counted as *clusters*, with the findings DB's
+  cluster signature `TSC:<code>:<pattern>`).
+- **Novel yield `Y`** = confirmed miscompile clusters found by tsc that were
+  **not already** in the findings DB or `docs/BUGS.md`. This is per app. It
+  is the number that justifies the layer.
+- **Coverage `C`** = typed bindings ÷ all bindings (declarations, parameters,
+  environment slots), where *typed* means tsc's `checker.getTypeAtLocation`
+  is not `any`/`unknown`. It is reported per label, so the contribution of
+  each source is visible.
+- **Noise `N`** = the number of diagnostics per 1,000 lines by class. The
+  trend matters: G should fall as passes improve.
+
+A confirmed D bug follows the repo's hard rule: a construct fixture that
+fails before the fix, named after the finding id.
+
+---
+
+## 6. The experiment (run this first, before any build)
+
+### 6.0 Pilot (done while writing this spec, 2026-12-14)
+
+10 small construct fixtures at v96 (v99 for the class ones), decompiled at
+the default ladder. Then `tsc --allowJs --checkJs --noEmit` with a one-line
+host shim `declare function print(...a: unknown[]): void`. Total time was
+under a minute, with no library types.
+
+| Mode | Errors | Breakdown |
+|---|---|---|
+| default (non-strict) | 14 | TS2322 ×5, TS2339 ×4, TS2698 ×2, TS2469, TS2365, TS2349 |
+| `--strict` | 136 | mostly TS7006 (48) and TS7017 (46), implicit-any noise |
+
+By §5.2 class (non-strict):
+- **G-register ×7:** `02-while-loop`'s `r1 = print; … r1 = r4(…)` and
+  `r1_2 = 5` reuse, plus the TS2349 "not callable" that follows from it.
+  These are all register polymorphism that `reg-split` left.
+- **G-shape ×3:** `38-destructuring-object`, `obj.b` on `{a:1}` and
+  `.nested` on `{}`.
+- **G-field ×1:** `32-class-basic` (v99), where `label` is set through
+  `Object.assign(this, …)`. This is a real readability lead: class fields
+  are not recovered as field syntax.
+- **A ×2:** `41-spread-object`, `{...null, ...undefined}`.
+- **S ×1:** `43-template-literals`'s emitted `str` helper, `"" + v` on a
+  `symbol`.
+- **D ×0:** expected on the gated construct corpus.
+
+**Lessons:**
+- Run non-strict. Strict's TS7xxx is ~90% noise.
+- Register reuse dominates G. This confirms the "after reg-split" placement
+  and the §2.1 join rule.
+- The classifier rules in §5.2 separated all 14 by inspection.
+
+### 6.1 E1: the whole construct corpus (gate-sized, about 30 min)
+
+- Every `tests/fixtures/constructs/*` at v96 and v99, default ladder, with
+  checkJs non-strict and the host shim.
+- Also run differential tsc on `source.js` (§5.2 calibration).
+- Measure the error counts by class, and every D candidate. Any D is
+  triaged immediately, because the gate corpus is supposed to be clean.
+
+### 6.2 E2: one app, with library types attached (about 3–4 agent-hours)
+
+- **App:** `tests/fixtures/bundles/rn-template-0.72`. It is the smallest
+  bundle, and its RN is known, so S4 passes and RN types attach. Run it on
+  deb if local memory is tight. tsc over about 1k small modules fits in
+  3 GB (`NODE_OPTIONS=--max-old-space-size=3072`).
+- **Steps:**
+  1. `hbc2js export … --tier passes --substitute safe --out T` (existing).
+  2. In `T`: `npm install`. Add `@types/react@18.2` (RN 0.72 ships its own
+     types), a hand `types/hbc2js-host.d.ts` (about 20 lines), and the §3.2
+     `tsconfig.json`.
+  3. `npx tsc -p T --noEmit` (non-strict), then the same with `--strict`
+     for the record.
+  4. A throwaway script `tools/types/measure.ts` (about 150 lines, TS API):
+     `C` (§5.3) overall and for bindings that touch a substituted package;
+     diagnostics by code and by class (the §5.2 rules); and a D-candidate
+     list with module/fn/origin.
+  5. Triage every D candidate. If there are more than 40, triage 40
+     sampled by cluster. Confirm a miscompile by scoped
+     `hbc2js decompile --fn N` plus `equiv --hbc` on a minimised repro, or by
+     the round-trip corpus tool (`tools/e2e/roundtrip-corpus.ts --show`).
+     File every confirmed one with `findings.mjs add --source tsc`.
+  6. **Bytecode-fact headroom estimate (no emitter work):** count the defs
+     whose opcode is in the §1c table and whose binding is currently `any`
+     after tsc. That is an upper bound on what rank 3 would add to `C`.
+- **E2-AI (owner addition, about 2 agent-hours plus model spend):**
+  - Pick 200 `src/` functions in rn-template with at least one `any`
+    parameter.
+  - Run a `suggest-types` prompt through the existing Haiku backend.
+  - Apply the static gate (§4.2-1) by hand-scripted overlay → re-render →
+    tsc. Apply the dynamic gate with one `equiv --boot` run with the probe
+    (§4.2-2). If the probe does not exist yet, record the static gate only
+    and mark the dynamic gate "not measured".
+  - **Measure:**
+    - the share of `any` positions replaced by `ai-verified` types;
+    - the static rejection rate;
+    - the dynamic rejection rate;
+    - the **tokens per 1,000 functions** (input + output, from
+      `WorkerJobResponse.cost`);
+    - `M` on the truth-app slice if one is available. The template app's
+      own `App.tsx` source has real types, which makes it a small truth set.
+
+### 6.3 Go / no-go for building `--emit ts`
+
+**GO (build §8 in full)** if all of these hold:
+1. **Bug value:** `Y ≥ 1` confirmed, novel miscompile cluster on E1+E2, **or**
+   `P_D ≥ 20%` with at least 5 D candidates.
+2. **Tractable noise:** D candidates form ≤ 30 clusters per app, and
+   G + A + S ≤ 5 per 1,000 lines non-strict. Otherwise the output would
+   drown its reader.
+3. **Coverage headroom:** `C` with library types ≥ 35%, *or* the rank-3
+   headroom (§6.2 step 6) would add ≥ 15 points.
+
+**PARTIAL GO (bug detector only):** if (1) holds but (3) fails, ship only
+`hbc2js types check` as a sweep step: the host shim, the tsconfig, and the
+classifier. Do not build an annotation emitter. Effort is about 8 agent-hours.
+
+**AI sub-gate:** build `suggest-types` only if E2-AI gives ≥ 25% of the
+sampled `any` positions as `ai-verified` (or static-pass, if the dynamic
+gate was not measured), a static rejection rate ≤ 50%, and a measured `M`
+≤ 5% where measurable. Record tokens per 1,000 functions against spec 28's
+naming cost as the reference.
+
+**NO-GO:** if `Y = 0` and `P_D < 5%` on both E1 and E2, the type checker
+finds nothing the equivalence and static sweeps do not already find. Then
+keep the E2 script and the classifier rules in `docs/` as a negative result,
+and stop.
+
+---
+
+## 7. Ladder placement
+
+- **Not a rung.** The layer is a **render-time overlay** (§2.3), the same
+  as the naming overlay. It runs after the whole pass ladder (after
+  `var-naming`, the last rung), because:
+  - annotations attach to final bindings, and `reg-split` must have run
+    (§2.1);
+  - names are final, so provenance rows are stable;
+  - JSX is recovered, so `jsx: preserve` checks the real tree.
+- **Fact collection** happens earlier and is read-only. It is one walk over
+  the analysed functions (the same `SplitResult.analysis` export already
+  holds, spec 29 §1, with no re-parse), keyed by statement `Origin`
+  (§1c).
+- **Pipeline:** `renderModuleReadable` → (`--emit ts`) `annotateTypes(module,
+  facts, overlay)` → write. In `export`, the `tsconfig.json`, `types/`, and
+  devDependencies are written by the boilerplate step (spec 29 §4).
+- **Tiers:**
+  - `passes`/`jsx` get the full annotation.
+  - `flat` gets bytecode facts only. Its registers are unsplit, so the join
+    rule annotates little, which is correct.
+  - `stub` modules get `// @ts-nocheck`.
+
+## 8. Build plan and effort (only on GO)
+
+| Step | Agent-hours |
+|---|---|
+| E1 + E2 experiment + measure script (§6) | 4–6 |
+| E2-AI sample run (§6.2) | 2 (+ model spend) |
+| Host shim + tsconfig + types devDeps in `export` + `EXPORT.json types[]` | 3 |
+| Fact collector (§1c table) + join rule + overlay store + `hbc2js type` CLI | 7 |
+| JSDoc writer at render + identity gate (all fixtures × versions × tiers) | 3 |
+| Usage inference: params + env slots (§1d) | 5 |
+| Cross-module registry-require annotation (§1e) | 2 |
+| Classifier + `types check` + findings import + sweep step | 4 |
+| Fixtures + docs (catalogue table, this spec's acceptance) | 3 |
+| **Core total** | **≈ 33–35** |
+| AI `suggest-types` job + static gate + probe + dynamic gate + UI labels | +12 |
+
+## 9. Test plan
+
+- **Identity gate (gate tier):** for every construct fixture × version ×
+  tier, `stripComments(emit --emit ts) === stripComments(emit)`. If this
+  ever fails, the layer is broken. It is the exactness proof.
+- **Fact fixtures (gate):** one new construct per opcode group in §1c, for
+  example `number-ops` (`AddN` chain), `string-ops` (`AddS`/`TypeOf`),
+  `numeric-bigint` (`Inc` on a bigint must *not* get `number`; this is the
+  soundness counter-example). Each asserts the exact annotation and zero
+  D/G errors from tsc.
+- **Join-rule fixture:** one register holding `print` and then a number
+  (from `02-while-loop`) must get **no** annotation when unsplit, and two
+  correct ones after `reg-split`.
+- **Soundness fuzz (sweep):** run the spec 09 fuzzer corpus through the Hermes
+  VM with the dynamic probe (§4.2) on every `bytecode`-labelled binding. Any
+  observed value outside its annotation is a bug in the fact table, and is
+  a gate failure from then on.
+- **Classifier tests:** the 14 pilot diagnostics (§6.0) are frozen as unit
+  cases with their expected class.
+- **Export (sweep):** rn-template `--emit ts` builds (spec 29 §0), boots
+  (spec 33), and `tsc -p` gives zero unfiled D-class errors.
+- **AI path:** `FakeBackend` returns one right type, one contradicted by a
+  use, one contradicted only at runtime, and one on an unreached function.
+  Assert verified / rejected-static / rejected-dynamic / suggested-static-only.
+
+## 10. Risks
+
+- **Fact carriage through rewrites.** `expr-rebuild` and friends could move
+  a def so that a statement `Origin` no longer points at the defining
+  instruction. Mitigation: annotate only bindings whose `init`/assignment
+  statement's origin range contains exactly one def of that binding. If not,
+  emit no annotation.
+- **tsc's JS model is not Hermes's.** See D14: TDZ, `arguments` aliasing,
+  and per-iteration `let`. Mitigation: the known-divergence set for the
+  classifier, and no `@param` on aliased parameters.
+- **Library type drift.** A wrong DefinitelyTyped version produces L-class
+  noise. L is never filed as a decompiler bug, and the version rules are in
+  §1a.
+- **Memory/time.** A whole-app tsc on the larger bundles (expensify) may
+  need 4–6 GB. Run it on deb. Never on a whole bundle in CI; the sweep only.
+- **Noise kills adoption.** If G dominates, readers stop looking. The
+  §6.3(2) gate exists for this reason. Non-strict is the default.
+- **AI trust creep.** Agents may treat `ai-verified` as fact. Mitigation:
+  labels in `get_context`, skills text, and the `M` threshold that demotes
+  the whole tier.
+
+## 11. Open questions
+
+- Should `@typedef`s for recovered component props (`jsx` tier) be
+  generated from JSX call sites (a rank-4 source, sound only with the join
+  rule over every call site)? Deferred until E2's `C` is known.
+- Does Static Hermes's typed mode (v99 `TypedLoadParent`, `FastArray*`)
+  appear in real bundles? If it does, those opcodes are free rank-3 facts.
+  Not observed yet.
