@@ -1,0 +1,104 @@
+; hbc2js disassembly of 1154-r4b-member-key-name/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=7 strings=14 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg,overflowed  @0x0000017c size=313
+  0000  DeclareGlobalVar     s12 "install"
+  0005  DeclareGlobalVar     s8 "box"
+  000a  DeclareGlobalVar     s4 "Counter"
+  000f  DeclareGlobalVar     s9 "c"
+  0014  DeclareGlobalVar     s10 "factory"
+  0019  DeclareGlobalVar     s7 "m"
+  001e  GetGlobalObject      r4
+  0020  LoadConstUndefined   r0
+  0022  CreateClosure        r2, r0, f1 "install"
+  0027  PutByIdLoose         r4, r2, #c0, s12 "install"
+  002d  CreateClosure        r2, r0, f2 "Counter"
+  0032  PutByIdLoose         r4, r2, #c1, s4 "Counter"
+  0038  CreateClosure        r2, r0, f3 "factory"
+  003d  PutByIdLoose         r4, r2, #c2, s10 "factory"
+  0043  NewObject            r2
+  0045  PutByIdLoose         r4, r2, #c3, s8 "box"
+  004b  GetByIdShort         r3, r4, #c0, s12 "install"
+  0050  GetByIdShort         r2, r4, #c1, s8 "box"
+  0055  Call2                r2, r3, r0, r2
+  005a  TryGetById           r3, r4, #c2, s13 "print"
+  0060  GetByIdShort         r5, r4, #c1, s8 "box"
+  0065  GetByIdShort         r2, r5, #c3, s5 "run"
+  006a  Call1                r2, r2, r5
+  006e  LoadConstString      r5, s1 ":"
+  0072  Add                  r2, r2, r5
+  0076  GetByIdShort         r6, r4, #c1, s8 "box"
+  007b  GetByIdShort         r6, r6, #c3, s5 "run"
+  0080  GetByIdShort         r7, r6, #c4, s6 "name"
+  0085  LoadConstString      r6, s5 "run"
+  0089  StrictEq             r1, r7, r6
+  008d  Add                  r2, r2, r1
+  0091  Call2                r2, r3, r0, r2
+  0096  GetByIdShort         r2, r4, #c5, s4 "Counter"
+  009b  CreateThisForNew     r3, r2, 6
+  009f  Mov                  r9, r3
+  00a2  Construct            r2, r2, 1
+  00a6  SelectObject         r2, r3, r2
+  00aa  PutByIdLoose         r4, r2, #c4, s9 "c"
+  00b0  TryGetById           r3, r4, #c2, s13 "print"
+  00b6  GetByIdShort         r6, r4, #c7, s9 "c"
+  00bb  GetByIdShort         r2, r6, #c8, s11 "increment"
+  00c0  Call1                r2, r2, r6
+  00c4  Add                  r2, r2, r5
+  00c8  GetByIdShort         r6, r4, #c7, s9 "c"
+  00cd  GetByIdShort         r6, r6, #c8, s11 "increment"
+  00d2  GetByIdShort         r7, r6, #c4, s6 "name"
+  00d7  LoadConstString      r6, s11 "increment"
+  00db  StrictEq             r1, r7, r6
+  00df  Add                  r2, r2, r1
+  00e3  Call2                r2, r3, r0, r2
+  00e8  NewObject            r2
+  00ea  PutByIdLoose         r4, r2, #c5, s7 "m"
+  00f0  GetByIdShort         r3, r4, #c9, s10 "factory"
+  00f5  GetByIdShort         r2, r4, #c10, s7 "m"
+  00fa  Call2                r2, r3, r0, r2
+  00ff  TryGetById           r3, r4, #c2, s13 "print"
+  0105  GetByIdShort         r6, r4, #c10, s7 "m"
+  010a  GetByIdShort         r2, r6, #c11, s3 "useThing"
+  010f  Call1                r2, r2, r6
+  0113  Add                  r2, r2, r5
+  0117  GetByIdShort         r4, r4, #c10, s7 "m"
+  011c  GetByIdShort         r4, r4, #c11, s3 "useThing"
+  0121  GetByIdShort         r5, r4, #c4, s6 "name"
+  0126  LoadConstString      r4, s3 "useThing"
+  012a  StrictEq             r1, r5, r4
+  012e  Add                  r2, r2, r1
+  0132  Call2                r2, r3, r0, r2
+  0137  Ret                  r2
+
+function #1 "install"  params=2 frame=3 env=0 flags=dbg,overflowed  @0x000002b5 size=18
+  0000  LoadConstUndefined   r0
+  0002  CreateClosure        r2, r0, f4 ""
+  0007  LoadParam            r1, 1
+  000a  PutByIdLoose         r1, r2, #c0, s5 "run"
+  0010  Ret                  r0
+
+function #2 "Counter"  params=1 frame=3 env=0 flags=dbg,overflowed  @0x000002c7 size=17
+  0000  LoadConstUndefined   r0
+  0002  CreateClosure        r2, r0, f5 ""
+  0007  LoadThisNS           r1
+  0009  PutByIdLoose         r1, r2, #c0, s11 "increment"
+  000f  Ret                  r0
+
+function #3 "factory"  params=2 frame=3 env=0 flags=dbg,overflowed  @0x000002d8 size=18
+  0000  LoadConstUndefined   r0
+  0002  CreateClosure        r2, r0, f6 ""
+  0007  LoadParam            r1, 1
+  000a  PutByIdLoose         r1, r2, #c0, s3 "useThing"
+  0010  Ret                  r0
+
+function #4 ""  params=1 frame=1 env=0 flags=none  @0x000002ea size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #5 ""  params=1 frame=1 env=0 flags=none  @0x000002ef size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #6 ""  params=1 frame=1 env=0 flags=none  @0x000002f4 size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0

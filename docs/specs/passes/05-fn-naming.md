@@ -68,7 +68,7 @@ iteration produced exactly the same output at O(K²·B) cost (K candidates
 re-classified, each with whole-body walks, after every one of K splices; a
 React Native bundle's global function has K≈440 over a multi-megabyte body —
 hours). The batched match computes conditions 4–5's body-wide sets once per
-classification and R4b's read counts in one walk (`identUsesMany`), O(B).
+classification (the scope index is built once, lazily), O(B).
 Qualification —
 all required:
 
@@ -98,7 +98,7 @@ the body. Each distinct `N` found as an expression name (and not also a root
 as a declaration is; every site carrying `_fnN` is renamed alike. The name
 binds only inside the expression, and conditions 4-5 are computed over the
 whole `ctx.fnBody`, which contains it, so no reference in the body can be
-captured. R4b never applies (an expression has no `X.key = _fnN` site).
+captured.
 The checker pairs function-expression names of `before`/`after` in walk
 order (the rename changes no structure) and treats each `(from, to)` pair
 once.
@@ -270,7 +270,7 @@ statement order, no expression shape, no comment text.
 
 **Refuse (per-site):** `global-function`, `anonymous`, `unsafe-identifier`,
 `reserved-word`, `emitter-name-class`, `captures-free-name`, `already-declared`,
-`duplicate-name`, `ambiguous-name`. Every refusal leaves `_fnN`, which is
+`duplicate-name`. Every refusal leaves `_fnN`, which is
 already unique and correct — the fallback costs readability only.
 
 **Obfuscated input.** `.obf` variants carry names like `_0x3a2f`; those are
