@@ -136,12 +136,11 @@ function runSentinel(dirs: readonly string[]): { mismatches: string[]; compared:
 //    fn0 (fixtures added by main 3c082dbe/af00d393, merged 2026-12-14; 8 entries, the
 //    list grew 43 -> 51 for this documented reason only): same `destructure` absorption
 //    as 520 above, here of the array fast-path/iterator-helper Mov/LoadConstUndefined temporaries.
+// integrate-1218 (2026-12-18): 51 -> 29. On the combined tree the 22 entries of
+//    fixtures 74 (fn13, fn15), 110 (fn11) and 490 (fn5) no longer differ: those
+//    functions now lower the same through the fake context as in production.
 // This list may only shrink, deliberately: the test fails on any addition or removal.
 const FAKE_ONLY: readonly string[] = [
-  "110-inlined-new-derived-residue fn11 @0 LoadConstTrue",
-  "110-inlined-new-derived-residue fn11 @2 LoadConstUndefined",
-  "110-inlined-new-derived-residue fn11 @4 LoadParam",
-  "110-inlined-new-derived-residue fn11 @7 Call2",
   "12-try-catch-finally-return fn1 @8 LoadConstString",
   "12-try-catch-finally-return fn3 @27 GetGlobalObject",
   "12-try-catch-finally-return fn3 @29 TryGetById",
@@ -158,9 +157,6 @@ const FAKE_ONLY: readonly string[] = [
   "1293-array-destructure-fast-path fn0 @849 LoadConstUndefined",
   "37-destructuring-array fn0 @885 LoadConstUndefined",
   "37-destructuring-array fn0 @897 Mov",
-  "490-orphan-multisite-closure fn5 @0 LoadParam",
-  "490-orphan-multisite-closure fn5 @3 TypeOfIs",
-  "490-orphan-multisite-closure fn5 @16 StrictEq",
   "520-destructure-holes-all-versions fn2 @73 IteratorClose",
   "520-destructure-holes-all-versions fn3 @129 Mov",
   "520-destructure-holes-all-versions fn3 @135 IteratorClose",
@@ -174,21 +170,6 @@ const FAKE_ONLY: readonly string[] = [
   "65-destructure-hole-rest fn1 @108 IteratorClose",
   "70-destructure-nested-default fn1 @159 Mov",
   "70-destructure-nested-default fn2 @61 LoadConstUndefined",
-  "74-sibling-env-slots fn13 @0 LoadParam",
-  "74-sibling-env-slots fn13 @3 TypeOfIs",
-  "74-sibling-env-slots fn13 @16 GetGlobalObject",
-  "74-sibling-env-slots fn13 @18 TryGetById",
-  "74-sibling-env-slots fn13 @24 LoadConstUndefined",
-  "74-sibling-env-slots fn13 @26 Call2",
-  "74-sibling-env-slots fn13 @31 Not",
-  "74-sibling-env-slots fn15 @0 LoadParam",
-  "74-sibling-env-slots fn15 @3 GetGlobalObject",
-  "74-sibling-env-slots fn15 @5 TryGetById",
-  "74-sibling-env-slots fn15 @11 GetByIdShort",
-  "74-sibling-env-slots fn15 @16 Call2",
-  "74-sibling-env-slots fn15 @24 GetByIdShort",
-  "74-sibling-env-slots fn15 @29 LoadConstUInt8",
-  "74-sibling-env-slots fn15 @32 StrictEq",
 ];
 
 test("lowerAsm sentinel: the fake context lowers every block of every function of every v99 construct fixture exactly as production does", (t) => {
