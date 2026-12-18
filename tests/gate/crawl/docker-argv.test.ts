@@ -241,8 +241,8 @@ test("HOME given as a symlink: its resolved target is still forbidden", () => {
 });
 
 test("limit boundaries: exact edges accepted, one past rejected", () => {
-  const ok = (l: LaunchSpec["limits"]) => assert.doesNotThrow(() => buildDockerArgv(base({ limits: l })), JSON.stringify(l));
-  const bad = (l: LaunchSpec["limits"]) => assert.throws(() => buildDockerArgv(base({ limits: l })), /limit/i, JSON.stringify(l));
+  const ok = (l: NonNullable<LaunchSpec["limits"]>) => assert.doesNotThrow(() => buildDockerArgv(base({ limits: l })), JSON.stringify(l));
+  const bad = (l: NonNullable<LaunchSpec["limits"]>) => assert.throws(() => buildDockerArgv(base({ limits: l })), /limit/i, JSON.stringify(l));
   ok({ cpus: 16 }); bad({ cpus: 17 }); bad({ cpus: 16.5 }); bad({ cpus: -1 }); bad({ cpus: NaN }); bad({ cpus: Infinity });
   ok({ pids: 1 }); ok({ pids: 1024 }); bad({ pids: 1025 }); bad({ pids: 0 }); bad({ pids: 1.5 });
   ok({ memory: "1m" }); ok({ memory: "9999g" }); bad({ memory: "10000m" }); bad({ memory: "0g" }); bad({ memory: "0m" });
