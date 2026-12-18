@@ -10,7 +10,7 @@ import type { Expr, Param, Stmt } from "./ast.ts";
 import { id, lit, p } from "./ast.ts";
 import { emitFunction, envDeclaringFunction } from "./function.ts";
 import { closureFunctionId, type LoweringContext } from "./lower.ts";
-import { resolveOrphanHosts, withExtraDeclarations } from "./placement.ts";
+import { joinNoCaptureHosts, resolveOrphanHosts, withExtraDeclarations } from "./placement.ts";
 import { settleLoopLocalDecls } from "./loop-env-scope.ts";
 import { envSlot, envViewHandle, fnName, quote } from "./names.ts";
 import { checkBindings, checkLabels, collectUnbound, collectUnboundLabels, unboundMessage } from "./scope-check.ts";
@@ -364,14 +364,6 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
     parentOf.set(f, host);
     noCaptureHosted++;
   }
-  if (noCaptureHosted > 0) {
-    diagnostics.push({
-      severity: "info",
-      code: "W_NO_CAPTURE_HOSTED",
-      message: `${noCaptureHosted} function(s) capture no environment and are created at sites in exactly one function; each is emitted inside that function rather than at module level`,
-      context: {},
-    });
-  }
 
   // The body names nothing the sites disagree about — that is exactly the
   // precondition of the join — so it is correct at any host all the sites can
@@ -526,6 +518,38 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
     const host = [...creators][0]!;
     if (host === home || host === f || isAncestor(f, host) || !isAncestor(home, host)) continue;
     parentOf.set(f, host);
+  }
+
+  // Fixture 1804. The same non-capturing function created at sites in SEVERAL
+  // functions -- hermesc inlines a class constructor into its single `new C()`
+  // caller, so every field-initialiser closure is created both in `C` and in
+  // the caller -- used to stay a module-level orphan: ONE `function _fn2(){}`
+  // shared by every site, so `.name` was `_fn2` instead of the field key and
+  // `new C().f === new C().f`. It captures nothing, so any host every site can
+  // see is valid: host it at the lowest common ancestor of its creators, and
+  // `perCreatorInline` below then makes it a function expression at each site
+  // (a fresh object per execution, named as the single-site form is). This
+  // runs AFTER every pass above that moves a function (the joined/LCA moves,
+  // the leftover-7 travel, section 11): the LCA is a separate function, not a
+  // creator, so it would not follow a creator moved later and that creator's
+  // site would read an unbound `_fn<n>` (review-fix1804 F1). It runs before
+  // `resolveOrphanHosts`, which only ever sees what is still an orphan.
+  const noCaptureJoined = joinNoCaptureHosts({
+    functionCount: mod.functions.length,
+    globalIndex,
+    parentOf,
+    capturesNothing: (f) => envGraph.closureEnvOf.get(f) === null,
+    hasCopies: (f) => envGraph.closureCopies.has(f),
+    creationSites: (f) => envGraph.closureCreationSites.get(f)?.keys(),
+  });
+  noCaptureHosted += noCaptureJoined.size;
+  if (noCaptureHosted > 0) {
+    diagnostics.push({
+      severity: "info",
+      code: "W_NO_CAPTURE_HOSTED",
+      message: `${noCaptureHosted} function(s) capture no environment and are created at sites in exactly one function (emitted inside it) or in several (emitted at their lowest common ancestor, then inlined at each site), rather than at module level`,
+      context: {},
+    });
   }
 
   // §6 "Function nesting" (placement, docs/BUGS.md 2026-09-04): an orphan used
@@ -908,6 +932,7 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
   // copies (the "closure copies" machinery owns those).
   const perCreatorInline = new Map<number, number[]>();
   const perCreatorFns = new Set<number>();
+  const demoted: [number, number][] = [];
   for (const [host, kids] of childrenOf) {
     for (const child of kids) {
       if (inlineFunctions.has(child) || envGraph.closureCopies.has(child)) continue;
@@ -923,9 +948,19 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
         } catch {
           return false;
         }
-        return ccfg.blocks.every((b) => b.instructions.every((insn) => closureFunctionId(insn) !== child || CREATE_CLOSURE_OPS.has(insn.name)));
+        // A joined non-capturing class constructor (fixture 1804's `h =
+        // class {}`) is inlined too: `classCtorExpr` takes the inline form.
+        return ccfg.blocks.every((b) => b.instructions.every((insn) => closureFunctionId(insn) !== child || CREATE_CLOSURE_OPS.has(insn.name) || (noCaptureJoined.has(child) && CREATE_CLASS_OPS.has(insn.name))));
       });
-      if (!ok) continue;
+      if (!ok) {
+        // review-fix1804 F1, belt and braces: a joined non-capturing function
+        // the per-creator rule refuses would stay ONE declaration at the LCA,
+        // and any creator outside that subtree would read it unbound. Send it
+        // back to the orphan rule (module scope: in scope everywhere, and the
+        // body names no environment).
+        if (noCaptureJoined.has(child)) demoted.push([host, child]);
+        continue;
+      }
       perCreatorFns.add(child);
       for (const c of creators) {
         const list = perCreatorInline.get(c);
@@ -935,6 +970,11 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
     }
   }
 
+  for (const [host, child] of demoted) {
+    parentOf.set(child, null);
+    const kids = childrenOf.get(host);
+    if (kids !== undefined) kids.splice(kids.indexOf(child), 1);
+  }
   const ownedSlotsByFn = new Map<number, string[]>();
   {
     // `ownedEnvSlots(envGraph, f, declaringFunction)` for every f at once (same
