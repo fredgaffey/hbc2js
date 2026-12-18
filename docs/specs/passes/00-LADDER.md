@@ -97,6 +97,7 @@ wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 - `label-clean-late` (spec 06 §9)
 - `method-read` (spec 05 §7.4)
 - `object-literal-arg` (spec 20 §9)
+- `public-fields` (spec 24 §13)
 - `spread-rest-class` (spec 17 §10, the class-method run of `spread-rest`)
 - `switch-chain` (spec 10 §4a)
 - `try-tail` (spec 22 §8)

@@ -54,6 +54,7 @@ import { objectLiteral } from "./object-literal/index.ts";
 import { objectLiteralArg } from "./object-literal-arg/index.ts";
 import { optionalChain } from "./optional-chain/index.ts";
 import { privateFields } from "./private-fields/index.ts";
+import { publicFields } from "./public-fields/index.ts";
 import { regSplit } from "./reg-split/index.ts";
 import { spreadRest } from "./spread-rest/index.ts";
 import { superCall } from "./super-call/index.ts";
@@ -178,6 +179,7 @@ export const LADDER: readonly Rung[] = [
     { pass: ctorThis, spec: "passes/26", after: ["class-recover"], before: ["private-fields", ...NAMING], gate: V98_LAYOUT_E, why: "private-fields' install shape is only recognisable once the constructor's target is this" },
     { pass: inlineNew, spec: "passes/24 §9", after: ["class-recover", "super-call", "ctor-this"], before: ["private-fields", ...NAMING], gate: V98_LAYOUT_E, why: "rebuilds an inlined new C(...) against the constructor just recovered; unblocks R-PF1" },
     { pass: privateFields, spec: "docs/BUGS.md 2026-09-01 class private fields", after: ["class-recover", "ctor-this"], before: NAMING, gate: V98_LAYOUT_E, why: "needs the class node and the same register identity" },
+    { pass: publicFields, spec: "passes/24 §13", after: ["ctor-this", "inline-new", "private-fields"], before: ["method-read", ...NAMING], gate: V98_LAYOUT_E, why: "turns the seeded Object.defineProperties(this, ...) ctor-this left back into public field declarations; after private-fields (it prepends #x members) and inline-new (it reads the seed statement)" },
     { pass: methodRead, spec: "passes/05 §7.4", after: ["object-literal", "array-literal", "private-fields"], before: ["jsx-recover", "object-literal-arg", ...NAMING], why: "re-fuses a method call once the work in between is folded into literals" },
     { pass: jsxRecover, spec: "passes/08 §7-8", after: ["expr-rebuild", "global-access", "call-shape", "default-params", "destructure", "spread-rest", "template-literal", "optional-chain"], optIn: true, why: "recognises a call shape, so last of the structure block (D23); opt-in (--jsx, D20)" },
     { pass: objectLiteralArg, spec: "passes/20 §9", after: ["object-literal", "array-literal", "private-fields", "jsx-recover"], before: NAMING, why: "inlines a literal into its call after every rung that reads the rN = {...} statement as evidence" },

@@ -1,0 +1,5 @@
+true 1 2 5
+true 1 2 6
+true htag 1 2
+setter x 8
+true 1 2 undefined

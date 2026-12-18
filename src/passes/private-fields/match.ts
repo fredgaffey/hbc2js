@@ -31,7 +31,7 @@
 // which would (wrongly) call a register that held a *different* private name
 // earlier in the same list an alias of this one too.
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, regDeadAfter, walk } from "../ast.ts";
+import { closedInitialiser, identUses, identUsesMany, isHelperCall, isRegisterName, mapStmts, regDeadAfter, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { brandSymbolName, foldMethods, methodFns } from "./methods.ts";
 import { ownerClassOfPrivateName } from "./owner.ts";
@@ -778,28 +778,7 @@ function liftable(stmts: readonly Stmt[], install: Stmt, init: Expr, ctor: reado
     return false;
   };
   if (!find(stmts)) return false;
-  const local = new Set<string>(params);
-  local.add("arguments");
-  walk(ctor, {
-    stmt: (t) => {
-      if (t.k === "decl") for (const n of t.names) local.add(n);
-      else if (t.k === "init") local.add(t.name);
-      else if (t.k === "func") local.add(t.name);
-      else if (t.k === "try" && t.param !== null) local.add(t.param);
-    },
-    expr: (e) => {
-      if (e.k === "assign" && isIdent(e.target)) local.add(e.target.name);
-    },
-  });
-  let closed = true;
-  walk([{ k: "expr", expr: init }], {
-    expr: (e) => {
-      if (e.k === "ident" && local.has(e.name)) closed = false;
-      else if (e.k === "argumentsObject") closed = false;
-      else if (e.k === "lit" && (e.text === "super" || e.text === "new.target")) closed = false;
-    },
-  });
-  if (!closed) return false;
+  if (!closedInitialiser(init, ctor, params)) return false;
   // A brand test on `this` (`Reflect.getOwnPropertyDescriptor(this, k) !==
   // undefined`, the double-init guard's test when hermesc stores it first)
   // reads nothing user-visible: `this` is never a proxy during construction.

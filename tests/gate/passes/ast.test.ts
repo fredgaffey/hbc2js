@@ -8,6 +8,7 @@ import { bin, id, lit } from "../../../src/emit/ast.ts";
 import {
   applyAstPasses,
   defUse,
+  classDefinitionParts,
   effectSequence,
   expressionOnlyCheck,
   freeNames,
@@ -423,4 +424,28 @@ test("applyAstPasses: an exception escaping match/rewrite/check is E_PASS_CRASH,
   const crashing: Pass<readonly Stmt[], RenameData> = { ...makeRenameRung(), rewrite: () => { throw new Error("boom"); } };
   const fnBody: readonly Stmt[] = [exprStmt(call(id("f"), [lit("1")]))];
   assert.throws(() => applyAstPasses(fnBody, [crashing], baseCtx), (e: unknown) => e instanceof Hbc2jsError && e.code === ErrorCode.E_PASS_CRASH);
+});
+
+// parked-followups Item 1 section 1.6 step 2: an INSTANCE field initialiser
+// runs per construction, never at class-definition time, so it is not a
+// class-definition effect; a static one, a computed key and `extends` are.
+test("effectSequence: a class's instance field initialiser is not a definition-time effect; a static one is", () => {
+  const call = (name: string): Expr => ({ k: "call", callee: id(name), args: [] });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Any = any;
+  const field = (isStatic: boolean, value: Expr): Any => ({ kind: "field", static: isStatic, computed: false, key: lit('"x"'), value });
+  const cls = (members: Any[]): Stmt[] => [{ k: "expr", expr: { k: "class", name: "C", superClass: null, members } }];
+  assert.deepEqual(effectSequence(cls([field(false, call("f"))])), effectSequence(cls([])));
+  assert.notDeepEqual(effectSequence(cls([field(true, call("f"))])), effectSequence(cls([])));
+});
+
+// Review of public-fields-1214 F5: all computed keys are evaluated (in
+// ClassElementEvaluation) before any static field initialiser runs.
+test("classDefinitionParts: every computed key before any static field initialiser", () => {
+  const k = (n: string): Expr => ({ k: "call", callee: id(n), args: [] });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const m = (computed: boolean, kind: string, isStatic: boolean, key: Expr, value: Expr | null): any => ({ kind, static: isStatic, computed, key, value });
+  const fn: Expr = { k: "func", name: null, params: [], body: [] };
+  const parts = classDefinitionParts({ k: "class", name: "C", superClass: null, members: [m(true, "method", false, k("k1"), fn), m(false, "field", true, lit('"s"'), k("f")), m(true, "method", false, k("k2"), fn)] });
+  assert.deepEqual(parts.map((p) => (p.k === "call" && p.callee.k === "ident" ? p.callee.name : "?")), ["k1", "k2", "f"]);
 });

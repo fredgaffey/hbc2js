@@ -103,7 +103,11 @@ export function lowerProps(f: LoweringContext, insn: Instruction, index: number,
       // would run P's setter `a` or throw on a getter-only `a` (hunt5-1214,
       // constructs/1040 and 1041). An all-true defineProperty the
       // object-literal pass can fold back into a key.
-      if (key === "__proto__" || regMayBeWrittenBy(f, plan, index, V(insn, 0), (ins) => PARENT_LITERAL_OBJECT.has(ins.name))) {
+      // Any receiver other than a fresh `{}`/buffer literal is a define too:
+      // a v98/v99 class field is `DefineOwnById` on `this`, and `this.x = v`
+      // would run a base-class setter `x` or throw on a getter-only `x`
+      // (huntq-1214, constructs/1280).
+      if (key === "__proto__" || !isFreshObjectReg(f, plan, index, V(insn, 0)) || regMayBeWrittenBy(f, plan, index, V(insn, 0), (ins) => PARENT_LITERAL_OBJECT.has(ins.name))) {
         out.push(defineProperty(RG(insn, 0), lit(quote(key)), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
         return;
       }

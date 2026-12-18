@@ -31,7 +31,7 @@ export type { ClassMember } from "../emit/ast.ts";
 // The traversal, list-structure and uses/liveness layer lives in ./ast-children.ts,
 // ./ast-walk.ts, ./ast-sites.ts, ./ast-uses.ts and ./ast-defuse.ts (they import
 // nothing from this file); the facade re-exports its public names.
-export { classParts, exprChildren, jsxParts, mapExprChildren, propParts, renderComputedKey, walkPattern } from "./ast-children.ts";
+export { classDefinitionParts, classParts, exprChildren, jsxParts, mapExprChildren, propParts, renderComputedKey, walkPattern } from "./ast-children.ts";
 export { mapExpr, mapPattern, mapStmts, walk } from "./ast-walk.ts";
 export { continuationAfter, enclosingResumeBody, handlerEndsAbruptly, leavesEarly, sameFrameBody, spliceList, stmtLists } from "./ast-sites.ts";
 export { identUses, identUsesMany, isRegisterName, noteRegisterUsesSplice, registerUses, registerUsesIfMemoised, stmtRegisterUses } from "./ast-uses.ts";
@@ -48,6 +48,7 @@ export type { ObjectProp, SpreadProp } from "../emit/ast.ts";
 export { analyzeWith, applyAnalysis, deadCallStores } from "./ast-dead-store.ts";
 export type { DeadStoreAnalysis, StoreRecogniser } from "./ast-dead-store.ts";
 export { walkFrame } from "./ast-frame.ts";
+export { closedInitialiser, ctorLocals, seededDefine, seededDefineOf } from "./ast-ctor.ts";
 export type { FrameVisitor } from "./ast-frame.ts";
 
 // Framework modules split out of this file (slice A4); the facade re-exports them.

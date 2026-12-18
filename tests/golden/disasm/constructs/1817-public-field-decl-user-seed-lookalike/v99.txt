@@ -1,0 +1,185 @@
+; hbc2js disassembly of 1817-public-field-decl-user-seed-lookalike/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=13 strings=21 globalCodeIndex=0
+function #0 "global"  params=1 frame=22 env=0 flags=dbg,overflowed  @0x00000244 size=439
+  0000  DeclareGlobalVar     s8 "make"
+  0005  DeclareGlobalVar     s13 "calls"
+  000a  DeclareGlobalVar     s9 "Fake"
+  000f  DeclareGlobalVar     s17 "o"
+  0014  DeclareGlobalVar     s20 "real"
+  0019  DeclareGlobalVar     s6 "g"
+  001e  DeclareGlobalVar     s12 "b"
+  0023  GetGlobalObject      r3
+  0025  LoadConstUndefined   r1
+  0027  CreateClosure        r4, r1, f1 "make"
+  002c  PutByIdLoose         r3, r4, #c0, s8 "make"
+  0032  LoadConstZero        r0
+  0034  PutByIdLoose         r3, r0, #c1, s13 "calls"
+  003a  NewObjectWithBuffer  r4, sh0(numProps=2), lit@0x0000
+  0040  CreateClosure        r5, r1, f2 "defineProperties"
+  0045  PutOwnBySlotIdx      r4, r5, 0
+  0049  CreateClosure        r5, r1, f3 "getOwnPropertyDescriptors"
+  004e  PutOwnBySlotIdx      r4, r5, 1
+  0052  PutByIdLoose         r3, r4, #c2, s9 "Fake"
+  0058  GetByIdShort         r5, r3, #c0, s8 "make"
+  005d  GetByIdShort         r4, r3, #c1, s9 "Fake"
+  0062  Call2                r4, r5, r1, r4
+  0067  CreateThisForNew     r5, r4, 2
+  006b  Mov                  r14, r5
+  006e  Construct            r4, r4, 1
+  0072  SelectObject         r4, r5, r4
+  0076  PutByIdLoose         r3, r4, #c3, s17 "o"
+  007c  TryGetById           r5, r3, #c3, s18 "print"
+  0082  GetByIdShort         r4, r3, #c4, s13 "calls"
+  0087  GetByIdShort         r6, r3, #c5, s17 "o"
+  008c  LoadConstString      r7, s7 "a"
+  0090  IsIn                 r2, r7, r6
+  0094  Call3                r4, r5, r1, r4, r2
+  009a  TryGetById           r4, r3, #c6, s11 "Object"
+  00a0  GetByIdShort         r4, r4, #c7, s14 "defineProperties"
+  00a5  PutByIdLoose         r3, r4, #c4, s20 "real"
+  00ab  TryGetById           r5, r3, #c6, s11 "Object"
+  00b1  CreateClosure        r4, r1, f4 ""
+  00b6  PutByIdLoose         r5, r4, #c5, s14 "defineProperties"
+  00bc  CreateBaseClass      r4, r5, r1, 5
+  00c2  Mov                  r8, r5
+  00c5  LoadConstString      r6, s5 "m"
+  00c9  CreateClosure        r5, r1, f6 "m"
+  00ce  DefineOwnByVal       r8, r5, r6, 0
+  00d3  GetByIdShort         r4, r4, #c2, s19 "prototype"
+  00d8  NewObjectWithParent  r4, r4
+  00db  TryGetById           r8, r3, #c6, s11 "Object"
+  00e1  GetByIdShort         r6, r8, #c7, s14 "defineProperties"
+  00e6  TryGetById           r10, r3, #c6, s11 "Object"
+  00ec  GetByIdShort         r9, r10, #c8, s15 "getOwnPropertyDescriptors"
+  00f1  NewObjectWithBuffer  r5, sh1(numProps=1), lit@0x0001
+  00f7  Call2                r5, r9, r10, r5
+  00fc  Call3                r5, r6, r8, r4, r5
+  0102  PutByIdLoose         r3, r4, #c6, s6 "g"
+  0108  TryGetById           r5, r3, #c6, s11 "Object"
+  010e  GetByIdShort         r4, r3, #c9, s20 "real"
+  0113  PutByIdLoose         r5, r4, #c5, s14 "defineProperties"
+  0119  TryGetById           r5, r3, #c3, s18 "print"
+  011f  GetByIdShort         r4, r3, #c4, s13 "calls"
+  0124  GetByIdShort         r6, r3, #c10, s6 "g"
+  0129  IsIn                 r2, r7, r6
+  012d  Call3                r4, r5, r1, r4, r2
+  0133  CreateBaseClass      r4, r5, r1, 7
+  0139  Mov                  r7, r5
+  013c  LoadConstString      r6, s8 "make"
+  0140  CreateClosure        r5, r1, f8 "make"
+  0145  DefineOwnByVal       r7, r5, r6, 0
+  014a  GetByIdShort         r5, r4, #c2, s19 "prototype"
+  014f  NewObjectWithBufferAndParent r6, r5, sh1(numProps=1), lit@0x0001
+  015a  GetByIdShort         r5, r6, #c0, s8 "make"
+  015f  Call1                r5, r5, r6
+  0163  CreateThisForNew     r6, r5, 2
+  0167  Mov                  r14, r6
+  016a  Construct            r5, r5, 1
+  016e  SelectObject         r5, r6, r5
+  0172  PutByIdLoose         r3, r5, #c7, s12 "b"
+  0178  TryGetById           r5, r3, #c3, s18 "print"
+  017e  GetByIdShort         r4, r4, #c2, s19 "prototype"
+  0183  GetByIdShort         r4, r3, #c11, s12 "b"
+  0188  GetByIdShort         r4, r4, #c11, s12 "b"
+  018d  TryGetById           r7, r3, #c6, s11 "Object"
+  0193  GetByIdShort         r6, r7, #c12, s10 "keys"
+  0198  GetByIdShort         r3, r3, #c11, s12 "b"
+  019d  Call2                r6, r6, r7, r3
+  01a2  GetByIdShort         r3, r6, #c13, s16 "join"
+  01a7  Call1                r3, r3, r6
+  01ab  LoadConstUInt8       r0, 1
+  01ae  Call4                r3, r5, r1, r0, r4, r3
+  01b5  Ret                  r3
+
+function #1 "make"  params=2 frame=5 env=0 flags=dbg,overflowed  @0x000003fb size=37
+  0000  CreateFunctionEnvironment r1, 1
+  0003  LoadParam            r2, 1
+  0006  StoreToEnvironment   r1, 0, r2
+  000a  CreateBaseClass      r1, r2, r1, 9
+  0010  Mov                  r4, r2
+  0013  LoadConstString      r3, s5 "m"
+  0017  LoadConstUndefined   r0
+  0019  CreateClosure        r2, r0, f10 "m"
+  001e  DefineOwnByVal       r4, r2, r3, 0
+  0023  Ret                  r1
+
+function #2 "defineProperties"  params=3 frame=3 env=0 flags=dbg,overflowed,nc  @0x00000420 size=20
+  0000  GetGlobalObject      r2
+  0002  GetByIdShort         r1, r2, #c0, s13 "calls"
+  0007  Inc                  r1, r1
+  000a  PutByIdLoose         r2, r1, #c0, s13 "calls"
+  0010  LoadConstUndefined   r0
+  0012  Ret                  r0
+
+function #3 "getOwnPropertyDescriptors"  params=2 frame=1 env=0 flags=nc  @0x00000434 size=4
+  0000  NewObject            r0
+  0002  Ret                  r0
+
+function #4 ""  params=3 frame=2 env=0 flags=dbg,overflowed  @0x00000438 size=21
+  0000  GetGlobalObject      r1
+  0002  GetByIdShort         r0, r1, #c0, s13 "calls"
+  0007  Inc                  r0, r0
+  000a  PutByIdLoose         r1, r0, #c0, s13 "calls"
+  0010  LoadParam            r0, 1
+  0013  Ret                  r0
+
+function #5 "G"  params=1 frame=16 env=0 flags=strict,dbg,overflowed,ctor  @0x0000044d size=53
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s19 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  GetGlobalObject      r1
+  000c  TryGetById           r3, r1, #c1, s11 "Object"
+  0012  GetByIdShort         r2, r3, #c2, s14 "defineProperties"
+  0017  TryGetById           r5, r1, #c1, s11 "Object"
+  001d  GetByIdShort         r4, r5, #c3, s15 "getOwnPropertyDescriptors"
+  0022  NewObjectWithBuffer  r1, sh1(numProps=1), lit@0x0001
+  0028  Call2                r1, r4, r5, r1
+  002d  Call3                r1, r2, r3, r0, r1
+  0033  Ret                  r0
+
+function #6 "m"  params=1 frame=1 env=0 flags=strict,nc  @0x00000482 size=4
+  0000  LoadConstZero        r0
+  0002  Ret                  r0
+
+function #7 "A"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x00000486 size=20
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s19 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh1(numProps=1), lit@0x0001
+  0012  Ret                  r0
+
+function #8 "make"  params=1 frame=5 env=0 flags=strict,dbg,overflowed,nc  @0x0000049a size=27
+  0000  LoadConstUndefined   r0
+  0002  CreateBaseClass      r1, r2, r0, 11
+  0008  Mov                  r4, r2
+  000b  LoadConstString      r3, s5 "m"
+  000f  CreateClosure        r2, r0, f12 "m"
+  0014  DefineOwnByVal       r4, r2, r3, 0
+  0019  Ret                  r1
+
+function #9 ""  params=1 frame=15 env=0 flags=strict,dbg,overflowed,ctor  @0x000004b5 size=46
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s19 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  GetParentEnvironment r1, 0
+  000d  LoadFromEnvironment  r3, r1, 0
+  0011  GetByIdShort         r2, r3, #c1, s14 "defineProperties"
+  0016  GetByIdShort         r4, r3, #c2, s15 "getOwnPropertyDescriptors"
+  001b  NewObjectWithBuffer  r1, sh1(numProps=1), lit@0x0001
+  0021  Call2                r1, r4, r3, r1
+  0026  Call3                r1, r2, r3, r0, r1
+  002c  Ret                  r0
+
+function #10 "m"  params=1 frame=1 env=0 flags=strict,nc  @0x00000482 size=4
+  0000  LoadConstZero        r0
+  0002  Ret                  r0
+
+function #11 "B"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x000004e3 size=20
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s19 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh2(numProps=1), lit@0x0006
+  0012  Ret                  r0
+
+function #12 "m"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,nc  @0x000004f7 size=10
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r0, r0, #c0, s12 "b"
+  0008  Ret                  r0

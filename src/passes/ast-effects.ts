@@ -1,7 +1,7 @@
 // Moved verbatim from ./ast.ts (split slice A4, docs design split-ast-match-lower §3a); rungs import it via ../ast.ts (D12a).
 import type { Expr, Stmt } from "../emit/ast.ts";
 import { jsxToCall } from "../emit/ast.ts";
-import { classParts, walkPattern } from "./ast-children.ts";
+import { classDefinitionParts, walkPattern } from "./ast-children.ts";
 import { isRegisterName } from "./ast-uses.ts";
 import { exceptionLiveRegisters } from "./ast-defuse.ts";
 
@@ -301,12 +301,14 @@ export function effectSequence(stmts: readonly Stmt[]): readonly Effect[] {
         return;
       case "class":
         // F24-1. Defining a class evaluates its `extends` expression, its
-        // computed keys and its field initialisers, in that order, and
+        // computed keys and its STATIC field initialisers, in that order, and
         // nothing else -- a method body is not run. The own-property
         // definitions the class performs are exactly the ones the
         // `class-recover` rung declares it deleted, so they are accounted for
         // by that rung's class-shape checker (spec 24 section 3.4), not here.
-        classParts(e).forEach(visitExpr);
+        // Instance field initialisers are NOT here: they run per construction
+        // (`classDefinitionParts`).
+        classDefinitionParts(e).forEach(visitExpr);
         return;
       case "await": // F25-1: a suspension is observable and never reorderable.
         visitExpr(e.arg);

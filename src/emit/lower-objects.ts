@@ -7,10 +7,9 @@ import { assign, call, id, newObjectParent, num } from "./ast.ts";
 import { arrayFromBuffer, objectFromBuffers, objectKeys, regExpExpr } from "./literals.ts";
 import type { LoweringContext } from "./lower-core.ts";
 import { failAt, prop, R, RG, setReg, V, UNHANDLED } from "./lower-core.ts";
-import { regWrittenOnlyBy } from "./lower-regs.ts";
 import type { BlockPlan } from "./lower-plan.ts";
 
-export function lowerObjects(f: LoweringContext, insn: Instruction, index: number, plan: BlockPlan, out: Stmt[]): void | typeof UNHANDLED {
+export function lowerObjects(f: LoweringContext, insn: Instruction, _index: number, _plan: BlockPlan, out: Stmt[]): void | typeof UNHANDLED {
   const name = insn.name;
   // --- objects and arrays ---------------------------------------------------
   switch (name) {
@@ -59,11 +58,11 @@ export function lowerObjects(f: LoweringContext, insn: Instruction, index: numbe
       // "__proto__" key: adversarial-1110, constructs/351; any key the parent
       // has a setter or getter-only accessor for: hunt5-1214, constructs/1040)
       // and throwing on a primitive parent the VM maps to Object.prototype.
-      // A class constructor's field-seeded allocation (parent read as
-      // `<x>.prototype`) keeps the Object.assign spelling ctor-this rewrites
-      // into `this` + fields (spec 26 section 6).
-      const ctorSeed = regWrittenOnlyBy(f, plan, index, V(insn, 1), (ins) => ins.name.startsWith("GetById") && f.mod.strings.get(V(ins, ins.operands.length - 1)) === "prototype");
-      if (literalObj.k === "object" && (!ctorSeed || keys.includes("__proto__"))) {
+      // A class constructor's field-seeded allocation (parent
+      // `new.target.prototype`) takes this spelling too: the seeded fields
+      // are defines and a primitive new.target.prototype is Object.prototype
+      // (hunt9-1214, constructs/1045); ctor-this folds it into `this`.
+      if (literalObj.k === "object") {
         return setReg(out, V(insn, 0), { k: "object", props: [{ key: "__proto__", computed: false, value: RG(insn, 1) }, ...literalObj.props] });
       }
       return setReg(out, V(insn, 0), call(prop(id("Object"), "assign"), [call(prop(id("Object"), "create"), [RG(insn, 1)]), literalObj]));

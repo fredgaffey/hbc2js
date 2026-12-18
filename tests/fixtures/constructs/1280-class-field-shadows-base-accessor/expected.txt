@@ -1,0 +1,2 @@
+derived x:5WEC y:6WEC z1:7WEC w:5WEC  log=
+plain a:1WEC b:2WEC  log=
