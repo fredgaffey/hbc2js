@@ -1352,16 +1352,17 @@ function heavyEntry(cmd: string, argv: readonly string[], input: string | undefi
 function decompileEntry(argv: readonly string[]): void {
   const a = parseDecompileArgs(argv);
   const whole = !a.help && !a.json && a.scopedFn === undefined && a.input !== undefined;
+  const exit = (code: number): void => process.exit(code);
   // R9 (findstr-r3-1214): a scoped run (--fn N, or --json --fn/--module) sizes
   // its own heap too -- from the scoped estimate, without the heavy-slot queue.
   if (!a.help && !whole && a.input !== undefined && (a.scopedFn !== undefined || a.moduleId !== undefined)) {
     const reexec = maybeReexecForHeap(a.input, SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE, SCOPED_HEAP_BASE_BYTES);
     if (reexec !== null) {
-      void reexec.then((code) => process.exit(code));
+      void reexec.then(exit);
       return;
     }
   }
-  heavyEntry("decompile", argv, whole ? a.input : undefined, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, () => runDecompile(argv), (code) => process.exit(code));
+  heavyEntry("decompile", argv, whole ? a.input : undefined, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, () => runDecompile(argv), exit);
 }
 
 export function main(): void {

@@ -125,28 +125,7 @@ export function runDecompile(argv: readonly string[]): void {
   if (args.json) {
     // Spec 34: the machine path handles --fn N / --module M and reports a
     // missing selector itself.
-    if (args.outPath === undefined) {
-      process.exitCode = runMachineDecompile(args);
-      return;
-    }
-    // R7 (findstr-r3-1214): `-o` gets the reply, error replies included.
-    const chunks: string[] = [];
-    const stdoutWrite = process.stdout.write;
-    process.stdout.write = ((c: string | Uint8Array): boolean => (chunks.push(typeof c === "string" ? c : Buffer.from(c).toString("utf8")), true)) as typeof process.stdout.write;
-    let code: number;
-    try {
-      code = runMachineDecompile(args);
-    } finally {
-      process.stdout.write = stdoutWrite;
-    }
-    try {
-      writeFileSync(args.outPath, chunks.join(""));
-    } catch (e) {
-      process.stdout.write(chunks.join(""));
-      fail(ErrorCode.E_IO, `cannot write ${args.outPath}: ${e instanceof Error ? e.message : String(e)} (the reply went to stdout)`, 2, false);
-    }
-    process.stderr.write(`hbc2js decompile: wrote the ${code === 0 ? "reply" : `error reply (exit ${code})`} to ${args.outPath}\n`);
-    process.exitCode = code;
+    process.exitCode = args.outPath === undefined ? runMachineDecompile(args) : machineReplyToFile(args, args.outPath);
     return;
   }
   if (wantProgress(args.progress, false) && args.scopedFn === undefined) enableProgress("decompile");
@@ -252,4 +231,27 @@ export function runDecompile(argv: readonly string[]): void {
     if (e instanceof Hbc2jsError) fail(e.code, e.message + noOut, exitCodeFor(e.code), false);
     fail(ErrorCode.E_INTERNAL, (e instanceof Error ? e.message : String(e)) + noOut, 1, false);
   }
+}
+
+/** R7 (findstr-r3-1214): `decompile --json -o FILE` writes the machine reply
+ *  (error replies included) to FILE; returns the reply exit code. */
+function machineReplyToFile(args: Parameters<typeof runMachineDecompile>[0], outPath: string): number {
+  // R7 (findstr-r3-1214): `-o` gets the reply, error replies included.
+  const chunks: string[] = [];
+  const stdoutWrite = process.stdout.write;
+  process.stdout.write = ((c: string | Uint8Array): boolean => (chunks.push(typeof c === "string" ? c : Buffer.from(c).toString("utf8")), true)) as typeof process.stdout.write;
+  let code: number;
+  try {
+    code = runMachineDecompile(args);
+  } finally {
+    process.stdout.write = stdoutWrite;
+  }
+  try {
+    writeFileSync(outPath, chunks.join(""));
+  } catch (e) {
+    process.stdout.write(chunks.join(""));
+    fail(ErrorCode.E_IO, `cannot write ${outPath}: ${e instanceof Error ? e.message : String(e)} (the reply went to stdout)`, 2, false);
+  }
+  process.stderr.write(`hbc2js decompile: wrote the ${code === 0 ? "reply" : `error reply (exit ${code})`} to ${outPath}\n`);
+  return code;
 }
