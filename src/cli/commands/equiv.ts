@@ -6,7 +6,8 @@ import { runProgram } from "../../harness/runner.ts";
 import type { RunOptions } from "../../harness/runner.ts";
 import { compareTraces, TRACE_VERDICT } from "../../harness/compare.ts";
 import { hbcVsJsUnderHermes } from "../../harness/hbc-equiv.ts";
-import { deriveNativeManifest, overrideFor } from "../../harness/native-manifest.ts";
+import { overrideFor } from "../../harness/native-manifest.ts";
+import { planHost } from "../../harness/boot-host/index.ts";
 import { DEFAULT_FIRST_NATIVE, acquireBootSource, bootTrace, compareBootTraces, equivBootTraceOptions } from "../../harness/boot-equiv.ts";
 import { normaliseModule, diffNormalised } from "../../harness/roundtrip.ts";
 import { VERDICT } from "../../harness/ladder.ts";
@@ -129,21 +130,24 @@ function runEquivHermes(a: string, b: string, o: EquivArgs): number {
 function runEquivBoot(a: string, b: string, o: EquivArgs): number {
   let srcA: ReturnType<typeof acquireBootSource>;
   let srcB: ReturnType<typeof acquireBootSource>;
+  let host: ReturnType<typeof planHost>;
   try {
     srcA = acquireBootSource(a);
     srcB = acquireBootSource(b);
+    // Spec 31 §4.2 (L4): side A's host plan (+ its boot-native.json), for
+    // both sides (BH5: the plan itself, no NativeManifest round trip). A bad
+    // override is a usage error like an unreadable input.
+    host = planHost(srcA.source, overrideFor(a));
   } catch (e) {
     process.stderr.write(`hbc2js equiv --boot: ${e instanceof Error ? e.message : String(e)}\n`);
     return 3;
   }
   const opts = { seed: o.seed, firstNative: o.firstNative, timeoutMs: o.timeout, ...(o.vm !== undefined ? { vm: o.vm } : {}) };
-  // Spec 31 §4.2 (L4): side A's native-module manifest, for both sides.
-  const natives = deriveNativeManifest(srcA.source, overrideFor(a));
   // Class-syntax lowering resolves Babel from B's directory upward (nearest
   // node_modules), the same Babel for both sides (0.1.2 benchmark b2: an
   // npm-installed hbc2js has no Babel of its own); a webpack original is
   // detected from B's export tree as exportBootProof does.
-  const side = equivBootTraceOptions(a, b, { ...opts, natives });
+  const side = equivBootTraceOptions(a, b, { ...opts, host });
   const ta = bootTrace(srcA.source, side.a);
   const tb = bootTrace(srcB.source, side.b);
   const cmp = compareBootTraces(ta, tb);

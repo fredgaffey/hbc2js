@@ -207,6 +207,127 @@ everything else is absent. `equiv --boot` and `exportBootProof` derive it
 from side A / the original and use it on both sides; `bootTrace` without
 `natives` keeps the open host.
 
+**Where the host's facts live (boot-host refactor, landing plan BH0-BH1).**
+The data and rules behind that derivation sit in `src/harness/boot-host/`:
+`facts.ts` (the closed, JSON-serialisable `HostFact` union: `module`, `absent`,
+`constants`, `sync`, `promise`, `global`, `installer`), `catalog.ts` (`KNOWN`
+facts every stub device has, and the ordered evidence `RULES`, each with
+mandatory examples the catalog test runs in Node), `evidence.ts` (the bundle
+scanners) and `fold.ts`. `deriveNativeManifest` is now the fold: KNOWN
+modules, then rule modules in rule order (first wins, absences filtered), then
+the override's present modules, then rule constants under the keys the
+override set; constants start from the KNOWN `constants` facts. A rule that
+throws, or yields a fact that does not survive JSON, raises `HostRuleError`
+instead of reading as "no evidence". `tests/gate/harness/stub-host-sentinel.test.ts`
+pins the derived manifest for 148 frozen inputs and the prelude bytes for 35
+option combinations; each refactor step must keep both identical.
+
+**The host plan (BH2).** The fold produces a `HostPlan` (`boot-host/index.ts`,
+schema `boot-host/1`): present modules, the device-answer tables (`sync`,
+`promise`, from the catalog's KNOWN facts, so a substitute catalog changes
+what the host answers), startup globals and installers. `planHost(source,
+override)` is the one entry a comparison consults: `export-boot` passes the
+same plan to both sides as `bootTrace`'s `host` option, and `buildPrelude`
+reads only the plan. `NativeManifest` is now a legacy view
+(`deriveNativeManifest` = `manifestFromPlan(planHost(...))`); the deprecated
+`natives` option and manifest literals go through `planFromManifest`, which
+inverts it for the real catalog (pinned over every sentinel input). The
+override file is read as JSON data only; a `schema` other than `boot-host/1`
+or the legacy forms (none, `boot-native/1`) is an error. The prelude bytes
+and manifests are unchanged (sentinel pins identical, no regen).
+
+**One injection site (BH3).** The native side reaches the prelude only as
+`var __hbcHost = <plan JSON>`, in the host section `hostPrelude(plan)`
+(`boot-host/index.ts`) that `buildPrelude` splices in first; a sentinel test
+checks the prelude templates interpolate nothing else but run settings and
+`TRACE_PREFIX`. A generic interpreter reads it: `hostStartup()` defines the
+`startup` globals (each only if undefined, in plan order) where the old
+jsiGlobals / jsiValues loops ran, and `hostInstall` serves every installer
+call from the plan's `installer` facts: the catalog's `KNOWN_INSTALLERS`
+(installTurboModule's `__{lib}ModuleProxy`, Expo `installModules`, Nitro
+`install`, the generic `install()` that returns true on a bridge stub) then
+the install-globals rule's. These were name-regex branches in `hostStub`; a
+new library installer is now one catalog line. `module` is a RegExp source
+over the stub's dotted name; the known ones keep the bytes the old prelude
+ran (its `\.` had collapsed to `.` in the template literal, so `.` matches
+any character: an open finding, kept for verdict identity). Prelude hashes
+(pin a) were re-recorded once here; the Hermes trace pin (c,
+`stub-host-trace-pin.test.ts`, recorded before the change) is byte-identical.
+
+**Crawl seam (crawler plan DD2, folded into BH3's re-pin by hub decision
+X1).** The host section also declares `var __hbcCrawlHooks = null`, the slot
+the crawl prelude fragments (added only when `plan.crawl` is set, T17+)
+assign. When it is set, `runHook` asks `__hbcCrawlHooks.runHook(name, p,
+args)` first (a non-null `{ v }` answers; null falls through to the stub
+host), and the bridgeless `RN$registerCallableModule(name, factory)` trap
+is installed next to the `RN$AppRegistry` read: it records
+`host.registerCallableModule`, keeps the factory lazy and hands it to the
+table. With the slot null (every B1/B2 run) neither path exists, so B1/B2
+verdicts and the pin (c) Hermes traces are unchanged; only the pin (a)
+prelude hashes moved, once (`tests/gate/harness/boot-crawl-seam.test.ts`).
+
+**Engine port (BH4).** `bootTrace` assembles the boot source and keeps the
+host's run policy (one retry at 3x the clock on a kill, the trace parse); the
+engine only loads and runs it (`boot-host/engine.ts`, `Engine`). The Hermes VM
+adapter (`hermesEngine`: source mode, or hermesc + `hermes -b`) is the only
+production adapter and the only one that yields a verdict. A Node `vm`
+stand-in (`tests/support/node-vm-engine.ts`: `print`, no `Intl` /
+`TextEncoder` / Promise `@@toStringTag`, a macrotask drain, `killFirst`) runs
+the same prelude to prove host logic in milliseconds; a source check keeps it
+out of `src/`, and one Hermes-vs-Node pin per host-fact kind compares its
+`see` lines with pin (c)'s recorded Hermes lines
+(`tests/gate/harness/node-vm-engine.test.ts`).
+
+**Run policy and callers (BH5).** The retry rule is data: `RunPolicy`
+(`retries`, `clockFactor`; `BOOT_RUN_POLICY` = one retry at 3x the clock)
+applied by `runUnderPolicy` in `boot-host/engine.ts`, retry i at
+`clockFactor`^i times the base clock, and a run still killed after the last
+retry is `incomplete` (wording unchanged for the default). `bootTrace` is a
+shim: it picks the engine (the Hermes VM unless one is injected) and calls
+`bootWith(engine, source, opts)`, which owns lowering, assembly, the policy
+(`opts.policy`) and the trace parse. `hbc2js equiv --boot` passes side A's
+`planHost(source, boot-native.json)` as `host` (no `NativeManifest` round
+trip; a bad override schema is exit 3 like an unreadable input), as
+`exportBootProof` already did (`tests/gate/harness/boot-run-policy.test.ts`).
+`NativeManifest.jsiGlobals / installGlobals / jsiValues` stay: they are the
+legacy view pinned by the manifest snapshots (pin (b)) and used by
+export-boot test literals that must pass unchanged.
+
+**The Node-vm global is a plain V8 global (BH5).** The prelude traps
+`__d` / `__r` / `__c` / `__registerSegment` with accessor properties whose
+setter re-defines the name as the wrapped function. Under a contextified
+`vm` global (`vm.createContext({})`) Node's interceptor runs that setter and
+then stores the assigned value over it, so a Metro-shaped runtime
+(`global.__d = define`) ran its factories unwrapped and no `enter` was
+recorded; the same source under Hermes records every enter. That was the
+adapter, not the prelude: the adapter now builds its context with
+`vm.constants.DONT_CONTEXTIFY`, and a mini Metro runtime pins the same
+projection on both engines. A bundle-level `var __d` / `function __d`
+(not Metro's shape) makes `__d` a non-configurable global before the
+prelude runs, on both engines: a loud TypeError and no trace
+(INCONCLUSIVE), never a silently untracked boot.
+
+**Projection in the host (BH4).** Spec 33 §3's boot projection, the B2 run
+observation and the two factory-throw scans `exportBootProof` made inline are
+one call, `project(trace, opts)` (`boot-host/project.ts`); `projectBootTrace`
+and `observeRun` stay as shims. The native-entry allowlist is no longer a
+hand-kept copy: it is the set of literal names the prelude records through
+`nativeGate()` (`nativeEntryPoints(buildPrelude(...))`), pinned equal to the
+pre-BH4 literal (`tests/gate/harness/boot-host-project.test.ts`).
+
+**JSI-global calls are counted (Fred, 14 Dec 2026).** Before this, calls on
+JSI-global stubs (`__reanimatedModuleProxy.*`, `NitroModulesProxy.*`, an
+installed `getStringMMKV()`, `expo.*`) were recorded but never projected, so
+an export that skipped or reordered them inside a factory read EQUIVALENT.
+Given the shared host plan, `project()` now projects such a call made inside
+a tracked factory as `jsi <fn> <args...>`: its root (before the first `.` or
+`(`) is a startup global the plan serves as a stub, or a global an installer
+defines (`{lib}` templates match any library name; `jsiGlobalMatcher`). JSI
+entries have their own `--first-native` window, so the `native` entries and
+their window are exactly as before: on any trace, dropping the `jsi` entries
+gives the pre-counting projection (pinned). A verdict can therefore change
+only where the two sides' JSI calls really differ.
+
 ## 5. The boot trace — reuse existing records, add none
 
 Every boot interaction maps onto an existing `src/harness/trace.ts` record; no

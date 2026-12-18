@@ -62,3 +62,25 @@ test("stub-host sentinel (a): assembled prelude and boot source bytes", () => {
   for (const [k, src] of Object.entries({ plain: "var a = 1;\n", unicode: "var r = /\\p{L}+/u; var s = \"\\u00e9\";\n" })) out[`boot-source:${k}`] = sha(buildBootSource(src, 7, 3, true, null, natives, false, false));
   pin("prelude-hashes.json", out);
 });
+
+// BH3 (single injection site): the native side reaches the prelude only as
+// `var __hbcHost = <plan JSON>` (boot-host/index.ts hostPrelude). buildPrelude's
+// own template may interpolate only run settings, TRACE_PREFIX and that section.
+function templateHoles(file: string, fnHead: string): string[] {
+  const src = readFileSync(new URL(`../../../src/harness/${file}`, import.meta.url), "utf8");
+  const at = src.indexOf(fnHead);
+  assert.ok(at >= 0, `${file}: ${fnHead} not found`);
+  const body = src.slice(at, src.indexOf("\n}\n", at));
+  return [...body.matchAll(/(?<!\\)\$\{([^}]*)\}/g)].map((m) => m[1]!.trim());
+}
+
+test("stub-host sentinel (BH3): the prelude's only manifest-dependent injection is __hbcHost", () => {
+  const allowed = new Set(["JSON.stringify(run)", "JSON.stringify(seed)", "JSON.stringify(firstNative)", "JSON.stringify(wrapFactories)", "JSON.stringify(webpack)", "JSON.stringify(throwStack)", "TRACE_PREFIX", "hostPrelude(plan)"]);
+  const holes = templateHoles("boot-equiv.ts", "export function buildPrelude(");
+  assert.deepEqual(holes.filter((h) => !allowed.has(h)), [], "buildPrelude interpolates something other than run settings / TRACE_PREFIX / hostPrelude(plan)");
+  assert.deepEqual(holes.filter((h) => h === "hostPrelude(plan)"), ["hostPrelude(plan)"], "exactly one host section");
+  assert.deepEqual(templateHoles("boot-host/index.ts", "export function hostPrelude("), ["JSON.stringify(plan)"]);
+  const p = buildPrelude(0, 3, true, null, deriveNativeManifest(inputs.find((i) => i.id === "native-manifest#all")!.source), false, false);
+  assert.equal(p.split("var __hbcHost = ").length, 2);
+  for (const gone of ["__hbcNatives = {", "__hbcSync = {", "__hbcPromises = {", "__hbcInstallGlobals = [", "__hbcJsiGlobals = [", "__hbcJsiValues = {", "NitroModules$/", "ExpoModulesCore$/"]) assert.ok(!p.includes(gone), `prelude still carries ${gone}`);
+});
