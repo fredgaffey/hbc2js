@@ -4,10 +4,10 @@
 // next to this script. Node 22+ (node:sqlite).
 //
 //   node findings.mjs add --source fuzz --cluster <sig> --summary "..." [--app id]
-//        [--hbc 96] [--module N] [--fn N] [--kind miscompile|syntax|free-ident|stub|crash|perf|other]
+//        [--hbc 96] [--module N] [--fn N] [--kind miscompile|syntax|free-ident|stub|crash|perf|infra|other]
 //        [--severity high|medium|low] [--repro path] [--detail '{"json":1}']
-//   node findings.mjs list [--status open] [--cluster sig] [--source s] [--limit 50]
-//   node findings.mjs clusters [--status open]      counts per cluster, ranked
+//   node findings.mjs list [--status open] [--cluster sig] [--source s] [--kind k] [--since days] [--limit 50]
+//   node findings.mjs clusters [--status open] [--kind k] [--since days]   counts per cluster, ranked (distinct shas for infra rows)
 //   node findings.mjs set-status <id|--cluster sig> <open|fixed|wontfix|duplicate|not-a-bug> [--note "..."]
 //   node findings.mjs export-md                      markdown summary on stdout
 //   node findings.mjs clear --source s --app a        delete that source's open rows for one app
@@ -50,7 +50,8 @@ switch (cmd) {
   }
   case "list": {
     const where = []; const args = [];
-    for (const k of ["status", "cluster", "source", "app"]) if (flags[k]) { where.push(`${k}=?`); args.push(flags[k]); }
+    for (const k of ["status", "cluster", "source", "app", "kind"]) if (flags[k]) { where.push(`${k}=?`); args.push(flags[k]); }
+    if (flags.since !== undefined) { where.push(`ts >= datetime('now', ?)`); args.push(`-${Number(flags.since)} days`); }
     const rows = db.prepare(`SELECT id, ts, source, app, hbc, module, fn, kind, severity, cluster, status, summary FROM findings
       ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT ${Number(flags.limit ?? 50)}`).all(...args);
     for (const r of rows) console.log(`${r.id}\t${r.status}\t${r.severity}\t${r.kind}\t${r.cluster}\t${r.source}/${r.app ?? "-"}/hbc${r.hbc ?? "?"}\t${r.summary}`);
@@ -58,9 +59,13 @@ switch (cmd) {
   }
   case "clusters": {
     const st = flags.status ?? "open";
-    const rows = db.prepare(`SELECT cluster, kind, MAX(severity) sev, COUNT(*) n, COUNT(DISTINCT app) apps, GROUP_CONCAT(DISTINCT hbc) hbcs
-      FROM findings WHERE status=? GROUP BY cluster ORDER BY n DESC`).all(st);
-    for (const r of rows) console.log(`${r.n}\t${r.apps} apps\thbc ${r.hbcs ?? "?"}\t${r.kind}\t${r.cluster}`);
+    const where = ["status=?"]; const args = [st];
+    if (flags.kind) { where.push("kind=?"); args.push(flags.kind); }
+    if (flags.since !== undefined) { where.push(`ts >= datetime('now', ?)`); args.push(`-${Number(flags.since)} days`); }
+    const rows = db.prepare(`SELECT cluster, kind, MAX(severity) sev, COUNT(*) n, COUNT(DISTINCT app) apps, GROUP_CONCAT(DISTINCT hbc) hbcs,
+      COUNT(DISTINCT json_extract(CASE WHEN json_valid(detail) THEN detail END, '$.sha')) shas
+      FROM findings WHERE ${where.join(" AND ")} GROUP BY cluster ORDER BY n DESC`).all(...args);
+    for (const r of rows) console.log(`${r.n}\t${r.apps} apps\thbc ${r.hbcs ?? "?"}\t${r.kind}\t${r.cluster}${r.kind === "infra" ? `\t${r.shas} shas` : ""}`);
     break;
   }
   case "set-status": {

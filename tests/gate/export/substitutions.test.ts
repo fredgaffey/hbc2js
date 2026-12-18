@@ -1,3 +1,4 @@
+// @test-pool heavy (spec-test-speed §3.6.3, L3: fans out CLI/worker children; at most 2 heavy files at once machine-wide)
 // tests/gate/export/substitutions.test.ts — docs/specs/29-export.md §5 (library
 // substitution). Acceptance test written with the spec; skipped by design until
 // `src/export/index.ts` exists (§9). Substitution is the only export stage that
