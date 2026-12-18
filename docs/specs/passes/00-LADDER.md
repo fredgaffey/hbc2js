@@ -84,7 +84,7 @@ Not rungs: `29-promise-chaining`, `31-microtask-ordering`, `50-this-binding`
 (no idiom); `30-async-generator` (uncompilable); `21-iife-closures` (module
 wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
-**Registered passes.** The registered set and its run order are `tests/gate/passes/pass-order.expected` (one reviewed line per pass, checked against `src/passes/registry.ts` by `tests/gate/passes/pass-order.test.ts`); `hbc2js --list-passes` prints the live list. No count or order is restated here. The 31-rung table above is the original inventory; passes added since that have no row above (alphabetical, one per line, so concurrent adds merge; `pass-order.test.ts` fails if a registered pass is named nowhere in this doc):
+**Registered passes.** The registered set, its run order and each rung's reason are `src/passes/ladder.ts` (one entry per rung: `why`, `spec`, `after`/`before`, version `gate`, `optIn`); `tests/gate/passes/pass-order.expected` is its generated flat rendering (`UPDATE_PASS_ORDER=1`, checked by `tests/gate/passes/pass-order.test.ts`, which also checks every declared constraint, every name, every gate against its rung's fixtures, and reports the adjacent pairs no constraint pins, `tests/gate/passes/ladder-free-pairs.json`); `hbc2js --list-passes` prints the live list. No count or order is restated here. The 31-rung table above is the original inventory; passes added since that have no row above (alphabetical, one per line, so concurrent adds merge; `pass-order.test.ts` fails if a registered pass is named nowhere in this doc):
 
 - `array-literal` (spec 31)
 - `call-shape-late` (spec 04 §4 R3k)
@@ -105,9 +105,9 @@ wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
 Still unshipped: `gen-lowered`, `string-array-decode` (§5 hard rows; the `unregistered` lines of the expected file); the ordering diagram below names them as planned positions only.
 
-### Registered order (reviewed record: `tests/gate/passes/pass-order.expected`; runtime: `src/passes/registry.ts`)
+### Registered order (source: `src/passes/ladder.ts`; generated flat view: `tests/gate/passes/pass-order.expected`)
 
-The order is `tests/gate/passes/pass-order.expected` (see above); not restated here. Adding a pass: its registry entry plus one line in that file.
+The order is `tests/gate/passes/pass-order.expected` (see above); not restated here. Adding a pass: its directory, one `src/passes/ladder.ts` entry, then regenerate that file with `UPDATE_PASS_ORDER=1`.
 
 Note the diagram below predates this order: `fn-naming` is registered after `jsx-recover`/`object-literal-arg` (not directly after `class-recover`), and `try-shape` is stage A, not a child of `finally-dedup` only.
 
@@ -142,7 +142,7 @@ Rationale, one line each (a spec must repeat the ones that bind its rung):
   annotate or nest inside a *formed* loop; a compare-chain switch inside an
   unformed loop looks like a dispatcher.
 * **`label-clean` last in stage A**: every other rung removes label uses.
-* **`expr-rebuild` first in stage B** (enforced by `registry.ts` injection,
+* **`expr-rebuild` first in stage B** (enforced by `enabledPasses` injection,
   PL-11): no syntactic matcher can see through one-instruction-per-statement.
 * **`string-array-decode` immediately after `expr-rebuild`**: decoded keys turn
   `o["m"]` into `o.m` so `call-shape` and `fn-naming` see real names.
@@ -491,3 +491,12 @@ regresses, `--passes=none` byte-identical, gate ≤ 90 s.
    matching every node to return `null`.
 7. **Hoist `items`/`isBreakTo`** from the two shipped rungs into `tree.ts`
    (§4.1) so batch 1 does not copy them a third time.
+
+### 7.x Testing a rung alone (explicit-ladder H2/H3)
+
+New rung tests use the single-rung harness `tests/support/rung.ts` (`snapshotBefore` -> `runRung` / `runRungAcross`):
+it replays the production ladder once, records each rung's real input, and runs that one rung on it, so a test sees
+the exact tree the ladder hands over instead of a `skip`/`only` decompile that also changes every later rung's input.
+Stage-B assertions go on one function's before/after, never the whole printed text. Worked migrations:
+call-shape-late (rerun), for-of (stage A, annotation walk), destructure (stage B, refusal fixture and mutated rewrite).
+See `src/passes/README.md` "Testing one rung on one fixture".

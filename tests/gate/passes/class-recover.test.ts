@@ -5,6 +5,7 @@
 // CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry, rungAllows } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -204,11 +205,11 @@ test("class-recover is a stage-B structure rung on catalogue row 20, before the 
   const { classRecover } = await rung();
   assert.equal(classRecover.stage, "B");
   assert.deepEqual([...(classRecover.catalogue as (number | string)[])], [20]);
-  for (const dep of ["expr-rebuild", "call-shape", "object-literal"]) assert.ok((classRecover.after as string[]).includes(dep), `missing after: ${dep}`);
+  for (const dep of ["expr-rebuild", "call-shape", "object-literal"]) assert.ok((ladderEntry(classRecover.name).after as string[]).includes(dep), `missing after: ${dep}`);
   // D23: a structure-recovery rung runs while every register still carries its
   // bytecode identity, i.e. before fn-naming/reg-split/var-naming. This is the
   // ordering the ladder row's `after: [fn-naming]` did not express.
-  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((classRecover.before as string[]).includes(dep), `missing before: ${dep}`);
+  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((ladderEntry(classRecover.name).before as string[]).includes(dep), `missing before: ${dep}`);
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.indexOf("class-recover") < names.indexOf("fn-naming"));
@@ -217,8 +218,8 @@ test("class-recover is a stage-B structure rung on catalogue row 20, before the 
 
 test("class-recover restricts itself to the versions it was measured at: 98 and 99, layout E (spec 24 section 2)", {}, async () => {
   const { classRecover } = await rung();
-  const ok = classRecover.versions as (v: number, layout: string) => boolean;
-  assert.ok(typeof ok === "function", "F7: the rung must declare a versions predicate");
+  const ok = (v: number, layout: string): boolean => rungAllows(classRecover.name, v, layout);
+  assert.ok(ladderEntry(classRecover.name).gate !== undefined, "F7: the rung's ladder entry must declare a version gate");
   for (const v of [84, 94, 96]) assert.equal(ok(v, "E"), false, `v${v} has no class lowering in hermesc at all`);
   for (const v of [98, 99]) assert.equal(ok(v, "E"), true, `v${v} was measured (spec 24 section 1.0)`);
 });

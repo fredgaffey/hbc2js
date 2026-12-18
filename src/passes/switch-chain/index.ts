@@ -19,8 +19,6 @@ export const switchChain: Pass<readonly Stmt[], ChainSite> = {
   stage: "B",
   targets: ["09-switch-fallthrough", "10-switch-no-fallthrough", "540-switch-compare-chain"],
   catalogue: [6],
-  after: ["expr-rebuild", "value-join", "yield-recovery", "yield-loop", "async-recovery"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

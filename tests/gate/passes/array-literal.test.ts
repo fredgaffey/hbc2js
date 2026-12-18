@@ -17,6 +17,7 @@ import { match } from "../../../src/passes/array-literal/match.ts";
 import { rewrite } from "../../../src/passes/array-literal/rewrite.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
 import type { FunctionCfg } from "../../../src/cfg/types.ts";
+import { REGISTRY } from "../../../src/passes/registry.ts";
 import { repoRoot } from "../../support/paths.ts";
 
 const id = (name: string): Expr => ({ k: "ident", name });
@@ -200,8 +201,9 @@ test("array-literal check rejects dropping one store too few", () => {
 
 test("array-literal registers in the ladder between object-literal and jsx-recover", () => {
   assert.equal(arrayLiteral.stage, "B");
-  assert.deepEqual([...arrayLiteral.before!], ["jsx-recover", "var-naming"]);
-  assert.ok(arrayLiteral.after!.includes("expr-rebuild"));
+  const rung = REGISTRY.find((p) => p.name === arrayLiteral.name)!;
+  assert.deepEqual([...rung.before!], ["jsx-recover", "var-naming"]);
+  assert.ok(rung.after!.includes("expr-rebuild"));
 });
 
 // ---------------------------------------------------------------------------

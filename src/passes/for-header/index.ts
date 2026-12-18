@@ -11,7 +11,6 @@ export const forHeader: Pass<Stmt, ForSite> = {
   stage: "A",
   targets: ["04-for-loop-basic", "11-nested-loops-mixed"],
   catalogue: [4],
-  after: ["loop-cond"],
   match,
   rewrite,
   check,

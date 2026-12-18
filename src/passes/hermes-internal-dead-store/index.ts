@@ -21,8 +21,6 @@ export const hermesInternalDeadStore: Pass<readonly Stmt[], Analysis> = {
   stage: "B",
   targets: ["290-template-concat-dead-spill"],
   catalogue: ["R18"],
-  after: ["expr-rebuild", "global-access", "template-literal"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

@@ -46,7 +46,6 @@ export const fnNaming: Pass<readonly Stmt[], FnNamingSite> = {
   stage: "B",
   targets: ["19-var-hoisting", "21-iife-closures", "22-nested-closures-counters", "17-closure-loop-var"],
   catalogue: ["R4"],
-  after: ["expr-rebuild", "global-access", "jsx-recover"],
   match,
   rewrite,
   check,

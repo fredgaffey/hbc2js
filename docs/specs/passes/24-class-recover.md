@@ -701,11 +701,15 @@ hash does **not** change.
 
 ## 2. Pass placement
 
+Placement lives in `src/passes/ladder.ts` (the pass object carries only
+`stage: "B"`, `catalogue: [20]` and its matcher; ordering and gating are the
+ladder entry's):
+
 ```
-class-recover: { stage: "B", catalogue: [20],
-                 after:  ["expr-rebuild", "global-access", "call-shape", "object-literal"],
-                 before: ["fn-naming", "reg-split", "var-naming"],
-                 versions: (v, layout) => v >= 98 && layout === "E" }
+{ pass: classRecover, spec: "passes/24 §2",
+  after:  ["expr-rebuild", "global-access", "call-shape", "object-literal"],
+  before: NAMING,                       // ["fn-naming", "reg-split", "var-naming"]
+  gate:   V98_LAYOUT_E }                // { minHbc: 98, layouts: ["E"] }
 ```
 
 * **Structure-recovery block, before the renaming block.** D23: a

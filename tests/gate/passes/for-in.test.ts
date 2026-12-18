@@ -109,9 +109,9 @@ test("ACCEPTANCE spec 21: for-in is a registered stage-A rung on catalogue row 9
   assert.equal(forIn.name, "for-in");
   assert.equal(forIn.stage, "A");
   assert.deepEqual([...forIn.catalogue], [9]);
-  assert.ok(forIn.after?.includes("loop-cond"), "spec 21 §7: after loop-cond");
-  assert.ok(forIn.after?.includes("for-header"), "spec 21 §7: after for-header");
-  assert.ok(forIn.before?.includes("label-clean"), "spec 21 §7: before label-clean");
+  assert.ok(REGISTRY.find((p) => p.name === forIn.name)!.after?.includes("loop-cond"), "spec 21 §7: after loop-cond");
+  assert.ok(REGISTRY.find((p) => p.name === forIn.name)!.after?.includes("for-header"), "spec 21 §7: after for-header");
+  assert.ok(REGISTRY.find((p) => p.name === forIn.name)!.before?.includes("label-clean"), "spec 21 §7: before label-clean");
   const names = REGISTRY.map((p) => p.name);
   assert.ok(names.includes("for-in"), "the rung is switched on in src/passes/registry.ts");
   assert.ok(names.indexOf("for-in") > names.indexOf("for-header"), "registered after for-header");

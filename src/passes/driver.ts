@@ -12,7 +12,7 @@ import type { Stmt, StructuredFunction } from "../structure/ir.ts";
 import { checkIsomorphic, reconstruct } from "../structure/verify.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
 import { blocksPrintedOutside } from "./tree.ts";
-import type { AbandonedRecord, AppliedRecord, Pass, PassContext } from "./types.ts";
+import type { AbandonedRecord, AppliedRecord, LadderObserver, Pass, PassContext } from "./types.ts";
 
 export interface ApplyResult {
   readonly fn: StructuredFunction;
@@ -24,7 +24,9 @@ export interface ApplyResult {
 /** Guard against a matcher that keeps producing fresh matches (PL-08 says it must not). */
 const MAX_SITES_PER_PASS = 10_000;
 
-export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[], base: Omit<PassContext, "applied" | "structured" | "parentOf">): ApplyResult {
+/** `observe` (explicit-ladder H1, tests only) is called with the input of
+ *  every pass, immediately before it runs, and once with `"<end>"`. */
+export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[], base: Omit<PassContext, "applied" | "structured" | "parentOf">, observe?: LadderObserver): ApplyResult {
   const applied: AppliedRecord[] = [];
   const abandoned: AbandonedRecord[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -32,6 +34,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
   let current = fn;
 
   for (const pass of passes) {
+    observe?.({ stage: "A", before: pass.name, functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice() });
     const passStart = passTimingNow();
     // Sites the pass matched but whose rewrite failed a check. Keyed by node
     // identity: the node survives untouched in the tree, so it is seen again on
@@ -102,6 +105,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
   for (const a of abandoned) {
     diagnostics.push({ severity: "info", code: "W_PASS_ABANDONED", message: `pass ${a.pass} left fn#${a.at.functionIndex} @${a.at.offset} as is: ${a.reason}`, context: { functionIndex: a.at.functionIndex, offset: a.at.offset } });
   }
+  observe?.({ stage: "A", before: "<end>", functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice() });
   return { fn: current, applied, abandoned, diagnostics };
 }
 

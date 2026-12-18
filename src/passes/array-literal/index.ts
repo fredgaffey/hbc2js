@@ -25,8 +25,6 @@ export const arrayLiteral: Pass<readonly Stmt[], ArrayLiteralSite> = {
   stage: "B",
   targets: ["84-array-literal"],
   catalogue: [31],
-  after: ["expr-rebuild", "global-access", "call-shape"],
-  before: ["jsx-recover", "var-naming"],
   match,
   rewrite,
   check,

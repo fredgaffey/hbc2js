@@ -11,6 +11,21 @@ import type { ModuleView } from "./tree.ts";
 /** Stage A operates on the structurer's tree IR; stage B on the JS AST. */
 export type Stage = "A" | "B";
 
+/** One ladder point the drivers report to `observe` (explicit-ladder H1):
+ *  the input `before` is about to receive (`"<end>"`: the driver's result).
+ *  Stage A hands the whole `StructuredFunction`, stage B the body list. Trees
+ *  are immutable, so recording `tree` is free; `applied` is a copy. */
+export interface RungObservation {
+  readonly stage: Stage;
+  readonly before: string;
+  readonly functionIndex: number;
+  readonly tree: StructuredFunction | readonly AstStmt[];
+  readonly applied: readonly string[];
+  /** Stage B only: the work budget already spent on this function. */
+  readonly workSpent?: number;
+}
+export type LadderObserver = (p: RungObservation) => void;
+
 export interface PassContext {
   readonly analysis: ModuleAnalysis;
   readonly functionIndex: number;
@@ -91,6 +106,14 @@ export interface CheckResult {
   readonly reason?: string;
 }
 
+/** A rung's version gate as data (`src/passes/ladder.ts`). Absent fields
+ *  do not restrict. */
+export interface VersionGate {
+  readonly minHbc?: number;
+  readonly maxHbc?: number;
+  readonly layouts?: readonly LayoutClass[];
+}
+
 export interface Pass<TNode = unknown, TData = unknown> {
   readonly name: string; // kebab-case, matches the directory
   readonly stage: Stage;
@@ -110,6 +133,9 @@ export interface Pass<TNode = unknown, TData = unknown> {
   rewrite(m: Match<TNode, TData>, ctx: PassContext): TNode;
   /** Local guard: entry/exit edges (stage A) or effect sequence (stage B). */
   check(before: TNode, after: TNode, ctx: PassContext): CheckResult;
+  /** Derived (set by registry.ts from the rung's src/passes/ladder.ts
+   *  entry, never on a pass object): ordering constraints `enabledPasses`
+   *  validates at selection time. Likewise `rerunOf`, `gate`, `optIn`. */
   readonly after?: readonly string[];
   readonly before?: readonly string[];
   /**
@@ -117,7 +143,8 @@ export interface Pass<TNode = unknown, TData = unknown> {
    * is the named registered pass re-applied later in the order, with the
    * same `match`/`rewrite`/`check` objects (identity, checked by
    * tests/gate/passes/imports.test.ts). It has no directory of its own; the
-   * rerun pass's directory is the code. Set only in `src/passes/registry.ts`.
+   * rerun pass's directory is the code. Written only via `rerun()` in
+   * `src/passes/ladder.ts`.
    */
   readonly rerunOf?: string;
   /**
@@ -133,13 +160,11 @@ export interface Pass<TNode = unknown, TData = unknown> {
    */
   readonly sameFrame?: true;
   /**
-   * F7: restrict a rung to bytecode versions/layouts it has actually been
-   * measured against. Applied by `runPasses` (stage A) and `astPassHook`
-   * (stage B) when the pass list is built *for a module* (they have a
-   * version in hand; `enabledPasses` does not). A filtered-out rung is
-   * reported once per module as `W_PASS_VERSION_SKIP`.
+   * F7 as data (src/passes/ladder.ts): the (version, layout) cells this rung
+   * has been measured against. Derived: set only by registry.ts from the
+   * rung's ladder entry; `filterByVersion` reads it via `gateAllows`.
    */
-  readonly versions?: (hbcVersion: number, layoutClass: LayoutClass) => boolean;
+  readonly gate?: VersionGate;
   /**
    * D20 / docs/specs/passes/08-jsx-recovery.md §7: a rung that is registered
    * (ordered, catalogued, tested like any other) but **not** part of the

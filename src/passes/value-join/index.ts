@@ -21,8 +21,6 @@ export const valueJoin: Pass<readonly Stmt[], ValueJoinSite> = {
   stage: "B",
   targets: ["280-value-join-logical"],
   catalogue: [1],
-  after: ["expr-rebuild", "global-access", "call-shape", "default-params", "destructure", "optional-chain", "array-literal"],
-  before: ["var-naming"],
   match,
   rewrite,
   check,

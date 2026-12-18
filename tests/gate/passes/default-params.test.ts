@@ -11,6 +11,7 @@
 // residual `arguments[k]` reads), never a literal-string template.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
@@ -242,5 +243,5 @@ test("default-params: registered, catalogued, ordered after expr-rebuild/global-
   assert.equal(defaultParams.name, "default-params");
   assert.equal(defaultParams.stage, "B");
   assert.deepEqual(defaultParams.catalogue, [24]);
-  assert.deepEqual(defaultParams.after, ["expr-rebuild", "global-access", "call-shape"]);
+  assert.deepEqual(ladderEntry(defaultParams.name).after, ["expr-rebuild", "global-access", "call-shape"]);
 });
