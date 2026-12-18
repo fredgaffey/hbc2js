@@ -2,6 +2,7 @@
 // ./ast-walk.ts, astwalk-split-1215, moved verbatim): `identUses`,
 // `identUsesMany`, the memoised `registerUses` family and `isRegisterName`.
 // Rungs never import this file (D12a): ./ast.ts re-exports the public names.
+import { workCounters } from "../util/work-counters.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Expr, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 import { classParts, jsxParts, propParts } from "./ast-children.ts";
@@ -93,6 +94,8 @@ export function registerUses(stmts: readonly Stmt[]): ReadonlyMap<string, IdentU
   let m = registerUsesMemo.get(stmts);
   if (m !== undefined) shadowCheckIfCarried(stmts, m);
   if (m === undefined) {
+    workCounters.coldRegisterUses++;
+    workCounters.coldRegisterUsesLen += stmts.length;
     _coldRegisterUsesProbe?.(stmts.length);
     m = foldStmtRegisterUses(stmts);
     registerUsesMemo.set(stmts, m);

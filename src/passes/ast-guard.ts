@@ -1,4 +1,5 @@
 // Moved verbatim from ./ast.ts (split slice A4, docs design split-ast-match-lower §3a); rungs import it via ../ast.ts (D12a).
+import { workCounters } from "../util/work-counters.ts";
 import vm from "node:vm";
 import type { Stmt } from "../emit/ast.ts";
 import { printParseCheckSource } from "../emit/print.ts";
@@ -122,6 +123,8 @@ export function parses(stmts: readonly Stmt[]): boolean {
   const src = printParseCheckSource(reduced);
   parseCalls++;
   parseBytes += src.length;
+  workCounters.parseCalls++;
+  workCounters.parseBytes += src.length;
   const ok = vmParses(src);
   if (ok && stubsOn) recordVerified(stmts);
   if (reduced !== stmts && process.env.HBC2JS_PARSE_STUB_SHADOW === "1") {

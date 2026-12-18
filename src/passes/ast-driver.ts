@@ -3,6 +3,7 @@
 // `driver.ts`'s `applyPasses` at the granularity F1 specifies — a statement
 // list, not a tree node — with a cheaper whole-function guard (`parses`
 // once per pass, not the stage-A round-trip per site).
+import { passWork, workCounters } from "../util/work-counters.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
 import type { Diagnostic } from "../errors.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
@@ -124,15 +125,20 @@ function applyAstPassesIn(fnBody: readonly Stmt[], passes: readonly StmtListPass
     };
     let firedHere = false;
     const size = stmtCount(current);
+    const passEntry = passWork(pass.name, "B");
     for (let guard = 0; guard < MAX_SITES_PER_PASS; guard++) {
       work += size;
+      workCounters.bSiteRounds++;
+      workCounters.bStmtVisits += size;
+      passEntry.rounds++;
+      passEntry.visits += size;
       if (work > budget) {
         overBudget = true;
         break;
       }
       setLivenessFrame(current);
       const ctx: PassContext = { ...base, applied: appliedNames, fnBody: current, refuse };
-      const site = firstAstMatch(current, pass, ctx, refused, nc);
+      const site = firstAstMatch(current, pass, ctx, refused, nc, passEntry);
       if (site === null) break;
       const { list, match } = site;
       let after: readonly Stmt[];
@@ -160,6 +166,7 @@ function applyAstPassesIn(fnBody: readonly Stmt[], passes: readonly StmtListPass
       diagnostics.push({ severity: "info", code: "W_PASS_REFUSED", message: `pass ${pass.name} refused ${sites.size} site(s): ${reason}`, context: { pass: pass.name, reason, count: sites.size } });
     }
     if (overBudget) {
+      workCounters.bBudgetStops++;
       applied.length = appliedCountBefore;
       current = beforePass;
       diagnostics.push({
@@ -191,6 +198,7 @@ function applyAstPassesIn(fnBody: readonly Stmt[], passes: readonly StmtListPass
     diagnostics.push({ severity: "info", code: "W_PASS_ABANDONED", message: `pass ${a.pass} left fn#${a.at.functionIndex} @${a.at.offset} as is: ${a.reason}`, context: { functionIndex: a.at.functionIndex, offset: a.at.offset } });
   }
   if (!interposed) current = interpose!.apply(current);
+  if (work > workCounters.bStmtVisitsMaxFn) workCounters.bStmtVisitsMaxFn = work;
   observe?.({ stage: "B", before: "<end>", functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice(), workSpent: work });
   return { body: current, applied, abandoned, diagnostics };
 }
@@ -245,7 +253,7 @@ function sameRefusals(a: readonly Refusal[], b: readonly Refusal[]): string | nu
   return null;
 }
 
-function firstAstMatch(fnBody: readonly Stmt[], pass: StmtListPass, ctx: PassContext, refused: ReadonlySet<readonly Stmt[]>, nc: NullCertState | null): { list: readonly Stmt[]; match: NonNullable<ReturnType<StmtListPass["match"]>> } | null {
+function firstAstMatch(fnBody: readonly Stmt[], pass: StmtListPass, ctx: PassContext, refused: ReadonlySet<readonly Stmt[]>, nc: NullCertState | null, passEntry: { matches: number }): { list: readonly Stmt[]; match: NonNullable<ReturnType<StmtListPass["match"]>> } | null {
   for (const list of stmtLists(fnBody, { sameFrame: pass.sameFrame === true })) {
     if (refused.has(list)) continue;
     let m: ReturnType<StmtListPass["match"]>;
@@ -283,6 +291,8 @@ function firstAstMatch(fnBody: readonly Stmt[], pass: StmtListPass, ctx: PassCon
       }
       nc.sink = [];
     }
+    workCounters.bMatchCalls++;
+    passEntry.matches++;
     let certCrash: Hbc2jsError | null = null;
     try {
       m = pass.match(list, ctx);

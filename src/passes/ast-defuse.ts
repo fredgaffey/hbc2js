@@ -2,6 +2,7 @@
 // astwalk-split-1215, moved verbatim): `exceptionLiveRegisters`, `defUse` /
 // `defUseWalk`, `liveOnEntry` and the store-liveness checks ./liveness.ts wraps.
 // Rungs never import this file (D12a): ./ast.ts re-exports the public names.
+import { workCounters } from "../util/work-counters.ts";
 import type { Expr, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 import { exprChildren, jsxParts, propParts } from "./ast-children.ts";
 import { continuationAfter, handlerEndsAbruptly, leavesEarly, sameFrameBody, stmtLists } from "./ast-sites.ts";
@@ -27,6 +28,7 @@ export function exceptionLiveRegisters(fnBody: readonly Stmt[], list: readonly S
   if (list === fnBody) return NO_REGS;
   let m = exceptionLiveMemo.get(fnBody);
   if (m === undefined) {
+    workCounters.coldExceptionLive++;
     const out = new Map<readonly Stmt[], ReadonlySet<string>>();
     // Live-in of a handler/finalizer: a register read anywhere before a
     // top-level plain store has (definitely) redefined it. Writes nested in

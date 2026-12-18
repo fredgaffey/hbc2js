@@ -99,9 +99,57 @@ biases a duration-asymmetric ratio. The backstop for that is the same
 `tooBusyForTiming()` skip used everywhere else in this file — reused, not
 reinvented. Making the ratio itself fully immune to this would mean
 instrumenting the pass pipeline's own operation/allocation counts so the
-"12x" claim is counted rather than timed at all; that is real future work,
-out of scope for a test-robustness pass that does not touch `src/passes/**`
-to make its own tests pass.
+"12x" claim is counted rather than timed at all. That work is now done: see
+"Counted-work gate" below.
+
+## Counted-work gate (2026-12-14)
+
+`tests/gate/passes/pipeline-work.test.ts` decompiles rn-template (full
+pipeline, stage A + B) once and compares deterministic framework work counters
+(`src/util/work-counters.ts`: driver rounds and match calls per stage, per-pass
+rounds/matches, whole-function memo misses, parse-guard calls/bytes, printer
+statement misses) with `tests/golden/pass-work-baseline.json`. The counted tests (T1-T6)
+use no clock, no tier skip, no `timeScale()`: the verdict is the same on a busy Mac,
+deb and CI. A counter may fall freely, may rise up to 10% (tolerance), and
+fails beyond that; a counter present in the run but not in the pin also fails
+("unpinned: run the regen"). A failure names each offending key as
+`old -> new (xratio)` and the top per-pass movers.
+
+Regen: `HBC2JS_UPDATE_WORK_BASELINE=1 node --test tests/gate/passes/pipeline-work.test.ts`
+(separate from `HBC2JS_UPDATE_GOLDENS`). Falls and new keys are written
+freely; any rise needs `HBC2JS_WORK_REPIN_REASON="<pass and cause>"` and is
+recorded in the file's `history`, except a total's rise covered by newly added
+passes' own work x 1.10. Each per-pass entry records its stage (`A` tree
+driver, `B` AST driver); a total is explained only by new passes of the same
+stage, on its own field and its own budget (`aMatchCalls`/`aSiteRounds` by
+stage-A matches/rounds, `bMatchCalls`/`bSiteRounds`/`bStmtVisits` by stage-B
+matches/rounds/visits), so a pass's work never covers two totals. A pinned key
+the run no longer produces fails ("vanished") unless its pass is in
+`EXPECTED_ABSENT_ON_HBC94` (version-gated rungs); a regen that drops a key
+needs the reason too and writes a `drop` history row. The 10% tolerance is the
+constant `TOLERANCE` in `tests/support/work-baseline.ts`; the test asserts the
+pinned copy equals it. Review policy is the golden policy: additions/falls ride
+along, a rise re-pin is reviewed (the reason must name the pass and cause).
+
+The counters are module state, test-read only, never consulted by a decision
+(precedent: `timing.ts`). Rung-internal scans are deliberately not counted
+(no rung imports the counter module, D12a). `bStmtVisits` is the
+`W_PASS_BUDGET` charge (list size per round), so it is quadratic in applied
+sites by definition; each pass's share is `byPass.<name>.visits`.
+The T4 synthetic test (`pipeline-speed.test.ts`) doubles K and asserts, for
+fn-naming, `bStmtVisits` and `bMatchCalls` <= 2.5x; for expr-rebuild
+`bMatchCalls`, `bSiteRounds` and `coldRegisterUsesLen` <= 2.5x and
+`bStmtVisits` <= 4.5x ("quadratic, never cubic"; measured 4.0x). Scans inside
+a rung (the B in the historical O(K^2*B) bug) are not counted; only the timed
+synthetic in `pipeline-speed.test.ts` guards them.
+`coldRegisterUses`/`coldRegisterUsesLen` count `registerUsesMemo` misses per
+statement LIST (not per function) and the summed length of those lists.
+`printStmtMisses` counts misses inside a memoised print only: statements
+printed solely through `printProgram` (which clears its memo) are not counted,
+and a parent miss also counts each nested child miss. Both are fine for a
+ratchet.
+`decompileTree` is stage A only, so the counters come from `decompile`; the
+part-2 output-hash pin moved into the same file.
 
 ## Per-test table
 
@@ -109,7 +157,7 @@ to make its own tests pass.
 |---|---|---|---|
 | `tests/ui-server/search-perf.test.ts` "keeps answering other routes while a search is in flight" | The ui-server's single thread doesn't block for the whole duration of a bundle-wide search. | **Counted.** A `setInterval(5ms)` ticks while the probe request is awaited; `ticks > 0` can only hold if the search yielded the event loop, regardless of how loaded the box is. Replaced a hard `ms < 200` bound (failed at 261ms under machine load 280). The `ms` value is now a diagnostic only. |  |
 | same file, "GET /api/template-injections answers off the critical path" | Same claim, for the injection-scan route. | **Counted**, same tick mechanism, only enforced when the scan is still in flight (`!done`) — otherwise there's nothing to prove blocking against. | |
-| `tests/gate/passes/pipeline-speed.test.ts` "P-1: ... at most 12x passes-off" | (a) passes-on is never a wild multiple of passes-off (catches the O(K^2) regression); (b) passes-on finishes in a sane absolute amount of CPU. | **Locked AND tier-gated.** Whole test skipped via `{ skip: tooBusyForTiming() }`; the off/on/off cycle inside also runs under `withPerfLock()`. Originally shipped with (a) unconditional and (b) tier-gated, on the theory that a same-process back-to-back ratio cancels common-mode contention; a reported run refuted that ((a) failed at 1-min load 9.2 running three perf files together). See "in-run vs ambient contention" above for the full history, including the rejected per-process CPU/wall signal. | Expect this whole test to skip whenever 1-min load > 8 — on a build node inside a full parallel gate that is common. The lock is still worth keeping: it measurably reduces the overshoot when load happens to read just under 8 while a sibling perf file is mid-burst (a case the load gate alone cannot see). Runs and passes on every quiet/solo run; verified directly at 1-min load 7.28-7.61. |
+| `tests/gate/passes/pipeline-work.test.ts` "P-1: passes-on ... absolute CPU budget (ratio printed...)" | passes-on finishes in a sane absolute amount of CPU. | **Locked AND tier-gated.** Since 2026-12-14 the 12x ratio is only printed (`t.diagnostic`, min-of-2 per arm) and the superlinear-term claim is the counted gate above; only the absolute budget is asserted. Whole test skipped via `{ skip: tooBusyForTiming() }`. Its two passes-on samples are the counted gate's own decompiles (the pinned run in T1 and T2's fresh run, each taken under `withPerfLock()`; min of the two), plus two passes-off samples under the lock (~1.3 s) for the printed ratio, so P-1 adds ~1.3 s instead of the former off,on,off,on cycle (~20 s). Originally shipped with (a) unconditional and (b) tier-gated, on the theory that a same-process back-to-back ratio cancels common-mode contention; a reported run refuted that ((a) failed at 1-min load 9.2 running three perf files together). See "in-run vs ambient contention" above for the full history, including the rejected per-process CPU/wall signal. | Expect this whole test to skip whenever 1-min load > 8 — on a build node inside a full parallel gate that is common. The lock is still worth keeping: it measurably reduces the overshoot when load happens to read just under 8 while a sibling perf file is mid-burst (a case the load gate alone cannot see). Runs and passes on every quiet/solo run; verified directly at 1-min load 7.28-7.61. |
 | `tests/sweep/passes/pipeline-speed.test.ts` (4 bundle variants) | Same claim, sweep-tier companion (`HBC2JS_TIER=sweep`). | Same locked-and-tier-gated shape, checked once via `t.skip()` (node:test's static `skip` option can't see `requireSweep`'s own tier check first) rather than per-assertion. | Verified passing on a quiet build node (load 0.75, all 4 variants, ~76s) and skipping cleanly on a loaded box. |
 | `tests/gate/passes/pipeline-speed.test.ts` "600 module factories... finishes in linear time" | Absolute CPU-ms budget pinning a specific historical O(K^2) fix. | **Unchanged, timing** — cheap (tens of ms), not reported failing. Load printed in the message. | If it starts flaking, it's a much smaller ask to lock/tier-gate than P-1 was. |
 | same file, "5,000 fold candidates... fixed CPU budget" | Absolute CPU-ms budget, same history. | **Locked** (multi-second, a genuine sibling to P-1) but NOT tier-gated — its own comment already documents a measured 15s budget with headroom over an observed 9.3s-under-contention reading, so the existing slack absorbs what the lock doesn't. | |

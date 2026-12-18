@@ -3,6 +3,7 @@
 // same-frame continuation model (`continuationAfter`, `sameFrameBody`,
 // `enclosingResumeBody`, `handlerEndsAbruptly`, `leavesEarly`) and `spliceList`.
 // Rungs never import this file (D12a): ./ast.ts re-exports the public names.
+import { workCounters } from "../util/work-counters.ts";
 import type { Stmt } from "../emit/ast.ts";
 import { childLists, mapChildLists } from "../emit/stmt-shape.ts";
 
@@ -67,6 +68,7 @@ export function continuationAfter(fnBody: readonly Stmt[], list: readonly Stmt[]
   if (list === fnBody) return NO_STMTS;
   let m = continuationMemo.get(fnBody);
   if (m === undefined) {
+    workCounters.coldContinuation++;
     const lazy = new Map<readonly Stmt[], { value?: readonly Stmt[]; readonly make: () => readonly Stmt[] }>();
     const visit = (l: readonly Stmt[], cont: () => readonly Stmt[]): void => {
       l.forEach((s, i) => {
