@@ -864,11 +864,30 @@ wrapper's suspended-start and completed states answer as the lowered body
 would. A stub whose prologue is observable (a calling default parameter) is
 left a plain function, since the shell would defer it to the first `next()`.
 `async-recovery`'s R-A4/R-A5 refusals on a `__hbc_b_spawnAsync` stub likewise
-become `async function f() { ...; return await <driver>; }`; the driver still
-runs synchronously at the call, and the result settles one microtask after the
-driver's promise. Rejected alternative: setting a plain function's prototype to
+become an `async function` shell (its form since 2026-12-14 is below). Rejected alternative: setting a plain function's prototype to
 `GeneratorFunction.prototype` by hand, which leaves `fn()`'s object, its
 `instanceof` and `new` wrong.
+
+### 8.1 The async shell steps the driver itself — 2026-12-14 (hunt11-1214)
+
+The first shell was `async function f() { ...; return await <driver>; }`. An
+`async` function's promise is not the driver's, so `return await` settled it
+one microtask after the driver: a throw before the first `await` (any throw at
+v98/v99, a throwing default parameter at every version) and a plain `return v`
+landed after a concurrent `.then` chain's first link instead of before it
+(fixture `1100-async-shell-settle-tick`; the Hermes VM and node agree on the
+source's order at v94-v99). The shell now reads `const __hbc_d =
+__hbc_b_spawnAsync.drive(factory, this, args); while (!__hbc_d.done) { try {
+__hbc_d.next(await __hbc_d.value); } catch (__hbc_e) { __hbc_d.throw(__hbc_e); }
+} return __hbc_d.result();`. `.drive` (a property of the existing helper, so no
+new helper name and no new free name for scoped-check) runs the generator's
+first step synchronously like the driver, and its `next`/`throw` never throw:
+a generator exception is held for `result()`, so the `catch` only ever sees an
+`await` rejection. Each yielded value is awaited by the shell's own `await`,
+which is the source's schedule exactly. A v84 stub that stages the driver call
+in a register has that staging statement replaced by the `const`. Rejected
+alternative: a plain (non-`async`) stub returning the driver's promise settles
+on time but is not an `AsyncFunction` (BUGS export-boot L1).
 
 ## 9. R-A1 only for a driver-shaped call — 2026-11-30
 

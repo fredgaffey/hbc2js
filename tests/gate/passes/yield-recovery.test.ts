@@ -246,7 +246,7 @@ test("export-boot L1: a zero-yield generator and an await-less async function st
       assert.match(out, /async function strictAsync\(\)/);
     } else {
       assert.equal(count(out, /return yield\* __hbc_makeGeneratorLowered\(/g), count(out, LOWERED) - 1, `${version}: every lowered generator (all but the prelude helper declaration) is behind a yield* shell`);
-      assert.equal(count(out, /return await /g), 4, `${version}: the async shells return await <driver>`);
+      assert.equal(count(out, /= __hbc_b_spawnAsync\.drive\(/g), 4, `${version}: the await-less async functions keep the driver shell, stepped by the stub (fixture 1100; asyncrec-1214: no await to recover)`);
     }
   }
   const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, versions: [84, 94, 96, 98, 99], only: ["395-generator-no-yield"] });

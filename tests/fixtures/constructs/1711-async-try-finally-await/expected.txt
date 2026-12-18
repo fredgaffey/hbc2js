@@ -1,0 +1,11 @@
+sync
+t 1
+f 1
+f2 2
+fin 3
+c bad 4
+f3 4
+fn 1
+ft bad 2
+rt 30
+tcf 4

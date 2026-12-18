@@ -1,0 +1,7 @@
+sync
+inner bad 1
+outer again 1
+n 1
+in-fin 2
+out-catch bad 2
+if 102
