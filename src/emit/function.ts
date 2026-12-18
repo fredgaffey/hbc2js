@@ -596,12 +596,22 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
   /** `const`: written by nothing else and evidently not reassigned. `let`
    *  otherwise — spec 21 §5 (the "not live after the loop" / "not captured"
    *  refinements to `let` live in the matcher's refusal table for v1: a site
-   *  that would need either is refused before this ever runs). */
-  const bindingDecl = (binding: number): "const" | "let" => {
+   *  that would need either is refused before this ever runs).
+   *
+   *  `null` (plain assignment to the register) in a v<=96 generator frame
+   *  factory when the register is written elsewhere (fixture 1150): there the
+   *  registers are declared in the factory and the loop lives in the `step`
+   *  closure, so a `let rN` in the loop head shadows the factory's `rN` for
+   *  the whole closure under Hermes's default no-block-scoping compile (HBC
+   *  84): every earlier `rN = …` in `step` then hit the `let`'s TDZ. A
+   *  register is never captured by a closure, and the bytecode itself
+   *  overwrites it with each key, so assigning the shared register is the
+   *  faithful lowering. */
+  const bindingDecl = (binding: number): "const" | "let" | null => {
     for (const b of structured.graph.cfg.blocks) {
       for (const insn of b.instructions) {
         if (insn.name === "GetNextPName" || insn.name === "IteratorNext") continue;
-        if (writtenRegisters(insn).includes(binding)) return "let";
+        if (writtenRegisters(insn).includes(binding)) return isOpcodeGeneratorBody ? null : "let";
       }
     }
     return "const";
