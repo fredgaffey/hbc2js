@@ -147,6 +147,9 @@ export interface CallSiteResult {
 function globalPropertyOf(analysis: ModuleAnalysis): ReadonlyMap<number, number> {
   const byFn = new Map<number, number | "ambiguous">();
   for (let i = 0; i < analysis.module.functions.length; i++) {
+    // Scoped analysis (fn-fast-1214): only the target's family is searched,
+    // so a global-property call site in an unrelated module is not counted.
+    if (analysis.scope !== undefined && !analysis.scope.has(i)) continue;
     let cfg: FunctionCfg;
     try {
       cfg = analysis.cfg(i);
@@ -252,6 +255,7 @@ export function findGlobalCallSites(analysis: ModuleAnalysis, target: number): r
   if (str === undefined) return [];
   const results: CallSiteResult[] = [];
   for (let caller = 0; caller < analysis.module.functions.length; caller++) {
+    if (analysis.scope !== undefined && !analysis.scope.has(caller)) continue;
     let cfg: FunctionCfg;
     try {
       cfg = analysis.cfg(caller);

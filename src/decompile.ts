@@ -285,8 +285,13 @@ export async function decompileParallel(bytes: Uint8Array, opts: DecompileOption
   return decompile(bytes, { ...opts, ...(forced && module.layout.opcodeTable !== undefined ? { opcodeTable: module.layout.opcodeTable } : {}), stageAResults });
 }
 
-export function decompileFunction(bytes: Uint8Array, functionIndex: number, opts: DecompileOptions = {}): DecompileResult {
-  return decompile(bytes, { ...opts, emit: { ...opts.emit, onlyFunction: functionIndex } });
+export function decompileFunction(bytes: Uint8Array, functionIndex: number, opts: DecompileOptions & { readonly wholeAnalysis?: boolean } = {}): DecompileResult {
+  // fn-fast-1214: analyse only the target's family (src/cfg/index.ts
+  // `scopeTo`) unless the caller supplied its own analysis or asked for the
+  // whole one; the emitted text is the whole-analysis scoped render's.
+  const scoped = opts.prepared === undefined && opts.wholeAnalysis !== true;
+  const { wholeAnalysis: _w, ...rest } = opts;
+  return decompile(bytes, { ...rest, ...(scoped ? { analysis: { ...opts.analysis, scopeTo: functionIndex } } : {}), emit: { ...opts.emit, onlyFunction: functionIndex } });
 }
 
 /** `--emit-tree`: the structurer's tree IR for one function (or all of them). */

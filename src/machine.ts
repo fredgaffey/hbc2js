@@ -2,9 +2,10 @@
 // Read-only: nothing here writes a file, spawns a process or touches the
 // network. Every reply is one JSON object on stdout; callers set the exit code.
 
+import v8 from "node:v8";
+import { scopedHeapBytes } from "./util/heap-reexec.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import v8 from "node:v8";
 import { Script } from "node:vm";
 import { decompileFunction } from "./decompile.ts";
 import { closureOwnership, directClosures } from "./deps/closure-owner.ts";
@@ -22,8 +23,6 @@ import type { EvidenceLabel, EvidenceUnknown } from "./agent/evidence.ts";
 export const MACHINE_SCHEMA = "hbc2js-machine/1";
 export const MACHINE_CONTRACT = 1;
 
-/** Heap bytes needed per input byte to decompile (same estimate the text mode warns with). */
-const HEAP_PER_INPUT_BYTE = 300;
 
 /** Sorted bytecode versions the opcode-table registry accepts; derived, never hand-written. */
 export function supportedHbcVersions(): number[] {
@@ -166,13 +165,15 @@ export function syntaxCheckInProcess(code: string): { readonly ok: true } | { re
   }
 }
 
-/** Fail fast, with the figure, when the heap cannot hold a decompile. */
+/** Fail fast, with the figure, when the heap cannot hold a scoped decompile
+ *  (spec 34: E_RESOURCE, never an OOM). Sized for the scoped run
+ *  (src/util/heap-reexec.ts `scopedHeapBytes`), not the whole bundle. */
 function checkHeap(inputBytes: number): void {
-  const need = inputBytes * HEAP_PER_INPUT_BYTE;
+  const need = scopedHeapBytes(inputBytes);
   const limit = v8.getHeapStatistics().heap_size_limit;
   if (need > limit) {
     const requiredMb = Math.ceil(need / 1024 ** 2);
-    throw new Hbc2jsError(ErrorCode.E_RESOURCE, `decompiling this ${inputBytes}-byte input needs roughly ${requiredMb} MB of heap; the limit is ${Math.floor(limit / 1024 ** 2)} MB (NODE_OPTIONS=--max-old-space-size)`, {
+    throw new Hbc2jsError(ErrorCode.E_RESOURCE, `decompiling one function of this ${inputBytes}-byte input needs roughly ${requiredMb} MB of heap; the limit is ${Math.floor(limit / 1024 ** 2)} MB (NODE_OPTIONS=--max-old-space-size)`, {
       hint: `raise --max-old-space-size to at least ${requiredMb}`,
       requiredMb,
       limitMb: Math.floor(limit / 1024 ** 2),
@@ -293,13 +294,16 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
       }
       factoryOf = rows.find((r) => r.factoryFn === fn)?.id ?? null;
     }
+    // fn-fast-1214: the heap preflight is sized for the scoped run --
+    // decompileFunction analyses only `fn`'s family (src/cfg/index.ts
+    // `scopeTo`). Scoped runs are lenient about environments, as text mode is.
     checkHeap(bytes.length);
     // Same options as the text-mode path, so `source` is byte-equal to it.
     const result = decompileFunction(bytes, fn, {
       moduleName: a.input === undefined ? "input.hbc" : (a.input.split(/[\\/]/).pop() as string),
       verify: a.verify,
       strictLayout: a.strictLayout,
-      strictEnv: !a.lenientEnv,
+      strictEnv: false,
       passes: a.passes,
       ...(a.opcodeTable !== undefined ? { opcodeTable: a.opcodeTable } : {}),
     });
@@ -336,5 +340,88 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
     return 0;
   } catch (e) {
     return writeError(e);
+  }
+}
+
+/** `hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]`
+ *  (haiku-exp round 1, F10): string-table entries matching <regex>, each with
+ *  the functions whose bytecode loads it and those functions' Metro modules.
+ *  Decode-only (no decompile): the bridge between grep speed and decompiler
+ *  evidence. Not seen: strings referenced only from object/array literal
+ *  buffers or string switch tables (no operand names them). */
+export function runFindString(argv: readonly string[]): number {
+  const json = argv.includes("--json");
+  try {
+    const positional: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i]!;
+      if (a === "--limit") i++;
+      else if (a === "-i" || a === "--json" || a === "--ignore-case" || a === "--evidence") continue;
+      else positional.push(a);
+    }
+    const [input, pattern] = positional;
+    if (input === undefined || pattern === undefined) throw new Hbc2jsError(ErrorCode.E_USAGE, "usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]");
+    let re: RegExp;
+    try {
+      re = new RegExp(pattern, argv.includes("-i") || argv.includes("--ignore-case") ? "i" : "");
+    } catch (e) {
+      throw new Hbc2jsError(ErrorCode.E_USAGE, `find-string: bad regex: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const limit = intFlag(argv, "--limit", 500);
+    const bytes = readInput(input);
+    const mod = parseHbc(bytes);
+    const matched = new Map<number, string>();
+    for (let sid = 0; sid < mod.strings.count; sid++) {
+      const s = mod.strings.get(sid);
+      if (re.test(s)) matched.set(sid, s);
+    }
+    const uses = new Map<number, Set<number>>();
+    let undecodable = 0;
+    if (matched.size > 0) {
+      for (let f = 0; f < mod.functions.length; f++) {
+        let fn;
+        try {
+          fn = decodeFunction(mod, f);
+        } catch {
+          undecodable++;
+          continue;
+        }
+        for (const insn of fn.instructions) {
+          for (const op of insn.operands) {
+            if (op.role !== "string" || !matched.has(op.value)) continue;
+            let set = uses.get(op.value);
+            if (set === undefined) uses.set(op.value, (set = new Set()));
+            set.add(f);
+          }
+        }
+      }
+    }
+    // Function -> Metro module id, from the global function's registrations.
+    const moduleOfFn = new Map<number, number>();
+    if (uses.size > 0) {
+      const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+      const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+      const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+      for (const [fn, root] of owner) {
+        const id = idOfFactory.get(root);
+        if (id !== undefined) moduleOfFn.set(fn, id);
+      }
+    }
+    const all = [...matched].map(([sid, string]) => {
+      const fns = [...(uses.get(sid) ?? [])].sort((a, b) => a - b);
+      const modules = [...new Set(fns.map((f) => moduleOfFn.get(f)).filter((m): m is number => m !== undefined))].sort((a, b) => a - b);
+      return { sid, string, fns, modules };
+    });
+    const rows = all.slice(0, limit);
+    if (!json) {
+      for (const r of rows) process.stdout.write(`s${r.sid}\t${JSON.stringify(r.string)}\tfns=${r.fns.join(",") || "-"}\tmodules=${r.modules.join(",") || "-"}\n`);
+      if (all.length > rows.length) process.stderr.write(`hbc2js find-string: ${all.length} matches, showing ${rows.length} (--limit N)\n`);
+      if (undecodable > 0) process.stderr.write(`hbc2js find-string: ${undecodable} function(s) could not be decoded and were skipped\n`);
+      return 0;
+    }
+    write({ schema: MACHINE_SCHEMA, kind: "strings", ok: true, hbc2js: VERSION, input: inputDigest(bytes), warnings: warningsOf(mod.diagnostics), pattern, total: all.length, undecodable, rows });
+    return 0;
+  } catch (e) {
+    return json ? writeError(e) : writeTextError(e);
   }
 }

@@ -14,9 +14,10 @@
 // `src/project/**`, owned by a concurrent agent on this task's brief, so this
 // step does NOT write tag records for those categories yet; `classify()`
 // still returns their (untiered) hits, but `scan()` only persists secret-tier
-// (`finding`) hits. `hosts()`/`paths()` (the tag-derived network-surface
-// view, §3.3) are stubbed empty pending that taxonomy landing. See the
-// landing report for the follow-up.
+// (`finding`) hits. `hosts()`/`paths()` (the §3.3 network-surface view)
+// read URL literals straight from the string table + string-uses instead of
+// tags (they were stubbed empty, which made `secrets hosts` print total:0 on
+// real apps: haiku-exp round 1, F11).
 //
 // Refutation stickiness (R1, store-driven, spec 12 §4.3): before writing a
 // (target, patternId) slot, `scan()` looks up that slot's CURRENT active
@@ -352,15 +353,44 @@ export class SecretsService {
     return lines.length <= 60 ? lines : [...lines.slice(0, 59), `… ${lines.length - 59} more`];
   }
 
-  /** §3.3/§5 network surface — DEFERRED (module header): tag categories
-   *  (`endpoint`) are not yet persisted pending the spec-11 `TAGS` taxonomy
-   *  landing (owned by a concurrent agent on `src/project/**`), so there is
-   *  no on-disk source of truth for this view yet. Empty, not wrong. */
-  hosts(): readonly { readonly host: string; readonly paths: number; readonly fns: number }[] {
-    return [];
+  /** §3.3/§5 network surface, straight from the string table: every
+   *  `http(s)://host/...` / `ws(s)://` literal, grouped by host, with the
+   *  functions that load it (string-uses). Was stubbed empty pending the
+   *  spec-11 endpoint tag taxonomy, which made `secrets hosts` print total:0
+   *  on real apps (haiku-exp round 1, F11); this needs no scan or tags. */
+  private urls(): { host: string; path: string; sid: number; fns: number[] }[] {
+    const out: { host: string; path: string; sid: number; fns: number[] }[] = [];
+    for (const r of this.rows) {
+      const v = "v" in r ? r.v : r.head;
+      const m = /^(?:https?|wss?):\/\/([^/?#\s"'<>]+)([^\s"'<>]*)/i.exec(v.trim());
+      if (m === null) continue;
+      const host = m[1]!.replace(/^[^@]*@/, "").toLowerCase();
+      if (host === "" || /[${}]/.test(host)) continue;
+      out.push({ host, path: m[2]! === "" ? "/" : m[2]!, sid: r.sid, fns: [...new Set((this.usesBySid.get(r.sid) ?? []).map((u) => u.fn))].sort((x, y) => x - y) });
+    }
+    return out;
   }
 
-  paths(_host: string): readonly { readonly path: string; readonly fn: number }[] {
-    return [];
+  hosts(): readonly { readonly host: string; readonly paths: number; readonly fns: number }[] {
+    const by = new Map<string, { paths: Set<string>; fns: Set<number> }>();
+    for (const u of this.urls()) {
+      const e = by.get(u.host) ?? { paths: new Set<string>(), fns: new Set<number>() };
+      e.paths.add(u.path);
+      for (const f of u.fns) e.fns.add(f);
+      by.set(u.host, e);
+    }
+    return [...by].map(([host, e]) => ({ host, paths: e.paths.size, fns: e.fns.size })).sort((x, y) => y.fns - x.fns || y.paths - x.paths || x.host.localeCompare(y.host));
   }
+
+  paths(host: string): readonly { readonly path: string; readonly fn: number }[] {
+    const want = host.toLowerCase();
+    const seen = new Map<string, number>();
+    for (const u of this.urls()) {
+      if (u.host !== want) continue;
+      const fn = u.fns[0] ?? -1;
+      if (!seen.has(u.path) || (seen.get(u.path) === -1 && fn !== -1)) seen.set(u.path, fn);
+    }
+    return [...seen].map(([path, fn]) => ({ path, fn })).sort((x, y) => x.path.localeCompare(y.path));
+  }
+
 }

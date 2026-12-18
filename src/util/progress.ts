@@ -6,11 +6,15 @@ let enabled = false;
 let label = "hbc2js";
 let startedAt = 0;
 let lastAt = 0;
+let tickIntervalMs = 10_000;
+let lastTickAt = 0;
 
 export function enableProgress(commandName: string): void {
   enabled = true;
   label = `hbc2js ${commandName}`;
-  startedAt = lastAt = Date.now();
+  startedAt = lastAt = lastTickAt = Date.now();
+  const env = Number(process.env.HBC2JS_PROGRESS_INTERVAL_MS);
+  tickIntervalMs = Number.isFinite(env) && env >= 0 && process.env.HBC2JS_PROGRESS_INTERVAL_MS !== "" ? env : 10_000;
 }
 
 export function disableProgress(): void {
@@ -31,4 +35,15 @@ export function progress(message: string): void {
  *  command mirrors the main thread's setting; see src/export/deps-worker.ts). */
 export function progressEnabled(): boolean {
   return enabled;
+}
+
+/** A throttled count line from inside a long synchronous loop (a timer cannot
+ *  fire there): at most one per ~10 s (HBC2JS_PROGRESS_INTERVAL_MS), so a
+ *  multi-minute whole-bundle decompile shows it is alive and how far along. */
+export function progressTick(phase: string, done: number, total: number): void {
+  if (!enabled) return;
+  const now = Date.now();
+  if (now - lastTickAt < tickIntervalMs) return;
+  lastTickAt = now;
+  progress(`${phase}: ${done}/${total} functions`);
 }

@@ -15,6 +15,7 @@ import { settleLoopLocalDecls } from "./loop-env-scope.ts";
 import { envSlot, envViewHandle, fnName, quote } from "./names.ts";
 import { checkBindings, checkLabels, collectUnbound, collectUnboundLabels, unboundMessage } from "./scope-check.ts";
 import { printProgram } from "./print.ts";
+import { progressTick } from "../util/progress.ts";
 import { findGlobalCallSites, formatReturnAnnotation, isAsyncFunction } from "./return-annotate.ts";
 
 export * from "./ast.ts";
@@ -313,7 +314,11 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
   // environment object exists at runtime. A function with no known creation site
   // is emitted at top level with a comment (W_ORPHAN_FUNCTION).
   const parentOf = new Map<number, number | null>();
+  // A scoped analysis (fn-fast-1214) covers only the target's family; every
+  // other function is simply absent from the layout (never an orphan).
+  const scope = analysis.scope;
   for (let i = 0; i < mod.functions.length; i++) {
+    if (scope !== undefined && !scope.has(i)) continue;
     if (i === globalIndex) {
       parentOf.set(i, null);
       continue;
@@ -549,6 +554,7 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
       // could not resolve, which only the instruction stream has.
       const creationSitesOf = new Map<number, Set<number>>();
       for (let i = 0; i < mod.functions.length; i++) {
+        if (scope !== undefined && !scope.has(i)) continue;
         let cfg;
         try {
           cfg = analysis.cfg(i);
@@ -728,6 +734,7 @@ function buildEmitLayout(analysis: ModuleAnalysis) {
   const inlineFunctions = new Set<number>();
   for (const node of envGraph.nodes) {
     const owner = node.ownerFunction;
+    if (scope !== undefined && !scope.has(owner)) continue; // a scoped analysis's inert placeholder node
     if ((declaringFunction.get(node.id) ?? owner) !== owner) continue;
     let cfg;
     try {
@@ -1072,6 +1079,7 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
     }
     emittedInstances.add(instance);
     emitted.add(index);
+    progressTick("emitting", emitted.size, mod.functions.length);
     active.add(index);
     try {
       return emitBody(index, ctx);
@@ -1413,6 +1421,7 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
       const pullable = new Map<string, number>();
       for (let f = 0; f < mod.functions.length; f++) {
         if (f === globalIndex || f === target || isAncestor(f, target) || isAncestor(target, f)) continue;
+        if (analysis.scope !== undefined && !analysis.scope.has(f)) continue;
         if (envGraph.closureCopies.has(f)) continue;
         const env = envGraph.closureEnvOf.get(f);
         if (env === null || ((env === undefined) && parentOf.get(f) === null)) pullable.set(fnName(f), f);

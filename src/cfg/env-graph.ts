@@ -125,6 +125,30 @@ export interface EnvGraphInput {
   cfg(i: number): FunctionCfg;
   /** Function indices that decode successfully. */
   readonly functionIndices: readonly number[];
+  /** Scoped analysis (fn-fast-1214): the env-creating instructions of the
+   *  functions OUTSIDE `functionIndices`, from a transient pre-scan. Pass A
+   *  then numbers env nodes over every function in index order -- the outside
+   *  ones as inert placeholders -- so node ids (and `_e<env>_<slot>` names)
+   *  equal the whole-module graph's. */
+  readonly envCreatesOutside?: ReadonlyMap<number, readonly EnvCreateSite[]>;
+}
+
+export interface EnvCreateSite {
+  readonly offset: number;
+  readonly opcode: string;
+  readonly size: number;
+}
+
+/** The env-creating instructions of `fn`, in order, with their sizes. */
+export function envCreateSites(fn: DecodedFunction): EnvCreateSite[] {
+  const out: EnvCreateSite[] = [];
+  for (const insn of fn.instructions) {
+    if (!isEnvCreate(insn.name)) continue;
+    // v<=96: the size lives in the *function header*, not the instruction.
+    const size = insn.name === "CreateEnvironment" && insn.operands.length === 1 ? (fn.header.environmentSize ?? 0) : insn.operands[insn.operands.length - 1]!.value;
+    out.push({ offset: insn.offset, opcode: insn.name, size });
+  }
+  return out;
 }
 
 const MAX_ROUNDS = 12;
@@ -148,20 +172,14 @@ export function buildEnvGraph(input: EnvGraphInput): EnvGraph {
   // ---- Pass A: enumerate env nodes ------------------------------------------
   const drafts: NodeDraft[] = [];
   const nodeAt = new Map<string, EnvNodeId>(); // "fn:offset" -> id
-  for (const f of input.functionIndices) {
-    const fn = input.decode(f);
-    for (const insn of fn.instructions) {
-      if (!isEnvCreate(insn.name)) continue;
+  const outside = input.envCreatesOutside;
+  const passAOrder: readonly number[] = outside === undefined ? input.functionIndices : [...new Set([...input.functionIndices, ...outside.keys()])].sort((a, b) => a - b);
+  for (const f of passAOrder) {
+    const sites = outside?.get(f) ?? envCreateSites(input.decode(f));
+    for (const site of sites) {
       const id = drafts.length;
-      let size: number;
-      if (insn.name === "CreateEnvironment" && insn.operands.length === 1) {
-        // v<=96: the size lives in the *function header*, not the instruction.
-        size = fn.header.environmentSize ?? 0;
-      } else {
-        size = insn.operands[insn.operands.length - 1]!.value;
-      }
-      drafts.push({ id, ownerFunction: f, createOffset: insn.offset, createOpcode: insn.name, parent: undefined, size, closures: new Set() });
-      nodeAt.set(siteKey(f, insn.offset), id);
+      drafts.push({ id, ownerFunction: f, createOffset: site.offset, createOpcode: site.opcode, parent: undefined, size: site.size, closures: new Set() });
+      nodeAt.set(siteKey(f, site.offset), id);
     }
   }
 

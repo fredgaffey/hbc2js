@@ -38,7 +38,12 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   const mod = analysis.module;
   const fns: DecodedFunction[] = [];
   try {
-    for (let f = 0; f < mod.functions.length; f++) fns.push(analysis.decoded(f));
+    // Scoped analysis (fn-fast-1214): only the family -- every closure a
+    // family function stores was created in the family.
+    for (let f = 0; f < mod.functions.length; f++) {
+      if (analysis.scope !== undefined && !analysis.scope.has(f)) fns.length = f + 1;
+      else fns.push(analysis.decoded(f));
+    }
   } catch {
     return out;
   }
@@ -94,7 +99,19 @@ export function thisFreeSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   const thisFree = new Map<number, boolean>();
   const freeFn = (f: number): boolean => {
     let v = thisFree.get(f);
-    if (v === undefined) thisFree.set(f, (v = fns[f] !== undefined && isThisFree(fns[f]!)));
+    if (v === undefined) {
+      // A scoped analysis skipped `f` above when it is outside the family
+      // (e.g. a closure the global function creates); read it on demand.
+      let body = fns[f];
+      if (body === undefined && analysis.scope !== undefined && f >= 0 && f < mod.functions.length) {
+        try {
+          body = analysis.decoded(f);
+        } catch {
+          body = undefined;
+        }
+      }
+      thisFree.set(f, (v = body !== undefined && isThisFree(body)));
+    }
     return v;
   };
   const insAt = new Map<number, Map<number, Instruction>>();
