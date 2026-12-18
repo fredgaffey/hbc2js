@@ -1,91 +1,91 @@
 {
   "fixture": "tests/fixtures/bundles/rn-template-0.72/index.android.hbc",
   "options": "decompile (stage A + B) passes:{} strictEnv:false verify:false resolveV98Ambiguity:true",
-  "treeHash": "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b",
+  "treeHash": "10b77bed3a416b4fe6816a441e03ca183998a1498c64819d6eb2e6442abc0b66",
   "tolerance": 1.1,
   "counters": {
-    "aSiteRounds": 53359,
-    "aMatchCalls": 1485152,
-    "aIsoChecks": 11100,
-    "bSiteRounds": 205225,
-    "bStmtVisits": 20959342,
-    "bStmtVisitsMaxFn": 9136861,
-    "bMatchCalls": 4479675,
+    "aSiteRounds": 53356,
+    "aMatchCalls": 1484487,
+    "aIsoChecks": 11097,
+    "bSiteRounds": 205676,
+    "bStmtVisits": 20964092,
+    "bStmtVisitsMaxFn": 9127734,
+    "bMatchCalls": 1898416,
     "bBudgetStops": 0,
-    "coldRegisterUses": 2066471,
-    "coldRegisterUsesLen": 3361318,
-    "coldExceptionLive": 28388,
-    "coldContinuation": 4717,
-    "parseCalls": 20075,
-    "parseBytes": 99572929,
-    "printStmtMisses": 586284
+    "coldRegisterUses": 1705195,
+    "coldRegisterUsesLen": 2188891,
+    "coldExceptionLive": 28389,
+    "coldContinuation": 4718,
+    "parseCalls": 20525,
+    "parseBytes": 30445703,
+    "printStmtMisses": 447239
   },
   "byPass": {
     "arguments-form": {
       "stage": "B",
       "rounds": 4231,
-      "matches": 32262,
-      "visits": 122698
+      "matches": 32250,
+      "visits": 122690
     },
     "array-literal": {
       "stage": "B",
       "rounds": 4942,
-      "matches": 113186,
-      "visits": 330318
+      "matches": 112558,
+      "visits": 330002
     },
     "async-recovery": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32682,
-      "visits": 123093
+      "matches": 32670,
+      "visits": 123085
     },
     "babel-async": {
       "stage": "B",
-      "rounds": 4205,
-      "matches": 32694,
-      "visits": 123318
+      "rounds": 4199,
+      "matches": 32670,
+      "visits": 123085
     },
     "call-shape": {
       "stage": "B",
       "rounds": 14457,
-      "matches": 158099,
-      "visits": 1146765
+      "matches": 158061,
+      "visits": 1146729
     },
     "call-shape-late": {
       "stage": "B",
       "rounds": 4863,
-      "matches": 452314,
-      "visits": 970466
+      "matches": 448782,
+      "visits": 968704
     },
     "closure-inline": {
       "stage": "B",
-      "rounds": 4892,
-      "matches": 35909,
-      "visits": 143819
+      "rounds": 4891,
+      "matches": 35896,
+      "visits": 143805
     },
     "closure-naming": {
       "stage": "B",
-      "rounds": 4297,
-      "matches": 32421,
-      "visits": 120846
+      "rounds": 4277,
+      "matches": 32382,
+      "visits": 120413
     },
     "default-params": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32829,
-      "visits": 129833
+      "matches": 32817,
+      "visits": 129825
     },
     "destructure": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32829,
-      "visits": 129833
+      "matches": 32817,
+      "visits": 129825
     },
     "expr-rebuild": {
       "stage": "B",
       "rounds": 47620,
-      "matches": 2661113,
-      "visits": 14043122
+      "matches": 80425,
+      "visits": 14034318
     },
     "finally-dedup": {
       "stage": "A",
@@ -95,9 +95,9 @@
     },
     "fn-naming": {
       "stage": "B",
-      "rounds": 4724,
-      "matches": 34394,
-      "visits": 137998
+      "rounds": 5200,
+      "matches": 38354,
+      "visits": 153964
     },
     "for-header": {
       "stage": "A",
@@ -119,26 +119,26 @@
     },
     "global-access": {
       "stage": "B",
-      "rounds": 6380,
-      "matches": 61416,
-      "visits": 322558
+      "rounds": 6382,
+      "matches": 61479,
+      "visits": 323022
     },
     "globalthis-dead-store": {
       "stage": "B",
       "rounds": 5257,
-      "matches": 46142,
-      "visits": 186198
+      "matches": 46122,
+      "visits": 186186
     },
     "hermes-internal-dead-store": {
       "stage": "B",
       "rounds": 4222,
-      "matches": 33214,
-      "visits": 131347
+      "matches": 33202,
+      "visits": 131339
     },
     "if-chain": {
       "stage": "A",
-      "rounds": 14169,
-      "matches": 701754,
+      "rounds": 14166,
+      "matches": 701089,
       "visits": 0
     },
     "label-clean": {
@@ -150,14 +150,14 @@
     "label-clean-late": {
       "stage": "B",
       "rounds": 4295,
-      "matches": 36409,
-      "visits": 138294
+      "matches": 36397,
+      "visits": 138286
     },
     "literal-forms": {
       "stage": "B",
       "rounds": 4250,
-      "matches": 32682,
-      "visits": 125130
+      "matches": 32670,
+      "visits": 125122
     },
     "loop-cond": {
       "stage": "A",
@@ -168,50 +168,50 @@
     "method-read": {
       "stage": "B",
       "rounds": 4539,
-      "matches": 34913,
-      "visits": 141574
+      "matches": 34901,
+      "visits": 141566
     },
     "object-literal": {
       "stage": "B",
       "rounds": 6156,
-      "matches": 48484,
-      "visits": 366391
+      "matches": 48468,
+      "visits": 366379
     },
     "object-literal-arg": {
       "stage": "B",
       "rounds": 5064,
-      "matches": 35420,
-      "visits": 159451
+      "matches": 35408,
+      "visits": 159443
     },
     "optional-chain": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32829,
-      "visits": 129806
+      "matches": 32817,
+      "visits": 129798
     },
     "reg-split": {
       "stage": "B",
       "rounds": 6777,
-      "matches": 60884,
-      "visits": 221851
+      "matches": 60860,
+      "visits": 221845
     },
     "spread-rest": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32829,
-      "visits": 129833
+      "matches": 32817,
+      "visits": 129825
     },
     "spread-rest-class": {
       "stage": "B",
       "rounds": 4199,
-      "matches": 32125,
-      "visits": 121584
+      "matches": 32113,
+      "visits": 121576
     },
     "switch-chain": {
       "stage": "B",
       "rounds": 4441,
-      "matches": 45055,
-      "visits": 167181
+      "matches": 45043,
+      "visits": 167173
     },
     "switch-raise": {
       "stage": "A",
@@ -222,14 +222,14 @@
     "template-literal": {
       "stage": "B",
       "rounds": 4266,
-      "matches": 33488,
-      "visits": 133946
+      "matches": 33476,
+      "visits": 133938
     },
     "try-clean": {
       "stage": "B",
       "rounds": 4314,
-      "matches": 33963,
-      "visits": 129533
+      "matches": 33951,
+      "visits": 129525
     },
     "try-shape": {
       "stage": "A",
@@ -246,32 +246,32 @@
     "value-join": {
       "stage": "B",
       "rounds": 4248,
-      "matches": 34215,
-      "visits": 132203
+      "matches": 34203,
+      "visits": 132195
     },
     "var-naming": {
       "stage": "B",
       "rounds": 7460,
-      "matches": 70740,
-      "visits": 249489
+      "matches": 70716,
+      "visits": 249583
     },
     "web-dead-store": {
       "stage": "B",
       "rounds": 5726,
-      "matches": 58755,
-      "visits": 204473
+      "matches": 58735,
+      "visits": 204471
     },
     "yield-loop": {
       "stage": "B",
       "rounds": 4204,
-      "matches": 32690,
-      "visits": 123240
+      "matches": 32678,
+      "visits": 123232
     },
     "yield-recovery": {
       "stage": "B",
       "rounds": 4201,
-      "matches": 32690,
-      "visits": 123151
+      "matches": 32678,
+      "visits": 123143
     }
   },
   "history": [
@@ -1762,6 +1762,114 @@
       "new": 123151,
       "kind": "rise",
       "reason": "catch-up to main 6596c9c5: bug-fix landings land12-16 + stmt-shape"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "bSiteRounds",
+      "old": 205225,
+      "new": 205676,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "bStmtVisits",
+      "old": 20959342,
+      "new": 20964092,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "coldExceptionLive",
+      "old": 28388,
+      "new": 28389,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "coldContinuation",
+      "old": 4717,
+      "new": 4718,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "parseCalls",
+      "old": 20075,
+      "new": 20525,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.fn-naming.rounds",
+      "old": 4724,
+      "new": 5200,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.fn-naming.matches",
+      "old": 34394,
+      "new": 38354,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.fn-naming.visits",
+      "old": 137998,
+      "new": 153964,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.global-access.rounds",
+      "old": 6380,
+      "new": 6382,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.global-access.matches",
+      "old": 61416,
+      "new": 61479,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.global-access.visits",
+      "old": 322558,
+      "new": 323022,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
+    },
+    {
+      "date": "2026-12-18",
+      "sha": "fbcbc959",
+      "key": "byPass.var-naming.visits",
+      "old": 249489,
+      "new": 249583,
+      "kind": "rise",
+      "reason": "integrate-1218: combined tree; fn-naming +12% from fix1090-1214 section 4b (anonymous bindings take the member-write key, more name-only candidates), branched before workgate-1214 pinned the baseline"
     }
   ]
 }

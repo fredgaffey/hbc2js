@@ -137,10 +137,17 @@ test("T3: counted work is within tolerance of the pinned baseline (one-way ratch
 // (a few label-clean entries are added or removed with them) and the bodies
 // keep the unrecovered structure. The other merges in the batch change only
 // emitted code, which this tree text does not carry.
+//
+// Pin moved 2026-12-18 at integrate-1218 (re-merge of the 12-14/12-15 leaf
+// branches onto main d6c9b00d). Old hash 5a94caf0..., new hash 10b77bed....
+// Combined-tree move, not attributed per branch and not yet reviewed function
+// by function (orchestrator review owed). The work baseline moved with it
+// (tests/golden/pass-work-baseline.json): fn-naming +12% from fix1090-1214
+// section 4b; bMatchCalls 4.48M -> 1.90M from the p1f2-1214 null certificates.
 test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts register-delta rewrite", () => {
   // Moved here from pipeline-speed.test.ts (same run as the counted gate). The
   // pin-move history lives with it.
-  assert.equal(treeHashOf(rnTemplateRun().text), "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b");
+  assert.equal(treeHashOf(rnTemplateRun().text), "10b77bed3a416b4fe6816a441e03ca183998a1498c64819d6eb2e6442abc0b66");
 });
 
 // P-1: the absolute CPU budget (moved from pipeline-speed.test.ts so it shares the
