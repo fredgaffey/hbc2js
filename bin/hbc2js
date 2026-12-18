@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// Checkout launcher (findstr-r3-1214, R6): `hbc2js ...` from a git checkout
+// without shell word-splitting tricks -- put <checkout>/bin on PATH, or run
+// `npm link`. Runs the TypeScript sources (Node >= 22.18 strips types) when
+// present, else the built dist/cli.js. The published package's own bin is
+// dist/cli.js (package.json "bin").
+import { existsSync } from "node:fs";
+
+const src = new URL("../src/cli.ts", import.meta.url);
+await import(existsSync(src) ? src.href : new URL("../dist/cli.js", import.meta.url).href);

@@ -10,6 +10,17 @@
   `decompile --fn N` commands that settle intent). Spec 37.
 - `find-string` resolves object/array literal buffers: a string used only in a
   literal shows `literal-in=N` (JSON `bufferFns`), the function that builds it.
+- `find-string` (findstr-r3-1214): strings used only in object/array literal
+  buffers now resolve to the function that builds the literal (`use=array|key|value`,
+  was `fns=-`); a 120-char preview around the match with its offset (`--full` for
+  all); a triage tag per hit (`code-used` / `string-only` / `link-or-doc`); strings
+  over 4096 chars collapsed (`--all`); a "not proof of a call" note with a
+  `decompile --fn N` next step; the regex dialect in `--help`; the decode cached
+  per bundle hash under `~/.cache/hbc2js/find-string` (`--no-cache`).
+- `bin/hbc2js`: a checkout launcher, so `hbc2js ...` works with `<checkout>/bin` on PATH.
+- `decompile --fn N` re-runs itself with a bigger heap when the scoped estimate
+  needs one; `decompile --json -o <file>` writes the reply (error replies too)
+  to the file and says so.
 - CLI: `hbc2js help <command>` prints the same text as `<command> --help`.
   `export` without `--instrument=modules` prints a one-line hint that the tree
   is not boot-provable as written. `setup-vm` for v98/v99 installs hermesc only

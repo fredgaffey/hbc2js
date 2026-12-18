@@ -11,6 +11,7 @@ import { decompileFunction } from "./decompile.ts";
 import { closureOwnership, directClosures } from "./deps/closure-owner.ts";
 import { scanBundleRegistrations } from "./deps/dscan.ts";
 import { decodeFunction } from "./disasm/decode.ts";
+import { buildStringUses, findRows, formatRow, HUGE_CHARS, loadOrBuildIndex } from "./find-string.ts";
 import { ErrorCode, Hbc2jsError } from "./errors.ts";
 import type { Diagnostic } from "./errors.ts";
 import { readLiterals } from "./parse/buffers.ts";
@@ -451,12 +452,14 @@ export function findStringUses(mod: HbcModule, test: (s: string) => boolean): { 
   return { rows, undecodable, moduleOfFn, moduleCount };
 }
 
-/** `hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]`
- *  (haiku-exp round 1, F10): string-table entries matching <regex>, each with
- *  the functions whose bytecode loads it and those functions' Metro modules.
- *  Decode-only (no decompile): the bridge between grep speed and decompiler
- *  evidence. Not seen: strings referenced only from object/array literal
- *  buffers or string switch tables (no operand names them). */
+export const FIND_STRING_USAGE = "usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N] [--full] [--all] [--no-cache]";
+
+/** `hbc2js find-string <in.hbc> <regex> ...` (haiku-exp round 1 F10, round 2
+ *  R2-R4/R8/R11): string-table entries matching <regex>, each with the
+ *  functions that use it (an instruction operand, or a literal buffer the
+ *  function materialises; src/find-string.ts), those functions' Metro
+ *  modules, a preview window and a triage tag. Decode-only (no decompile);
+ *  the decode is cached per bundle hash. */
 export function runFindString(argv: readonly string[]): number {
   const json = argv.includes("--json");
   try {
@@ -464,31 +467,65 @@ export function runFindString(argv: readonly string[]): number {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i]!;
       if (a === "--limit") i++;
-      else if (a === "-i" || a === "--json" || a === "--ignore-case" || a === "--evidence") continue;
+      else if (["-i", "--json", "--ignore-case", "--evidence", "--full", "--all", "--no-cache"].includes(a)) continue;
       else positional.push(a);
     }
     const [input, pattern] = positional;
-    if (input === undefined || pattern === undefined) throw new Hbc2jsError(ErrorCode.E_USAGE, "usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N]");
+    if (input === undefined || pattern === undefined) throw new Hbc2jsError(ErrorCode.E_USAGE, FIND_STRING_USAGE);
     let re: RegExp;
     try {
       re = new RegExp(pattern, argv.includes("-i") || argv.includes("--ignore-case") ? "i" : "");
     } catch (e) {
-      throw new Hbc2jsError(ErrorCode.E_USAGE, `find-string: bad regex: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Hbc2jsError(ErrorCode.E_USAGE, `find-string: bad regex (JavaScript RegExp syntax): ${e instanceof Error ? e.message : String(e)}`);
     }
     const limit = intFlag(argv, "--limit", 500);
+    const full = argv.includes("--full");
     const bytes = readInput(input);
     const mod = parseHbc(bytes);
-    const { rows: all, undecodable } = findStringUses(mod, (s) => re.test(s));
+    const useCache = !argv.includes("--no-cache");
+    const { index, cached } = loadOrBuildIndex(
+      bytes,
+      () => {
+        const { uses, undecodable } = buildStringUses(mod, decodeFunction);
+        // Function -> Metro module id, from the global function's registrations.
+        const moduleOfFn = new Map<number, number>();
+        const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+        const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+        const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+        for (const [fn, root] of owner) {
+          const id = idOfFactory.get(root);
+          if (id !== undefined) moduleOfFn.set(fn, id);
+        }
+        return { uses, moduleOfFn, undecodable };
+      },
+      { useCache },
+    );
+    const { rows: all, hidden } = findRows(mod.strings.count, (sid) => mod.strings.get(sid), re, index, { all: argv.includes("--all") });
     const rows = all.slice(0, limit);
+    const nextFor = (fns: readonly number[]): string | undefined => (fns.length > 0 ? `hbc2js decompile ${input} --fn ${fns[0]}` : undefined);
+    const firstUsed = rows.find((r) => r.tag === "code-used") ?? rows.find((r) => r.fns.length > 0);
     if (!json) {
-      for (const r of rows) process.stdout.write(`s${r.sid}\t${JSON.stringify(r.string)}\tfns=${r.fns.join(",") || "-"}\tmodules=${r.modules.join(",") || "-"}${r.bufferFns.length > 0 ? `\tliteral-in=${r.bufferFns.join(",")}` : ""}\n`);
-      if (all.length > rows.length) process.stderr.write(`hbc2js find-string: ${all.length} matches, showing ${rows.length} (--limit N)\n`);
-      if (undecodable > 0) process.stderr.write(`hbc2js find-string: ${undecodable} function(s) could not be decoded and were skipped\n`);
+      for (const r of rows) process.stdout.write(`${formatRow(r, full)}\n`);
+      const say = (m: string): boolean => process.stderr.write(`hbc2js find-string: ${m}\n`);
+      if (all.length > rows.length) say(`${all.length} matches, showing ${rows.length} (--limit N)`);
+      if (hidden.length > 0) {
+        const eg = hidden.slice(0, 5).map((h) => `s${h.sid} (${h.length} chars, fns=${h.fns.join(",") || "-"})`).join(", ");
+        say(`${hidden.length} match(es) inside huge literals (> ${HUGE_CHARS} chars: embedded scripts/libraries) hidden: ${eg}${hidden.length > 5 ? ", ..." : ""}; --all lists them`);
+      }
+      if (index.undecodable > 0) say(`${index.undecodable} function(s) could not be decoded and were skipped`);
+      if (rows.length > 0) say(`${FIND_STRING_NOTE}${firstUsed !== undefined ? `; next: ${nextFor(firstUsed.fns)}` : ""}`);
       return 0;
     }
-    write({ schema: MACHINE_SCHEMA, kind: "strings", ok: true, hbc2js: VERSION, input: inputDigest(bytes), warnings: warningsOf(mod.diagnostics), pattern, total: all.length, undecodable, rows });
+    const out = rows.map((r) => {
+      const next = nextFor(r.fns);
+      return { ...r, ...(next !== undefined ? { next } : {}) };
+    });
+    write({ schema: MACHINE_SCHEMA, kind: "strings", ok: true, hbc2js: VERSION, input: inputDigest(bytes), warnings: warningsOf(mod.diagnostics), pattern, note: FIND_STRING_NOTE, cache: useCache ? (cached ? "hit" : "miss") : "off", total: all.length, undecodable: index.undecodable, hiddenHuge: hidden, rows: out });
     return 0;
   } catch (e) {
     return json ? writeError(e) : writeTextError(e);
   }
 }
+
+/** R11: what a hit is, and is not. */
+export const FIND_STRING_NOTE = "string-table hits, not proof of a call: read the function before concluding";

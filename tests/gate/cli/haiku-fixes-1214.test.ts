@@ -209,7 +209,7 @@ test("F10: find-string maps matching strings to the functions that load them and
   assert.ok(src.stdout.includes(used.string.slice(0, 20)), "the scoped decompile of that function shows the string");
   const text = run(["find-string", FIX, "side EFFECTS", "-i"]);
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /^s\d+\t"side effects:"\tfns=0\tmodules=-$/m);
+  assert.match(text.stdout, /^s\d+\t"side effects:"\tfns=0\tmodules=-\tuse=code\tcode-used$/m);
   assert.equal(run(["find-string", FIX]).status, 2, "missing regex is a usage error");
 });
 
