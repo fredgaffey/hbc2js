@@ -160,7 +160,23 @@ skips comments but not string literals, so a quoted `"_fn5"` would pull
 function 5 into the module file. It does match whole tokens only
 (huntp-1214): a name that merely contains `_fnN` (a function renamed
 `my_fn3`, a property `o.get_fn12`) is not a reference, so such a recovered
-name pulls nothing (`tests/gate/split/fn-ident-boundary.test.ts`). The `""` name stays anonymous (BUGS row 2026-12-14 hunt10);
+name pulls nothing (`tests/gate/split/fn-ident-boundary.test.ts`). **fix1090-1214 (fixtures 1090-1094): the empty name.** Hermes records `""`
+for a function in a position without NamedEvaluation (an assignment to a
+member, a call argument, an array element, a comma operand, a callback); the
+hoisted `function _fnN` gave it `.name` `"_fnN"`. Every anonymous candidate
+(condition 2 fails only on `""`) now takes this class with `raw` `""`,
+printed as the comma form `(0, function () {...})` (a declaration becomes
+`var _fnN = (0, function () {...});`): a comma expression is never an
+anonymous function definition, so no context names it, and it reads better
+than an empty key (`{ "": f }[""]`). Where no context could name it anyway
+(a call or `new` argument, a call's callee, an array element, the value of a
+member assignment, a `return`), `collapseAnonWrappers` (`src/passes/ast.ts`)
+prints the bare `function () {...}`; it is applied by this class's writer and
+by closure-inline to the values it places. The checker wraps the empty-name
+expression sites of `before` forwards (several share the raw `""`, so they
+cannot be undone by name) and compares both sides with the collapse applied;
+a bare function under an identifier assignment is refused. A Hermes-internal
+name (`?anon_0_...`) and a self-referencing expression stay `_fnN`;
 `--passes=none` keeps `_fnN` (raw tier). The
 checker (`nameOnlyCheck`, `name-only.ts`) re-derives every refusal on
 `before`, requires `freeNames` unchanged (no binding added or removed),
@@ -190,12 +206,26 @@ three names are always classified `captures-free-name` (so the name-only
 class gives them `.name` without a binding), and the checker refuses them as
 an alpha-rename target.
 
-**R4b — name from the assignment site.** When `raw` is empty (anonymous) and the
-root list contains exactly one statement of the form `X.key = _fnN` (a `member`
-write with `computed:false`) or `{k:"init", name:key, value: ident _fnN}`, and
-`_fnN` has exactly one read in `ctx.fnBody`, use `key` as `raw` and re-run
-conditions 2–6. Refuse when there is more than one such site
-(`ambiguous-name`).
+**R4b (removed, fix1090-1214).** R4b named an anonymous function from its one
+`X.key = _fnN` assignment site. That key is a readability name, not the
+runtime one: Hermes gives such a function `.name` `""`, and binding the key
+made it `"key"` (observable through a `fn.name || fallback` idiom). Anonymous
+functions now take the name-only class with `raw` `""` (section 4a).
+
+**4b. Binding names for anonymous declarations (fix1090-1214 follow-up).**
+R4b's evidence still names the *binding*: an anonymous declaration the
+name-only class prints as `var _fnN = (0, function () {...})` becomes
+`var key = (0, function () {...})` when the function's only use anywhere in
+the frame (nested closures and its own body included) is one non-computed
+`X.key = _fnN` member write. The `(0, ...)` wrapper stays, so no
+NamedEvaluation applies and `.name` remains `""`. The key must pass the
+rename conditions 3-5 (`IDENT_RE`, not reserved, not an emitter-class or
+literal-global name, `renameHygiene` at the root scope), and a name two
+bindings, or a binding and a recovered name, would share is refused for all
+of them. The rename travels in `renames`; the writer and checker treat the
+`init` statement like a `func` one (a pure alpha-rename on top of the
+name-only rebuild). A binding with no such write (a `.map(_fnN)` argument)
+keeps `_fnN`. Tests: `tests/gate/passes/anon-binding-name.test.ts`.
 
 ## 5. Writer
 

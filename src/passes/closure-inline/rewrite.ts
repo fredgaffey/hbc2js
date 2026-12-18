@@ -6,7 +6,7 @@ import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { ClosureInlineSite } from "./match.ts";
 import { nameOnlyDecl } from "./match.ts";
-import { unwrapNameOnly } from "../ast.ts";
+import { collapseAnonWrappers, unwrapNameOnly } from "../ast.ts";
 
 export function inlineAt(body: readonly Stmt[], site: ClosureInlineSite): readonly Stmt[] {
   const moving = new Set(site.names);
@@ -24,14 +24,15 @@ export function inlineAt(body: readonly Stmt[], site: ClosureInlineSite): readon
         ...(s.classCtor === true ? { classCtor: true as const } : {}),
       });
     } else if (s.k === "init" && moving.has(s.name) && nameOnlyDecl(s) !== null) {
-      // fn-naming's `{ raw: function () {...} }.raw` moves as written; read as
+      // fn-naming's `{ raw: function () {...} }.raw` (or `(0, function () {...})`
+      // for the empty name) moves as written; read as
       // the value of a `raw:` property it collapses to the bare anonymous
       // function, which takes `.name` raw from the key (SetFunctionName).
       exprs.set(s.name, s.value);
     } else rest.push(s);
   }
   const placed = new Set<Expr>(exprs.values());
-  return mapStmts(rest, (s) => s, (e) => {
+  const inlined = mapStmts(rest, (s) => s, (e) => {
     if (e.k === "ident") return exprs.get(e.name) ?? e;
     if (e.k !== "object" || !e.props.some((p) => !("k" in p) && placed.has(p.value))) return e;
     return {
@@ -43,6 +44,10 @@ export function inlineAt(body: readonly Stmt[], site: ClosureInlineSite): readon
       }),
     };
   });
+  // fn-naming's empty-name `(0, function () {...})` (fix1090-1214) read where
+  // no context names a function (an argument, an array element, `o.k = ...`,
+  // a `return`) is the bare anonymous function.
+  return collapseAnonWrappers(inlined, placed);
 }
 
 export function rewrite(m: Match<readonly Stmt[], ClosureInlineSite>, _ctx: PassContext): readonly Stmt[] {

@@ -11,6 +11,7 @@ import { repoRoot } from "../../support/paths.ts";
 import { decompile } from "../../../src/decompile.ts";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
+import { printProgram } from "../../../src/passes/ast.ts";
 import type { ModuleView } from "../../../src/passes/tree.ts";
 import { check } from "../../../src/passes/fn-naming/check.ts";
 import { fnNaming } from "../../../src/passes/fn-naming/index.ts";
@@ -83,46 +84,69 @@ test("positive: a recursive self-reference inside the function's own body is ren
 });
 
 // ---------------------------------------------------------------------------
-// §4 R4b — name from the one qualifying assignment site.
+// Anonymous functions (fix1090-1214, spec 05 section 4a): R4b is gone; an
+// empty bytecode name goes to the name-only class as `(0, function () {...})`.
 // ---------------------------------------------------------------------------
 
-test("positive: R4b recovers a name from a `X.key = _fnN` member write when functionName is empty", () => {
-  const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt(assignExpr(member(id("r0"), "demo"), id("_fn1")))];
+const anonFn = (body: readonly Stmt[] = []): Expr => ({ k: "func", name: null, params: [], body });
+const wrapped = (fn: Expr): Expr => ({ k: "seq", exprs: [lit("0"), fn] });
+
+/** `.name` of the function `expr` (printed) evaluates to, read in Node. */
+function runtimeName(list: readonly Stmt[], expr: string): string {
+  return new Function(`${printProgram(list)}\nreturn (${expr}).name;`)() as string;
+}
+
+test("anonymous: a `X.key = _fnN` member write no longer names the function (R4b dropped); it stays anonymous through the name-only class, the key naming only its binding (section 4b)", () => {
+  const before: readonly Stmt[] = [funcStmt("_fn1", []), initStmt("r0", { k: "object", props: [] }), exprStmt(assignExpr(member(id("r0"), "demo"), id("_fn1")))];
   const module = fakeModule({ 1: "" });
   const ctx = ctxFor(before, module);
   const m = match(before, ctx);
   assert.ok(m !== null);
-  assert.equal(m.data.renames[0]!.to, "demo");
+  assert.deepEqual(m.data, { renames: [{ stmtIndex: 0, n: 1, from: "_fn1", to: "demo" }], nameOnly: [{ from: "_fn1", raw: "" }] });
   const after = rewrite(m);
+  assert.deepEqual(after[0], { k: "init", kind: "var", name: "demo", value: wrapped(anonFn()) });
   assert.deepEqual(check(before, after, ctx), { ok: true });
+  assert.equal(runtimeName(before, "r0.demo"), "_fn1", "the red shape: the declaration names it");
+  assert.equal(runtimeName(after, "r0.demo"), "");
 });
 
-test("R4b's `init`-form evidence is recognised, but re-running condition 5 always refuses it: `key` is itself declared by the very `init` statement that names it, so renaming would redeclare that binding (`let helper = helper;`, invalid)", () => {
+test("anonymous: an `init` read of the binding (`let helper = _fn1`) keeps the function anonymous, not `helper`", () => {
   const before: readonly Stmt[] = [funcStmt("_fn1", []), initStmt("helper", id("_fn1")), exprStmt({ k: "call", callee: id("helper"), args: [] })];
   const module = fakeModule({ 1: "" });
-  assert.equal(match(before, ctxFor(before, module)), null);
-  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "already-declared" });
-});
-
-test("ambiguous-name: R4b refuses when two statements assign the same _fnN", () => {
-  const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt(assignExpr(member(id("r0"), "a"), id("_fn1"))), exprStmt(assignExpr(member(id("r0"), "b"), id("_fn1")))];
-  const module = fakeModule({ 1: "" });
-  assert.equal(match(before, ctxFor(before, module)), null);
-  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "ambiguous-name" });
-});
-
-test("anonymous: R4b's one candidate site is refused when _fnN has more than one read elsewhere too", () => {
-  const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt(assignExpr(member(id("r0"), "demo"), id("_fn1"))), exprStmt({ k: "call", callee: id("_fn1"), args: [] })];
-  const module = fakeModule({ 1: "" });
-  assert.equal(match(before, ctxFor(before, module)), null);
+  const ctx = ctxFor(before, module);
   assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "anonymous" });
+  const m = match(before, ctx);
+  assert.ok(m !== null);
+  const after = rewrite(m);
+  assert.deepEqual(check(before, after, ctx), { ok: true });
+  assert.equal(runtimeName(after, "helper"), "");
 });
 
-test("anonymous: no functionName and no assignment-site evidence at all", () => {
-  const before: readonly Stmt[] = [funcStmt("_fn1", []), exprStmt({ k: "call", callee: id("_fn1"), args: [] })];
-  const module = fakeModule({ 1: "" });
-  assert.equal(match(before, ctxFor(before, module)), null);
-  assert.deepEqual(classifySite(before, before, module, 0), { ok: false, reason: "anonymous" });
+test("anonymous: an expression site in a call argument prints as the bare function, one under an identifier assignment keeps the wrapper", () => {
+  const site = (body: readonly Stmt[]): Expr => ({ k: "func", name: "_fn1", params: [], body });
+  const before: readonly Stmt[] = [
+    declStmt(["x"]),
+    exprStmt({ k: "call", callee: member(id("Math"), "max"), args: [site([{ k: "return", arg: lit("1") }])] }),
+    exprStmt(assignExpr(id("x"), { k: "func", name: "_fn2", params: [], body: [] })),
+  ];
+  const module = fakeModule({ 1: "", 2: "" });
+  const ctx = ctxFor(before, module);
+  const m = match(before, ctx);
+  assert.ok(m !== null);
+  const after = rewrite(m);
+  assert.deepEqual(after[1], exprStmt({ k: "call", callee: member(id("Math"), "max"), args: [anonFn([{ k: "return", arg: lit("1") }])] }));
+  assert.deepEqual(after[2], exprStmt(assignExpr(id("x"), wrapped(anonFn()))));
+  assert.deepEqual(check(before, after, ctx), { ok: true });
+  assert.equal(runtimeName(after, "x"), "");
+});
+
+test("anonymous: check refuses an `after` that drops the wrapper where NamedEvaluation applies (`x = function () {}` names it `x`)", () => {
+  const before: readonly Stmt[] = [declStmt(["x"]), exprStmt(assignExpr(id("x"), { k: "func", name: "_fn2", params: [], body: [] }))];
+  const module = fakeModule({ 2: "" });
+  const ctx = ctxFor(before, module);
+  const bad: readonly Stmt[] = [declStmt(["x"]), exprStmt(assignExpr(id("x"), anonFn()))];
+  assert.equal(runtimeName(bad, "x"), "x");
+  assert.equal(check(before, bad, ctx).ok, false);
 });
 
 // ---------------------------------------------------------------------------
@@ -298,17 +322,17 @@ test("red->green: 21-iife-closures v94 recovers increment/decrement/reset/value/
   assert.match(code, /\b_fn1\b/, "the outer IIFE (fn#1) is genuinely anonymous and should stay _fn1");
 });
 
-test("red->green: 22-nested-closures-counters v94 recovers named function expressions; the anonymous .reduce callback stays _fn6", () => {
+test("red->green: 22-nested-closures-counters v94 recovers named function expressions; the anonymous .reduce callback stays anonymous (no `_fn6` name, fix1090-1214)", () => {
   const code = decompile(loadFixture("22-nested-closures-counters", 94, ""), { moduleName: "x" }).code;
   for (const name of ["makeCounter", "step", "makeAccumulatorFactory", "makeAccumulator", "accumulate"]) {
     assert.match(code, new RegExp(`function ${name}\\(`), `expected function ${name}(`);
   }
   assert.doesNotMatch(code, /\b_fn[1-5]\b/);
-  assert.match(code, /\b_fn6\b/, "the anonymous .reduce callback (fn#6) has no name evidence and should stay _fn6");
+  assert.doesNotMatch(code, /\b_fn6\b/, "the anonymous .reduce callback (fn#6) must not carry a `_fn6` name: its `.name` is \"\"");
 });
 
-test("safety: 17-closure-loop-var v94 has no name evidence anywhere and stays entirely _fnN (never crashes)", () => {
-  const without = decompile(loadFixture("17-closure-loop-var", 94, ""), { moduleName: "x", passes: { skip: ["fn-naming"] } }).code;
+test("safety: 17-closure-loop-var v94 has no name evidence anywhere: every closure stays anonymous (fix1090-1214), no `function _fnN` survives", () => {
   const withRung = decompile(loadFixture("17-closure-loop-var", 94, ""), { moduleName: "x" }).code;
-  assert.equal(withRung, without, "every closure here is genuinely anonymous; fn-naming should change nothing");
+  assert.doesNotMatch(withRung, /function _fn[1-9]\d*\b/, "an anonymous function must not be printed with a `_fnN` name");
+  assert.match(withRung, /\(0, function \(/, "the closure created per iteration and assigned to a register keeps the comma wrapper");
 });
