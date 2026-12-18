@@ -2,6 +2,7 @@
 // ./ast-walk.ts, astwalk-split-1215, moved verbatim): `identUses`,
 // `identUsesMany`, the memoised `registerUses` family and `isRegisterName`.
 // Rungs never import this file (D12a): ./ast.ts re-exports the public names.
+import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Expr, Pattern, PatternElement, Stmt } from "../emit/ast.ts";
 import { classParts, jsxParts, propParts } from "./ast-children.ts";
 
@@ -58,9 +59,11 @@ export function identUsesMany(stmts: readonly Stmt[], names: Iterable<string>): 
   if (!followNested && wanted.size > 0) {
     const all = registerUses(stmts);
     const restricted = new Map<string, IdentUses>();
-    // Same key order a cold walk produces: first-appearance order for the
-    // names that occur (`all` is in that order), then the zero-fill in
-    // `wanted` order, exactly as the loop below this branch does.
+    // Key order is NOT guaranteed to match a cold walk: `all` may be a
+    // carried map (`noteRegisterUsesSplice`, `carryFnBodyFacts`), which keeps
+    // a surviving name where it first appeared before the edit and appends
+    // new names at the end. Same entries, possibly different order. No
+    // consumer reads this map in order; a future one must not either.
     for (const [name, u] of all) if (wanted.has(name)) restricted.set(name, u);
     for (const n of wanted) if (!restricted.has(n)) restricted.set(n, { reads: 0, writes: 0, nested: 0 });
     return restricted;
@@ -88,11 +91,53 @@ const registerUsesMemo = new WeakMap<readonly Stmt[], ReadonlyMap<string, IdentU
  */
 export function registerUses(stmts: readonly Stmt[]): ReadonlyMap<string, IdentUses> {
   let m = registerUsesMemo.get(stmts);
+  if (m !== undefined) shadowCheckIfCarried(stmts, m);
   if (m === undefined) {
+    _coldRegisterUsesProbe?.(stmts.length);
     m = foldStmtRegisterUses(stmts);
     registerUsesMemo.set(stmts, m);
   }
   return m;
+}
+
+/** Under `HBC2JS_PERF_SHADOW=1` (read at call time: tests set it at runtime),
+ *  verify a carried memo entry against a cold walk the first time it is read,
+ *  through either `registerUses` or `registerUsesIfMemoised`. */
+function shadowCheckIfCarried(stmts: readonly Stmt[], m: ReadonlyMap<string, IdentUses>): void {
+  if (carriedRegisterUses.has(stmts) && process.env.HBC2JS_PERF_SHADOW === "1") {
+    carriedRegisterUses.delete(stmts); // verify each carried map once
+    shadowCheckRegisterUses(stmts, m);
+  }
+}
+
+/** Lists whose `registerUses` memo entry was derived by a splice carry
+ *  (`noteRegisterUsesSplice`, `carryFnBodyFacts`) rather than walked; only
+ *  read by the `HBC2JS_PERF_SHADOW=1` check. */
+const carriedRegisterUses = new WeakSet<readonly Stmt[]>();
+
+/** `HBC2JS_PERF_SHADOW=1` (design/p1-perf-plan.md section 1.3): recompute a
+ *  carried map with a genuinely cold `countUses` walk (no per-statement memo)
+ *  and throw `E_PASS_CRASH` on any difference. Compares entry by entry, not
+ *  key order: a carry keeps a surviving name where it first appeared before
+ *  the edit, and no consumer reads the map in order (`identUses`'s
+ *  restriction reorders by `wanted` for the zero-filled names only). */
+function shadowCheckRegisterUses(stmts: readonly Stmt[], carried: ReadonlyMap<string, IdentUses>): void {
+  const fresh = countUses(stmts, isRegisterName, false);
+  const bad = (name: string): never => {
+    throw new Hbc2jsError(ErrorCode.E_PASS_CRASH, `HBC2JS_PERF_SHADOW: carried registerUses differs from a cold walk at ${name}: carried ${JSON.stringify(carried.get(name) ?? null)}, cold ${JSON.stringify(fresh.get(name) ?? null)}`, { section: "passes" });
+  };
+  for (const [name, c] of fresh) {
+    const u = carried.get(name);
+    if (u === undefined || u.reads !== c.reads || u.writes !== c.writes || u.nested !== c.nested) bad(name);
+  }
+  for (const name of carried.keys()) if (!fresh.has(name)) bad(name);
+}
+
+let _coldRegisterUsesProbe: ((length: number) => void) | undefined;
+/** Test hook (P-1 F1's counted pin): called with the list length on every
+ *  `registerUses` memo miss. `undefined` turns it off. */
+export function _setColdRegisterUsesProbeForTests(probe: ((length: number) => void) | undefined): void {
+  _coldRegisterUsesProbe = probe;
 }
 
 const stmtRegisterUsesMemo = new WeakMap<Stmt, ReadonlyMap<string, IdentUses>>();
@@ -159,7 +204,9 @@ const ZERO_USES: IdentUses = { reads: 0, writes: 0, nested: 0 };
  * on every site where the scan alone would have sufficed.
  */
 export function registerUsesIfMemoised(stmts: readonly Stmt[]): ReadonlyMap<string, IdentUses> | undefined {
-  return registerUsesMemo.get(stmts);
+  const m = registerUsesMemo.get(stmts);
+  if (m !== undefined) shadowCheckIfCarried(stmts, m);
+  return m;
 }
 
 /**
@@ -195,8 +242,62 @@ export function registerUsesIfMemoised(stmts: readonly Stmt[]): ReadonlyMap<stri
  * name gets a fresh one.
  */
 export function noteRegisterUsesSplice(before: readonly Stmt[], after: readonly Stmt[], beforeMid: ReadonlyMap<string, IdentUses>, afterMid: ReadonlyMap<string, IdentUses>): void {
+  // Recorded unconditionally: when `before` is a nested list, the driver
+  // applies this same window to the whole function (`carryFnBodyFacts`),
+  // which consumes and clears the slot on every splice.
+  lastSpliceWindow = { before, after, beforeMid, afterMid };
   const base = registerUsesMemo.get(before);
   if (base === undefined || registerUsesMemo.has(after)) return;
+  registerUsesMemo.set(after, applyUsesDelta(base, beforeMid, afterMid));
+  carriedRegisterUses.add(after);
+}
+
+/** The window the most recent `noteRegisterUsesSplice` proved, for the
+ *  driver's `carryFnBodyFacts` right after it splices that same `after`.
+ *  A single slot, read and cleared on every splice, never a map: a map keyed
+ *  on `after` holding `before` strongly chained every earlier generation of
+ *  the edited list alive (each `before` was the previous `after` key) until
+ *  the function's final body died -- unbounded memory on a long fold run.
+ *  The slot holds at most one window, only until the next splice. */
+let lastSpliceWindow: { readonly before: readonly Stmt[]; readonly after: readonly Stmt[]; readonly beforeMid: ReadonlyMap<string, IdentUses>; readonly afterMid: ReadonlyMap<string, IdentUses> } | undefined;
+
+/** Test hook: whether a splice window is currently held (finding 1's pin). */
+export function _hasPendingSpliceWindowForTests(): boolean {
+  return lastSpliceWindow !== undefined;
+}
+
+/**
+ * P-1 F1 (design/p1-perf-plan.md): carry the whole function's `registerUses`
+ * across a splice of a **nested** list. `noteRegisterUsesSplice` keys on the
+ * edited list, so on its own it only helps when that list is `fnBody`; for a
+ * fold inside an `if`/loop/`try`/`switch`/`labeled` body the driver's
+ * `spliceList` makes a fresh `fnBody` that no memo knows, and the next
+ * iteration paid a cold whole-function walk.
+ *
+ * Exact for the same reason the root carry is: `countUses` sums left to
+ * right and enters every same-frame sub-list `spliceList` can reach (the
+ * compound bodies and the `sameFrame` resume closure; never another `func`),
+ * so with `list` replaced by `after` at exactly one place (`hits === 1`) and
+ * `after` = `list` with one proven window edit, `uses(next) = uses(current) -
+ * uses(beforeMid) + uses(afterMid)`. Any other case (no recorded window, a
+ * window recorded for a different `list`/`after`, zero or several occurrences, no
+ * warm base, or `next` already known) leaves the memo cold, which is always
+ * correct.
+ */
+export function carryFnBodyFacts(current: readonly Stmt[], next: readonly Stmt[], list: readonly Stmt[], after: readonly Stmt[], hits: number): void {
+  const win = lastSpliceWindow;
+  lastSpliceWindow = undefined; // consumed by every splice, root or nested
+  if (list === current || hits !== 1) return; // root edits: `noteRegisterUsesSplice` already did it
+  if (win === undefined || win.after !== after || win.before !== list) return;
+  const base = registerUsesMemo.get(current);
+  if (base === undefined || registerUsesMemo.has(next)) return;
+  registerUsesMemo.set(next, applyUsesDelta(base, win.beforeMid, win.afterMid));
+  carriedRegisterUses.add(next);
+}
+
+/** `base - beforeMid + afterMid`, componentwise, as a fresh map that shares
+ *  the unchanged names' count objects. */
+function applyUsesDelta(base: ReadonlyMap<string, IdentUses>, beforeMid: ReadonlyMap<string, IdentUses>, afterMid: ReadonlyMap<string, IdentUses>): ReadonlyMap<string, IdentUses> {
   const next = new Map<string, IdentUses>(base);
   const touched = new Set<string>(beforeMid.keys());
   for (const name of afterMid.keys()) touched.add(name);
@@ -213,7 +314,7 @@ export function noteRegisterUsesSplice(before: readonly Stmt[], after: readonly 
     if (reads === 0 && writes === 0 && nested === 0) next.delete(name);
     else next.set(name, { reads, writes, nested });
   }
-  registerUsesMemo.set(after, next);
+  return next;
 }
 
 /** The one traversal behind `identUses`/`identUsesMany`/`registerUses`:

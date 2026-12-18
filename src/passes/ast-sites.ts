@@ -143,11 +143,27 @@ export function enclosingResumeBody(fnBody: readonly Stmt[], target: readonly St
   return null;
 }
 
+/** How many occurrences of `target` the `spliceList` calls since the last
+ *  reset replaced (`applyAstPasses` resets it before each splice). P-1 F1's
+ *  nested carry is exact only when it is exactly one: one window edit of the
+ *  whole same-frame tree. Module state, so the driver (./ast-driver.ts)
+ *  resets and reads it through the two functions below. */
+let spliceHits = 0;
+export function resetSpliceHits(): void {
+  spliceHits = 0;
+}
+export function spliceHitCount(): number {
+  return spliceHits;
+}
+
 /** Replace `target` (by identity) with `repl`, rebuilding only the spine —
  *  mirrors `driver.ts`'s `splice`, at list granularity. Never descends into a
  *  `func` body: that is a different site's tree. */
 export function spliceList(root: readonly Stmt[], target: readonly Stmt[], repl: readonly Stmt[]): readonly Stmt[] {
-  if (root === target) return repl;
+  if (root === target) {
+    spliceHits++;
+    return repl;
+  }
   let changed = false;
   const next = root.map((s) => {
     const r = spliceInStmt(s, target, repl);

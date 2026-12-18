@@ -259,6 +259,63 @@ statement was rejected: `let` redeclarations, label targets and directive
 strictness are not local to one statement, and an exact-text verdict cache
 was not pursued because a fired pass changes the text.
 
+## Nested-list `registerUses` carry and `HBC2JS_PERF_SHADOW=1` (P-1 F1, 2026-12-14)
+
+`expr-rebuild/check.ts` already carried the whole-function `registerUses` map
+across a fold that edits `fnBody` itself (`noteRegisterUsesSplice`). A fold
+inside an `if`/loop/`try`/`switch`/`labeled` body made `spliceList` build a new
+`fnBody` that no memo knew, so the next driver iteration paid a cold
+whole-function walk: one per nested fold. `noteRegisterUsesSplice` now also
+records the proven window on the rewritten list, and `applyAstPasses` calls
+`carryFnBodyFacts` right after `spliceList`, applying the same `- beforeMid +
+afterMid` delta to the old `fnBody`'s map. It does this only when `spliceList`
+replaced exactly one occurrence of the edited list. Every other case stays
+cold. The pin is `tests/gate/passes/register-uses-nested-carry.test.ts`. It is
+counted and load-immune: 400 nested folds must cost at most 2 cold
+whole-function walks (400 before the fix), and every carried map must
+deep-equal a cold recomputation over if/else/while/try/finally/switch/labeled
+sites. Set `HBC2JS_PERF_SHADOW=1` (off by default) to re-walk every carried
+map once with a cold `countUses` and throw `E_PASS_CRASH` on any difference
+(entries are compared, not key order). The per-list stmt-index needs no
+nested carry because it holds positions within one list. The
+`exceptionLiveRegisters` half of F1 is not carried yet.
+
+The window is held in a single module slot that `carryFnBodyFacts` reads and
+clears on every splice, root or nested, and only applies when the slot's
+`before`/`after` are exactly the driver's `list`/`after`. The first version
+used a `WeakMap` keyed on `after` whose values held `before` strongly. Each
+`before` was the previous generation's `after` key, so the newest list kept
+every earlier generation alive (unbounded memory over a long fold run). A
+GC-based test (`--expose-gc` set at runtime, `WeakRef` to generation 0) and a
+structural test (no window held after a fold run) pin this. The shadow check
+also runs for carried maps read through `registerUsesIfMemoised`, which is the
+path `isDeadAfter` uses. `HBC2JS_PERF_SHADOW` is read at call time.
+
+## Null certificates for unchanged statement lists (P-1 F2, 2026-12-14)
+
+`applyAstPasses` re-matched every statement list after each accepted fold,
+although `spliceList` keeps the identity of every list off the edited spine and
+stage-B lists are immutable. A stage-B pass may now define the optional
+`Pass.nullCertificate(list, ctx)`. The driver calls it right after `match`
+returned `null` and stores the certificate per list, for one pass on one
+function only. While the list keeps its identity and `holds(ctx)` is true, the
+driver skips the re-match and replays the `ctx.refuse` calls the null match
+made. The driver records those calls itself. `work` is still charged in full
+per round, so `W_PASS_BUDGET` is unchanged. Only `expr-rebuild` adopts it. Its
+certificate is the list of whole-function facts the null match actually
+consulted, each with its yes/no answer: DB (`registerUses` equals
+`{r, 1, 0}`), EX (`exceptionLiveRegisters(fnBody, list)` has the register) and
+RJ (`rejectedCandidates` still maps the store to the same array). RJ is always
+re-checked. DB and EX are skipped when `fnBody` is the one the facts came from.
+The pin is `tests/gate/passes/expr-rebuild-null-cert.test.ts`. It is counted
+and load-immune: 300 refused inner lists plus 300 root folds must cost at most
+`3*(M+K)` `classifySite` calls. Without certificates this is 90,900; with them
+it is 900. The test also covers on/off differentials, DB, EX and RJ flips,
+refusal replay, the budget, and a deliberately optimistic certificate. With
+`HBC2JS_PERF_SHADOW=1`, every certificate hit also runs the real `match` and
+throws `E_PASS_CRASH` `null-certificate mismatch` if it returns a site or makes
+a different refusal sequence.
+
 ## Running a subset: `npm test -- <paths>`
 
 `npm test` runs `tools/run-tests.mjs`. With no arguments it is the full gate

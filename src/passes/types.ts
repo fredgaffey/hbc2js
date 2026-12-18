@@ -114,6 +114,16 @@ export interface VersionGate {
   readonly layouts?: readonly LayoutClass[];
 }
 
+/** P-1 F2 (design/p1-f2-null-certificate.md): proof that a `null` from
+ *  `match` still holds. Built by the pass, owned by the stage-B driver. */
+export interface NullCertificate {
+  /** Pure; never calls `ctx.refuse`. `true` only if `match(list, ctx)` would
+   *  again return `null` AND make exactly the `ctx.refuse` calls it made when
+   *  the certificate was issued (the driver records and replays those). May
+   *  be conservative (`false` costs one re-match); must never be optimistic. */
+  holds(ctx: PassContext): boolean;
+}
+
 export interface Pass<TNode = unknown, TData = unknown> {
   readonly name: string; // kebab-case, matches the directory
   readonly stage: Stage;
@@ -147,6 +157,18 @@ export interface Pass<TNode = unknown, TData = unknown> {
    * `src/passes/ladder.ts`.
    */
   readonly rerunOf?: string;
+  /**
+   * P-1 F2, stage B only (the stage-A driver ignores it): called by
+   * `applyAstPasses` right after `match(list, ctx)` returned `null`, with the
+   * same `list` and `ctx`. Returns a certificate for that null verdict, or
+   * `undefined` (no memo). While it holds and `list` keeps its identity, the
+   * driver skips the re-match and replays the recorded refusals. A rerun
+   * entry inherits it through the registry's object spread. Must never be
+   * optimistic. Soundness assumes stage-B Stmts and lists are never mutated
+   * in place (list identity stands for every list-local input); a pass that
+   * patches a node in place would leave certificates stale in silence.
+   */
+  nullCertificate?(list: TNode, ctx: PassContext): NullCertificate | undefined;
   /**
    * Stage B only (docs/specs/passes/00-LADDER.md "Resumable bodies"): this
    * rung has been audited as sound inside a `sameFrame` resume closure (the

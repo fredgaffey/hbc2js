@@ -34,7 +34,7 @@ export type { ClassMember } from "../emit/ast.ts";
 export { classDefinitionParts, classParts, exprChildren, jsxParts, mapExprChildren, propParts, renderComputedKey, walkPattern } from "./ast-children.ts";
 export { mapExpr, mapPattern, mapStmts, walk } from "./ast-walk.ts";
 export { continuationAfter, enclosingResumeBody, handlerEndsAbruptly, leavesEarly, sameFrameBody, spliceList, stmtLists } from "./ast-sites.ts";
-export { identUses, identUsesMany, isRegisterName, noteRegisterUsesSplice, registerUses, registerUsesIfMemoised, stmtRegisterUses } from "./ast-uses.ts";
+export { _hasPendingSpliceWindowForTests, _setColdRegisterUsesProbeForTests, carryFnBodyFacts, identUses, identUsesMany, isRegisterName, noteRegisterUsesSplice, registerUses, registerUsesIfMemoised, stmtRegisterUses } from "./ast-uses.ts";
 export { defUse, deletedStoreLive, droppedExceptionLiveWrite, exceptionLiveDeletion, exceptionLiveRegisters, liveOnEntry, newlyLiveOnEntry, storeLiveAfter } from "./ast-defuse.ts";
 export type { Visitor } from "./ast-walk.ts";
 export type { IdentUses } from "./ast-uses.ts";
@@ -57,7 +57,7 @@ export { isPure, hoistCrossesLiveThrow, isPureStmt, firstReadOrder, isEmitterRef
 export type { Effect } from "./ast-effects.ts";
 export { _expressionOnlyCheckDiffProbe, _setExpressionOnlyCheckDiffProbeForTests, expressionOnlyCheck } from "./ast-expr-check.ts";
 export type { ExpressionOnlyOptions } from "./ast-expr-check.ts";
-export { AST_PASS_WORK_DEFAULT, applyAstPasses } from "./ast-driver.ts";
+export { _nullCertStatsForTests, _resetNullCertStatsForTests, _setNullCertificatesForTests, _setNullCertRefusalSpyForTests, AST_PASS_WORK_DEFAULT, applyAstPasses } from "./ast-driver.ts";
 export type { AstApplyResult, AstInterpose } from "./ast-driver.ts";
 
 /** The linear one-statement form of `parses(after)` plus "no new free name"
