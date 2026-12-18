@@ -167,7 +167,7 @@ register-provenance questions `lowerInstruction` asks ("was every value of `r`
 here written by a `LoadConstUndefined` / `GetGlobalObject` / fresh literal /
 constant key?") take the nearest earlier write of `r` in the block, else every
 writer of `r` in the function. Both read one per-function register-writer index
-(`buildRegWriterIndex` in `src/emit/lower.ts`: writers and their positions per
+(`buildRegWriterIndex` in `src/emit/lower-regs.ts`: writers and their positions per
 register; a block is a contiguous run, so the in-block write is a binary
 search), built once and cached per `FunctionEmitter` (not
 per instruction array, so a decoder that hands out fresh arrays cannot silently
@@ -179,6 +179,92 @@ per-instruction helpers (`failAt`, `setReg`, the env-view readers) are
 module-level functions, not closures allocated per lowered instruction. Output
 is byte-identical; `tests/gate/emit/reg-writer-index.test.ts` checks the index
 against the old scan on fixture functions.
+
+**The lowering seam (LS1).** `lowerInstruction` and its helpers take a
+`LoweringContext` (`src/emit/lower.ts`), not the emitter: the function's
+index, instruction list and strict flag, the version, the literal/shape tables
+(`LoweringTables`, a `Pick` of `HbcModule`), the builtin and `TypeOfIs`
+tables, the frame expressions, three effects (`useHelper`, `needScratch`,
+`diagnostic`) and the env-graph *answers* (`resolveEnv`, `closureName`, ...),
+never the module analysis or the env graph itself. `FunctionEmitter`
+(function.ts) `extends` it with the wide types, so production passes the same
+object as before; lower.ts imports nothing from function.ts
+(`tests/gate/emit/lower-no-cycle.test.ts`). `planBlock`'s `argBase` and
+`strings` are required: a caller that omitted `strings` used to lose the
+`CreateThis` prototype-read fold silently.
+
+**Lowering module layout (L1).** The lowering base layer lives in three flat
+files beside `src/emit/lower.ts`, moved verbatim: `lower-core.ts`
+(`LoweringTables`, `LoweringContext`, the operand/register accessors `R`, `V`,
+`RG`, `prop`, `argsSource`, the shared opcode sets `NO_OP`, `GETBYID`,
+`PUTBYID`, `DELBYID`, `isTreeTerminator`, `failAt`, `setReg` and the
+`hasOwn`/`coerceThis`/`applyCall`/`defineProperty` builders), `lower-regs.ts`
+(the register-provenance queries and the register-writer index) and
+`lower-plan.ts` (`NewSite`, `BlockPlan`, `planBlock` and the call-frame
+liveness `slotLiveAfter`, which reads `CALL_N`/`CONSTRUCT`). lower.ts keeps
+`lowerInstruction` and re-exports the public names, so no caller changed.
+Runtime imports inside the family only go down the rank order lower-core <
+lower-plan < lower-regs < opcode families < lower.ts (type-only imports are
+free); `tests/gate/emit/lower-no-cycle.test.ts` checks that and the
+no-function.ts rule for every `src/emit/lower*.ts`.
+
+**Opcode families (L2).** `lowerInstruction` dispatches the opcodes after its
+head (consumed/no-op/terminator, environment creation, `new` sites) to opcode
+families in their pre-split source order: `lowerValues` (`lower-values.ts`:
+constants, `Mov`, `BINARY`/`UNARY`, conversions, `TypeOfIs`), `lowerProps`
+(`lower-props.ts`: by-id/by-value/own/slot/parent property access, private
+names) and `lowerObjects` (`lower-objects.ts`: object/array literals, buffers,
+`CreateRegExp`), then the opcodes still inline in lower.ts. Each family's body
+is the moved block verbatim and ends in `return UNHANDLED` (a `unique symbol`
+from lower-core.ts); the dispatcher returns on anything else, so the dispatch
+is the same first-match chain as before. `readsGlobalObject`, which by-id reads
+share with the rest of lowering, moved to lower-regs.ts.
+`tests/gate/emit/lower-opcode-families.test.ts` pins the pre-split `case`
+labels and dispatch guards, each claimed by exactly one file, and the family
+call order.
+
+**lower.ts is the dispatcher (L3).** The remaining opcodes moved the same
+way, so `lowerInstruction` now holds only its head (consumed index, `NO_OP`,
+tree terminators), the family calls and the final `failAt`. The call order is
+`lowerEnvCreate` and `lowerEnv` (`lower-env.ts`: environment creation, slot
+loads/stores, environment handles, with `envHandleMovedAsValue`,
+`viewReadExpr`, `unresolvedEnvMarker`), `lowerNewSite` and `lowerCalls`
+(`lower-calls.ts`: recognised `new` sites, `CALL_N`, `Call*`, `Construct`,
+builtins, `DirectEval`, the unpaired `new` triple, with `frameArgs`,
+`prebuiltThisAliases`), `lowerClosures` (`lower-closures.ts`: closures,
+`CreateGenerator`, classes, with `closureFunctionId`), `lowerIteration`
+(`lower-iteration.ts`: `Iterator*`, `GetPNameList`, `GetNextPName`) and
+`lowerControl` (`lower-control.ts`: arguments, parameters, `this`, globals,
+`DeclareGlobalVar`, throw checks, `Catch`, the v<=96 generator protocol, with
+`argumentsReifiedIn`), interleaved with the L2 families in the pre-split
+source order: env-create, new site, values, props, objects, env, closures,
+calls, iteration, control. lower.ts re-exports `frameArgs`,
+`closureFunctionId` and `argumentsReifiedIn` so importers are unchanged.
+
+**Testing one opcode: `lowerAsm` (LS2).** `tests/support/lower-asm.ts` lowers a
+few lines of disassembly (`lowerAsm({ asm: ["LoadThisNS r0"], strict: true })`)
+through the real `planBlock` + `lowerInstruction` with a fake
+`LoweringContext`: the lines are one block and the whole function, the version's
+real opcode/builtin/`TypeOfIs` tables are used, `s:"text"` operands intern
+strings, and env-graph answers with no neutral value (`resolveEnv`,
+`shapeKeyFor`, `suspendStateFor`) throw "not faked" until the test supplies
+them in `ctx`. A change to one opcode's lowering is pinned by a three-line
+`lowerAsm` test; a decompilation-semantics bug still needs its construct
+fixture. The harness restates almost no production rule (the one remainder is the default parameter name `a<i>`, which the sentinel overrides with production's answer): instruction kinds come from
+the decoder's `classify` (a terminator is rejected, structuring owns it),
+`argumentsReified` is `argumentsReifiedIn`, the frame default is
+`outgoingCallSlots`, and a bare version means the parser's
+`preferredOpcodeTable`. The sentinel in `tests/gate/emit/lower-asm.test.ts`
+lowers every block of every function of every v99 construct fixture through the
+fake and compares each instruction's statements with the ones production
+emitted for it (by §16 origin; n identical copies of a block structuring
+duplicated count as a match). Production-naming and env-graph members
+(`paramExpr`, `paramSlotStores`, `resolveEnv`, the env-view, closure and
+suspend answers, and `thisExpr`/`argsExpr` in opcode generator bodies) are
+taken from production's own context through `emitModule`'s
+`onLoweringContext` test seam; everything else is the fake's rule. At landing
+it compares about 46,500 instructions and reaches all 120 non-terminator
+opcodes the v99 corpus contains, in about 2 s.
 
 ---
 
