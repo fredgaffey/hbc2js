@@ -221,13 +221,22 @@ snapshot nor a function body of its own (only a same-frame sub-list of the
 snapshot is stray; a separate function's liveness depends on its own body, so
 rebuilt hypothetical bodies are accepted). The `deleted`-key check also runs
 in strict mode only. The facade-layering walk skips `import type`/`export
-type` edges (erased at runtime). Known limits (review F5/F6): a strict throw
-inside `rewrite`/`check` is wrapped into `E_PASS_CRASH`, so the sentinel's
-"threw" branch only sees `match` throws; the `!regThrowLive(` ratchet misses
-`=== false`, temp-variable and ternary spellings, and the direct-import scan
-does not strip comments. The stray sentinel runs v99/v98 plus the
-generator/async fixtures at v84/v94/v96 (~3 s; only the two private-fields sites query today, so the
-opcode-era runs guard future migrations).
+type` edges (erased at runtime). LV3 hardening: an `i` outside `-1..list.length-1` (or not an integer) is a
+stray query too; strict throws are counted (`livenessStrictThrows`), so the
+sentinel (`tests/support/liveness-sentinel.ts`) reports "threw" even when a
+throw inside `rewrite`/`check` reaches it wrapped as `E_PASS_CRASH` (review
+F5). The ratchet scanners live in `tests/support/liveness-scan.ts`: the
+`regThrowLive` counter counts every use that is not a plain operand of an
+`if`/`while` condition or `||`/`&&` (so `!call`, `=== false`, ternaries,
+stored-then-negated, `return call` and `as`-aliases all count; review F6), the
+direct-import scan strips comments, the helper counter sees arrow helpers and
+the odd names (pin 26 -> 36, a widening, not a regression), and legacy names
+count through `import * as` and `export {..} from`. The stray sentinel runs
+v99/v98 plus the generator/async fixtures at v84/v94/v96 (~3 s each) and the
+rn-template bundle (~25 s on a loaded Mac; it makes no framed queries yet, it
+guards LV4+). `setLivenessObserver` (not on the facade) feeds
+`tools/passes/liveness-census.ts`, which prints per call site the query count
+and the counts disagreeing with the frozen oracle in each direction.
 
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)
 
