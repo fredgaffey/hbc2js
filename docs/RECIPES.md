@@ -124,12 +124,19 @@ For navigation structure (screen names per navigator) you need an artifact:
 ## 3. Modify, rebuild, boot-check
 
 ```sh
-hbc2js export "$B" --out exp --progress        # a buildable RN project tree (docs/specs/29-export.md)
+hbc2js export "$B" --out exp --instrument=modules --substitute none --progress
+                                               # a buildable RN project tree (docs/specs/29-export.md);
+                                               # both flags are needed for equiv --boot below
 # edit exp/src/... then rebuild per exp/README (Metro + hermesc)
 hbc2js setup-vm 96                             # once: a prebuilt Hermes VM for the boot oracle
 hbc2js equiv --boot "$B" exp --progress        # does the rebuilt app boot the same way as the original?
 hbc2js sizediff "$B" rebuilt.hbc               # where the bytecode grew
 ```
+Finding what to edit: `find-string` does not see strings that live only in
+object/array literal buffers (typical for colour palettes and theme objects), so
+search for a key the code reads (e.g. a style property name) and follow it with
+`decompile --fn N`, or grep the exported `exp/src/` tree, which does include them.
+
 For a single-function change without a rebuild:
 `hbc2js readability rewrite "$B" --fn N --code new.js` (equivalence-gated).
 
