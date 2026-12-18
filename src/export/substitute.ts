@@ -154,9 +154,13 @@ export function planSubstitutions(
     const boundary = new Set<number>();
     for (const e of edges) if (own.has(e.v) && !own.has(e.u)) boundary.add(e.v);
     if (boundary.size !== 1) {
+      // The ids, not just the count: a reader can then see WHICH modules
+      // the app enters P through (rn-template-0.72's react-native refusal
+      // is only explicable from them -- docs/specs/29-export.md §5.2).
+      const ids = [...boundary].sort((a, b) => a - b);
       unresolved.push({
         kind: "multi-entry-package",
-        detail: `${pkg}: ${boundary.size} boundary module(s) (S2 requires exactly 1); sub-path unknown, staying vendored`,
+        detail: `${pkg}: ${boundary.size} boundary module(s) [${ids.join(", ")}] (S2 requires exactly 1); sub-path unknown, staying vendored`,
       });
       continue;
     }
