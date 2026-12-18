@@ -1026,3 +1026,20 @@ in the source bundle), so there is no Babel-regenerator state machine to
 recover there. Measured (rn-template v94, `tools/passes/refusal-census.ts`):
 yield-recovery shim-shape 385 -> 5, yield-loop shim-shape 380 -> 0; recovered
 groups unchanged (`yield-recovery.test.ts` "shim-1130: ...").
+
+## The v<=96 shim shell (fixture 1501, hub-hunt-1214)
+
+A v<=96 generator group that neither `yield-recovery` nor `yield-loop` can
+rebuild used to stay a plain function returning `__hbc_makeGenerator(...)`'s
+hand-made iterator: `G()` was not `instanceof G`, printed `[object Object]`,
+ignored `G.prototype`, and `new G()` succeeded. `yield-loop` (the last rung
+to see the group, `loops: true`) now wraps a refused group the way the v98+
+floor form wraps `__hbc_makeGeneratorLowered`: `function* G(...) { <pure
+prologue>; rN = __hbc_makeGenerator(_fnK, this, arguments); return yield* rN; }`.
+It applies only when the factory body is pure shim bookkeeping (`group`'s
+shape test), so creating it at the first `next()` instead of at the call is
+unobservable; the full recovery's refusal is still reported as
+`W_PASS_REFUSED`. Known cost, shared with the v98+ floor form (BUGS row
+"`yield*` reads the delegate result's `done` twice"): a refused group that
+itself delegates passes the inner result object through, and the native
+`yield*` reads its `done` a second time.

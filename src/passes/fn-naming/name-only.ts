@@ -102,7 +102,7 @@ export function nameOnlyRewrite(root: readonly Stmt[], sites: readonly NameOnlyS
       rest.push(s);
       continue;
     }
-    const fn: Expr & { readonly k: "func" } = { k: "func", name: null, params: s.params, body: s.body, ...(s.generator ? { generator: true as const } : {}), ...(s.async ? { async: true as const } : {}) };
+    const fn: Expr & { readonly k: "func" } = { k: "func", name: null, params: s.params, body: s.body, ...(s.generator ? { generator: true as const } : {}), ...(s.async ? { async: true as const } : {}), ...(s.classCtor === true ? { classCtor: true as const } : {}) };
     moved.push({ k: "init", kind: "var", name: s.name, value: nameOnlyExpr(raw, fn) });
   }
   if (moved.length === 0) return mapped;

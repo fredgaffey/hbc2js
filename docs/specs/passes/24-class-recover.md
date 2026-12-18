@@ -1449,3 +1449,17 @@ byte-identical on the 106 v98/v99 class fixture outputs (none binds a nameless
 class to an identifier). Test:
 `tests/gate/decompile/hunt8-1214-anon-class-name.test.ts` (fixture
 `1081-anon-class-name`, v98/v99; failed before with `derived "r0_2"`).
+
+## Unraised constructors print as classes (fixture 1500, hub-hunt-1214)
+
+A class constructor (header `prohibitInvoke: "call"`) that this rung does not
+raise -- the head store was folded away (`return class {...}` straight out of
+a function, `var A = class {}` stored straight to a global, a class called at
+its creation site) -- used to print as a plain `function`, which has a
+writable `prototype` and, called without `new`, runs its body instead of
+throwing the VM's "Class constructor invoked without new". The emitter now
+tags such a function node `classCtor`, the rungs that copy function nodes
+keep the tag, and the printer prints a tagged expression as
+`class N { constructor(...) {...} }` and a tagged declaration as
+`var N = class { constructor(...) {...} };` -- the latter only when nothing
+but declarations precedes it in its list, since a class is not hoisted.

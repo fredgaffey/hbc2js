@@ -75,17 +75,25 @@ test("yield-loop is inert at v98/v99, where a generator is gen-lowered's idiom (
   }
 });
 
+/** Undo fixture 1501's shim shell: `function* f(` ... `return yield* rN;`
+ *  back to the plain stub it wraps. */
+function unshell(text: string): string {
+  return text.replace(/function\* (\w+)\(((?:(?!function\*)[^])*?)return yield\* (r\d+);/g, (_all, name: string, mid: string, reg: string) => `function ${name}(${mid}return ${reg};`);
+}
+
 test("yield-loop does not touch the acyclic groups yield-recovery already owns", () => {
   for (const version of OPCODE_ERA) {
     for (const fixture of ["24-generator-return-throw", "27-async-await-basic", "28-async-await-error"]) {
-      assert.equal(js(fixture, version), js(fixture, version, ["yield-loop"]), `${fixture} ${version}`);
+      // Fixture 1501: yield-loop (the last generator rung) only wraps a group
+      // yield-recovery refused in the shim shell; it recovers nothing else.
+      assert.equal(unshell(js(fixture, version)), js(fixture, version, ["yield-loop"]), `${fixture} ${version}`);
     }
     // 25-generator-delegation's `inner` is yield-recovery's; `outer` and
     // `delegatesToArray` stay refused (R-Y6), back edge or not.
     const on = js("25-generator-delegation", version);
     assert.match(on, /function\* inner\(/, version);
     for (const delegating of ["outer", "delegatesToArray"]) {
-      assert.doesNotMatch(on, new RegExp(`function\\* ${delegating}\\(`), `${version}: ${delegating} delegates (R-Y6)`);
+      assert.doesNotMatch(unshell(on), new RegExp(`function\\* ${delegating}\\(`), `${version}: ${delegating} delegates (R-Y6)`);
     }
   }
 });
@@ -165,7 +173,10 @@ for (const version of OPCODE_ERA) {
     }
     // `nested`'s forced arm holds a try whose handler breaks to the shared
     // outer handler: a control transfer, so it still refuses R-Y4.
-    assert.doesNotMatch(c, /function\* nested\(/, `${version}: nested must stay refused`);
+    // Fixture 1501: refused, it is still a generator function -- the shim
+    // shell, whose body is the untouched state machine.
+    assert.match(c, /function\* nested\([^]*?return yield\* r\d+;/, `${version}: nested must stay refused (shim shell only)`);
+    assert.doesNotMatch(generatorBody(c, "nested").split("function _fn")[0]!, /\byield [^*]/, `${version}: nested must stay refused`);
   });
 }
 test("yield-1130 R-Y5: an arm inlined into a branch must not fall out of it or use a bare jump", () => {
