@@ -3,10 +3,10 @@
 // when the opcode is not its own, so the dispatcher tries the next family.
 import type { Instruction } from "../disasm/decode.ts";
 import type { Stmt } from "./ast.ts";
-import { assign, bin, call, id, lit, member, num, un, UNDEF } from "./ast.ts";
+import { assign, bin, call, id, lit, member, num, UNDEF } from "./ast.ts";
 import { EXC_VALUE, GEN_DONE, GEN_IS_RETURN, GEN_SENT, GEN_STATE, quote } from "./names.ts";
 import type { LoweringContext } from "./lower-core.ts";
-import { argsSource, coerceThis, defineProperty, hasOwn, prop, RG, setReg, V, UNHANDLED } from "./lower-core.ts";
+import { argsSource, coerceThis, prop, RG, setReg, V, UNHANDLED } from "./lower-core.ts";
 import type { BlockPlan } from "./lower-plan.ts";
 
 export function lowerControl(f: LoweringContext, insn: Instruction, _index: number, _plan: BlockPlan, out: Stmt[]): void | typeof UNHANDLED {
@@ -52,23 +52,11 @@ export function lowerControl(f: LoweringContext, insn: Instruction, _index: numb
     case "GetNewTarget":
       return setReg(out, V(insn, 0), f.newTargetExpr);
     case "DeclareGlobalVar": {
-      const text = f.mod.strings.get(V(insn, 0));
-      // `var` semantics: create the binding if it is not already there, rather
-      // than clobbering a value a previous declaration already stored.
-      // `__proto__` is the one name whose plain store does not create an own
-      // property: it runs the inherited Object.prototype setter (replacing the
-      // global object's prototype), so declare it with defineProperty
-      // (constructs/1230).
-      const declare: Stmt =
-        text === "__proto__"
-          ? defineProperty(id("globalThis"), lit(quote(text)), [{ key: "value", value: UNDEF }, { key: "writable", value: lit("true") }], true)
-          : assign(prop(id("globalThis"), text), UNDEF);
-      out.push({
-        k: "if",
-        test: un("!", hasOwn(id("globalThis"), lit(quote(text)))),
-        then: [declare],
-        else: [],
-      });
+      // A non-configurable global binding defined (never stored) by the helper,
+      // as the VM does; see `__hbc_declareGlobal` in src/runtime/helpers.ts
+      // (constructs/1230, 1241, 1300-1302).
+      f.useHelper("__hbc_declareGlobal");
+      out.push({ k: "expr", expr: call(id("__hbc_declareGlobal"), [lit(quote(f.mod.strings.get(V(insn, 0))))]) });
       return;
     }
     case "ThrowIfHasRestrictedGlobalProperty": {

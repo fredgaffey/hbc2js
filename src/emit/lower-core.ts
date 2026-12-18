@@ -155,10 +155,6 @@ export function setReg(out: Stmt[], dst: number, value: Expr): void {
   out.push(assign(R(dst), value));
 }
 
-export function hasOwn(obj: Expr, key: Expr): Expr {
-  return call(member(prop(prop(id("Object"), "prototype"), "hasOwnProperty"), lit("call"), false), [obj, key]);
-}
-
 export function coerceThis(v: Expr): Expr {
   // "Primitives are boxed, null/undefined produce the global object."
   return { k: "cond", test: { k: "logical", op: "||", left: bin("===", v, lit("null")), right: bin("===", v, UNDEF) }, then: id("globalThis"), else: call(id("Object"), [v]) };

@@ -200,7 +200,7 @@ function webpackRequireLines(): string[] {
   ];
 }
 
-/** `src/_hbc/helpers.js` — the `__hbc_b_*` runtime helpers `helpersUsed`
+/** `src/_hbc/helpers.js` — every `__hbc_*` runtime helper `helpersUsed`
  *  names (`SplitResult.helpersUsed`, exposed by `splitProject` for exactly
  *  this reuse), assigned onto `globalThis` so a module body's free
  *  references to them (unchanged by export, same as `--split`) keep
@@ -210,7 +210,7 @@ function webpackRequireLines(): string[] {
 export function buildHelpersJs(helpersUsed: readonly string[]): string {
   const lines: string[] = [];
   lines.push(`// hbc2js export -- runtime helper prelude (docs/specs/29-export.md §4.4).`);
-  lines.push(`// Installs every __hbc_b_* helper a module body in this tree references as a`);
+  lines.push(`// Installs every __hbc_* helper a module body in this tree references as a`);
   lines.push(`// free global, same set src/runtime/helpers.ts's helperPrelude() computed for`);
   lines.push(`// the un-exported --split tree's own index.js.`);
   lines.push(`"use strict";`);
