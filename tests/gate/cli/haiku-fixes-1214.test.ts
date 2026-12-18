@@ -103,6 +103,8 @@ test("F7: <cmd> --help prints that command's usage and verbs; help <cmd> is the 
   }
   assert.match(run(["init", FIX, "--help"]).stdout, /^Usage: hbc2js init/);
   assert.match(run(["export", "--help"]).stdout, /hbc2js export <bundle\.hbc> --out <dir>/);
+  // Groups whose subcommands print their own help keep it (`hbcproj <sub> --help`, `name llm-fill --help`).
+  assert.match(run(["name", "llm-fill", "--help"]).stdout, /^Usage: hbc2js name llm-fill /);
 });
 
 test("F7: --info works with flags after the path, and as `info <file>`", () => {

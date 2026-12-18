@@ -29,7 +29,7 @@ const ALWAYS_FULL = [
   /^tests\/support\//, /^\.github\//, /^\.gitignore$/, /^\.gitattributes$/, /^tests\/golden\//,
 ];
 
-function importsOf(text) {
+export function importsOf(text) {
   const out = [];
   const re = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'`]([^"'`\n]+)["'`]/g;
   for (let m; (m = re.exec(text)); ) out.push(m[1]);
