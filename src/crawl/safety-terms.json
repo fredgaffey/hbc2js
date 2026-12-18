@@ -1,0 +1,13 @@
+{
+  "schema": "safety-terms/1",
+  "exempt": [["sign", "in"], ["sign", "up"]],
+  "terms": {
+    "en": ["delete", "remove", "erase", "wipe", "destroy", "purge", "reset", "factory reset", "clear all", "clear data", "clear history", "format", "overwrite", "close account", "deactivate", "disable account", "terminate", "revoke", "unlink", "disconnect", "uninstall", "cancel subscription", "cancel order", "cancel booking", "unsubscribe", "subscribe", "upgrade", "transfer", "pay", "payment", "purchase", "buy", "checkout", "order", "place order", "book", "donate", "tip", "withdraw", "deposit", "top up", "sell", "trade", "invest", "send", "post", "publish", "share", "invite", "reply", "forward", "message", "report", "block", "approve", "authorize", "sign", "confirm", "accept", "leave", "log out of all devices", "sign out everywhere", "transfer ownership"],
+    "de": ["löschen", "entfernen", "zurücksetzen", "kündigen", "bezahlen", "zahlen", "kaufen", "überweisen", "senden", "bestellen"],
+    "fr": ["supprimer", "effacer", "retirer", "réinitialiser", "payer", "acheter", "virement", "envoyer", "commander", "résilier"],
+    "es": ["eliminar", "borrar", "quitar", "restablecer", "pagar", "comprar", "transferir", "enviar", "pedir", "cancelar"],
+    "it": ["eliminare", "cancellare", "rimuovere", "ripristinare", "pagare", "acquistare", "trasferire", "inviare", "ordinare"],
+    "pt": ["excluir", "apagar", "remover", "redefinir", "pagar", "comprar", "transferir", "enviar", "encomendar"],
+    "nl": ["verwijderen", "wissen", "resetten", "betalen", "kopen", "overmaken", "verzenden", "bestellen", "opzeggen"]
+  }
+}
