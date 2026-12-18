@@ -15,7 +15,7 @@ import { assertResolved, buildEnvGraph, envCreateSites } from "./env-graph.ts";
 import type { EnvCreateSite } from "./env-graph.ts";
 import { checkCfgInvariants } from "./invariants.ts";
 import { progressTick } from "../util/progress.ts";
-import type { AnalysisOptions, BasicBlock, BlockId, EnvGraph, FunctionCfg, FunctionKindInfo, GeneratorShape, ModuleAnalysis } from "./types.ts";
+import type { AnalysisOptions, BlockId, EnvGraph, FunctionCfg, FunctionKindInfo, GeneratorShape, ModuleAnalysis } from "./types.ts";
 
 export * from "./types.ts";
 export { classifyFunctions } from "./generators.ts";
@@ -287,9 +287,4 @@ class FunctionFamilies {
     for (let j = 0; j < this.parent.length; j++) if (this.find(j) === root) out.add(j);
     return out;
   }
-}
-
-/** All blocks of `cfg`, ordered for deterministic output. */
-export function blocksInRpo(cfg: FunctionCfg): readonly BasicBlock[] {
-  return cfg.rpo.map((id) => cfg.blocks[id]!);
 }

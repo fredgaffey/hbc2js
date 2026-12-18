@@ -3,8 +3,6 @@
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match } from "../types.ts";
 
-export type RefuseReason = "broken-threading" | "not-undefined-guard" | "non-register-target" | "default-reads-body-state" | "label-escape" | "pc-tracked-region" | "state-escapes" | "close-shape" | "source-clobbered" | "rest-exclusion-shape" | "plain-reads-only";
-
 export interface ArrayElement {
   /** Present iff this is a hole (§2.3, BUGS.md 2026-09-02) — an elided
    *  position (`[a, , c]`'s middle slot): the iterator was still advanced

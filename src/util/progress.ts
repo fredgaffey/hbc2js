@@ -17,10 +17,6 @@ export function enableProgress(commandName: string): void {
   tickIntervalMs = Number.isFinite(env) && env >= 0 && process.env.HBC2JS_PROGRESS_INTERVAL_MS !== "" ? env : 10_000;
 }
 
-export function disableProgress(): void {
-  enabled = false;
-}
-
 export function progress(message: string): void {
   if (!enabled) return;
   // Per-phase durations: time since the previous progress line (the phase

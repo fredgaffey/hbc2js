@@ -12,7 +12,7 @@ import type { Expr, Param, Stmt } from "./ast.ts";
 import { assign, bin, call, id, lit, num, p, un, UNDEF } from "./ast.ts";
 import { conditionFor, isConditionalJump } from "./conds.ts";
 import { resolveBuiltin } from "./builtins.ts";
-import { argumentsReifiedIn, lowerInstruction, planBlock, prop } from "./lower.ts";
+import { argumentsReifiedIn, lowerInstruction, planBlock } from "./lower.ts";
 import type { LoweringContext } from "./lower.ts";
 import { originOfInsn, stampFrom, withOrigin, type Origin } from "./origin.ts";
 import { EXC_VALUE, envSlot, envViewHandle, excName, fnName, GEN_DONE, GEN_STATE, labelName, PC_VAR, quote, reg, SCRATCH, stateVar } from "./names.ts";
@@ -1248,9 +1248,6 @@ export function ownedEnvSlots(envGraph: EnvGraph, functionIndex: number, declari
   }
   return out;
 }
-
-/** Unused, but kept so the module's public surface matches spec 05 §2. */
-export const _unusedHelpers = { call, prop };
 
 /**
  * Spec 27 section 13 paramenv fold precondition: the entry store at

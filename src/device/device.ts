@@ -22,7 +22,7 @@ import { handleTime } from "./time.ts";
 
 // Public API re-exports (names moved to the modules above).
 export { SCHEMA, SUBCOMMANDS, refusalForStatus, makeEnvelope } from "./contract.ts";
-export type { Subcommand, RefusalResult, Envelope, EnvelopeInput } from "./contract.ts";
+export type { RefusalResult, Envelope, EnvelopeInput } from "./contract.ts";
 export { parseAdbDevices, parseSimctlDevices, detectAndroidSerial, detectIosUdid, detectPlatform } from "./detect.ts";
 export type { Platform, AdbDeviceRow, SimctlDeviceRow, DetectAndroidSerialResult, DetectIosUdidResult, DetectPlatformOptions, DetectedPlatform } from "./detect.ts";
 export { parseArgs } from "./args.ts";

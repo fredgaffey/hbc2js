@@ -50,7 +50,7 @@ import { inlineSharedTail } from "./array-flow.ts";
 import { matchArray } from "./array.ts";
 export { FUSED_NEXT, inlineSharedTail, peelableLead } from "./array-flow.ts";
 export { isCopyStmt } from "./array-stages.ts";
-export type { ArrayPatternSite, DestructureMatch, DestructureSite, ObjectPatternSite, ObjectPropSite, ObjectRestSite, RefuseReason, StageCopy } from "./sites.ts";
+export type { ArrayPatternSite, DestructureMatch, DestructureSite, ObjectPatternSite, ObjectPropSite, ObjectRestSite, StageCopy } from "./sites.ts";
 
 // ---------------------------------------------------------------------------
 // Driver entry point.

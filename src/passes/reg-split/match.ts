@@ -92,20 +92,6 @@ export interface RegSplitSite {
 export type RegSplitMatch = Match<readonly Stmt[], RegSplitSite>;
 
 // ---------------------------------------------------------------------------
-// §4.2 last bullet / §3: registers this rung refuses to touch at all because
-// an occurrence of them sits somewhere this analysis does not model — a
-// `destructure` pattern's `pid` target. `identUses`/`defUse`/`countUses`
-// (framework, `../ast.ts`) do not walk `destructure` either (no case for
-// it), so treating a pattern-bound register as split-eligible would let the
-// pattern's own reference to it silently go stale under a rename this rung
-// cannot see to apply. Conservative fallback (§4.2 last bullet): a register
-// with any occurrence under an unmodelled shape gets exactly one web, i.e.
-// this rung never touches it, anywhere in the frame.
-export function isRegisterId(e: Expr): e is Extract<Expr, { k: "ident" }> {
-  return e.k === "ident" && isRegisterName(e.name);
-}
-
-// ---------------------------------------------------------------------------
 // Statement pre-order indexing — the same scheme `../ast.ts`'s `defUse` uses
 // (every statement gets one index, in tree pre-order, `func` bodies never
 // entered), computed once as a `Map` keyed by node identity so a loop body

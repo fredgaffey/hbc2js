@@ -2,7 +2,6 @@
 import type { Platform } from "./detect.ts";
 
 export const SCHEMA = "device/1";
-export type Subcommand = "shot" | "status" | "time";
 export const SUBCOMMANDS: readonly string[] = ["shot", "status", "time"];
 // --- pure: restart-refusal predicate ------------------------------------------
 

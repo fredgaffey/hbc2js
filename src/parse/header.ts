@@ -204,10 +204,6 @@ export function paddingRange(layoutClass: LayoutClass): { start: number; length:
   return { start, length: HEADER_SIZE - start };
 }
 
-export function optionsOffset(layoutClass: LayoutClass): number {
-  return CLASS_OFFSETS[layoutClass].options;
-}
-
 export interface ClassLayoutConstants {
   readonly smallFuncHeaderSize: 12 | 16;
   readonly largeFuncHeaderSize: 23 | 31 | 36 | 37;
