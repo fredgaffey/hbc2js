@@ -4,6 +4,8 @@ import type { Stmt } from "../emit/ast.ts";
 import { printParseCheckSource } from "../emit/print.ts";
 import { walk } from "./ast-walk.ts";
 import { stmtLists } from "./ast-sites.ts";
+import { describeLastStubs, recordVerified, stubKnown } from "./parse-stub.ts";
+import { ErrorCode, Hbc2jsError } from "../errors.ts";
 
 // ---------------------------------------------------------------------------
 // Free names / parseability.
@@ -109,20 +111,42 @@ export function parses(stmts: readonly Stmt[]): boolean {
   // very same list, and each ask is a print plus a full JS parse.
   const memo = parsesMemo.get(stmts);
   if (memo !== undefined) return memo;
-  let ok: boolean;
-  try {
-    // Byte-identical to `printProgram` of the same wrapper, with unchanged
-    // statements' lines reused across calls (parseguard-1214).
-    const src = printParseCheckSource(stmts);
-    new vm.Script(src);
-    ok = true;
-  } catch {
-    ok = false;
+  // P-1 F3 (./parse-stub.ts): nested bodies already verified under their
+  // exact verdict context print as their directive prologue only.
+  // `HBC2JS_PARSE_STUBS=0` turns it off; `HBC2JS_PARSE_STUB_SHADOW=1` also
+  // parses the full text and fails loudly on any verdict difference.
+  const stubsOn = process.env.HBC2JS_PARSE_STUBS !== "0";
+  const reduced = stubsOn ? stubKnown(stmts) : stmts;
+  // Byte-identical to `printProgram` of the same wrapper, with unchanged
+  // statements' lines reused across calls (parseguard-1214).
+  const src = printParseCheckSource(reduced);
+  parseCalls++;
+  parseBytes += src.length;
+  const ok = vmParses(src);
+  if (ok && stubsOn) recordVerified(stmts);
+  if (reduced !== stmts && process.env.HBC2JS_PARSE_STUB_SHADOW === "1") {
+    const full = vmParses(printParseCheckSource(stmts));
+    if (full !== ok) throw new Hbc2jsError(ErrorCode.E_PASS_CRASH, `parse-guard stub shadow mismatch: stubbed verdict ${ok}, full verdict ${full} (${describeLastStubs()})`, { section: "passes" });
   }
   parsesMemo.set(stmts, ok);
   return ok;
 }
+function vmParses(src: string): boolean {
+  try {
+    new vm.Script(src);
+    return true;
+  } catch {
+    return false;
+  }
+}
 const parsesMemo = new WeakMap<readonly Stmt[], boolean>();
+let parseCalls = 0;
+let parseBytes = 0;
+/** Counted work of the parse guard: memo misses and the bytes handed to
+ *  `vm.Script` (the shadow check's extra parse is not counted). */
+export function _parseBytesForTests(): { calls: number; bytes: number } {
+  return { calls: parseCalls, bytes: parseBytes };
+}
 
 /**
  * `parses(after)`, judged in the syntactic context `before` itself needs.

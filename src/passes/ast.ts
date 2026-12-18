@@ -52,7 +52,7 @@ export { closedInitialiser, ctorLocals, seededDefine, seededDefineOf } from "./a
 export type { FrameVisitor } from "./ast-frame.ts";
 
 // Framework modules split out of this file (slice A4); the facade re-exports them.
-export { freeNames, identicalTree, jsonEqual, parses, parsesInContextOf } from "./ast-guard.ts";
+export { _parseBytesForTests, freeNames, identicalTree, jsonEqual, parses, parsesInContextOf } from "./ast-guard.ts";
 export { isPure, hoistCrossesLiveThrow, isPureStmt, firstReadOrder, isEmitterReflectCallee, emitterDefineValue, effectSequence } from "./ast-effects.ts";
 export type { Effect } from "./ast-effects.ts";
 export { _expressionOnlyCheckDiffProbe, _setExpressionOnlyCheckDiffProbeForTests, expressionOnlyCheck } from "./ast-expr-check.ts";

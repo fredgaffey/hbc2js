@@ -258,6 +258,7 @@ test("module layers: src/passes/ast.ts exported names are pinned", () => {
     '_expressionOnlyCheckDiffProbe',
     '_hasPendingSpliceWindowForTests',
     '_nullCertStatsForTests',
+    '_parseBytesForTests',
     '_resetNullCertStatsForTests',
     '_setColdRegisterUsesProbeForTests',
     '_setExpressionOnlyCheckDiffProbeForTests',
