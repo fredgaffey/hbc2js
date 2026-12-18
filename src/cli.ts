@@ -62,6 +62,7 @@ import { computeSrcScope } from "./readability/scope.ts";
 import type { NamePassTarget } from "./readability/name-pass.ts";
 import { readSplitDir, segregateSplitTree, writeSegregateResult } from "./split/segregate.ts";
 import { exportProject as exportBundleProject, writeExportResult } from "./export/index.ts";
+import { checkpointDirFor } from "./export/render-checkpoint.ts";
 import type { ExportTier } from "./export/index.ts";
 import { checkBundle } from "./tooling/check-bundle.ts";
 import { sizeDiff } from "./tooling/sizediff.ts";
@@ -2131,6 +2132,9 @@ Writes a buildable React Native project tree for the bundle (docs/specs/29-expor
 Environment: HBC2JS_WORKERS=<n> render threads (default: by cores and memory);
 HBC2JS_HEAP_REEXEC=0 keeps Node's heap limit as is.
 Two exports into the same --out at once are refused (lock file <dir>.hbc2js.lock).
+Each module's render is saved as it finishes under <dir>.hbc2js-render/; an
+interrupted export rerun on the same input resumes from it (removed once the
+tree is written).
 `;
 
 interface ExportArgs {
@@ -2217,8 +2221,11 @@ async function runExportCmd(argv: readonly string[]): Promise<number> {
       ...(args.rnVersion !== undefined ? { rnVersion: args.rnVersion } : {}),
       ...(depsReport !== undefined ? { depsReport } : {}),
       ...(args.instrument === "modules" ? { instrument: "modules" as const } : {}),
+      checkpointDir: checkpointDirFor(args.out),
     });
     writeExportResult(result.files, args.out, args.overwrite);
+    // The tree is written: the per-module render checkpoint has served.
+    rmSync(checkpointDirFor(args.out), { recursive: true, force: true });
     if (args.json) {
       process.stdout.write(`${JSON.stringify(result.manifest, null, 2)}\n`);
     } else {

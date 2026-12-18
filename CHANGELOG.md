@@ -21,6 +21,9 @@
 - `decompile --fn N` re-runs itself with a bigger heap when the scoped estimate
   needs one; `decompile --json -o <file>` writes the reply (error replies too)
   to the file and says so.
+- `export` saves each module's render to `<out>.hbc2js-render/` as it finishes;
+  an interrupted export rerun on the same input resumes from it. The render
+  phase prints a `rendering: <done>/<total> modules` line at most every 10 s.
 - CLI: `hbc2js help <command>` prints the same text as `<command> --help`.
   `export` without `--instrument=modules` prints a one-line hint that the tree
   is not boot-provable as written. `setup-vm` for v98/v99 installs hermesc only
@@ -39,6 +42,9 @@
   for the scoped run, and an `-o` run that fails says that nothing was written.
   Output equals the whole-analysis slice, except where the global function's own
   environment is shared with closures outside the family (DECISIONS D25).
+- `export` render phase: the pass hooks' whole-bundle facts are computed once
+  per analysis instead of once per module (a 72k-function bundle's render ran
+  for hours, decoding the whole bundle for every module).
 - Boot equivalence: a VM run killed by the clock or a signal is retried once at
   three times the budget; if still killed, the result is INCONCLUSIVE with an
   `environment:` reason instead of a false DIVERGENT or stub-host gap.
