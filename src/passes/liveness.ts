@@ -7,9 +7,10 @@
 // bag or an edge subset, so no caller can ask "dead on the normal path only"
 // and treat the answer as a deletion licence.
 //
-// LV1 is a WRAPPER over the legacy helpers in ./ast-walk.ts (re-exported by
-// ./ast.ts; this file never imports ./ast.ts: no cycle). The all-edges rule
-// has ONE copy, `liveAfterTail` there: `storeLiveAfter`, `regDeadAfter`,
+// LV1 is a WRAPPER over the legacy helpers in ./ast-defuse.ts, ./ast-uses.ts
+// and ./ast-sites.ts (re-exported by ./ast.ts; this file never imports
+// ./ast.ts: no cycle). The all-edges rule has ONE copy, `liveAfterTail` in
+// ./ast-defuse.ts: `storeLiveAfter`, `regDeadAfter`,
 // `regDeadAfterTail` and `liveAfter` all call it. Also wrapped:
 // `newlyLiveOnEntry`, `droppedExceptionLiveWrite`, `exceptionLiveDeletion`,
 // `deletedStoreLive`, `registerUses`, so every answer is the legacy answer
@@ -24,17 +25,9 @@
 // answers in "live" polarity on purpose: `false` means "no exception edge
 // reads it", never "dead", and is not a deletion licence on its own.
 import type { Stmt } from "../emit/ast.ts";
-import {
-  deletedStoreLive,
-  droppedExceptionLiveWrite,
-  exceptionLiveDeletion,
-  exceptionLiveRegisters,
-  liveAfterTail,
-  newlyLiveOnEntry,
-  registerUses,
-  stmtLists,
-  type IdentUses,
-} from "./ast-walk.ts";
+import { stmtLists } from "./ast-sites.ts";
+import { registerUses, type IdentUses } from "./ast-uses.ts";
+import { deletedStoreLive, droppedExceptionLiveWrite, exceptionLiveDeletion, exceptionLiveRegisters, liveAfterTail, newlyLiveOnEntry } from "./ast-defuse.ts";
 
 // ---------------------------------------------------------------------------
 // Safety typing (B). `DeadProof` has a unique-symbol brand no other module can

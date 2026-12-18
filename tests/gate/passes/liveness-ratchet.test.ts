@@ -14,7 +14,7 @@ import { repoRoot } from "../../support/paths.ts";
 const PRIVATE_HELPERS = 26;
 const LEGACY_IMPORTS = 39;
 // prelanding-liveness 4: rungs reach liveness only through ../ast.ts (D12a).
-// Any import of ../ast-walk.ts or ../liveness.ts (named, `* as`, re-export,
+// Any import of ../ast-{children,walk,sites,uses,defuse}.ts or ../liveness.ts (named, `* as`, re-export,
 // dynamic) bypasses LEGACY_IMPORTS; pinned at 0.
 const DIRECT_IMPORTS = 0;
 // prelanding-liveness 5: `!regThrowLive(` is "dead on the exception edge
@@ -50,7 +50,7 @@ function rungFiles(): { path: string; src: string }[] {
 function directImports(): string[] {
   const out: string[] = [];
   for (const { path, src } of rungFiles()) {
-    for (const m of src.matchAll(/(?:from|import)\s*\(?\s*"((?:\.\.\/)+(?:passes\/)?(?:ast-walk|liveness)\.ts)"/g)) out.push(`${path}: ${m[1]}`);
+    for (const m of src.matchAll(/(?:from|import)\s*\(?\s*"((?:\.\.\/)+(?:passes\/)?(?:ast-children|ast-walk|ast-sites|ast-uses|ast-defuse|liveness)\.ts)"/g)) out.push(`${path}: ${m[1]}`);
   }
   return out;
 }
@@ -67,7 +67,7 @@ function negThrowLive(): string[] {
   return out;
 }
 
-test("liveness ratchet: no rung imports ../ast-walk.ts or ../liveness.ts directly; !regThrowLive uses pinned", () => {
+test("liveness ratchet: no rung imports ../ast-walk.ts (or its split siblings) or ../liveness.ts directly; !regThrowLive uses pinned", () => {
   const direct = directImports();
   const neg = negThrowLive();
   console.log(`liveness ratchet: ${direct.length} direct internal imports, ${neg.length} !regThrowLive uses`);

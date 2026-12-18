@@ -617,7 +617,7 @@ export function foldInBody(body: readonly Stmt[], envName: string, displayName: 
    *  at the end of a nested list). `stmts` is an original list of `body`. */
   function deadAfter(stmts: readonly Stmt[], from: number, reg: string): boolean {
     // Liveness LV2: the module's all-edges query (same rule as the legacy
-    // storeLiveAfter, one copy: ast-walk.ts liveAfterTail).
+    // storeLiveAfter, one copy: ast-defuse.ts liveAfterTail).
     return regDeadAfter(body, stmts, from - 1, reg);
   }
   /** The guarded install follows, past nothing but silent stores (an
