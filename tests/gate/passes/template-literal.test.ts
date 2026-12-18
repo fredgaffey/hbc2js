@@ -28,6 +28,7 @@ import { check } from "../../../src/passes/template-literal/check.ts";
 import { templateLiteral } from "../../../src/passes/template-literal/index.ts";
 import { cook, decodeStringLiteral, deriveSites, escapeForTemplate, match } from "../../../src/passes/template-literal/match.ts";
 import { rewrite } from "../../../src/passes/template-literal/rewrite.ts";
+import type { ModuleView } from "../../../src/passes/tree.ts";
 import type { Pass, PassContext } from "../../../src/passes/types.ts";
 import { measureTemplateLiteral, measureTemplateLiteralBundle } from "../../../tools/passes-metrics.mjs";
 import { cachedDecompile } from "../../support/decompiled.ts";
@@ -216,6 +217,19 @@ test("negative: two getTemplateObject calls sharing one id refuse duplicated-sit
     deriveSites(before, before).refusals.map((r) => r.reason),
     ["duplicated-site-id", "duplicated-site-id"],
   );
+});
+
+test("hunt2-1215 (fixture 1900): an id another function of the module also uses refuses duplicated-site-id", () => {
+  const before = [set("r6", templateObject(lit("0"), lit("true"), str("a"), str("b"))), set("r1", call(id("f"), [id("r6"), id("x")]))];
+  // One site in this frame, but hermesc numbers sites by content, so a second
+  // module-wide site with id 0 shares the frozen object: folding only this one
+  // to a native tagged template would split that identity.
+  const shared: PassContext = { ...ctxFor(before), module: { templateIdSites: (n: number) => (n === 0 ? 2 : 1) } as unknown as ModuleView };
+  assert.equal(match(before, shared), null);
+  assert.deepEqual(deriveSites(before, before, (n) => (n === 0 ? 2 : 1)).refusals, [{ stmtIndex: 0, reason: "duplicated-site-id" }]);
+  // Unique module-wide: still folds.
+  const unique: PassContext = { ...ctxFor(before), module: { templateIdSites: () => 1 } as unknown as ModuleView };
+  assert.notEqual(match(before, unique), null);
 });
 
 test("negative: raw-cooked-mismatch, arity-mismatch, raw-does-not-cook, interleaved-effect, nested-template-object", () => {
