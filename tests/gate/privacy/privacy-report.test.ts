@@ -120,7 +120,7 @@ test("privacy-report CLI on the synthetic fixture: literal-buffer DSN, SDKs, ide
   assert.match(t.stdout, /\*\*Amplitude\*\*/);
   assert.match(t.stdout, /uniqueId -> updates\.vendor-cdn\.test\.net .*url-query-param/);
   assert.match(t.stdout, /getUniqueId -> updates\.vendor-cdn\.test\.net .*same-function/);
-  assert.match(t.stdout, /Not shown: .*reactjs\.org/);
+  assert.match(t.stdout, /documentation-link host\(s\) omitted/);
   assert.match(t.stdout, /hbc2js decompile \S+v96\.hbc --fn \d+/);
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-privacy-"));
   try {
@@ -177,4 +177,25 @@ test("report builder: a function naming many identifier APIs is an API table, no
   assert.deepEqual(r.flows.map((f) => [f.scope, f.identifier, f.where]), [["same-module", "getUniqueId", 9]]);
   assert.ok(r.closerLook.some((c) => c.command.endsWith("--fn 50") && c.why.includes("module 9")));
   assert.match(formatPrivacyReport(r), /fn 7 \(module 1\) names 5 identifier APIs at once/);
+});
+
+test("F10: template fragments are not endpoints; documentation links are counted, not listed by host", () => {
+  assert.equal(hostOf("https://{region}.api.test.com/v1"), null);
+  assert.equal(hostOf("https://${host}/x"), null);
+  assert.equal(hostOf("https://api.{region}.test.com"), null);
+  assert.equal(hostOf("https://api.test.com/{id}/x"), "api.test.com", "a path template does not hide the host");
+  const hits: StringHit[] = [
+    { sid: 1, string: "https://{region}.api.test.com/v1", fns: [3], bufferFns: [], modules: [1] },
+    { sid: 2, string: "https://docs.reactjs.org/x", fns: [3], bufferFns: [], modules: [1] },
+    { sid: 3, string: "https://seen.test.com/", fns: [], bufferFns: [], modules: [] },
+    { sid: 4, string: "https://live.test.com/", fns: [4], bufferFns: [], modules: [1] },
+  ];
+  const r = buildPrivacyReport(input(hits));
+  assert.ok(!r.endpoints.some((h) => h.host.includes("{")));
+  const text = formatPrivacyReport(r);
+  assert.doesNotMatch(text, /\{region\}/);
+  assert.doesNotMatch(text, /reactjs\.org/, "doc hosts are not named in the default view");
+  assert.match(text, /1 documentation-link host\(s\) omitted/);
+  assert.match(text, /Not shown: 1 host\(s\).*seen\.test\.com/);
+  assert.match(formatPrivacyReport(r, { all: true }), /reactjs\.org/);
 });

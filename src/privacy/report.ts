@@ -147,7 +147,8 @@ const DOC_HOSTS: readonly string[] = [
 export function hostOf(url: string): string | null {
   const m = /^[a-z]+:\/\/(?:[^/?#@]*@)?([^/?#:@]+)/i.exec(url);
   const host = m?.[1]?.toLowerCase() ?? null;
-  return host !== null && host.includes(".") ? host : null;
+  // F10: a templated host ("{region}.api.x.com") is a fragment, not an endpoint.
+  return host !== null && host.includes(".") && !/[{}$]/.test(host) ? host : null;
 }
 
 function isDocHost(host: string): boolean {

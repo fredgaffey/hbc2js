@@ -42,3 +42,5 @@ fixture `tests/fixtures/privacy/app.js`, compiled with `tools/hermesc/v96`:
 fetch URLs, a Sentry-like init with a DSN in an object literal, a device-id
 read appended to a URL, a doc link; plus a synthetic APK built in the test).
 A real 30 MB app must finish in well under 3 minutes.
+
+**Round-4 F10.** Templated hosts (`{region}.api.x.com`) are not endpoints; documentation-link hosts are counted ("N documentation-link host(s) omitted"), not named, in the default view.

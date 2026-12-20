@@ -42,8 +42,10 @@ export function formatPrivacyReport(r: PrivacyReport, opts: { readonly all?: boo
     out.push("");
   }
   if (opts.all !== true && quiet.length > 0) {
-    const docs = quiet.filter((h) => h.counts["string-only"] === 0).length;
-    out.push(`Not shown: ${quiet.length} host(s) only in strings no function loads or in documentation links (${docs} link/doc-only): ${quiet.slice(0, 12).map((h) => h.host).join(", ")}${quiet.length > 12 ? ", …" : ""}. Use --all or --json.`, "");
+    const docOnly = quiet.filter((h) => h.counts["string-only"] === 0);
+    const strOnly = quiet.filter((h) => h.counts["string-only"] > 0);
+    if (strOnly.length > 0) out.push(`Not shown: ${strOnly.length} host(s) only in strings no function loads: ${strOnly.slice(0, 12).map((h) => h.host).join(", ")}${strOnly.length > 12 ? ", …" : ""}. Use --all or --json.`, "");
+    if (docOnly.length > 0) out.push(`${docOnly.length} documentation-link host(s) omitted (--all or --json lists them).`, "");
   }
 
   out.push("## 3. SDKs (crash reporting, analytics, ads, attribution, A/B, push)", "");

@@ -243,6 +243,7 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
   --json      the full machine-readable report (schema hbc2js.privacy-report/1)
   --out FILE  write the report to FILE instead of stdout
   --all       also list string-only URLs, documentation links and unreferenced identifier names
+              (templated hosts such as {region}.x.com are never listed)
   --no-deps   skip npm package identification (faster; module owners not shown)
 Recipe: docs/RECIPES.md section 1.`,
   "find-callers": `Usage: hbc2js find-callers <in.hbc> N [--json]
