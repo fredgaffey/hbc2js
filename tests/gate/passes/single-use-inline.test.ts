@@ -174,9 +174,9 @@ test("single-use-inline B1: an overwrite use substitutes into the value only, ne
   assert.equal(text(foldBody(glob)), text([thisSet("d", mem(g("p"), "x"))]), "never the global store `p = p.x`; then the store folds into its read");
   // The checker refuses the bad rewrite on its own (independent of the re-derivation).
   const bad = [decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r2", mem(id("r2"), "x")), thisSet("c", id("r2"))];
-  assert.match(checkBody(dead, bad) ?? "", /write/);
-  assert.match(checkBody(glob, [decl("r1"), asg(g("p"), mem(g("p"), "x")), thisSet("d", id("r1"))]) ?? "", /write/);
-  assert.match(checkBody(dead, [decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r1", mem(id("r2"), "x")), thisSet("c", bin(id("r2"), "+", id("r2")))]) ?? "", /read/, "a name read more often after");
+  assert.match(checkBody(dead, bad) ?? "", /gained a write/);
+  assert.match(checkBody(glob, [decl("r1"), asg(g("p"), mem(g("p"), "x")), thisSet("d", id("r1"))]) ?? "", /gained a write/);
+  assert.match(checkBody(dead, [decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r1", mem(id("r2"), "x")), thisSet("c", bin(id("r2"), "+", id("r2")))]) ?? "", /read more often/, "a name read more often after");
 });
 
 test("single-use-inline B2/B3/B5: optional chain into a chain base, eval callee, crossed decl written by E", () => {
@@ -196,4 +196,15 @@ test("single-use-inline B4: the pure path crosses inert stores only (ToPrimitive
   assert.equal(code(body, 1), "impure-cross");
   const inert = [decl("a", "r1", "r2"), set("r1", bin(id("a"), "+", lit("1"))), set("r2", lit("2")), thisSet("f", id("r1")), thisSet("g", id("r2"))];
   assert.equal(code(inert, 1), "site");
+});
+
+test("single-use-inline review mutation survivors: init / incdec stores counted, optional spine steps, tag and new chain bases", () => {
+  assert.match(checkBody([ret(lit("1"))], [init("z", lit("1")), ret(lit("1"))]) ?? "", /gained a write/, "R04: an init is a store");
+  const inc = (n: string): Any => ({ k: "cond", test: id(n), then: lit("0"), else: lit("0"), incdec: "++" });
+  assert.match(checkBody([decl("z"), ret(id("z"))], [decl("z"), ret(inc("z"))]) ?? "", /gained a write/, "R06: an incdec is a store");
+  assert.equal(code([init("r1", { k: "optcall", callee: g("f"), args: [] }), thisSet("c", mem(id("r1"), "c"))], 0), "optional-chain-base", "R10: f?.() is an optional link");
+  assert.equal(code([init("r1", mem(optm(g("a"), "b"), "d")), thisSet("c", mem(id("r1"), "c"))], 0), "optional-chain-base", "R11: the link sits below a member");
+  const tag = { k: "tagged", tag: id("r1"), quasi: { k: "template", quasis: [""], exprs: [] } };
+  assert.equal(code([init("r1", call(optm(g("a"), "b"))), ret(tag)], 0), "optional-chain-base", "R16: a tag is a chain base");
+  assert.equal(code([init("r1", mem(optm(g("a"), "b"), "d")), ret({ k: "new", callee: id("r1"), args: [] })], 0), "optional-chain-base", "R17: a new callee is a chain base");
 });

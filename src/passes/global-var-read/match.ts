@@ -193,7 +193,7 @@ export function hasDirectEval(fnBody: readonly Stmt[]): boolean {
   let r = evalMemo.get(fnBody);
   if (r === undefined) {
     let found = false;
-    walkFrame(fnBody, { expr: (e) => { if ((e.k === "call" || e.k === "optcall") && e.callee.k === "ident" && e.callee.name === "eval") found = true; } });
+    walkFrame(fnBody, { expr: (e) => { if (e.k === "call" && e.callee.k === "ident" && e.callee.name === "eval") found = true; } });
     evalMemo.set(fnBody, (r = found));
   }
   return r;
