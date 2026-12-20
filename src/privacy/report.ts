@@ -46,6 +46,8 @@ export interface BuildInput {
   readonly table?: readonly SdkSignature[];
   /** Function id -> Metro module id (from findStringUses), to pick a function inside a module. */
   readonly moduleOfFn?: ReadonlyMap<number, number>;
+  /** First caller of a function (a bytecode scan, see src/find-callers.ts), or undefined. */
+  readonly initSiteOf?: (fn: number) => { readonly fn: number; readonly kind: string } | undefined;
 }
 
 export type UrlUse = "code" | "literal" | "string-only" | "link-or-doc";
@@ -341,7 +343,20 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   }
   for (const s of sdks) {
     const e = s.evidence.find((x) => x.fns !== undefined && x.fns.length > 0);
-    look(e?.fns?.[0], `${s.name}: is it initialised, and with which options (enabled flags, PII/IP collection, sample rates)?`);
+    const bind = e?.fns?.[0];
+    const what = "is it initialised, and with which options (enabled flags, PII/IP collection, sample rates)?";
+    if (bind === undefined) continue;
+    // F8: the evidence function is usually the SDK's native binding; climb to its first caller
+    // outside the SDK's own module (the start/init call site).
+    let at = bind;
+    const home = inp.moduleOfFn?.get(bind);
+    for (let hop = 0; hop < 3 && inp.initSiteOf !== undefined; hop++) {
+      const c = inp.initSiteOf(at);
+      if (c === undefined || c.fn === at) break;
+      at = c.fn;
+      if (home === undefined || inp.moduleOfFn?.get(at) !== home) break;
+    }
+    look(at, at === bind ? `${s.name}: binding function (no caller found); ${what}` : `${s.name}: init call site: first caller of fn ${bind}${home !== undefined ? ` outside module ${home}` : ""}; ${what}`);
   }
   // F5: a module holding a library method table is collapsed out of the closer look.
   const tableModules = new Set(apiTables.map((t) => t.module).filter((m): m is number => m !== null));

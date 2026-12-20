@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { analyzeApk, extractHermesBundlesFromApk } from "../deps/apk.ts";
 import { runDeps } from "../deps/index.ts";
+import { decodeFunction } from "../disasm/decode.ts";
+import { findCallers } from "../find-callers.ts";
 import { findStringUses } from "../machine.ts";
 import { looksLikeAxml, manifestFromAxml, parseAxml } from "../native/axml.ts";
 import { parseHbc } from "../parse/module.ts";
@@ -95,5 +97,10 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
     apk,
     notes,
     moduleOfFn,
+    initSiteOf: (fn) => {
+      const r = findCallers(mod, decodeFunction, fn);
+      const ref = r.refs.find((x) => x.kind === "call" && x.fn !== fn) ?? r.refs.find((x) => x.kind === "passed" && x.fn !== fn);
+      return ref === undefined ? undefined : { fn: ref.fn, kind: ref.kind };
+    },
   });
 }

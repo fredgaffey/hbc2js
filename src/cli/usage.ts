@@ -246,6 +246,7 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
               (templated hosts such as {region}.x.com are never listed)
   --no-deps   skip npm package identification (faster; module owners not shown)
 Identifier hits show owner and confidence; section 3 lists the SDK signatures tested with no match. Identifiers are ranked; library method tables are collapsed.
+SDK pointers go to the init call site (first caller, as find-callers).
 The report opens with a Caveat: Java/Kotlin (dex) and native code are not analysed.
 Recipe: docs/RECIPES.md section 1.`,
   "find-callers": `Usage: hbc2js find-callers <in.hbc> N [--json]

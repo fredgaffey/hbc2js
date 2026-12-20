@@ -257,3 +257,24 @@ test("F5: identifiers rank by confidence; library method tables (3+ API names) c
   assert.ok(!cmds.includes("72") && !cmds.includes("71"), "the table's module is collapsed out of the closer look");
   assert.match(formatPrivacyReport(r), /fn 71 \(module 7\) names 3 identifier APIs at once/);
 });
+
+test("F8: SDK pointers go to the init call site (first caller, climbing out of the SDK's own module), not the native binding", () => {
+  const hits: StringHit[] = [{ sid: 1, string: "RNSentry", fns: [40], bufferFns: [], modules: [5] }];
+  const callers = new Map<number, { fn: number; kind: string }>([[40, { fn: 41, kind: "call" }], [41, { fn: 90, kind: "call" }]]);
+  const asked: number[] = [];
+  const r = buildPrivacyReport(input(hits, { moduleOfFn: new Map([[40, 5], [41, 5], [90, 2]]), initSiteOf: (fn) => (asked.push(fn), callers.get(fn)) }));
+  const sentry = r.closerLook.find((c) => c.why.startsWith("Sentry"))!;
+  assert.ok(sentry.command.endsWith("--fn 90"), sentry.command);
+  assert.match(sentry.why, /init call site: first caller of fn 40 outside module 5/);
+  assert.deepEqual(asked, [40, 41], "stops climbing once the caller leaves the SDK's module");
+  // no caller known: falls back to the binding function
+  const r2 = buildPrivacyReport(input(hits, { initSiteOf: () => undefined }));
+  assert.ok(r2.closerLook.find((c) => c.why.startsWith("Sentry"))!.command.endsWith("--fn 40"));
+});
+
+test("F8: on the synthetic fixture the Sentry pointer is a caller, resolved from the bytecode", () => {
+  const j = run(["privacy-report", FIX, "--json", "--no-deps"]);
+  const rep = JSON.parse(j.stdout) as { closerLook: { why: string; command: string }[] };
+  const s = rep.closerLook.find((c) => c.why.startsWith("Sentry"))!;
+  assert.match(s.why, /init call site|binding function/);
+});
