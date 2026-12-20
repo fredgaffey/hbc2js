@@ -233,3 +233,27 @@ test("F11: each identifier hit carries confidence and owner; the SDK signatures 
   const none = formatPrivacyReport(buildPrivacyReport(input([], { packages: null, ownerOfModule: null, apk: null })));
   assert.match(none, new RegExp(`Tested, no evidence found \\(${SDK_SIGNATURES.length} of ${SDK_SIGNATURES.length} signatures\\)`));
 });
+
+test("F5: identifiers rank by confidence; library method tables (3+ API names) collapse and their module is not sent to a closer look", () => {
+  const hits: StringHit[] = [
+    // module 7: a device-info style method table (fn 71 names 3 APIs) plus a read elsewhere in the module (fn 72)
+    { sid: 1, string: "getUniqueId", fns: [71, 72], bufferFns: [], modules: [7] },
+    { sid: 2, string: "getAndroidId", fns: [71], bufferFns: [], modules: [7] },
+    { sid: 3, string: "getMacAddress", fns: [71], bufferFns: [], modules: [7] },
+    // module 8: a lone read in unattributed code (fn 80)
+    { sid: 4, string: "getSerialNumber", fns: [80], bufferFns: [], modules: [8] },
+    // module 9: a read next to the endpoint URL, same function (fn 90)
+    { sid: 5, string: "getIpAddress", fns: [90], bufferFns: [], modules: [9] },
+    { sid: 6, string: "https://api.shop.test.com/v1/me", fns: [90], bufferFns: [], modules: [9] },
+  ];
+  const r = buildPrivacyReport(input(hits, { moduleOfFn: new Map([[71, 7], [72, 7], [80, 8], [90, 9]]) }));
+  assert.deepEqual(r.apiTables, [{ fn: 71, module: 7, names: ["getAndroidId", "getMacAddress", "getUniqueId"] }]);
+  const names = r.identifiers.map((i) => i.name);
+  assert.equal(names[0], "getIpAddress", "same-function with an endpoint ranks first");
+  assert.ok(names.indexOf("getSerialNumber") < names.indexOf("getAndroidId"), "a real read outranks a name only in a table");
+  const cmds = r.closerLook.map((c) => c.command.replace(/.* /, ""));
+  assert.equal(cmds[0], "90");
+  assert.ok(cmds.includes("80"));
+  assert.ok(!cmds.includes("72") && !cmds.includes("71"), "the table's module is collapsed out of the closer look");
+  assert.match(formatPrivacyReport(r), /fn 71 \(module 7\) names 3 identifier APIs at once/);
+});

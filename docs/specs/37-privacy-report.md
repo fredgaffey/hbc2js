@@ -48,3 +48,5 @@ A real 30 MB app must finish in well under 3 minutes.
 **Round-4 F13.** The native/dex gap is a top-level `Caveat:` line before section 1 (`caveats` in --json), not a footer item.
 
 **Round-4 F11.** Each identifier hit prints its owner and a confidence (high/medium near an endpoint URL, low inside an identified library or for a field name); section 3 ends with "Tested, no evidence found (N of M signatures): ..." (`sdksTested` in --json), so zero matches is visible.
+
+**Round-4 F5.** Identifiers are ranked by confidence (an identifier read in the function that builds an endpoint URL first); a function naming 3 or more identifier APIs is a library method table, listed once, and its Metro module is left out of "Needs a closer look".

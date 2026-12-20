@@ -200,7 +200,7 @@ function maxConf(a: Confidence, b: Confidence): Confidence {
   return RANK[a] >= RANK[b] ? a : b;
 }
 
-export const API_TABLE_MIN = 5;
+export const API_TABLE_MIN = 3;
 
 export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   const table = inp.table ?? SDK_SIGNATURES;
@@ -285,7 +285,6 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     if (sig === undefined) continue;
     identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns.filter((f) => !tableFns.has(f)), literalIn: hit.bufferFns.filter((f) => !tableFns.has(f)), modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length), confidence: "low" });
   }
-  identifiers.sort((a, b) => (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
 
   // high-signal: an identifier read and an endpoint URL in one function / module
   const flows: FlowRow[] = [];
@@ -319,6 +318,8 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     const confidence: Confidence = near !== undefined ? near.confidence : id.owners.length > 0 && id.owners.every(isPackage) ? "low" : id.shape === "api" && id.fns.length + id.literalIn.length > 0 ? "medium" : "low";
     identifiers[i] = { ...id, confidence };
   }
+  // F5 ranking: confidence, then API names before field names, then more loading functions.
+  identifiers.sort((a, b) => RANK[b.confidence] - RANK[a.confidence] || (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
 
   // (5) permissions
   const permissions = inp.apk === null ? { source: "none" as const, rows: [] } : { source: inp.apk.manifestSource, rows: inp.apk.permissions.map((name) => ({ name, sensitive: permissionSensitivity(name) })) };
@@ -342,7 +343,9 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     const e = s.evidence.find((x) => x.fns !== undefined && x.fns.length > 0);
     look(e?.fns?.[0], `${s.name}: is it initialised, and with which options (enabled flags, PII/IP collection, sample rates)?`);
   }
-  for (const id of identifiers.filter((i) => i.shape === "api" && i.owners.some((o) => o === "unknown"))) look(id.fns[0], `${id.name} called from app code or a package deps did not identify: where does the value go?`);
+  // F5: a module holding a library method table is collapsed out of the closer look.
+  const tableModules = new Set(apiTables.map((t) => t.module).filter((m): m is number => m !== null));
+  for (const id of identifiers.filter((i) => i.shape === "api" && i.owners.some((o) => o === "unknown") && !i.modules.some((m) => tableModules.has(m)))) look(id.fns[0], `${id.name} called from app code or a package deps did not identify: where does the value go?`);
 
   const nIdNames = IDENTIFIER_SIGNATURES.length;
   const searched = [
