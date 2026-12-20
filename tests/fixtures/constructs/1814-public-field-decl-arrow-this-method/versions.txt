@@ -1,0 +1,5 @@
+v84: FAILS - hermesc rejects the `class` keyword (see 32-class-basic/versions.txt).
+v94: FAILS - identical error, same root cause.
+v96: FAILS - identical error, same root cause.
+v98: OK - classes supported.
+v99: OK - same.

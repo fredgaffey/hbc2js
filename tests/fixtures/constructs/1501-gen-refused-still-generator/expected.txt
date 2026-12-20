@@ -1,0 +1,7 @@
+[object Generator] true true
+true 0 true
+new TypeError
+extra
+[{"value":0,"done":false},{"value":0,"done":false},{"value":1,"done":false},{"value":2,"done":false},{"value":[null,"f","f","f"],"done":true},{"done":true}]
+{"value":7,"done":true} {"done":true}
+{"value":"E","done":false} {"value":1,"done":false}

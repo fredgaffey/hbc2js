@@ -9,15 +9,15 @@
 // not evaluate one (`src/passes/ast.ts`, the `class` case: only `extends`,
 // computed keys and field initialisers run at class-definition time). Any
 // difference at all means the rewrite escaped the constructor. (3) No new free
-// name, and the result still parses -- `this` is not a name, so the deleted
+// name (bar the global `Object`), and the result still parses -- `this` is not a name, so the deleted
 // register may never come back as a capture.
 import type { Stmt } from "../ast.ts";
 import { effectSequence, freeNames, parses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { foldAll } from "./match.ts";
+import { foldAll, scopeOf } from "./match.ts";
 
-export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: PassContext): CheckResult {
-  const rebuilt = foldAll(before);
+export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
+  const rebuilt = foldAll(before, undefined, scopeOf(ctx));
   if (rebuilt.folded.length === 0) return { ok: false, reason: "ctor-this produced no constructor to re-derive" };
   if (rebuilt.after.length !== after.length) return { ok: false, reason: "ctor-this changed a statement count the re-derived fold does not account for" };
   for (let i = 0; i < after.length; i++) {
@@ -26,7 +26,11 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], _ctx: Pas
   }
   if (JSON.stringify(effectSequence(after)) !== JSON.stringify(effectSequence(before))) return { ok: false, reason: "ctor-this changed the class-definition effect sequence" };
   const beforeFree = freeNames(before);
-  for (const name of freeNames(after)) if (!beforeFree.has(name)) return { ok: false, reason: `ctor-this introduced the free name ${name}` };
+  // The seeded fold's `Object.defineProperties(this, Object.
+  // getOwnPropertyDescriptors({...}))` (hunt9-1214) names the global
+  // `Object`; free in `after` means nothing in scope shadows it, so it is
+  // the intrinsic the emitter's own `Object.create` lowering already uses.
+  for (const name of freeNames(after)) if (!beforeFree.has(name) && name !== "Object") return { ok: false, reason: `ctor-this introduced the free name ${name}` };
   if (!parses(after)) return { ok: false, reason: "ctor-this produced a body that does not parse" };
   return { ok: true };
 }

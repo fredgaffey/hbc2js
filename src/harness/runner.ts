@@ -2,6 +2,7 @@
 // sandboxed child per program and collects its NDJSON trace under a hard
 // wall-clock budget.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type { TraceRecord } from "./trace.ts";
 
@@ -26,7 +27,14 @@ export interface ProgramResult {
   readonly signal: NodeJS.Signals | null;
 }
 
-const CHILD = path.join(import.meta.dirname, "child.ts");
+/** The trace child next to this module: `child.ts` from source, `child.js`
+ *  from the tsc build (which never emits a `.ts`). */
+export function childEntry(dir: string): string {
+  const ts = path.join(dir, "child.ts");
+  return existsSync(ts) ? ts : path.join(dir, "child.js");
+}
+
+const CHILD = childEntry(import.meta.dirname);
 
 export function runProgram(file: string, opts: RunOptions = {}): Promise<ProgramResult> {
   const timeout = opts.timeout ?? 5000;

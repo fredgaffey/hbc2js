@@ -373,17 +373,23 @@ implementer must not touch that file.
 
 ## 2. Pass placement
 
-```
-yield-recovery: { stage: "B", catalogue: [17],
-                  after:  ["expr-rebuild", "global-access", "call-shape"],
-                  before: ["fn-naming", "reg-split", "var-naming"],
-                  versions: (v) => v <= 96 }
+Placement lives in `src/passes/ladder.ts` (each pass object carries only
+`stage: "B"`, its `catalogue` row and its matcher; ordering and gating are the
+ladder entries'):
 
-async-recovery: { stage: "B", catalogue: [19],
-                  after:  ["expr-rebuild", "global-access", "call-shape", "yield-recovery"],
-                  before: ["fn-naming", "reg-split", "var-naming"],
-                  versions: => true }
 ```
+{ pass: yieldRecovery, spec: "passes/25 §1.7",
+  after:  ["expr-rebuild", "global-access", "call-shape"],
+  before: NAMING }                      // ["fn-naming", "reg-split", "var-naming"]
+
+{ pass: asyncRecovery, spec: "passes/25",
+  after:  ["expr-rebuild", "global-access", "call-shape", "yield-recovery"],
+  before: NAMING }
+```
+
+Neither entry has a `gate`: both run at every version. `yield-recovery`'s
+v<=96 state machine has no counterpart at v>=97, where the rung only marks the
+lowered `function*` stub (see the pass's own header comment).
 
 * **`after: ["yield-recovery"]`** is the ladder row's own dependency
   (`after: [yield-recovery, gen-lowered]`), minus `gen-lowered`, which cannot
@@ -858,11 +864,30 @@ wrapper's suspended-start and completed states answer as the lowered body
 would. A stub whose prologue is observable (a calling default parameter) is
 left a plain function, since the shell would defer it to the first `next()`.
 `async-recovery`'s R-A4/R-A5 refusals on a `__hbc_b_spawnAsync` stub likewise
-become `async function f() { ...; return await <driver>; }`; the driver still
-runs synchronously at the call, and the result settles one microtask after the
-driver's promise. Rejected alternative: setting a plain function's prototype to
+become an `async function` shell (its form since 2026-12-14 is below). Rejected alternative: setting a plain function's prototype to
 `GeneratorFunction.prototype` by hand, which leaves `fn()`'s object, its
 `instanceof` and `new` wrong.
+
+### 8.1 The async shell steps the driver itself — 2026-12-14 (hunt11-1214)
+
+The first shell was `async function f() { ...; return await <driver>; }`. An
+`async` function's promise is not the driver's, so `return await` settled it
+one microtask after the driver: a throw before the first `await` (any throw at
+v98/v99, a throwing default parameter at every version) and a plain `return v`
+landed after a concurrent `.then` chain's first link instead of before it
+(fixture `1100-async-shell-settle-tick`; the Hermes VM and node agree on the
+source's order at v94-v99). The shell now reads `const __hbc_d =
+__hbc_b_spawnAsync.drive(factory, this, args); while (!__hbc_d.done) { try {
+__hbc_d.next(await __hbc_d.value); } catch (__hbc_e) { __hbc_d.throw(__hbc_e); }
+} return __hbc_d.result();`. `.drive` (a property of the existing helper, so no
+new helper name and no new free name for scoped-check) runs the generator's
+first step synchronously like the driver, and its `next`/`throw` never throw:
+a generator exception is held for `result()`, so the `catch` only ever sees an
+`await` rejection. Each yielded value is awaited by the shell's own `await`,
+which is the source's schedule exactly. A v84 stub that stages the driver call
+in a register has that staging statement replaced by the `const`. Rejected
+alternative: a plain (non-`async`) stub returning the driver's promise settles
+on time but is not an `AsyncFunction` (BUGS export-boot L1).
 
 ## 9. R-A1 only for a driver-shaped call — 2026-11-30
 
@@ -1001,3 +1026,20 @@ in the source bundle), so there is no Babel-regenerator state machine to
 recover there. Measured (rn-template v94, `tools/passes/refusal-census.ts`):
 yield-recovery shim-shape 385 -> 5, yield-loop shim-shape 380 -> 0; recovered
 groups unchanged (`yield-recovery.test.ts` "shim-1130: ...").
+
+## The v<=96 shim shell (fixture 1501, hub-hunt-1214)
+
+A v<=96 generator group that neither `yield-recovery` nor `yield-loop` can
+rebuild used to stay a plain function returning `__hbc_makeGenerator(...)`'s
+hand-made iterator: `G()` was not `instanceof G`, printed `[object Object]`,
+ignored `G.prototype`, and `new G()` succeeded. `yield-loop` (the last rung
+to see the group, `loops: true`) now wraps a refused group the way the v98+
+floor form wraps `__hbc_makeGeneratorLowered`: `function* G(...) { <pure
+prologue>; rN = __hbc_makeGenerator(_fnK, this, arguments); return yield* rN; }`.
+It applies only when the factory body is pure shim bookkeeping (`group`'s
+shape test), so creating it at the first `next()` instead of at the call is
+unobservable; the full recovery's refusal is still reported as
+`W_PASS_REFUSED`. Known cost, shared with the v98+ floor form (BUGS row
+"`yield*` reads the delegate result's `done` twice"): a refused group that
+itself delegates passes the inner result object through, and the native
+`yield*` reads its `done` a second time.

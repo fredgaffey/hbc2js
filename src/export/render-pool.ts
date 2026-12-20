@@ -242,7 +242,9 @@ export async function renderModulesInPool(
   data: RenderWorkerData,
   jobs: readonly RenderJob[],
   plan: Pick<RenderWorkerPlan, "count" | "budget" | "max" | "mainHeld">,
-  onProgress?: (done: number) => void,
+  /** After every worker reply: modules done so far, function-level jobs
+   *  done so far, and the modules this reply finished (for checkpointing). */
+  onProgress?: (done: number, subtreesDone: number, finished: readonly { readonly moduleId: number; readonly outcome: ReadableOutcome }[]) => void,
   stats: PoolStats = { peakWorkers: 0, peakWorkerHeap: 0 },
   /** Modules rendered across workers at function granularity: their
    *  subtree jobs go out first; once a module's are all back its assembly
@@ -272,6 +274,7 @@ export async function renderModulesInPool(
   const workers: Worker[] = [];
   let live = 0;
   let done = 0;
+  let subtreesDone = 0;
   const queue: RenderTask[] = [];
   const pendingParts = new Map<number, { left: number; parts: Uint8Array[]; job: RenderJob }>();
   for (const job of jobs) {
@@ -333,6 +336,7 @@ export async function renderModulesInPool(
           }
           for (const r of msg.results) results.set(r.moduleId, r.outcome);
           done += msg.results.length;
+          subtreesDone += msg.subtrees.length;
           for (const st of msg.subtrees) {
             const p = pendingParts.get(st.moduleId)!;
             if (st.data !== null) p.parts.push(st.data);
@@ -341,7 +345,7 @@ export async function renderModulesInPool(
               queue.unshift({ kind: "assemble", job: p.job, results: p.parts });
             }
           }
-          onProgress?.(done);
+          onProgress?.(done, subtreesDone, msg.results);
           stats.peakWorkerHeap = Math.max(stats.peakWorkerHeap, msg.heap.total);
           heapOf.set(w, msg.heap.total);
           if (plan.budget !== null && !settled) {

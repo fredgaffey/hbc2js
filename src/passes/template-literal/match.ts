@@ -593,7 +593,10 @@ function templateObjectIds(fnBody: readonly Stmt[]): readonly (number | null)[] 
   return out;
 }
 
-function classifyT2(list: readonly Stmt[], aIndex: number, fnBody: readonly Stmt[]): T2Verdict | null {
+/** Module-wide site count for a template id (`ModuleView.templateIdSites`). */
+export type ModuleTemplateSites = (id: number) => number;
+
+function classifyT2(list: readonly Stmt[], aIndex: number, fnBody: readonly Stmt[], moduleSites?: ModuleTemplateSites): T2Verdict | null {
   const A = list[aIndex]!;
   const top = templateObjectStmt(A);
   const helperCalls = callsOfStmt(A).filter(isTemplateObjectCall);
@@ -675,6 +678,9 @@ function classifyT2(list: readonly Stmt[], aIndex: number, fnBody: readonly Stmt
   // Guard 5: one id, one site in the whole frame.
   const ids = templateObjectIds(fnBody);
   if (ids.some((x) => x === null) || ids.filter((x) => x === id).length !== 1) return { ok: false, reason: "duplicated-site-id" };
+  // ...and in the whole module: hermesc numbers sites by content, so another
+  // function's identical template shares this id and this object (fixture 1900).
+  if (moduleSites !== undefined && moduleSites(id) !== 1) return { ok: false, reason: "duplicated-site-id" };
 
   // Guard 6 (relaxed as documented in the header).
   for (let k = aIndex + 1; k < bIndex; k++) {
@@ -716,11 +722,11 @@ export function hasTemplateSites(body: readonly Stmt[]): boolean {
 /** Every site in `list`, in pre-order over the list's own expression trees
  *  (statement order, outer node before inner), plus every refused
  *  concat/template-object site with its §7 reason. Pure and total. */
-export function deriveSites(list: readonly Stmt[], fnBody: readonly Stmt[]): DeriveResult {
+export function deriveSites(list: readonly Stmt[], fnBody: readonly Stmt[], moduleSites?: ModuleTemplateSites): DeriveResult {
   const refusals: Refusal[] = [];
   const t2ByTarget = new Map<Expr, T2Site>();
   list.forEach((_, aIndex) => {
-    const v = classifyT2(list, aIndex, fnBody);
+    const v = classifyT2(list, aIndex, fnBody, moduleSites);
     if (v === null) return;
     if (v.ok) t2ByTarget.set(v.site.target, v.site);
     else refusals.push({ stmtIndex: aIndex, reason: v.reason });
@@ -742,8 +748,14 @@ export function deriveSites(list: readonly Stmt[], fnBody: readonly Stmt[]): Der
   return { sites, refusals };
 }
 
+/** `ctx.module`'s template-id census, when the pipeline built one. */
+export function moduleTemplateSites(ctx: PassContext): ModuleTemplateSites | undefined {
+  const m = ctx.module;
+  return m?.templateIdSites === undefined ? undefined : (id) => m.templateIdSites!(id);
+}
+
 export function match(list: readonly Stmt[], ctx: PassContext): TemplateLiteralMatch | null {
-  const { sites } = deriveSites(list, ctx.fnBody ?? list);
+  const { sites } = deriveSites(list, ctx.fnBody ?? list, moduleTemplateSites(ctx));
   if (sites.length === 0) return null;
   return {
     root: list,

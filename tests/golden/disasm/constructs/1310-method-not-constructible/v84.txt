@@ -1,0 +1,114 @@
+; hbc2js disassembly of 1310-method-not-constructible/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=9 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x000001e4 size=155
+  0000  DeclareGlobalVar     s10 "o"
+  0005  DeclareGlobalVar     s17 "probe"
+  000a  CreateEnvironment    r0
+  000c  CreateClosure        r2, r0, f1 "probe"
+  0011  GetGlobalObject      r1
+  0013  PutById              r1, r2, #c1, s17 "probe"
+  0019  NewObject            r2
+  001b  CreateClosure        r3, r0, f2 "m"
+  0020  PutNewOwnByIdShort   r2, r3, s12 "m"
+  0024  CreateClosure        r3, r0, f3 "f"
+  0029  PutNewOwnByIdShort   r2, r3, s15 "f"
+  002d  PutById              r1, r2, #c2, s10 "o"
+  0033  GetByIdShort         r5, r1, #c1, s17 "probe"
+  0038  LoadConstUndefined   r3
+  003a  LoadConstString      r4, s6 "typeof m.prototype"
+  003e  CreateClosure        r2, r0, f4 ""
+  0043  Call3                r2, r5, r3, r4, r2
+  0049  GetByIdShort         r5, r1, #c1, s17 "probe"
+  004e  LoadConstString      r4, s8 "prototype in m"
+  0052  CreateClosure        r2, r0, f5 ""
+  0057  Call3                r2, r5, r3, r4, r2
+  005d  GetByIdShort         r5, r1, #c1, s17 "probe"
+  0062  LoadConstString      r4, s4 "new o.m()"
+  0066  CreateClosure        r2, r0, f6 ""
+  006b  Call3                r2, r5, r3, r4, r2
+  0071  GetByIdShort         r5, r1, #c1, s17 "probe"
+  0076  LoadConstString      r4, s7 "typeof f.prototype"
+  007a  CreateClosure        r2, r0, f7 ""
+  007f  Call3                r2, r5, r3, r4, r2
+  0085  GetByIdShort         r2, r1, #c1, s17 "probe"
+  008a  LoadConstString      r1, s3 "new o.f()"
+  008e  CreateClosure        r0, r0, f8 ""
+  0093  Call3                r0, r2, r3, r1, r0
+  0099  Ret                  r0
+
+function #1 "probe"  params=3 frame=13 env=0 flags=exc,dbg  @0x0000027f size=63
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadConstUndefined   r0
+  0002  LoadConstUndefined   r1
+T1:
+  0004  LoadParam            r2, 2
+  0007  Call1                r1, r2, r0
+T2:
+  000b  Jmp                  L2
+L1:
+  000d  Catch                r2
+  000f  GetByIdShort         r2, r2, #c1, s14 "constructor"
+  0014  GetByIdShort         r3, r2, #c2, s16 "name"
+  0019  LoadConstString      r2, s9 "throws "
+  001d  Add                  r1, r2, r3
+L2:
+  0021  GetGlobalObject      r2
+  0023  TryGetById           r2, r2, #c3, s13 "print"
+  0029  LoadParam            r4, 1
+  002c  LoadConstString      r3, s1 ": "
+  0030  Add                  r3, r4, r3
+  0034  Add                  r1, r3, r1
+  0038  Call2                r1, r2, r0, r1
+  003d  Ret                  r0
+
+function #2 "m"  params=1 frame=1 env=0 flags=none  @0x000002be size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #3 "f"  params=1 frame=1 env=0 flags=none  @0x000002c3 size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #4 ""  params=1 frame=1 env=0 flags=dbg  @0x000002c8 size=22
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c1, s10 "o"
+  0007  GetByIdShort         r0, r0, #c2, s12 "m"
+  000c  GetByIdShort         r0, r0, #c3, s11 "prototype"
+  0011  TypeOf               r0, r0
+  0014  Ret                  r0
+
+function #5 ""  params=1 frame=2 env=0 flags=dbg  @0x000002de size=22
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c1, s10 "o"
+  0007  GetByIdShort         r1, r0, #c2, s12 "m"
+  000c  LoadConstString      r0, s11 "prototype"
+  0010  IsIn                 r0, r0, r1
+  0014  Ret                  r0
+
+function #6 ""  params=1 frame=9 env=0 flags=dbg  @0x000002f4 size=31
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c1, s10 "o"
+  0007  GetByIdShort         r1, r0, #c2, s12 "m"
+  000c  GetByIdShort         r0, r1, #c3, s11 "prototype"
+  0011  CreateThis           r2, r0, r1
+  0015  Construct            r0, r1, 1
+  0019  LoadConstString      r0, s5 "ok"
+  001d  Ret                  r0
+
+function #7 ""  params=1 frame=1 env=0 flags=dbg  @0x00000313 size=22
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c1, s10 "o"
+  0007  GetByIdShort         r0, r0, #c2, s15 "f"
+  000c  GetByIdShort         r0, r0, #c3, s11 "prototype"
+  0011  TypeOf               r0, r0
+  0014  Ret                  r0
+
+function #8 ""  params=1 frame=9 env=0 flags=dbg  @0x00000329 size=31
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r0, r0, #c1, s10 "o"
+  0007  GetByIdShort         r1, r0, #c2, s15 "f"
+  000c  GetByIdShort         r0, r1, #c3, s11 "prototype"
+  0011  CreateThis           r2, r0, r1
+  0015  Construct            r0, r1, 1
+  0019  LoadConstString      r0, s5 "ok"
+  001d  Ret                  r0

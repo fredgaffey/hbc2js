@@ -134,7 +134,7 @@ test("privacy-report CLI on the synthetic fixture: literal-buffer DSN, SDKs, ide
   }
   assert.equal(run(["privacy-report"]).status, 2);
   const fs = run(["find-string", FIX, "sentry"]);
-  assert.match(fs.stdout, /fns=-\tmodules=1\tliteral-in=\d+$/m, "find-string resolves object-literal buffers");
+  assert.match(fs.stdout, /fns=\d+\tmodules=1\tuse=value\t/, "find-string resolves object-literal buffers (findstr-r3 format: the literal-building function, use=value)");
 });
 
 test("privacy-report on a synthetic APK: bundle extraction, .so SDK evidence, manifest permissions", (t) => {

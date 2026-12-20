@@ -17,10 +17,6 @@ export function enableProgress(commandName: string): void {
   tickIntervalMs = Number.isFinite(env) && env >= 0 && process.env.HBC2JS_PROGRESS_INTERVAL_MS !== "" ? env : 10_000;
 }
 
-export function disableProgress(): void {
-  enabled = false;
-}
-
 export function progress(message: string): void {
   if (!enabled) return;
   // Per-phase durations: time since the previous progress line (the phase
@@ -37,13 +33,14 @@ export function progressEnabled(): boolean {
   return enabled;
 }
 
-/** A throttled count line from inside a long synchronous loop (a timer cannot
- *  fire there): at most one per ~10 s (HBC2JS_PROGRESS_INTERVAL_MS), so a
- *  multi-minute whole-bundle decompile shows it is alive and how far along. */
-export function progressTick(phase: string, done: number, total: number): void {
+
+/** A throttled count line (`<phase>: <done>/<total> <unit>`): at most one per
+ *  ~10 s (HBC2JS_PROGRESS_INTERVAL_MS), so a phase that runs for minutes shows
+ *  it is alive and how far along. Callable from a synchronous loop or a timer. */
+export function progressTick(phase: string, done: number, total: number, unit = "functions", extra = ""): void {
   if (!enabled) return;
   const now = Date.now();
   if (now - lastTickAt < tickIntervalMs) return;
   lastTickAt = now;
-  progress(`${phase}: ${done}/${total} functions`);
+  progress(`${phase}: ${done}/${total} ${unit}${extra}`);
 }

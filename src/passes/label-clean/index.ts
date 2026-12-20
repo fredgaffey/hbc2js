@@ -18,7 +18,6 @@ export const labelClean: Pass<Stmt, LabelSite> = {
   // spec 06 §7 / spec 09 §7 / spec 10 §7: the adding rung's job — `if-chain`
   // rewrites whole `[block, if]` runs and `switch-raise` deletes whole label
   // nests, so label-clean must see their final tree.
-  after: ["loop-cond", "for-header", "if-chain", "switch-raise"],
   match,
   rewrite,
   check,

@@ -22,13 +22,3 @@
 //               only: never in `package.json`, never counted in
 //               `attribution.percentAttributed`.
 export type DepTier = "confirmed" | "guessed" | "hint";
-
-const TIER_RANK: Readonly<Record<DepTier, number>> = { confirmed: 2, guessed: 1, hint: 0 };
-
-/** Higher rank first. `report.ts` never lets one package land in more than
- *  one tier (a confirmed or guessed package is excluded from the tiers below
- *  it before this would matter), but keeping the ordering in one named place
- *  avoids re-deriving it if a caller ever needs to sort mixed-tier rows. */
-export function tierRank(tier: DepTier): number {
-  return TIER_RANK[tier];
-}

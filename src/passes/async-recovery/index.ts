@@ -25,8 +25,6 @@ export const asyncRecovery: Pass<readonly Stmt[], AsyncSite> = {
   stage: "B",
   targets: ["27-async-await-basic", "28-async-await-error"],
   catalogue: [19],
-  after: ["expr-rebuild", "global-access", "call-shape", "yield-recovery"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

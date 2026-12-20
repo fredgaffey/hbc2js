@@ -12,7 +12,8 @@ import type { DecompilerFn } from "../../../src/harness/tiers.ts";
 import { mutants } from "../../../src/harness/mutate.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { findHermesc } from "../../support/hermesc.ts";
-import { requireOracles, timeScale, tooBusyForTiming, startLoadMonitor, loadTag } from "../../support/tiers.ts";
+import { requireOracles, timeScale, slowdownNow, loadTag } from "../../support/tiers.ts";
+import { startBudget } from "../../support/budget.ts";
 import { KNOWN_AMBIGUOUS_V98 } from "../../support/known-issues.ts";
 
 // A subset chosen for speed and for being outside every documented gap
@@ -96,34 +97,23 @@ test("computeSkippedByDesign lists 30-async-generator at every version (no herme
   assert.ok(forThatFixture.length >= 5, `expected all 5 fetched versions documented as FAILS, got ${JSON.stringify(forThatFixture)}`);
 });
 
-test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget: must finish within 120s, scaled by HBC2JS_TIME_SCALE)", async (t) => {
-  const scale = timeScale();
-  // Base budgets, at scale=1, on a normal dev machine: 120s wall-clock for
-  // the whole tier, 8s per fixture's trace oracle (runOracleLadder's own
-  // default). A slow-per-core-but-many-cores box (e.g. the remote build node) needs both
-  // scaled — CI sets HBC2JS_TIME_SCALE=2.5 for exactly this reason; see
-  // the status notes's CI line.
-  const budgetMs = 120000 * scale;
-  const traceTimeoutMs = 8000 * scale;
-  const mon = startLoadMonitor();
+test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget: harness-gate-tier, scaled by the measured slowdown ŝ)", async (t) => {
+  // The wall-clock claim (formerly a fixed 120 s × HBC2JS_TIME_SCALE, skipped above load 8) is the
+  // committed budget "harness-gate-tier" in tests/perf/budgets.json: units × calibQuiet × max ŝ over
+  // the run (spec-test-speed §3.6.2, L2). It scales with load, so it is always enforced.
+  // The per-fixture trace oracle timeout (8 s, runOracleLadder's own default) keeps the deprecated
+  // timeScale() multiplier (CI sets HBC2JS_TIME_SCALE=2.5) and is additionally scaled by ŝ_now.
+  const traceTimeoutMs = Math.round(8000 * timeScale() * (slowdownNow() ?? 1));
+  const budget = startBudget("harness-gate-tier");
   const started = Date.now();
   const report = await runTier({ tier: "gate", budgets: { timeoutMs: traceTimeoutMs } });
   // HBC2JS_PERF_INJECT_MS: manual red-check knob (docs/PERF-TESTS.md): pretend the run was this much slower.
   const elapsed = Date.now() - started + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
-  const peakLoad = mon.stop();
   await t.test("timing", () => {
-    console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks (budget ${budgetMs}ms)`);
+    console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks (${loadTag()})`);
   });
-  // The wall-clock budget is a perf claim: enforce it only on a quiet box
-  // (docs/PERF-TESTS.md mechanism 3). Under the parallel gate the same run
-  // measured 165s vs 67s alone, pure contention. Correctness checks below
-  // stay unconditional.
-  // Peak load across the whole run, not a single end sample (the 1-min
-  // average lags, and the run itself is ~1-2 min).
-  const busy = tooBusyForTiming(4, 8, peakLoad);
-  console.log(`gate identity load: peak ${peakLoad.toFixed(1)}, ${loadTag()}, busy=${busy || "no"}`);
-  if (busy) console.log(`gate identity budget not enforced (${busy}; ${loadTag()}): ${elapsed}ms vs ${budgetMs}ms`);
-  else assert.ok(elapsed < budgetMs, `gate identity run took ${elapsed}ms, over the ${budgetMs}ms budget (${loadTag()})`);
+  const b = budget.end(Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
+  console.log(`gate identity budget: ${b.elapsedMs}ms of ${Math.round(b.budgetMs)}ms (ŝ ${b.slowdown.toFixed(2)}, calibQuiet ${b.calibQuiet ?? "unseeded"} ms)`);
 
   const divergent = report.results.filter((r) => r.verdict === VERDICT.DIVERGENT);
   assert.equal(divergent.length, 0, `identity must never DIVERGE: ${JSON.stringify(divergent.map((r) => r.fixture.name))}`);

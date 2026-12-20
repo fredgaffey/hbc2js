@@ -176,15 +176,11 @@ export type TagsFileRecord = TagRecord | ConflictRecord;
 export type BookmarksFileRecord = BookmarkRecord | ConflictRecord;
 export type FindingsFileRecord = FindingRecord | StatusRecord | ConflictRecord;
 
-export type ProjectRecord = CommentRecord | TagRecord | BookmarkRecord | FindingsFileRecord;
-
 // --- file layout (§2.2) -----------------------------------------------------
 
 /** The four record-type files under `<artifact>/project/`, keyed by the
  *  `kind` their schema header declares. */
 export type RecordFileKind = "comments" | "tags" | "bookmarks" | "findings";
-
-export const RECORD_FILE_KINDS: readonly RecordFileKind[] = ["comments", "tags", "bookmarks", "findings"];
 
 export const RECORD_FILE_NAMES: Record<RecordFileKind, string> = {
   comments: "comments.jsonl",
@@ -273,12 +269,6 @@ export function assertEnvelope(row: Record<string, unknown>, fileLabel: string):
   }
   if (typeof row.active !== "boolean") throw new Error(`${fileLabel}: active must be a boolean`);
   if (typeof row.ctx !== "object" || row.ctx === null) throw new Error(`${fileLabel}: ctx must be an object`);
-}
-
-/** §2.2's sort key: rows are ordered by `(target, rid)`, both compared as
- *  plain strings (ascending). */
-export function rowSortKey(row: { readonly target: string; readonly rid: string }): [string, string] {
-  return [row.target, row.rid];
 }
 
 export function compareRows(a: { readonly target: string; readonly rid: string }, b: { readonly target: string; readonly rid: string }): number {

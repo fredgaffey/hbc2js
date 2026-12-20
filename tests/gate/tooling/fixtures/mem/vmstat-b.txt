@@ -1,0 +1,6 @@
+nr_free_pages 255000
+pgpgin 123456999
+pgpgout 98765999
+pswpin 7000
+pswpout 9000
+pgfault 2

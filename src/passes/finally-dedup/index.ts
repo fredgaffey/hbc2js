@@ -23,7 +23,6 @@ export const finallyDedup: Pass<Stmt, FinallyForm> = {
   stage: "A",
   targets: ["12-try-catch-finally-return", "13-try-finally-no-catch", "16-finally-with-break-continue", "54-try-catch-finally-shared-range"],
   catalogue: [12],
-  before: ["loop-cond"],
   match,
   rewrite,
   check,

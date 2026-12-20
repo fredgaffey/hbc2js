@@ -12,8 +12,19 @@ hbc2js decompile "$B" --module M --json            # or one whole Metro module
 Each recipe starts from an APK (or IPA) and uses the cheapest hbc2js command
 that answers the question. A whole-bundle decompile of a real app (30 MB,
 70k functions) takes about 10 minutes and 8+ GB of heap; most questions don't need
-one. Commands below assume `hbc2js` is on PATH; from a checkout use
-`node dist/cli.js` (built) or `node src/cli.ts` (sources) instead.
+one. Commands below assume `hbc2js` is on PATH; from a checkout put `<checkout>/bin`
+on PATH (`bin/hbc2js` runs the sources) or run `npm link`. Don't store the command in a
+shell variable (`H="node cli.js"; $H ...` breaks in zsh, which does not word-split).
+
+**Reading find-string output.** One line per string: `s<id> <string> fns= modules= use= <tag>`.
+Long strings print as `@<offset>/<length> …"<window>"…` (`--full` for all of it); `use=` says how
+the functions in `fns=` use it (`code`, or `array`/`key`/`value` for a literal they build; `none`
+means nothing names it, so `fns=-`); the tag is `code-used`, `string-only` or `link-or-doc` (a URL
+inside prose). Strings over 4096 chars are collapsed (`--all`). A hit is a string-table hit, not
+proof of a call: read the function (`decompile --fn N`). The decode is cached per bundle hash under
+`~/.cache/hbc2js/find-string`, so only the first search of a 30 MB bundle is slow.
+`decompile --fn N` sizes its own heap like the whole-bundle commands; `decompile --json -o f`
+writes the reply, error replies included, to `f`.
 
 **Get the bundle out.** An APK is a zip:
 ```sh
@@ -113,12 +124,19 @@ For navigation structure (screen names per navigator) you need an artifact:
 ## 3. Modify, rebuild, boot-check
 
 ```sh
-hbc2js export "$B" --out exp --progress        # a buildable RN project tree (docs/specs/29-export.md)
+hbc2js export "$B" --out exp --instrument=modules --substitute none --progress
+                                               # a buildable RN project tree (docs/specs/29-export.md);
+                                               # both flags are needed for equiv --boot below
 # edit exp/src/... then rebuild per exp/README (Metro + hermesc)
 hbc2js setup-vm 96                             # once: a prebuilt Hermes VM for the boot oracle
 hbc2js equiv --boot "$B" exp --progress        # does the rebuilt app boot the same way as the original?
 hbc2js sizediff "$B" rebuilt.hbc               # where the bytecode grew
 ```
+Finding what to edit: `find-string` does not see strings that live only in
+object/array literal buffers (typical for colour palettes and theme objects), so
+search for a key the code reads (e.g. a style property name) and follow it with
+`decompile --fn N`, or grep the exported `exp/src/` tree, which does include them.
+
 For a single-function change without a rebuild:
 `hbc2js readability rewrite "$B" --fn N --code new.js` (equivalence-gated).
 

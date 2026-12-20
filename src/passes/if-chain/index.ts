@@ -19,7 +19,6 @@ export const ifChain: Pass<Stmt, ChainSite> = {
   stage: "A",
   targets: ["01-if-else-chain", "09-switch-fallthrough", "10-switch-no-fallthrough"],
   catalogue: [1],
-  after: ["loop-cond", "for-header"],
   match,
   rewrite,
   check,

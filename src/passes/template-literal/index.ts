@@ -20,8 +20,6 @@ export const templateLiteral: Pass<readonly Stmt[], TemplateLiteralSites> = {
   stage: "B",
   targets: ["43-template-literals", "44-tagged-templates"],
   catalogue: [21],
-  after: ["expr-rebuild", "global-access"],
-  before: ["var-naming"],
   match,
   rewrite,
   check,

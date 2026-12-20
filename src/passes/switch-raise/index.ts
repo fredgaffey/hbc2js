@@ -22,7 +22,6 @@ export const switchRaise: Pass<Stmt, RaiseSite> = {
   stage: "A",
   targets: ["52-switch-jumptable", "53-switch-jumptable-large", "10-switch-no-fallthrough", "09-switch-fallthrough"],
   catalogue: [6, 7],
-  after: ["loop-cond", "for-header"],
   match,
   rewrite,
   check,

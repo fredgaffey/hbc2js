@@ -511,6 +511,19 @@ when the following `if` is the nested for-in's setup guard; if the loop then
 fails to lower as a `for…in`, the `if` case prints the whole block instead.
 The other 41 for-in/generator construct fixtures decompile byte-identically.
 
+**Binding in a v<=96 generator frame factory (fix1150-1214, fixtures 1150,
+1860).** A v<=96 generator body is a frame factory that declares every
+register and returns a `step` closure holding the body. A for-in/for-of
+binding register written elsewhere used to print as `for (let rN in …)`
+inside `step`; Hermes compiles without ES6 block scoping by default, so under
+the HBC 84 VM that `let` was one binding for the whole `step` closure,
+shadowing the factory's `rN`, and every earlier `rN = …` threw "accessing an
+uninitialized variable" (`hbc2js equiv --hbc` DIVERGENT at v84; the Node-only
+check passed). In a generator body such a binding now prints with no
+declaration (`for (rN in …)`), assigning the shared register: a register is
+never closure-captured and the bytecode overwrites it with each key anyway.
+`const` bindings and non-generator functions are unchanged.
+
 ## 8. How the acceptance tests are gated
 
 `tests/gate/passes/for-in.test.ts` and `tests/gate/passes/for-of.test.ts`

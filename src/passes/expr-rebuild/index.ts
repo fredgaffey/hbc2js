@@ -1,7 +1,7 @@
 import type { Stmt } from "../ast.ts";
 import type { Pass } from "../types.ts";
 import { check } from "./check.ts";
-import { match, rewritePrefiltered } from "./match.ts";
+import { match, nullCertificate, rewritePrefiltered } from "./match.ts";
 import type { ExprRebuildSite } from "./match.ts";
 
 /** `rN = E; …; use(rN)` -> `…; use(E)` (and dead-store/self-move cleanup) —
@@ -16,4 +16,5 @@ export const exprRebuild: Pass<readonly Stmt[], ExprRebuildSite> = {
   match,
   rewrite: rewritePrefiltered,
   check,
+  nullCertificate,
 };

@@ -207,14 +207,14 @@ test("liveness module: no exported query takes an options bag or an edge subset 
 
 // critique-liveness 3 / 5.1: the all-edges rule (rest of list ++
 // continuation through liveOnEntry, plus the exception edge) has ONE copy,
-// ast-walk.ts's liveAfterTail. liveness.ts and storeLiveAfter call it; nothing
+// ast-defuse.ts's liveAfterTail. liveness.ts and storeLiveAfter call it; nothing
 // else composes continuationAfter into liveOnEntry by hand.
 test("liveness module: one copy of the all-edges rule (liveAfterTail)", () => {
   const live = readFileSync(join(repoRoot(), "src/passes/liveness.ts"), "utf8").replace(/\/\/.*$|^\s*\*.*$|\/\*\*.*$/gm, "");
   for (const f of ["liveOnEntry(", "continuationAfter(", "storeLiveAfter("]) assert.ok(!live.includes(f), `liveness.ts calls ${f}...) itself: use liveAfterTail`);
   assert.equal(live.split("exceptionLiveRegisters(").length - 1, 1, "exceptionLiveRegisters is called only by regThrowLive (the exception-edge-only query)");
   assert.ok(live.includes("liveAfterTail("), "liveness.ts must answer through liveAfterTail");
-  const walk = readFileSync(join(repoRoot(), "src/passes/ast-walk.ts"), "utf8");
+  const walk = readFileSync(join(repoRoot(), "src/passes/ast-defuse.ts"), "utf8");
   assert.equal(walk.match(/liveOnEntry\(\[\.\.\.\w+(?:\.slice\([^)]*\))?, \.\.\.continuationAfter\(/g)?.length, 1, "the rest-of-list ++ continuation composition appears once, in liveAfterTail");
   const body = walk.slice(walk.indexOf("export function storeLiveAfter("));
   assert.match(body.slice(0, body.indexOf("\n}")), /return liveAfterTail\(fnBody, list, list\.slice\(i \+ 1\)\)\.has\(reg\);/);

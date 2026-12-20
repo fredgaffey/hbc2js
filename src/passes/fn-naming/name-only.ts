@@ -20,7 +20,7 @@
 // as the hoisted declaration was. Pure AST functions; `nameOnlyCheck` is the
 // class's checker obligation.
 import type { Expr, Stmt } from "../ast.ts";
-import { freeNames, identUses, mapStmts, nameOnlyExpr, printProgram, unwrapNameOnly, walk } from "../ast.ts";
+import { collapseAnonWrappers, freeNames, identUses, mapStmts, nameOnlyExpr, printProgram, unwrapNameOnly, walk } from "../ast.ts";
 import { FN_RE } from "./match.ts";
 
 /** One name-only site: `_fnN` (`from`) gets `.name` `raw`. */
@@ -50,7 +50,9 @@ export type NameOnlyRefusal =
  *  comments but not outside strings, and would pull function N into the
  *  module file. */
 export function nameOnlyKeyOk(raw: string): NameOnlyRefusal | null {
-  if (raw === "" || raw.startsWith("?")) return "unsafe-identifier";
+  // `""` is accepted (fix1090-1214): `nameOnlyExpr` prints it as the comma
+  // form `(0, function () {...})`, which keeps `.name` "".
+  if (raw.startsWith("?")) return "unsafe-identifier";
   if (raw === "__proto__") return "proto-key";
   if (FN_RE.test(raw)) return "emitter-name-class";
   return null;
@@ -58,7 +60,7 @@ export function nameOnlyKeyOk(raw: string): NameOnlyRefusal | null {
 
 // nameOnlyExpr / unwrapNameOnly live in the framework (../ast.ts): closure-inline
 // also reads the name-only shape, and a rung may import only the framework (D12a).
-export { nameOnlyExpr, unwrapNameOnly } from "../ast.ts";
+export { collapseAnonWrappers, nameOnlyExpr, unwrapNameOnly } from "../ast.ts";
 
 const isPreamble = (s: Stmt): boolean => s.k === "func" || s.k === "comment" || s.k === "directive";
 
@@ -102,13 +104,15 @@ export function nameOnlyRewrite(root: readonly Stmt[], sites: readonly NameOnlyS
       rest.push(s);
       continue;
     }
-    const fn: Expr & { readonly k: "func" } = { k: "func", name: null, params: s.params, body: s.body, ...(s.generator ? { generator: true as const } : {}), ...(s.async ? { async: true as const } : {}) };
+    const fn: Expr & { readonly k: "func" } = { k: "func", name: null, params: s.params, body: s.body, ...(s.generator ? { generator: true as const } : {}), ...(s.async ? { async: true as const } : {}), ...(s.classCtor === true ? { classCtor: true as const } : {}) };
     moved.push({ k: "init", kind: "var", name: s.name, value: nameOnlyExpr(raw, fn) });
   }
-  if (moved.length === 0) return mapped;
   let at = 0;
   while (at < rest.length && isPreamble(rest[at]!)) at++;
-  return [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+  const out = moved.length === 0 ? mapped : [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+  // An empty-name wrapper where no context names it reads as the bare
+  // function (fix1090-1214): `arr.push(function () {...})`.
+  return sites.some((s) => s.raw === "") ? collapseAnonWrappers(out) : out;
 }
 
 /** Undoes the class on `after`: every `{ raw: function ... }.raw` whose
@@ -118,7 +122,9 @@ export function nameOnlyRewrite(root: readonly Stmt[], sites: readonly NameOnlyS
  *  class never produces. */
 function undo(after: readonly Stmt[], sites: readonly NameOnlySite[], declared: ReadonlySet<string>): readonly Stmt[] | null {
   const byRaw = new Map<string, string>();
-  for (const s of sites) if (!declared.has(s.from)) byRaw.set(s.raw, s.from);
+  // Empty-name expression sites are not undone (several share the raw ""):
+  // `nameOnlyCheck` applies them forwards to `before` instead.
+  for (const s of sites) if (!declared.has(s.from) && s.raw !== "") byRaw.set(s.raw, s.from);
   const back = mapStmts(
     after,
     (s) => s,
@@ -181,11 +187,20 @@ export function nameOnlyCheck(before: readonly Stmt[], after: readonly Stmt[], s
   }
   if (after.some((s) => s.k === "func" && declared.has(s.name))) return { ok: false, reason: "name-only: a declaration site was not rewritten" };
 
-  const restored = undo(after, sites, declared);
-  if (restored === null) return { ok: false, reason: "name-only: unexpected shape" };
+  const restored0 = undo(after, sites, declared);
+  if (restored0 === null) return { ok: false, reason: "name-only: unexpected shape" };
+  // Empty-name expression sites (fix1090-1214): wrap them forwards in
+  // `before`, then compare both sides with every unnamed-context wrapper
+  // collapsed (`collapseAnonWrappers` changes no behaviour, `.name`
+  // included), so the writer's collapse is matched whichever it chose.
+  const anonExpr = new Set(sites.filter((x) => x.raw === "" && !declared.has(x.from)).map((x) => x.from));
+  const anyAnon = sites.some((x) => x.raw === "");
+  const forwards = anonExpr.size === 0 ? before : mapStmts(before, (s) => s, (e) => (e.k === "func" && e.name !== null && e.sameFrame !== true && anonExpr.has(e.name) ? nameOnlyExpr("", e) : e));
+  const before2 = anyAnon ? collapseAnonWrappers(forwards) : before;
+  const restored = anyAnon ? collapseAnonWrappers(restored0) : restored0;
   const decls = (list: readonly Stmt[]): string => printProgram(list.filter((s) => s.k === "func" && declared.has(s.name)).sort((a, b) => ((a as { name: string }).name < (b as { name: string }).name ? -1 : 1)));
   const others = (list: readonly Stmt[]): string => printProgram(list.filter((s) => !(s.k === "func" && declared.has(s.name))));
-  if (decls(restored) !== decls(before) || others(restored) !== others(before)) {
+  if (decls(restored) !== decls(before2) || others(restored) !== others(before2)) {
     return { ok: false, reason: "name-only: undoing the rewrite does not reproduce the original source" };
   }
   return { ok: true };

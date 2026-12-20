@@ -192,10 +192,6 @@ export function dbGetTags(db: DatabaseSync, target: string): readonly DbRevision
   return out;
 }
 
-export function dbRevertTag(db: DatabaseSync, target: string, tag: string, prov: DbProvenance, toTs?: string): DbRevision<TagValue> | null {
-  return new DbRevisionStore(db, tagAdapter).revert(tagSlot(target, tag), prov, toTs);
-}
-
 // --- bookmark ---------------------------------------------------------------
 
 export interface BookmarkValue {
@@ -279,8 +275,4 @@ export function dbSetFinding(
 ): DbRevisionSetResult<FindingValue> {
   const store = new DbRevisionStore(db, findingAdapter);
   return store.set(findingSlot(target, opts?.patternId), target, value, prov, opts);
-}
-
-export function dbRevertFinding(db: DatabaseSync, target: string, prov: DbProvenance, opts?: { readonly patternId?: string; readonly toTs?: string }): DbRevision<FindingValue> | null {
-  return new DbRevisionStore(db, findingAdapter).revert(findingSlot(target, opts?.patternId), prov, opts?.toTs);
 }

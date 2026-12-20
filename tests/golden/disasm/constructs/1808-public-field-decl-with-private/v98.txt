@@ -1,0 +1,108 @@
+; hbc2js disassembly of 1808-public-field-decl-with-private/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=16 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=dbg,overflowed  @0x00000190 size=273
+  0000  CreateFunctionEnvironment r5, 1
+  0003  DeclareGlobalVar     s4 "log"
+  0008  DeclareGlobalVar     s12 "note"
+  000d  DeclareGlobalVar     s9 "c"
+  0012  GetGlobalObject      r3
+  0014  LoadConstUndefined   r1
+  0016  CreateClosure        r4, r1, f1 "note"
+  001b  PutByIdLoose         r3, r4, #c0, s12 "note"
+  0021  NewArray             r4, 0
+  0025  PutByIdLoose         r3, r4, #c1, s4 "log"
+  002b  CreatePrivateName    r6, s6 "#p"
+  0031  StoreToEnvironment   r5, 0, r6
+  0035  CreateBaseClass      r4, r7, r5, 2
+  003b  Mov                  r8, r7
+  003e  LoadConstString      r7, s3 "p"
+  0042  CreateClosure        r5, r5, f3 "p"
+  0047  DefineOwnGetterSetterByVal r8, r7, r5, r1, 0
+  004d  GetByIdShort         r4, r4, #c0, s14 "prototype"
+  0052  NewObjectWithBufferAndParent r4, r4, sh0(numProps=1), lit@0x0000
+  005d  GetByIdShort         r8, r3, #c1, s12 "note"
+  0062  LoadConstUInt8       r0, 1
+  0065  LoadConstString      r5, s5 "a"
+  0069  Call3                r5, r8, r1, r5, r0
+  006f  PutOwnBySlotIdx      r4, r5, 0
+  0073  GetByIdShort         r5, r3, #c1, s12 "note"
+  0078  LoadConstUInt8       r0, 2
+  007b  Call3                r5, r5, r1, r7, r0
+  0081  PrivateIsIn          r2, r6, r4, r0
+  0086  JmpTrueLong          L1, r2
+  008c  AddOwnPrivateBySym   r4, r5, r6
+  0090  GetByIdShort         r6, r3, #c1, s12 "note"
+  0095  LoadConstUInt8       r0, 3
+  0098  LoadConstString      r5, s10 "b"
+  009c  Call3                r5, r6, r1, r5, r0
+  00a2  DefineOwnById        r4, r5, #c2, 10
+  00a8  PutByIdLoose         r3, r4, #c3, s9 "c"
+  00ae  TryGetById           r8, r3, #c2, s7 "print"
+  00b4  GetByIdShort         r5, r3, #c3, s4 "log"
+  00b9  GetByIdShort         r4, r5, #c4, s11 "join"
+  00be  Call1                r7, r4, r5
+  00c2  GetByIdShort         r4, r3, #c5, s9 "c"
+  00c7  GetByIdShort         r14, r4, #c6, s5 "a"
+  00cc  GetByIdShort         r4, r3, #c5, s9 "c"
+  00d1  GetByIdShort         r13, r4, #c7, s3 "p"
+  00d6  GetByIdShort         r4, r3, #c5, s9 "c"
+  00db  GetByIdShort         r12, r4, #c8, s10 "b"
+  00e0  TryGetById           r10, r3, #c9, s8 "Object"
+  00e6  GetByIdShort         r9, r10, #c10, s13 "keys"
+  00eb  GetByIdShort         r3, r3, #c5, s9 "c"
+  00f0  Call2                r9, r9, r10, r3
+  00f5  GetByIdShort         r3, r9, #c4, s11 "join"
+  00fa  Call1                r11, r3, r9
+  00fe  LoadConstUndefined   r16
+  0100  Mov                  r15, r7
+  0103  Call                 r3, r8, 6
+  0107  Ret                  r3
+L1:
+  0109  LoadConstString      r15, s1 "Cannot initialize private field …"
+  010d  CallBuiltin          r3, b44 "throwTypeError", 2
+
+function #1 "note"  params=3 frame=12 env=0 flags=dbg,overflowed  @0x000002a1 size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c0, s4 "log"
+  0007  GetByIdShort         r1, r2, #c1, s15 "push"
+  000c  LoadParam            r0, 1
+  000f  Call2                r0, r1, r2, r0
+  0014  LoadParam            r0, 2
+  0017  Ret                  r0
+
+function #2 "C"  params=1 frame=18 env=0 flags=strict,dbg,overflowed,ctor  @0x000002ba size=115
+  0000  GetNewTarget         r3
+  0002  GetByIdShort         r3, r3, #c0, s14 "prototype"
+  0007  NewObjectWithBufferAndParent r3, r3, sh0(numProps=1), lit@0x0000
+  0012  GetGlobalObject      r4
+  0014  GetByIdShort         r6, r4, #c1, s12 "note"
+  0019  LoadConstUInt8       r0, 1
+  001c  LoadConstString      r5, s5 "a"
+  0020  LoadConstUndefined   r1
+  0022  Call3                r5, r6, r1, r5, r0
+  0028  PutOwnBySlotIdx      r3, r5, 0
+  002c  GetParentEnvironment r5, 0
+  002f  LoadFromEnvironment  r6, r5, 0
+  0033  GetByIdShort         r7, r4, #c1, s12 "note"
+  0038  LoadConstUInt8       r0, 2
+  003b  LoadConstString      r5, s3 "p"
+  003f  Call3                r5, r7, r1, r5, r0
+  0045  PrivateIsIn          r2, r6, r3, r0
+  004a  JmpTrue              L1, r2
+  004d  AddOwnPrivateBySym   r3, r5, r6
+  0051  GetByIdShort         r5, r4, #c1, s12 "note"
+  0056  LoadConstUInt8       r0, 3
+  0059  LoadConstString      r4, s10 "b"
+  005d  Call3                r4, r5, r1, r4, r0
+  0063  DefineOwnById        r3, r4, #c0, 10
+  0069  Ret                  r3
+L1:
+  006b  LoadConstString      r9, s1 "Cannot initialize private field …"
+  006f  CallBuiltin          r3, b44 "throwTypeError", 2
+
+function #3 "p"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x0000032d size=17
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  LoadParam            r0, 0
+  000a  GetOwnPrivateBySym   r0, r0, 0, r1
+  000f  Ret                  r0

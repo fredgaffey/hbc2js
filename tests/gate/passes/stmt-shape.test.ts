@@ -194,7 +194,10 @@ const ALLOW = new Set<string>([
   "src/passes/expr-rebuild/check.ts", // found by the item-5 signatures (critique-stmtshape-1213)
   "src/passes/label-clean-late/check.ts", // ditto
   "src/passes/switch-chain/check.ts", // ditto: flow analysis keeps its own per-kind lists
-  "src/passes/destructure/match.ts",
+  "src/passes/destructure/array-stages.ts", // onlyWritesOne's private walk (moved verbatim from destructure/match.ts, slice M2)
+  "src/passes/destructure/array-rest.ts", // pcStoresInert's private walk (moved verbatim from destructure/match.ts, slice M3)
+  "src/passes/destructure/array-flow.ts", // nextFnAliases' private walk (moved verbatim from destructure/match.ts, slice M3)
+  "src/passes/destructure/array-elements.ts", // threadingIntact's private flat (moved verbatim from destructure/match.ts, slice M3)
   "src/passes/global-access/match.ts",
   "src/passes/inline-new/match.ts",
   "src/passes/jsx-recover/match.ts",
@@ -207,8 +210,11 @@ const ALLOW = new Set<string>([
   "src/passes/try-clean/analysis.ts",
   "src/passes/var-naming/frame.ts", // sequential `visitStmts(s.then); visitStmts(s.else)`, missed before the F5 signatures
   "src/structure/ir.ts",
-  "src/passes/ast.ts", // walkFrame and other expression-aware walkers, not yet on the table (re-added in the livefix merge)
-  "src/passes/ast-walk.ts", // exceptionLiveRegisters/leavesEarly (moved verbatim from ast.ts), not yet on the table
+  "src/passes/ast-effects.ts", // (moved from ast.ts in A4) expression-aware walkers, not yet on the table (re-added in the livefix merge)
+  "src/passes/ast-frame.ts", // walkFrame (moved verbatim from ast.ts, split slice A3), not yet on the table
+  "src/passes/ast-defuse.ts", // exceptionLiveRegisters (moved verbatim from ast.ts, then ast-walk.ts), not yet on the table
+  "src/passes/ast-sites.ts", // leavesEarly (moved verbatim from ast.ts, then ast-walk.ts), not yet on the table
+  "src/passes/ast-walk.ts", // walk's hand-written `if` arm (moved verbatim from ast.ts; the old entry covered all three files' code), not yet on the table
 ]);
 
 // critique-stmtshape-1213 item 5: other spellings of a private copy are caught

@@ -120,6 +120,45 @@ Abandonment counts are reported (`--pass-stats`) and are the signal that a
 matcher is too eager: a pass abandoning 30% of its sites is matching things it
 should not.
 
+**Observing the ladder (explicit-ladder H1).** Both drivers (`applyPasses`,
+`applyAstPasses`) take an optional `observe(p: RungObservation)`, threaded from
+`PassPipelineOptions.observe`. It is called immediately before each pass in the
+already-gated list (stage B: after the `beforeVarNaming` interpose) and once
+with `before: "<end>"`, with `{ stage, before, functionIndex, tree, applied,
+workSpent? }` (stage A's `tree` is the whole `StructuredFunction`, stage B's the
+body list). Trees are immutable, so recording them is free; production never
+sets it, so output cannot change (pinned by `tests/gate/passes/observe.test.ts`).
+The per-function context bases are built by `stageAContext` / `stageBContext`
+in `src/passes/index.ts`, which the hooks and the single-rung test harness both
+call, so tests never assemble a `PassContext` of their own; the harness also
+takes its emit hooks from `decompilePassHooks` (`src/decompile.ts`), the same
+builder `decompile` uses, so a serial run and the harness cannot drift. `observe` never crosses
+the worker boundary: `analyseModuleParallel` strips it from the options it
+posts to the stage-A workers (a function would throw `DataCloneError`), and
+`stageAPassHook` never reuses pool results for an observed run, so an observed
+run always executes the ladder on the main thread (pinned by
+`tests/gate/parallel/stage-a-observe.test.ts`).
+
+**Testing one rung (explicit-ladder H2).** `tests/support/rung.ts` is the
+single-rung harness. `snapshotBefore(rung, { construct, v })` decompiles the
+fixture once, serially (an `observe` closure cannot cross the stage-A worker
+boundary), and records the exact input the default ladder (plus `optIn`; an
+opt-in rung switches itself on) handed every rung for every function, cached
+in-process per (bytes, opt-in set). It is the production run's own tree, never
+a re-run prefix: stage B runs children first, so a parent's input already holds
+fully laddered children. `runRung(point, { pass? })` runs that one rung (or a
+mutated variant) alone through the real drivers and `stageAContext` /
+`stageBContext`; the result has per-function `before`/`after`/`applied`/
+`abandoned`/`diagnostics` and printed `text`. A gated-out rung gives
+`gatedOut: true` and no inputs. `tests/gate/passes/rung-harness.test.ts` proves
+the claim "rung alone == rung in the ladder": for every rung, every `targets`
+fixture and version, every function, the alone result deep-equals the tree the
+pipeline handed the next rung, and fires iff it fired in the ladder (declared
+exception: functions that hit `W_PASS_BUDGET`, whose budget is shared across
+rungs). The alone run starts with an empty `ctx.applied` and a fresh budget; no
+rung reads `ctx.applied`, and the fidelity test would catch one that started to.
+Example rung tests: `tests/gate/passes/rung-examples.test.ts`.
+
 ### 2.2 What `check` actually checks
 
 * **Stage A** — reuse spec 04's `checkIsomorphic`, restricted to the rewritten
@@ -350,9 +389,13 @@ clause of D11, and it should be recorded as such in the catalogue.
 4. **Write `rewrite.ts`.** Emits only the captured shape.
 5. **Write `check.ts`.** Beyond the stage default, assert whatever the rewrite
    assumed (e.g. `while-cond` asserts the header block had no side effects).
-6. **Register it** in `registry.ts` with `after`/`before` constraints. For a
-   stage-B pass, `after: ["expr-rebuild"]` is auto-injected (§5 constraint 5) —
-   declare it anyway, so the dependency is visible in the pass's own source.
+6. **Place it** in `src/passes/ladder.ts`, the one file that says where a
+   rung runs: a `{ pass, why, spec, after, before, gate?, optIn? }` entry in its
+   stage block (`gate` is data, `{ minHbc?, maxHbc?, layouts? }`; the pass
+   object itself carries no ordering fields). `registry.ts` derives `REGISTRY`
+   from it. For a stage-B rung, `after: ["expr-rebuild"]` is auto-injected (§5
+   constraint 5) — declare it anyway, so the dependency is visible in the
+   entry. Regenerate `tests/gate/passes/pass-order.expected` (`ladder 1`).
 7. **Red→green on the fixture**, then **the full gate corpus must stay green** —
    including the `.min` control and, nightly, the `.obf` variants.
 8. **Update the project status's `N/53 recovered` counter.**

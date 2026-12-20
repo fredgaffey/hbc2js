@@ -1,0 +1,102 @@
+/** The boot host's fact vocabulary (design boothost-C §1, landing plan BH1):
+ *  everything the stub host knows about a device's native side, as a closed,
+ *  JSON-serialisable union. KNOWN facts (catalog.ts) hold unconditionally;
+ *  RULES derive more from the original bundle's text. fold.ts folds both,
+ *  plus the per-app override (data, never code), into a NativeManifest. */
+
+export type NativeConstants = Readonly<Record<string, unknown>>;
+
+/** A value the host stands in (boot-host/index.ts hostPrelude, `hostValue`):
+ *  a recording host object, or a plain value (a fresh JSON copy).
+ *  - "jsi": a callable JSI host value, whose methods return further callable
+ *    host values (a startup global: reanimated 2's module proxy);
+ *  - "jsiObject": a JSI host object (an installer's proxy: Nitro, worklets);
+ *  - "emptyFn": a natively installed function on a fresh install: its call
+ *    returns undefined, as an empty store's getter does (#37617);
+ *  - "expo": expo-modules-core's JSI `globalThis.expo` namespace. */
+export type HostValue =
+  | { readonly stub: "jsi" | "jsiObject" | "emptyFn" | "expo" }
+  | { readonly json: unknown };
+
+export interface InstallerFact {
+  readonly kind: "installer";
+  /** A RegExp source tested against the called stub's dotted name
+   *  ("nativeModule.X", "turboModule.X", "expo.modules.X"); "" matches any
+   *  stub (the generic `install()`: any stub's install() defines every name).
+   *  Its first capture group, if any, is `{lib}` below. */
+  readonly module: string;
+  readonly method: string;
+  /** Defined at the call, in order, each only if still undefined. A name may
+   *  contain `{lib}`: the module match's first group, first letter lowercased
+   *  (installTurboModule: `__{lib}ModuleProxy`); no group, no install. */
+  readonly installs: readonly { readonly name: string; readonly value: HostValue }[];
+  /** "true": the call returns true on a bridge (non-JSI) stub (JSI
+   *  installers report success so: MMKV, quick-sqlite). "void": the call
+   *  returns what any stub method does (a JSI stub's child host object, else
+   *  undefined), and vetoes another matching installer's "true" (Nitro's
+   *  install() is void). Installers apply in plan order (KNOWN first). */
+  readonly returns: "true" | "void";
+}
+
+export type KnownFact =
+  /** The module is linked (present), with its own constants. Among rule
+   *  facts the first one for a name wins; an override replaces it. */
+  | { readonly kind: "module"; readonly name: string; readonly constants?: NativeConstants }
+  /** The module is not linked on the stub device (iOS-only, debug-only),
+   *  whatever the bundle's evidence says; only an override can add it. */
+  | { readonly kind: "absent"; readonly name: string }
+  /** Constants a module carries once it is present; never makes it present.
+   *  Precedence: KNOWN constants < the module fact's own < RULE constants <
+   *  keys the override sets. */
+  | { readonly kind: "constants"; readonly module: string; readonly constants: NativeConstants }
+  | { readonly kind: "sync"; readonly module: string; readonly method: string; readonly value: unknown }
+  | { readonly kind: "promise"; readonly module: string; readonly method: string; readonly value: unknown }
+  /** A library's native installer every device has (installTurboModule,
+   *  Expo installModules, Nitro install, the generic install() result). */
+  | InstallerFact;
+
+/** Facts a RULE may emit (derived from the bundle text). `absent`, `sync` and
+ *  `promise` are KNOWN-only: the fold reads them from the catalog's known
+ *  list, so a rule emitting one is a type error (and a HostRuleError at run
+ *  time for casts / JS). A `global` must be `{stub:"jsi"}` or a string
+ *  `{json}` (the legacy NativeManifest view, jsiGlobals / jsiValues, can
+ *  carry no other); other values are rejected. */
+export type RuleFact =
+  | Extract<KnownFact, { kind: "module" | "constants" }>
+  /** A global the native side defines before any JS runs. */
+  | { readonly kind: "global"; readonly name: string; readonly at: "startup"; readonly value: HostValue }
+  | InstallerFact;
+
+/** Any fact (known or rule). */
+export type HostFact = KnownFact | RuleFact;
+
+/** One evidence rule of the catalog. `derive` is a pure function of the
+ *  bundle text: it must not read process state or Node's globalThis. */
+export interface FactRule {
+  /** Issue / review tag, unique in the catalog. */
+  readonly id: string;
+  /** One sentence: why a device has these facts. */
+  readonly why: string;
+  readonly derive: (source: string) => Iterable<RuleFact>;
+  /** Mandatory; tests/gate/harness/boot-host-catalog.test.ts runs each. */
+  readonly examples: readonly { readonly bundle: string; readonly expect: readonly RuleFact[] | "none" }[];
+}
+
+/** What the stub host is for one comparison (landing plan BH2): the fold of
+ *  the catalog + override, and the only input the prelude takes from the
+ *  native side. Both sides of a comparison get the same plan. */
+export interface HostPlan {
+  readonly schema: "boot-host/1";
+  /** true = the open host (every name is a present module): today's
+   *  `natives === null`. */
+  readonly open: boolean;
+  /** Present modules -> constants, keys sorted (NativeManifest.present). */
+  readonly modules: Readonly<Record<string, NativeConstants>>;
+  /** Device answers, module -> method -> value, from the catalog's KNOWN
+   *  `sync` / `promise` facts (in KNOWN order). */
+  readonly sync: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly promise: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** Globals the native side defines before any JS runs, in fact order. */
+  readonly startup: readonly { readonly name: string; readonly value: HostValue }[];
+  readonly installers: readonly InstallerFact[];
+}

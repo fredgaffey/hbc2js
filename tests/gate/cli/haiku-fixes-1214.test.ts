@@ -103,6 +103,8 @@ test("F7: <cmd> --help prints that command's usage and verbs; help <cmd> is the 
   }
   assert.match(run(["init", FIX, "--help"]).stdout, /^Usage: hbc2js init/);
   assert.match(run(["export", "--help"]).stdout, /hbc2js export <bundle\.hbc> --out <dir>/);
+  // Groups whose subcommands print their own help keep it (`hbcproj <sub> --help`, `name llm-fill --help`).
+  assert.match(run(["name", "llm-fill", "--help"]).stdout, /^Usage: hbc2js name llm-fill /);
 });
 
 test("F7: --info works with flags after the path, and as `info <file>`", () => {
@@ -209,7 +211,7 @@ test("F10: find-string maps matching strings to the functions that load them and
   assert.ok(src.stdout.includes(used.string.slice(0, 20)), "the scoped decompile of that function shows the string");
   const text = run(["find-string", FIX, "side EFFECTS", "-i"]);
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /^s\d+\t"side effects:"\tfns=0\tmodules=-$/m);
+  assert.match(text.stdout, /^s\d+\t"side effects:"\tfns=0\tmodules=-\tuse=code\tcode-used$/m);
   assert.equal(run(["find-string", FIX]).status, 2, "missing regex is a usage error");
 });
 

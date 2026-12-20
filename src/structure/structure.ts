@@ -41,6 +41,9 @@ export interface CoreResult {
   readonly diagnostics: readonly Diagnostic[];
 }
 
+/** `doTree` nesting depth past which an exit-arm `branch` continues the chain in-frame (see `doTree`). */
+const FLATTEN_EXIT_BRANCH_DEPTH = 64;
+
 export function ramsey(graph: AugmentedCfg, opts: CoreOptions): CoreResult {
   const labelOfHeader = new Map<BlockId, LabelId>();
   const labelKind = new Map<LabelId, "block" | "loop">();
@@ -143,6 +146,35 @@ export function ramsey(graph: AugmentedCfg, opts: CoreOptions): CoreResult {
           }
           parts.push(next);
           break;
+        }
+        if (t.kind === "branch" && depth > FLATTEN_EXIT_BRANCH_DEPTH) {
+          // A deep `a || b || c …` ladder: each test branches to one shared
+          // exit (a `break`/`continue`, already a finished Stmt) or on to the
+          // next test. `bodyOf` would nest the rest of the ladder in the
+          // `if`'s other arm, one `doTree` frame per term, so ~1500 terms hit
+          // `maxDepth`. The exiting arm never falls through, so
+          // `if (c) break L; <rest>` is the same graph; emit that and keep
+          // walking `<rest>` in this frame. Only past the threshold, so
+          // ordinary functions keep their nested shape (and their goldens).
+          const taken = block.succs.find((e) => e.kind === "branch-taken");
+          const notTaken = block.succs.find((e) => e.kind === "branch-not-taken");
+          if (taken !== undefined && notTaken !== undefined) {
+            const tr = resolveBranch(block.id, taken.to, ctx);
+            const nr = resolveBranch(block.id, notTaken.to, ctx);
+            const leaf = blockLeaf(block);
+            if (typeof tr === "number" && typeof nr === "number") {
+              parts.push(seq([leaf, { k: "if", cfgBlock: block.id, then: doTree(tr, ctx), else: doTree(nr, ctx) }]));
+              break;
+            }
+            if (typeof tr !== "number" && typeof nr !== "number") {
+              parts.push(seq([leaf, { k: "if", cfgBlock: block.id, then: tr, else: nr }]));
+              break;
+            }
+            // Exactly one arm exits: emit it, continue down the other.
+            parts.push(seq([leaf, { k: "if", cfgBlock: block.id, then: typeof tr === "number" ? EMPTY : tr, else: typeof nr === "number" ? EMPTY : nr }]));
+            node = typeof tr === "number" ? tr : (nr as BlockId);
+            continue;
+          }
         }
         parts.push(bodyOf(block, ctx));
         break;

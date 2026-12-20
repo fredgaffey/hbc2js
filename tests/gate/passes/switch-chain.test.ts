@@ -46,7 +46,7 @@ test("540: all 8 source switches raise, no labelled break left (inverted last li
     // cut at the module-level body (after the eight function declarations);
     // `_fn7` (the `get k` getter) is no anchor: since huntm-1214 it prints as
     // a name-only `var _fn7 = {"get k": function () {...}}["get k"]` at the top
-    const end = all.indexOf("Object.prototype.hasOwnProperty.call(globalThis");
+    const end = all.indexOf("__hbc_declareGlobal(\"");
     assert.ok(end > 0, `540 v${v}: module-body anchor`);
     const on = all.slice(0, end);
     assert.equal(count(on, /^\s*switch \(/gm), 8, `540 v${v}: switches`);
@@ -61,7 +61,7 @@ test("710: a case constant's register read again (own arm or a later arm) still 
   const ANY_CHAIN = /^\s*if \((?:\w+|"[^"]*"|-?\d[\w.]*) [!=]== \w+\) \{/gm;
   for (const v of VERSIONS) {
     const all = run("710-switch-chain-live-temp", v, true);
-    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    const on = all.slice(0, all.indexOf("__hbc_declareGlobal(\""));
     assert.equal(count(on, /^\s*switch \(/gm), 3, `710 v${v}: switches`);
     assert.equal(count(on, ANY_CHAIN), 0, `710 v${v}: compare link left`);
     // `kind` keeps its ternary's `L1: { ... break L1; }`
@@ -95,7 +95,7 @@ function deadArmStores(fnText: string): string[] {
 test("820: carried case-constant stores dead in their arm are dropped, live ones kept; a property re-read per link stays an if chain; switch2-1213, BUGS 2026-11-30", () => {
   for (const v of VERSIONS) {
     const all = run("820-switch-chain-dead-carry", v, true);
-    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    const on = all.slice(0, all.indexOf("__hbc_declareGlobal(\""));
     const fns = on.slice(on.indexOf("function mask("), on.indexOf("function platform("));
     assert.equal(count(fns, /^\s*switch \(/gm), 2, `820 v${v}: switches`);
     assert.deepEqual(deadArmStores(fns), [], `820 v${v}: dead carried store left`);
@@ -109,7 +109,7 @@ test("820: carried case-constant stores dead in their arm are dropped, live ones
 test("821: a live case-constant temp under a try raises when no handler or later read sees it; switch2-1213, BUGS 2026-11-30", () => {
   for (const v of VERSIONS) {
     const all = run("821-switch-chain-try-temp", v, true);
-    const on = all.slice(0, all.indexOf("hasOwnProperty"));
+    const on = all.slice(0, all.indexOf("__hbc_declareGlobal(\""));
     const role = on.slice(on.indexOf("function role("), on.indexOf("function seen("));
     assert.equal(count(role, /^\s*switch \(/gm), 1, `821 v${v}: role switch`);
   }

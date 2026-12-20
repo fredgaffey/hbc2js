@@ -24,7 +24,6 @@ export const defaultParams: Pass<readonly Stmt[], DefaultParamsSite> = {
   stage: "B",
   targets: ["51-default-params", "39-destructuring-params", "42-rest-params"],
   catalogue: [24],
-  after: ["expr-rebuild", "global-access", "call-shape"],
   match,
   rewrite,
   check,

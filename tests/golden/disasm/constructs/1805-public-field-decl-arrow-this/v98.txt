@@ -1,0 +1,50 @@
+; hbc2js disassembly of 1805-public-field-decl-arrow-this/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=3 strings=8 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg,overflowed  @0x00000108 size=119
+  0000  DeclareGlobalVar     s5 "k"
+  0005  DeclareGlobalVar     s4 "f"
+  000a  LoadConstUndefined   r1
+  000c  CreateBaseClass      r2, r2, r1, 1
+  0012  GetByIdShort         r2, r2, #c0, s7 "prototype"
+  0017  NewObjectWithParent  r3, r2
+  001a  CreateFunctionEnvironment r2, 1
+  001d  StoreToEnvironment   r2, 0, r3
+  0021  LoadConstZero        r0
+  0023  DefineOwnById        r3, r0, #c0, 3
+  0029  CreateClosure        r2, r2, f2 "inc"
+  002e  DefineOwnById        r3, r2, #c1, 2
+  0034  GetGlobalObject      r2
+  0036  PutByIdLoose         r2, r3, #c2, s5 "k"
+  003c  GetByIdShort         r3, r2, #c1, s5 "k"
+  0041  GetByIdShort         r3, r3, #c2, s2 "inc"
+  0046  PutByIdLoose         r2, r3, #c3, s4 "f"
+  004c  TryGetById           r5, r2, #c3, s6 "print"
+  0052  GetByIdShort         r3, r2, #c4, s4 "f"
+  0057  Call1                r4, r3, r1
+  005b  GetByIdShort         r3, r2, #c4, s4 "f"
+  0060  Call1                r3, r3, r1
+  0064  GetByIdShort         r2, r2, #c1, s5 "k"
+  0069  GetByIdShort         r2, r2, #c5, s3 "count"
+  006e  Call4                r2, r5, r1, r4, r3, r2
+  0075  Ret                  r2
+
+function #1 "Counter"  params=1 frame=3 env=0 flags=strict,dbg,overflowed,ctor  @0x0000017f size=38
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s7 "prototype"
+  0007  NewObjectWithParent  r1, r1
+  000a  CreateFunctionEnvironment r2, 1
+  000d  StoreToEnvironment   r2, 0, r1
+  0011  LoadConstZero        r0
+  0013  DefineOwnById        r1, r0, #c0, 3
+  0019  CreateClosure        r2, r2, f2 "inc"
+  001e  DefineOwnById        r1, r2, #c1, 2
+  0024  Ret                  r1
+
+function #2 "inc"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x000001a5 size=28
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  GetByIdShort         r1, r0, #c0, s3 "count"
+  000c  Inc                  r1, r1
+  000f  PutByIdStrict        r0, r1, #c0, s3 "count"
+  0015  GetByIdShort         r0, r0, #c0, s3 "count"
+  001a  Ret                  r0

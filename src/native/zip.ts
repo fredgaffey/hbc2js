@@ -116,9 +116,3 @@ export function readZipEntry(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
     hint: "APKs use stored (0) or deflate (8); an unknown method is refused rather than decoded as a guess",
   });
 }
-
-/** Convenience: the entry named `name`, or `null` when the archive has none. */
-export function findZipEntry(entries: readonly ZipEntry[], name: string): ZipEntry | null {
-  for (const e of entries) if (e.name === name) return e;
-  return null;
-}

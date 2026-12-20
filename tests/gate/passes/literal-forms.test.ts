@@ -3,6 +3,7 @@
 // fixture (CLAUDE.md testing rules / CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -146,7 +147,7 @@ test("literal-forms is a stage-B rung on catalogue rows 29 and 30, before the na
   const { literalForms } = await rung();
   assert.equal(literalForms.stage, "B");
   assert.deepEqual([...(literalForms.catalogue as (number | string)[])], [29, 30]);
-  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((literalForms.before as string[]).includes(dep), `missing before: ${dep}`);
+  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((ladderEntry(literalForms.name).before as string[]).includes(dep), `missing before: ${dep}`);
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.includes("literal-forms"));

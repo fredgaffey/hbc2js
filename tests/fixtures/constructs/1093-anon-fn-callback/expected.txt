@@ -1,0 +1,6 @@
+anon=4
+anon=3
+anon
+anon
+declared=5
+3,6

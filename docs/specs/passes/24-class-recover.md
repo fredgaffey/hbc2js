@@ -262,11 +262,11 @@ constructor. That is the `-O0` shape. The committed fixtures are `-O`, and at
   function _fn1(a1, a2) {
     // fn#1 "Point"
     "use strict";
-    let assign;
-    assign = Object.assign(Object.create(new.target.prototype), {x: 0, y: 0, label: "point"});
-    assign.x = a1;
-    assign.y = a2;
-    return assign;
+    let obj;
+    obj = {__proto__: new.target.prototype, x: 0, y: 0, label: "point"};
+    obj.x = a1;
+    obj.y = a2;
+    return obj;
   }
 ```
 
@@ -701,11 +701,15 @@ hash does **not** change.
 
 ## 2. Pass placement
 
+Placement lives in `src/passes/ladder.ts` (the pass object carries only
+`stage: "B"`, `catalogue: [20]` and its matcher; ordering and gating are the
+ladder entry's):
+
 ```
-class-recover: { stage: "B", catalogue: [20],
-                 after:  ["expr-rebuild", "global-access", "call-shape", "object-literal"],
-                 before: ["fn-naming", "reg-split", "var-naming"],
-                 versions: (v, layout) => v >= 98 && layout === "E" }
+{ pass: classRecover, spec: "passes/24 §2",
+  after:  ["expr-rebuild", "global-access", "call-shape", "object-literal"],
+  before: NAMING,                       // ["fn-naming", "reg-split", "var-naming"]
+  gate:   V98_LAYOUT_E }                // { minHbc: 98, layouts: ["E"] }
 ```
 
 * **Structure-recovery block, before the renaming block.** D23: a
@@ -1445,3 +1449,61 @@ byte-identical on the 106 v98/v99 class fixture outputs (none binds a nameless
 class to an identifier). Test:
 `tests/gate/decompile/hunt8-1214-anon-class-name.test.ts` (fixture
 `1081-anon-class-name`, v98/v99; failed before with `derived "r0_2"`).
+
+## Unraised constructors print as classes (fixture 1500, hub-hunt-1214)
+
+A class constructor (header `prohibitInvoke: "call"`) that this rung does not
+raise -- the head store was folded away (`return class {...}` straight out of
+a function, `var A = class {}` stored straight to a global, a class called at
+its creation site) -- used to print as a plain `function`, which has a
+writable `prototype` and, called without `new`, runs its body instead of
+throwing the VM's "Class constructor invoked without new". The emitter now
+tags such a function node `classCtor`, the rungs that copy function nodes
+keep the tag, and the printer prints a tagged expression as
+`class N { constructor(...) {...} }` and a tagged declaration as
+`var N = class { constructor(...) {...} };` -- the latter only when nothing
+but declarations precedes it in its list, since a class is not hoisted.
+## 13. Public field declarations: `public-fields` (2026-12-14)
+
+hermesc compiles a base class's public field declarations into the
+constructor's `NewObjectWithBufferAndParent`, which defines every field key in
+declaration order on the new receiver (a constant's value, or a placeholder
+that a later own store overwrites); `ctor-this` prints it as
+`Object.defineProperties(this, Object.getOwnPropertyDescriptors({...}))`
+(matched only through `seededDefineOf`, `src/passes/ast.ts`). Base-class field
+declarations do the same before the constructor body runs, so the rung
+(`src/passes/public-fields/`, after `ctor-this`/`inline-new`/`private-fields`,
+before `fn-naming`) rewrites the seed into fields `k = c;` in seed order and
+lifts the placeholder stores that open the constructor into initialisers while
+each is: an own-store opcode (`PutOwnBySlotIdx*`/`PutOwnById*`/
+`DefineOwnById*`/`PutNewOwnById*`, read through `originOf`+`opcodeAt`, so a
+user `[[Set]]` `this.a = 2` is never lifted), strictly later in seed order,
+closed over the constructor (`closedInitialiser`, shared with private-fields;
+one adjacent single-use register may carry the value), free of evaluated
+`this` and direct `eval` (a real initialiser runs when only earlier keys
+exist; hermesc's runs when all do), and, for an anonymous function/class,
+already named after the key in the bytecode (NamedEvaluation). The first
+statement failing any of these ends the prefix; nothing after it moves. An
+emptied parameterless constructor is dropped. Refusals: PF-K
+(`constructor`/`__proto__` key), PF-M (conflicting or initialised instance
+field), PF-V (non-constant seed value); derived classes and unseeded
+constructors are silently not sites. The checker re-derives, requires an
+unchanged class-definition effect sequence (instance initialisers are not
+definition-time effects: `classDefinitionParts`), re-proves every new
+initialiser closed and `this`-free on its own, compares the field keys to the
+seed's, and requires no new free name and `parses`. Method-less base classes
+(constructs 1801-1803, 1805, 1810) are not raised to `class` at all and stay
+no-lift coverage; 1811-1816 are their method-bearing counterparts.
+
+Review fixes (2026-12-14, reviews of public-fields-1214). The seed is
+recognised only as the very statement `ctor-this`'s `seededDefine` built (a
+brand, not its text): a user's own `Object.defineProperties(this,
+Object.getOwnPropertyDescriptors({...}))` is two real calls and is never
+lifted (construct 1817). Classes fold innermost first inside one post-order
+rebuild, so a seeded class nested in a seeded class's method lifts both
+(1817's `A`/`B`). M4 also sees identifier-keyed instance fields. The
+checker re-proves closedness against the ORIGINAL constructor's params and
+locals, per folded pair. `reachesThis` treats every nested `func` as opaque,
+which is sound only while no arrow node reaches this rung: an arrow-recovering
+rung must run after `public-fields`. `classDefinitionParts` lists every
+computed key before any static field initialiser (evaluation order).

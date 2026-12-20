@@ -1,0 +1,6 @@
+{
+ "harness-gate-tier": {
+  "units": 1200,
+  "why": "tests/gate/harness/tiers.test.ts full gate tier, identity decompiler: the old fixed claim was 120 s on the Mac. Units = 120 000 ms / 100 ms, the calibration kernel's nominal quiet time on an M-series core; re-derive as 120 000 / the Mac's seeded calibQuiet (node tools/test/calib.mjs --reference in a quiet window) and commit the new value with that number."
+ }
+}

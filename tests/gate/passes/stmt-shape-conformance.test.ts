@@ -59,7 +59,7 @@ const SAMPLES: { readonly [K in Stmt["k"]]: readonly [Of<K>, ...Of<K>[]] } = {
   ],
   func: [
     { k: "func", name: "f", params: [], body: L() },
-    { k: "func", name: "g", params: [{ name: "a", init: mx() }, { name: "r", rest: true }, { name: "b", init: mx() }], body: L(), generator: true, async: true },
+    { k: "func", name: "g", params: [{ name: "a", init: mx() }, { name: "r", rest: true }, { name: "b", init: mx() }], body: L(), generator: true, async: true, classCtor: true },
   ], // outside the table; `walk` crosses into it by design (see the func test below)
   classdecl: [{ k: "classdecl", name: "C", value: mx() }],
   directive: [{ k: "directive", text: "use strict" }],
@@ -86,7 +86,7 @@ const PINNED = {
   throw: ["k", "arg", "origin"],
   try: ["k", "block", "param", "handler", "hasCatch", "finalizer"],
   switch: ["k", "disc", "cases", "origin"],
-  func: ["k", "name", "params", "body", "generator", "async"],
+  func: ["k", "name", "params", "body", "generator", "async", "classCtor"],
   classdecl: ["k", "name", "value"],
   directive: ["k", "text"],
   iife: ["k", "body"],

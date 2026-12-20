@@ -22,7 +22,7 @@
 import type { Stmt } from "../ast.ts";
 import { parses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { cook, deriveSites, escapeForTemplate } from "./match.ts";
+import { cook, deriveSites, escapeForTemplate, moduleTemplateSites } from "./match.ts";
 import { applySites, replacementFor } from "./rewrite.ts";
 
 function sameStmt(a: Stmt, b: Stmt): boolean {
@@ -31,7 +31,7 @@ function sameStmt(a: Stmt, b: Stmt): boolean {
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
   const fnBody = ctx.fnBody ?? before;
-  const { sites } = deriveSites(before, fnBody);
+  const { sites } = deriveSites(before, fnBody, moduleTemplateSites(ctx));
   if (sites.length === 0) return { ok: false, reason: "no template-literal site in before" };
 
   const t2Count = sites.filter((s) => s.kind === "t2").length;

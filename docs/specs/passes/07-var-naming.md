@@ -439,3 +439,7 @@ frame-local walk; the checker adds two obligations to fn-naming's four),
 **reuse gate** (§6, single-def / single-role only). No new framework helper is
 required — `defUse`, `identUses`, `freeNames`, `declaredNames`, `isRegisterName`,
 `isSafeIdentifier` already exist; `renameRegisterInFrame` is pass-local.
+
+## Intrinsic names (invariant, 2026-12-14)
+
+No rung may name a binding after an intrinsic the emitter or `src/runtime/helpers.ts` references by bare name (`Object`, `Reflect`, `String`, `Math`, ...; `EMITTED_INTRINSIC_NAMES` in `src/passes/ast.ts`). var-naming treats them as always taken (`IMPLICIT_GLOBAL_NAMES`) and fn-naming refuses them as `captures-free-name` (name-only keyed form still applies). Guarded by `tests/gate/emit/intrinsic-shadow.test.ts` (corpus walk + per-pass unit tests).
