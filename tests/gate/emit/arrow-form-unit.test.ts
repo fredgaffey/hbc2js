@@ -129,3 +129,44 @@ test("printProgram: arrow statements, expressions, demotion sink", () => {
   printProgram([{ k: "expr", expr: { k: "call", callee: ident("g"), args: [] } as unknown as Expr }, fnS("late", [ONE])], opts);
   assert.deepEqual(seen, ["late:after-executable-statement"]);
 });
+
+test("F1: a function in a default parameter does not hide the outer params from the collision check", () => {
+  const inner = fnE(null, [ONE]);
+  const outer = fnE("o", [fnS("a", [ONE])], { arrow: undefined, params: [{ k: "ident", name: "a" }, { k: "default", name: "cb", value: inner }] } as unknown as Partial<FnExpr>);
+  const out = printProgram([{ k: "expr", expr: { k: "call", callee: ident("h"), args: [outer] } as unknown as Expr }], { indent: "  " });
+  assert.match(out, /function a\(\)/);
+  assert.doesNotMatch(out, /const a =/);
+});
+
+test("F2: statement-level arrows inside a switch case are demoted", () => {
+  const f = fnS("f", [ONE]);
+  assert.equal(arrowListDemotions([f], [], true).get(f), "switch-case");
+  const out = printProgram([{ k: "switch", disc: ident("k"), cases: [{ test: { k: "lit", text: "0" }, body: [fnS("f", [ONE])] }] } as unknown as Stmt], { indent: "  " });
+  assert.match(out, /function f\(\)/);
+  assert.doesNotMatch(out, /const f =/);
+});
+
+test("F3: a written name, or a for-in/of head, demotes the const form", () => {
+  const w = (e: Expr): Stmt => ({ k: "expr", expr: e });
+  const cases: [string, Stmt][] = [
+    ["assign", w({ k: "assign", target: ident("f"), value: ident("x") })],
+    ["destructure", w({ k: "destructure", pattern: { k: "parr", elements: [{ k: "pid", name: "f" }] }, source: ident("x") } as unknown as Expr)],
+    ["for-of", { k: "for-of", label: null, decl: null, left: ident("f"), right: ident("xs"), body: [] } as unknown as Stmt],
+    ["for-in var", { k: "for-in", label: null, decl: "var", left: ident("f"), right: ident("xs"), body: [] } as unknown as Stmt],
+    ["nested fn", w({ k: "call", callee: fnE(null, [w({ k: "assign", target: ident("f"), value: ident("x") })], { arrow: undefined } as unknown as Partial<FnExpr>), args: [] } as unknown as Expr)],
+  ];
+  for (const [label, st] of cases) {
+    const f = fnS("f", [ONE]);
+    assert.equal(arrowListDemotions([f, st]).get(f), "name-written", label);
+  }
+  const g = fnS("f", [ONE]);
+  assert.equal(arrowListDemotions([g, { k: "expr", expr: { k: "assign", target: ident("other"), value: ident("f") } } as unknown as Stmt]).get(g), undefined);
+  const h = fnS("f", [ONE]);
+  const m: Stmt = { k: "expr", expr: { k: "assign", target: { k: "member", obj: ident("f"), prop: { k: "lit", text: "x" }, computed: false }, value: ident("x") } } as unknown as Stmt;
+  assert.equal(arrowListDemotions([h, m]).get(h), undefined, "a property write is not a write to the binding");
+});
+
+test("F6: __proto__ is never the keyed name", () => {
+  const out = printProgram([{ k: "expr", expr: { k: "call", callee: ident("h"), args: [fnE("__proto__", [ONE])] } as unknown as Expr }], { indent: "  " });
+  assert.doesNotMatch(out, /\{__proto__:/);
+});

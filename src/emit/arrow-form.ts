@@ -153,6 +153,8 @@ export function arrowDemotion(fn: Func): string | null {
  *  "leading run"): declarations, comments, directives, the helper prelude
  *  and fn-naming's `var _fnN = { raw: function... }.raw`. */
 function inert(s: Stmt): boolean {
+  // `raw` is the helper prelude only (index.ts); a future executable `raw`
+  // would have to stop the leading run here.
   switch (s.k) {
     case "comment":
     case "directive":
@@ -188,22 +190,62 @@ function scopeNames(list: readonly Stmt[]): Map<string, number> {
   return out;
 }
 
+/** Every name written anywhere under `root` (nested functions included):
+ *  assignment targets, destructuring targets, for-in/of left sides. */
+function writtenNames(root: unknown): Set<string> {
+  const out = new Set<string>();
+  const targets = (t: unknown): void => {
+    const stack: unknown[] = [t];
+    while (stack.length > 0) {
+      const n = stack.pop();
+      if (n === null || typeof n !== "object") continue;
+      if (Array.isArray(n)) {
+        stack.push(...n);
+        continue;
+      }
+      const o = n as Record<string, unknown>;
+      if ((o["k"] === "ident" || o["k"] === "pid") && typeof o["name"] === "string") out.add(o["name"]);
+      if (o["k"] === "member" || o["k"] === "index") continue;
+      for (const key of Object.keys(o)) if (key !== "origin" && typeof o[key] === "object") stack.push(o[key]);
+    }
+  };
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const n = stack.pop();
+    if (n === null || typeof n !== "object") continue;
+    if (Array.isArray(n)) {
+      stack.push(...n);
+      continue;
+    }
+    const o = n as Record<string, unknown>;
+    if (o["k"] === "assign") targets(o["target"]);
+    else if (o["k"] === "destructure") targets(o["pattern"]);
+    else if (o["k"] === "for-in" || o["k"] === "for-of") targets(o["left"]);
+    for (const key of Object.keys(o)) if (key !== "origin" && typeof o[key] === "object") stack.push(o[key]);
+  }
+  return out;
+}
+
 /** Statement-level arrow `func`s of `list` that must print as `function`,
  *  with the reason. `params` are the enclosing function's parameter names
  *  (a `const` may not redeclare one). */
-export function arrowListDemotions(list: readonly Stmt[], params: readonly string[] = []): Map<Stmt, string> {
+export function arrowListDemotions(list: readonly Stmt[], params: readonly string[] = [], inSwitchCase = false): Map<Stmt, string> {
   const out = new Map<Stmt, string>();
   if (!list.some((s) => s.k === "func" && s.arrow === true)) return out;
   let names: Map<string, number> | undefined;
+  let written: Set<string> | undefined;
   let leading = true;
   for (const s of list) {
     if (s.k === "func" && s.arrow === true) {
       const own = arrowDemotion(s);
       if (own !== null) out.set(s, own);
+      else if (inSwitchCase) out.set(s, "switch-case");
       else if (!leading) out.set(s, "after-executable-statement");
       else {
         names ??= scopeNames(list);
-        if ((names.get(s.name) ?? 0) > 1 || params.includes(s.name) || s.name === "arguments") out.set(s, "name-collision");
+        written ??= writtenNames(list);
+        if (written.has(s.name)) out.set(s, "name-written");
+        else if ((names.get(s.name) ?? 0) > 1 || params.includes(s.name) || s.name === "arguments") out.set(s, "name-collision");
       }
     }
     if (!inert(s)) leading = false;

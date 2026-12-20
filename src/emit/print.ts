@@ -382,7 +382,9 @@ function pad(depth: number, opts: PrintOptions): string {
 function printBody(body: readonly Stmt[], depth: number, out: string[], opts: PrintOptions): void {
   const params = bodyParams;
   bodyParams = [];
-  const demoted = arrowListDemotions(body, params);
+  const inSwitch = bodyInSwitch;
+  bodyInSwitch = false;
+  const demoted = arrowListDemotions(body, params, inSwitch);
   const saved = listDemotions;
   listDemotions = demoted;
   try {
@@ -398,6 +400,9 @@ function printBody(body: readonly Stmt[], depth: number, out: string[], opts: Pr
 /** Parameter names of the function whose body `printBody` prints next (a
  *  statement-level arrow's `const` may not redeclare one). */
 let bodyParams: readonly string[] = [];
+/** The next `printBody` prints one case of a `switch`: the block is one
+ *  lexical scope across its cases, so no statement-level arrow is safe. */
+let bodyInSwitch = false;
 /** Statement-level arrows of the list being printed that print as `function`. */
 let listDemotions: ReadonlyMap<Stmt, string> = new Map();
 /** The `func` value printed where NamedEvaluation names it `func.name`
@@ -605,6 +610,7 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
       out.push(`${p}switch (${expr(s.disc, 0)}) {`);
       for (const c of s.cases) {
         out.push(`${p}${opts.indent}${c.test === null ? "default:" : `case ${expr(c.test, 0)}:`}`);
+        bodyInSwitch = true;
         printBody(c.body, depth + 2, out, opts);
       }
       out.push(`${p}}`);
@@ -841,14 +847,12 @@ function render(e: Expr): string {
       // Design 3.4: `.name` of a bare arrow is "" or its NamedEvaluation
       // context. A source name (not an emitter `_fnN`) outside such a
       // context keeps it through fn-naming's keyed form `{ N: () => {} }.N`.
-      const keyed = asArrow && !named && e.name !== null && e.name !== "" && !FN_PLACEHOLDER.test(e.name);
+      const keyed = asArrow && !named && e.name !== null && e.name !== "" && !FN_PLACEHOLDER.test(e.name) && e.name !== "__proto__";
       const keyText = keyed ? (BARE_KEY.test(e.name!) ? e.name! : JSON.stringify(e.name)) : "";
       const pre = keyed ? `{${keyText}: ` : "";
       const post = keyed ? `}${BARE_KEY.test(e.name!) ? `.${keyText}` : `[${keyText}]`}` : "";
-      bodyParams = paramNames(e.params);
       if (asArrow && !keyed && e.body.length === 1 && e.body[0]!.k === "return" && e.body[0]!.arg !== null && inlineRecords === undefined) {
         const r = expr(e.body[0]!.arg, ASSIGNMENT);
-        bodyParams = [];
         return `(${paramList(e.params)}) => ${r.startsWith("{") ? `(${r})` : r}`;
       }
       const header = asArrow ? `${pre}(${paramList(e.params)}) => {` : `${e.async === true ? "async " : ""}function${e.generator === true ? "*" : ""} ${e.name ?? ""}(${paramList(e.params)}) {`;
@@ -857,7 +861,11 @@ function render(e: Expr): string {
       // here cannot name a physical line. With no hook live there is nothing
       // to collect and nothing to insert — the hookless path below is exactly
       // the code that shipped before the sentinel existed.
+      // `bodyParams` is set only now: building `header` printed the params,
+      // and a function in a default would have consumed it.
+      const myParams = paramNames(e.params);
       if (inlineRecords === undefined) {
+        bodyParams = myParams;
         printBody(e.body, d + 1, out, { indent: "  " });
         return `${header}\n${out.join("\n")}${closer}${post}`;
       }
@@ -872,6 +880,7 @@ function render(e: Expr): string {
       originMarks = mine;
       funcMarks = mineFuncs;
       try {
+        bodyParams = myParams;
         printBody(e.body, d + 1, out, { indent: "  " });
       } finally {
         originMarks = savedOrigins;
