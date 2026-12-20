@@ -1,0 +1,85 @@
+; hbc2js disassembly of 1240-strict-assign-undeclared-global/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=4 strings=14 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x000001a0 size=217
+  0000  DeclareGlobalVar     s7 "declaredGlobal"
+  0005  DeclareGlobalVar     s12 "setStrict"
+  000a  DeclareGlobalVar     s5 "setLoose"
+  000f  DeclareGlobalVar     s6 "setDeclared"
+  0014  CreateEnvironment    r1
+  0016  CreateClosure        r2, r1, f1 "setStrict"
+  001b  GetGlobalObject      r0
+  001d  PutById              r0, r2, #c1, s12 "setStrict"
+  0023  CreateClosure        r2, r1, f2 "setLoose"
+  0028  PutById              r0, r2, #c2, s5 "setLoose"
+  002e  CreateClosure        r1, r1, f3 "setDeclared"
+  0033  PutById              r0, r1, #c3, s6 "setDeclared"
+  0039  LoadConstUInt8       r4, 1
+  003c  PutById              r0, r4, #c4, s7 "declaredGlobal"
+  0042  TryGetById           r2, r0, #c1, s11 "print"
+  0048  GetByIdShort         r1, r0, #c2, s12 "setStrict"
+  004d  LoadConstUndefined   r3
+  004f  Call2                r1, r1, r3, r4
+  0054  Call2                r1, r2, r3, r1
+  0059  TryGetById           r2, r0, #c1, s11 "print"
+  005f  GetByIdShort         r1, r0, #c3, s13 "undeclaredStrictVar"
+  0064  TypeOf               r1, r1
+  0067  Call2                r1, r2, r3, r1
+  006c  TryGetById           r2, r0, #c1, s11 "print"
+  0072  GetByIdShort         r4, r0, #c4, s6 "setDeclared"
+  0077  LoadConstUInt8       r1, 5
+  007a  Call2                r1, r4, r3, r1
+  007f  Call2                r1, r2, r3, r1
+  0084  TryGetById           r4, r0, #c1, s11 "print"
+  008a  GetByIdShort         r2, r0, #c5, s5 "setLoose"
+  008f  LoadConstUInt8       r1, 2
+  0092  Call2                r2, r2, r3, r1
+  0097  GetByIdShort         r5, r0, #c2, s12 "setStrict"
+  009c  LoadConstUInt8       r1, 3
+  009f  Call2                r1, r5, r3, r1
+  00a4  Call3                r1, r4, r3, r2, r1
+  00aa  TryGetById           r2, r0, #c6, s3 "globalThis"
+  00b0  LoadConstZero        r1
+  00b2  PutById              r2, r1, #c5, s13 "undeclaredStrictVar"
+  00b8  TryGetById           r2, r0, #c1, s11 "print"
+  00be  GetByIdShort         r4, r0, #c2, s12 "setStrict"
+  00c3  LoadConstUInt8       r1, 4
+  00c6  Call2                r1, r4, r3, r1
+  00cb  TryGetById           r0, r0, #c3, s13 "undeclaredStrictVar"
+  00d1  Call3                r0, r2, r3, r1, r0
+  00d7  Ret                  r0
+
+function #1 "setStrict"  params=2 frame=3 env=0 flags=strict,exc,dbg  @0x00000279 size=55
+  .try T1..T2 -> L1 ; handler 0
+  0000  LoadParam            r0, 1
+T1:
+  0003  Mov                  r1, r0
+  0006  GetGlobalObject      r0
+  0008  TryPutById           r0, r1, #c1, s13 "undeclaredStrictVar"
+  000e  LoadConstString      r0, s2 "stored "
+  0012  Add                  r0, r0, r1
+T2:
+  0016  Ret                  r0
+L1:
+  0018  Catch                r0
+  001a  GetByIdShort         r1, r0, #c1, s4 "constructor"
+  001f  GetByIdShort         r2, r1, #c2, s9 "name"
+  0024  LoadConstString      r1, s0 ": "
+  0028  Add                  r1, r2, r1
+  002c  GetByIdShort         r0, r0, #c3, s10 "message"
+  0031  Add                  r0, r1, r0
+  0035  Ret                  r0
+
+function #2 "setLoose"  params=2 frame=2 env=0 flags=dbg  @0x000002b0 size=21
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  PutById              r0, r1, #c1, s8 "laterLooseVar"
+  000b  GetByIdShort         r0, r0, #c1, s8 "laterLooseVar"
+  0010  TypeOf               r0, r0
+  0013  Ret                  r0
+
+function #3 "setDeclared"  params=2 frame=2 env=0 flags=strict,dbg  @0x000002c5 size=18
+  0000  LoadParam            r1, 1
+  0003  GetGlobalObject      r0
+  0005  PutById              r0, r1, #c1, s7 "declaredGlobal"
+  000b  GetByIdShort         r0, r0, #c1, s7 "declaredGlobal"
+  0010  Ret                  r0

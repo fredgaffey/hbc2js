@@ -1,0 +1,5 @@
+ReferenceError: Property 'undeclaredStrictVar' doesn't exist
+undefined
+5
+number ReferenceError: Property 'undeclaredStrictVar' doesn't exist
+stored 4 4
