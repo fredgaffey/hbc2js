@@ -394,4 +394,15 @@ test("R-C13: classMentions finds the name in every class-scoped position and now
   assert.equal(classMentions(null, [method(fn([ret(id("printer"))]))], "print"), false, "another name");
   assert.equal(classMentions(null, [method(fn([ret(lit('"print"'))]))], "print"), false, "a string is not a read");
   assert.equal(classMentions(null, [{ ...method(fn([])), key: id("print") }], "print"), false, "a plain (non-computed) key is not a read");
+  assert.equal(classMentions(null, [method(fn([{ k: "expr", expr: { ...fn([]), name: "print" } }]))], "print"), false, "a nested function's own name binds only inside it, it is not a read");
+});
+
+test("R-C13: the matcher itself refuses each captured name (class-name-captures), not only the checker", {}, () => {
+  // Five classes in fixture 1950 are named after a host global they read:
+  // print (method), Math, JSON (nested class), Reflect (static), print (ctor).
+  for (const version of ["v98", "v99"]) {
+    const r = decompile(readFileSync(join(CONSTRUCTS, "1950-global-read-captured-by-class-name", `${version}.hbc`)), { resolveV98Ambiguity: true });
+    const refused = r.diagnostics.filter((d) => d.code === "W_PASS_ABANDONED" && d.message.includes("pass class-recover") && d.message.endsWith(": class-name-captures"));
+    assert.equal(refused.length, 5, `${version}: ${r.diagnostics.map((d) => d.message).join(" | ")}`);
+  }
 });
