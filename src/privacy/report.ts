@@ -131,6 +131,8 @@ export interface PrivacyReport {
   readonly closerLook: readonly CloserLook[];
   readonly searched: readonly string[];
   readonly notSearched: readonly string[];
+  /** Limits that change how to read every section (shown before section 1). */
+  readonly caveats: readonly string[];
   readonly notes: readonly string[];
 }
 
@@ -337,10 +339,10 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     inp.apk === null ? "APK: not given (bundle input): no permissions or .so names" : `APK: ${inp.apk.nativeLibs.length} .so names; manifest permissions via ${inp.apk.manifestSource === "axml" ? "the binary-XML manifest parser" : inp.apk.manifestSource === "aapt" ? "aapt" : "a heuristic string scan (manifest not parseable as binary XML, no aapt on PATH)"}`,
   ];
   const notSearched = [
-    "Java/Kotlin (dex) and native (.so) code: an SDK used only from native code shows up here only by .so name or package evidence",
     "strings built at runtime (hosts assembled by concatenation, remote config, server-sent URLs)",
     "what is actually sent: presence of an SDK or identifier API is not proof of collection; read the functions listed under 'Needs a closer look'",
   ];
+  const caveats = ["This report covers the JavaScript bundle only. Java/Kotlin (dex) and native (.so) code is not analysed: an SDK or identifier read used only from native code shows up here at most by .so name or package evidence, so an empty section is not a clean bill of health."];
   return {
     schema: "hbc2js.privacy-report/1",
     input: inp.input,
@@ -355,6 +357,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     closerLook: closer,
     searched,
     notSearched,
+    caveats,
     notes: inp.notes,
   };
 }

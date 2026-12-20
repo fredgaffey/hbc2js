@@ -199,3 +199,13 @@ test("F10: template fragments are not endpoints; documentation links are counted
   assert.match(text, /Not shown: 1 host\(s\).*seen\.test\.com/);
   assert.match(formatPrivacyReport(r, { all: true }), /reactjs\.org/);
 });
+
+test("F13: the native/dex gap is a top-level caveat before section 1, not only a footer", () => {
+  const r = buildPrivacyReport(input([]));
+  assert.ok(r.caveats.some((c) => /dex/.test(c) && /\.so/.test(c)));
+  assert.ok(!r.notSearched.some((c) => /dex/.test(c)), "not repeated in the footer");
+  const text = formatPrivacyReport(r);
+  const at = text.indexOf("dex");
+  assert.ok(at > 0 && at < text.indexOf("## 1. App facts"), "caveat precedes the first section");
+  assert.match(text, /\*\*Caveat:\*\* .*JavaScript bundle only/);
+});

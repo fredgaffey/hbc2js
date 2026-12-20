@@ -245,6 +245,7 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
   --all       also list string-only URLs, documentation links and unreferenced identifier names
               (templated hosts such as {region}.x.com are never listed)
   --no-deps   skip npm package identification (faster; module owners not shown)
+The report opens with a Caveat: Java/Kotlin (dex) and native code are not analysed.
 Recipe: docs/RECIPES.md section 1.`,
   "find-callers": `Usage: hbc2js find-callers <in.hbc> N [--json]
 Who creates, binds and calls function N, from a decode-only bytecode scan (no init, no decompile;

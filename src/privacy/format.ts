@@ -23,6 +23,7 @@ export function formatPrivacyReport(r: PrivacyReport, opts: { readonly all?: boo
   const f = r.facts;
   out.push(`# Privacy report: ${r.input}`, "");
   out.push("Static evidence from the bytecode and APK, no decompile and no network. Presence is not proof of collection; confidence is marked per item.", "");
+  for (const c of r.caveats) out.push(`**Caveat:** ${c}`, "");
   out.push("## 1. App facts", "");
   if (f.appPackage !== null) out.push(`- App package: ${f.appPackage}`);
   if (f.bundleEntry !== null) out.push(`- Bundle: ${f.bundleEntry}${f.otherBundles.length > 0 ? ` (also present: ${f.otherBundles.join(", ")})` : ""}; extracted for the commands below as \`${r.bundle}\``);
