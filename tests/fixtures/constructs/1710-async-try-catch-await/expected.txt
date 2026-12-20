@@ -1,0 +1,10 @@
+sync
+caught bad 1
+small 1
+c2 big 5
+cr 1
+ta1 2
+ta5 6
+rt re bad 2
+after 3 4
+at 4

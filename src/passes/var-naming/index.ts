@@ -29,7 +29,6 @@ export const varNaming: Pass<readonly Stmt[], RegisterSite> = {
   stage: "B",
   targets: ["04-for-loop-basic", "22-nested-closures-counters", "43-template-literals", "02-while-loop"],
   catalogue: ["R5"],
-  after: ["expr-rebuild", "call-shape", "fn-naming"],
   match,
   rewrite,
   check,

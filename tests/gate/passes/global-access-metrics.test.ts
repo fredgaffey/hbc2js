@@ -20,7 +20,8 @@
 // 1. Genuine `in` operators in the source (e.g. `47-typeof-instanceof-in`'s
 //    own `"a" in obj` tests, or an intrinsic guard in a nested list) that are
 //    not the deletable `!("x" in G)` guard idiom, plus the `DeclareGlobalVar`
-//    idiom (`if (!Object.prototype.hasOwnProperty.call(globalThis, "x")) …`),
+//    idiom (then `if (!Object.prototype.hasOwnProperty.call(globalThis, "x")) …`,
+//    since q5-declglobal-1214 `__hbc_declareGlobal("x")`),
 //    both correctly left alone (§7).
 // 2. `isProvenGlobal`'s own departure from §4's literal "exactly one write in
 //    the whole function" (documented in `match.ts`) recovers the common
@@ -35,14 +36,18 @@
 // restatement of the unreached target.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { measureGlobalAccess } from "../../../tools/passes-metrics.mjs";
+import { measureGlobalAccess, useSharedDecompile } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
+
+useSharedDecompile(cachedDecompile);
 
 // 73.7% measured; floor sits under it with headroom for the concurrent
 // call-shape work's small drift on the shared emitted output.
 const CLEAN_FUNCTION_PCT_FLOOR = 70;
 // `globalThis.` occurrences come overwhelmingly from the `DeclareGlobalVar`
 // idiom (`if (!Object.prototype.hasOwnProperty.call(globalThis, "x")) {
-// globalThis.x = undefined; }`) and the module wrapper's own
+// globalThis.x = undefined; }`, `__hbc_declareGlobal("x")` since
+// q5-declglobal-1214, which no longer prints `globalThis.`) and the module wrapper's own
 // `_fn0.call(globalThis)` — both explicitly out of this rung's scope (§7:
 // "`DeclareGlobalVar` is out of scope"). A positive floor here would just be
 // restating an unmeasured hope; asserting >=0 is the real regression guard

@@ -21,9 +21,9 @@
 // module factories over a 6 MB body) that was hours, and the reason the M5
 // pipeline was ~250x slower than the baseline. The
 // batched match is O(B): the body-wide sets are computed once per
-// classification, the per-name read counts in one walk (`identUsesMany`).
+// classification.
 import type { Stmt } from "../ast.ts";
-import { identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
+import { EMITTED_INTRINSIC_NAMES, identUsesMany, isSafeIdentifier, walk } from "../ast.ts";
 import type { ModuleView } from "../tree.ts";
 import type { Match, PassContext } from "../types.ts";
 import type { NameOnlySite } from "./name-only.ts";
@@ -44,7 +44,9 @@ export interface FnNamingRename {
 export interface FnNamingSite {
   readonly renames: readonly FnNamingRename[];
   /** Spec 05 section 4a: `captures-free-name` candidates that get `.name`
-   *  without a binding (`name-only.ts`). Disjoint from `renames`. */
+   *  without a binding (`name-only.ts`). Disjoint from `renames`, except
+   *  that an anonymous (raw "") declaration site may also carry its binding
+   *  rename there (section 4b). */
   readonly nameOnly: readonly NameOnlySite[];
 }
 
@@ -58,8 +60,7 @@ export type RefuseReason =
   | "emitter-name-class"
   | "captures-free-name"
   | "already-declared"
-  | "duplicate-name"
-  | "ambiguous-name";
+  | "duplicate-name";
 
 export type ClassifyResult = { readonly ok: true; readonly site: FnNamingRename } | { readonly ok: false; readonly reason: RefuseReason };
 
@@ -84,7 +85,7 @@ const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // the body's read of them. Binding a function under one of these makes that
 // read resolve to the function; they are always `captures-free-name`, which
 // routes them to the name-only class (section 4a) instead.
-const LITERAL_GLOBAL_NAMES: ReadonlySet<string> = new Set(["undefined", "NaN", "Infinity"]);
+const LITERAL_GLOBAL_NAMES: ReadonlySet<string> = new Set(["NaN", "Infinity", ...EMITTED_INTRINSIC_NAMES]);
 
 // ---------------------------------------------------------------------------
 // §4 condition 5 — names already declared anywhere in the function.
@@ -274,27 +275,6 @@ export function renameHygiene(index: ScopeIndex, from: string, to: string, decla
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// §4 R4b — name from the one qualifying assignment site, when `functionName`
-// is empty.
-// ---------------------------------------------------------------------------
-
-/** `{from, key}` of a root-level statement of the shape `X.key = ident(from)`
- *  (a `member` write, `computed:false`) or `{k:"init", name:key, value:
- *  ident(from)}` — `null` for anything else. Root-level statements only
- *  (§4 R4b: "the root list contains exactly one statement of the form…"),
- *  never recursing into a nested list. */
-function assignmentKey(s: Stmt): { readonly from: string; readonly key: string } | null {
-  if (s.k === "init" && s.value.k === "ident") return { from: s.value.name, key: s.name };
-  if (s.k === "expr" && s.expr.k === "assign") {
-    const { target, value } = s.expr;
-    if (target.k === "member" && !target.computed && target.prop.k === "lit" && value.k === "ident") {
-      return { from: value.name, key: target.prop.text };
-    }
-  }
-  return null;
-}
-
 /** The body-wide facts every candidate's verdict is read against, each
  *  computed at most once per classification and only when some candidate
  *  gets far enough to need it (a body whose candidates are all refused by
@@ -302,68 +282,71 @@ function assignmentKey(s: Stmt): { readonly from: string; readonly key: string }
  *  the matcher side: before, every one of these was recomputed per
  *  candidate, per driver iteration. */
 class BodyFacts {
-  #reads: Map<string, number> | undefined;
-  #keys: Map<string, string[]> | undefined;
-  readonly #list: readonly Stmt[];
   readonly #fnBody: readonly Stmt[];
-  readonly #anonymous: readonly string[];
-  constructor(list: readonly Stmt[], fnBody: readonly Stmt[], anonymous: readonly string[]) {
-    this.#list = list;
+  #keys: Map<string, string[]> | undefined;
+  constructor(fnBody: readonly Stmt[]) {
     this.#fnBody = fnBody;
-    this.#anonymous = anonymous;
   }
   scopes(): ScopeIndex {
     return scopeIndex(this.#fnBody);
   }
-  /** `identUses(fnBody, from).reads` for every anonymous candidate, one walk. */
-  reads(from: string): number {
-    if (this.#reads === undefined) {
-      this.#reads = new Map();
-      for (const [name, u] of identUsesMany(this.#fnBody, this.#anonymous)) this.#reads.set(name, u.reads);
-    }
-    return this.#reads.get(from) ?? 0;
-  }
-  /** R4b's root-level assignment keys, grouped by the `_fnN` they assign. */
+  /** Section 4b: the keys of every `X.key = from` member write
+   *  (`computed: false`) anywhere in the function, grouped by the `_fnN`
+   *  they assign, one walk. */
   keys(from: string): readonly string[] {
     if (this.#keys === undefined) {
       this.#keys = new Map();
-      for (const s of this.#list) {
-        const a = assignmentKey(s);
-        if (a === null || !FN_RE.test(a.from)) continue;
-        const bucket = this.#keys.get(a.from);
-        if (bucket === undefined) this.#keys.set(a.from, [a.key]);
-        else bucket.push(a.key);
-      }
+      const keys = this.#keys;
+      walk(this.#fnBody, {
+        expr: (e) => {
+          if (e.k !== "assign") return;
+          const { target, value } = e;
+          if (target.k !== "member" || target.computed || target.prop.k !== "lit" || value.k !== "ident" || !FN_RE.test(value.name)) return;
+          const bucket = keys.get(value.name);
+          if (bucket === undefined) keys.set(value.name, [target.prop.text]);
+          else bucket.push(target.prop.text);
+        },
+      });
     }
     return this.#keys.get(from) ?? [];
   }
+  /** `identUses(fnBody, name)` for each of `names`, one walk. */
+  reads(names: readonly string[]): ReadonlyMap<string, { readonly reads: number; readonly writes: number; readonly nested: number }> {
+    return identUsesMany(this.#fnBody, names);
+  }
 }
 
-/** §4 condition 2 + R4b: the evidence name for function-table index `n`, or
- *  the specific refusal when none qualifies. `functionName` wins outright
- *  when non-empty; R4b's assignment-site fallback only ever runs when it is
- *  empty. */
-function evidenceName(facts: BodyFacts, module: ModuleView, n: number): { readonly raw: string } | { readonly reason: "anonymous" | "ambiguous-name" } {
-  const declared = module.functionName(n);
-  if (declared !== "") return { raw: declared };
-  const from = `_fn${n}`;
+/** Section 4b: the binding name for anonymous `_fnN` (a root-level
+ *  declaration routed to the name-only class with raw ""), from R4b's
+ *  evidence -- the key of its one `X.key = _fnN` write, when that write is
+ *  the binding's only use anywhere in the function (nested closures and its
+ *  own body included, so no self-reference is renamed) -- or `null`. The
+ *  rename touches the binding only; the value keeps its `(0, ...)` wrapper,
+ *  so `.name` stays "". Subject to the same conditions 3-5 as a rename. */
+function bindingName(facts: BodyFacts, from: string, uses: { readonly reads: number; readonly writes: number; readonly nested: number } | undefined): string | null {
   const keys = facts.keys(from);
-  if (keys.length > 1) return { reason: "ambiguous-name" };
-  if (keys.length === 0) return { reason: "anonymous" };
-  // Exactly one candidate site: it must also be `from`'s *only* read in the
-  // whole function, or the evidence is not trustworthy (some other read
-  // could be the "real" use `from` was captured for).
-  if (facts.reads(from) !== 1) return { reason: "anonymous" };
-  return { raw: keys[0]! };
+  if (keys.length !== 1 || uses === undefined || uses.reads + uses.writes + uses.nested !== 1) return null;
+  const key = keys[0]!;
+  if (!IDENT_RE.test(key) || !isSafeIdentifier(key) || EMITTER_NAME_CLASS_RE.test(key) || LITERAL_GLOBAL_NAMES.has(key)) return null;
+  return renameHygiene(facts.scopes(), from, key, true) === null ? key : null;
+}
+
+/** §4 condition 2: the evidence name for function-table index `n`, `""`
+ *  for an anonymous function. R4b (a name taken from the one `X.key = _fnN`
+ *  assignment site) is gone (fix1090-1214): the key is not the runtime
+ *  `.name`, which Hermes records as "" there, so binding it changed
+ *  observable behaviour. An anonymous function now goes to the name-only
+ *  class with `raw` "" (section 4a), printed `(0, function () {...})`. */
+function evidenceName(module: ModuleView, n: number): string {
+  return module.functionName(n);
 }
 
 /** §4 conditions 2 (minus condition 6, which is cross-candidate) for one
  *  `_fnN` candidate. */
 function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaration: boolean): { readonly raw: string | null; readonly reason: RefuseReason | null } {
   if (module.isGlobalFunction(n)) return { raw: null, reason: "global-function" };
-  const evidence = evidenceName(facts, module, n);
-  if ("reason" in evidence) return { raw: null, reason: evidence.reason };
-  const raw = evidence.raw;
+  const raw = evidenceName(module, n);
+  if (raw === "") return { raw, reason: "anonymous" };
   // Both keep `raw`: the name-only class (section 4a) gives `.name` through
   // a property key, which may be a reserved word or a quoted string.
   if (!IDENT_RE.test(raw)) return { raw, reason: "unsafe-identifier" };
@@ -387,6 +370,8 @@ interface CandidateResult {
    *  `reserved-word` (huntm-1214) or `emitter-name-class` (hunto-1214) and the name-only class
    *  (spec 05 section 4a) accepts the candidate instead. */
   readonly nameOnly?: NameOnlySite;
+  /** Section 4b: the binding rename of an anonymous name-only declaration. */
+  readonly binding?: FnNamingRename;
 }
 
 /** Every `_fnN`-named `func` statement directly in `list`, classified —
@@ -422,30 +407,49 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
       },
     });
   });
-  const anonymous = candidates.filter((c) => !module.isGlobalFunction(c.n) && module.functionName(c.n) === "").map((c) => `_fn${c.n}`);
-  const facts = new BodyFacts(list, fnBody, anonymous);
+  const facts = new BodyFacts(fnBody);
   const raw = candidates.map((c) => {
     const r = classifyOne(facts, module, c.n, c.declaration);
-    return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason };
+    return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason, declaration: c.declaration };
   });
   const counts = new Map<string, number>();
   for (const c of raw) {
     if (c.reason === null && c.raw !== null) counts.set(c.raw, (counts.get(c.raw) ?? 0) + 1);
   }
-  return raw.map((c): CandidateResult => {
+  const results = raw.map((c): CandidateResult => {
     if (c.reason === null && c.raw !== null && (counts.get(c.raw) ?? 0) > 1) {
       // Section 4a also takes `duplicate-name`: two functions may share a
       // `.name` when neither binds it (fixture 931: two `probe` members).
       const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
       return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: "duplicate-name" }, ...(nameOnlyRefusal(list, site) === null ? { nameOnly: site } : {}) };
     }
-    if ((c.reason === "captures-free-name" || c.reason === "unsafe-identifier" || c.reason === "reserved-word" || c.reason === "emitter-name-class") && c.raw !== null) {
+    if ((c.reason === "anonymous" || c.reason === "captures-free-name" || c.reason === "unsafe-identifier" || c.reason === "reserved-word" || c.reason === "emitter-name-class") && c.raw !== null) {
       // Section 4a: route to the name-only class when it accepts the site.
       const site: NameOnlySite = { from: `_fn${c.n}`, raw: c.raw };
       if (nameOnlyRefusal(list, site) === null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason }, nameOnly: site };
     }
     if (c.reason !== null) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason } };
     return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: true, site: { stmtIndex: c.stmtIndex, n: c.n, from: `_fn${c.n}`, to: c.raw! } } };
+  });
+  // Section 4b: binding names for the anonymous declarations the name-only
+  // class took. A name two bindings (or a binding and a rename) would share
+  // is refused for all of them (condition 6).
+  const anon = results.filter((r, i) => raw[i]!.declaration && r.nameOnly !== undefined && r.nameOnly.raw === "");
+  if (anon.length === 0) return results;
+  const uses = facts.reads(anon.map((r) => `_fn${r.n}`));
+  const binding = new Map<CandidateResult, string>();
+  const taken = new Map<string, number>();
+  for (const r of results) if (r.result.ok) taken.set(r.result.site.to, (taken.get(r.result.site.to) ?? 0) + 1);
+  for (const r of anon) {
+    const to = bindingName(facts, `_fn${r.n}`, uses.get(`_fn${r.n}`));
+    if (to === null) continue;
+    binding.set(r, to);
+    taken.set(to, (taken.get(to) ?? 0) + 1);
+  }
+  return results.map((r) => {
+    const to = binding.get(r);
+    if (to === undefined || taken.get(to) !== 1) return r;
+    return { ...r, binding: { stmtIndex: r.stmtIndex, n: r.n, from: `_fn${r.n}`, to } };
   });
 }
 
@@ -465,8 +469,10 @@ export function match(list: readonly Stmt[], ctx: PassContext): FnNamingMatch | 
   let first = Infinity;
   for (const c of classifyAll(list, ctx.fnBody, ctx.module)) {
     if (c.result.ok) renames.push(c.result.site);
-    else if (c.nameOnly !== undefined) nameOnly.push(c.nameOnly);
-    else continue;
+    else if (c.nameOnly !== undefined) {
+      nameOnly.push(c.nameOnly);
+      if (c.binding !== undefined) renames.push(c.binding);
+    } else continue;
     first = Math.min(first, c.stmtIndex);
   }
   if (renames.length === 0 && nameOnly.length === 0) return null;

@@ -3,10 +3,12 @@
 // shared fixture (CLAUDE.md testing rules / CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry, rungAllows } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 const DIR = ["..", "..", "..", "src", "passes", "async-recovery"].join("/");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,8 +27,10 @@ const base = (fixture: string, version: string): string =>
 const count = (s: string, re: RegExp): number => (s.match(re) ?? []).length;
 
 // The driver, spec 25 section 1.6. Also matches the helper *definition*, so a
-// site count is the match count minus one.
-const SPAWN = /__hbc_b_spawnAsync/g;
+// site count is the match count minus one. The helper's own
+// `__hbc_b_spawnAsync.drive = ...` line (the async shell's stepper, fixture
+// 1100) is part of that one definition, not a site.
+const SPAWN = /__hbc_b_spawnAsync(?!\.drive = )/g;
 const MAKE = /__hbc_makeGenerator\(/g;
 const LOWERED = /__hbc_makeGeneratorLowered\(/g;
 const THIS_COERCION = /this === null \|\| this === undefined \? globalThis : Object\(this\)/g;
@@ -171,7 +175,7 @@ test("PL-06 premise: catalogue row 19 is verified and points at spec 25", () => 
 
 test("spec 25 section 1.8: the rn-template bundle contains no async driver, so this rung cannot move its hash", () => {
   const bytes = readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc"));
-  const s = decompile(bytes, { passes: { none: true } }).code;
+  const s = cachedDecompile(bytes, { passes: { none: true } }).code;
   assert.equal(count(s, SPAWN), 0);
   assert.doesNotMatch(s, /__hbc_b_makeAsyncIterator/);
 });
@@ -184,11 +188,11 @@ test("async-recovery is a stage-B rung on catalogue row 19, after yield-recovery
   const { asyncRecovery } = await rung();
   assert.equal(asyncRecovery.stage, "B");
   assert.deepEqual([...(asyncRecovery.catalogue as (number | string)[])], [19]);
-  assert.ok((asyncRecovery.after as string[]).includes("yield-recovery"));
+  assert.ok((ladderEntry(asyncRecovery.name).after as string[]).includes("yield-recovery"));
   // `after: ["gen-lowered"]` cannot be declared until that rung exists:
   // enabledPasses throws E_PASS_ORDER for an unknown dependency (spec 25
   // section 2). Registration must therefore not name it yet.
-  assert.ok(!(asyncRecovery.after as string[]).includes("gen-lowered"));
+  assert.ok(!(ladderEntry(asyncRecovery.name).after as string[]).includes("gen-lowered"));
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.indexOf("yield-recovery") < names.indexOf("async-recovery"));
@@ -198,8 +202,7 @@ test("async-recovery is a stage-B rung on catalogue row 19, after yield-recovery
 
 test("async-recovery's versions predicate accepts every version", async () => {
   const { asyncRecovery } = await rung();
-  const v = asyncRecovery.versions as ((n: number, layout: string) => boolean) | undefined;
-  for (const n of [84, 94, 96, 98, 99]) assert.equal(v === undefined || v(n, "C"), true, `v${n}`);
+  for (const n of [84, 94, 96, 98, 99]) assert.equal(rungAllows(asyncRecovery.name, n, "C"), true, `v${n}`);
 });
 
 test("async-recovery: a body with no spawn wrapper is a fixed point (PL-08, R-A0)", async () => {
@@ -225,14 +228,21 @@ test("async-recovery keeps 28-async-await-error's await inside its try (R-Y7)", 
   assert.match(on, /try \{[\s\S]*await /);
 });
 
-test("async-recovery at v98/v99 (R-A4, inner still lowered) keeps the driver but makes the stub an async function (BUGS export-boot L1)", () => {
+// asyncrec-1214 (docs/design-async-recovery.md): at v98/v99 an async function
+// whose lowered body spec 37's rebuild proves is recovered to `await`s and
+// loses its driver call; the rest keep the shell. 27 has one async function,
+// 28 two: since AR-L7 (asyncrec-trycatch-1214) 28's `guarded`, a try around
+// an await, is recovered too.
+test("async-recovery at v98/v99: lowered bodies the rebuild proves become awaits; the rest keep the driver in an async shell (BUGS export-boot L1)", () => {
+  const recovered: Record<string, number> = { "27-async-await-basic": 1, "28-async-await-error": 2 };
   for (const version of ["v98", "v99"] as const) {
     for (const fixture of ASYNC_FIXTURES) {
       const on = js(fixture, version);
       const off = js(fixture, version, ["async-recovery"]);
-      assert.equal(count(on, SPAWN), count(off, SPAWN), `${fixture} ${version}: the driver call is kept while the inner body is still lowered`);
+      assert.equal(count(off, SPAWN) - count(on, SPAWN), recovered[fixture], `${fixture} ${version}: one driver call per recovered async function is gone`);
+      assert.equal(count(on, /\bawait /g) - count(on, /await __hbc_d\.value/g), fixture === "27-async-await-basic" ? 3 : 2, `${fixture} ${version}: the recovered awaits`);
       assert.doesNotMatch(off, /async function /, `${fixture} ${version}: without the rung there is no async function`);
-      assert.equal(count(on, /async function /g), count(on, /return await /g), `${fixture} ${version}: every async shell returns await <driver>`);
+      assert.equal(count(on, /async function /g), count(on, /= __hbc_b_spawnAsync\.drive\(/g) + recovered[fixture]!, `${fixture} ${version}: every async function not recovered is a shell that steps the driver itself (fixture 1100)`);
       assert.ok(count(on, /async function /g) > 0, `${fixture} ${version}: the stub is an async function (its prototype is AsyncFunction.prototype)`);
     }
   }
@@ -338,4 +348,26 @@ test("async-1130: R-A1 still refuses the driver shape under a callee that is not
   const r = recover(renamed) as { ok: boolean; reason?: string };
   assert.equal(r.ok, false, "a driver resolved by anything but its name is never trusted (R-A1)");
   assert.equal(r.reason, "driver-name");
+});
+
+// hunt11-1214 (fixture 1100): the async shell (BUGS export-boot L1) must
+// settle on the source's microtask. `return await <spawnAsync promise>` gave
+// the outer promise one extra tick, so a rejection before the first await (a
+// throwing default parameter at any version, any throw at v98/v99) and a plain
+// `return v` landed after a concurrent `.then` chain's first link.
+test("hunt11-1214: the async shell settles on the source's microtask (fixture 1100, every version)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const expected = readFileSync(join(CONSTRUCTS, "1100-async-shell-settle-tick", "expected.txt"), "utf8");
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-1100-"));
+  try {
+    for (const version of ALL_VERSIONS) {
+      const file = join(dir, `${version}.cjs`);
+      writeFileSync(file, `var print = console.log;\n${js("1100-async-shell-settle-tick", version)}`);
+      assert.equal(execFileSync(process.execPath, [file], { encoding: "utf8" }), expected, `${version}: settle order`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

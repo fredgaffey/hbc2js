@@ -32,6 +32,7 @@ import {
   type StringsIndex,
 } from "../artifact/schema.ts";
 import { ProjectDbVersionError, SCHEMA_MINOR, verifyProjectDb } from "./db.ts";
+import { isJsxFactoryCall } from "../artifact/semantic-walk.ts";
 
 /** True iff `artifactDir` holds a `project.hbcproj` — the §4.3 backend
  *  selector every DB-aware constructor in `src/artifact/service.ts` and
@@ -170,7 +171,7 @@ export interface DbIndexRows {
  *  the table's own primary key (matching the `v_json_*` views' sort order,
  *  §3.1) so a DB-backed artifact iterates in the same order a JSONL one did. */
 export function loadIndexRowsFromDb(db: DatabaseSync): DbIndexRows {
-  const functionRows = (
+  const functionRowsRaw = (
     db.prepare("SELECT fn, name, params, module, parent, kind, offset, size FROM ix_functions ORDER BY fn").all() as {
       fn: number;
       name: string | null;
@@ -181,10 +182,7 @@ export function loadIndexRowsFromDb(db: DatabaseSync): DbIndexRows {
       offset: number;
       size: number;
     }[]
-  // `ix_functions` has no `rendersJsx` column yet (reconstruction lane item
-  // 1: JSONL-only for now, same gap `src/ui-server/list.ts`'s
-  // `modulesFromDb` documents) — `false` is a known gap, not a claim.
-  ).map((r) => ({ ...r, rendersJsx: false }));
+  );
 
   const callRowsRaw = db.prepare("SELECT caller, site, callee, kind, via, why FROM ix_calls ORDER BY caller, site").all() as {
     caller: number;
@@ -202,6 +200,12 @@ export function loadIndexRowsFromDb(db: DatabaseSync): DbIndexRows {
     ...(r.via !== null ? { via: r.via } : {}),
     ...(r.why !== null ? { why: r.why } : {}),
   }));
+  // §2.1 `rendersJsx` is a pure function of a fn's own call rows
+  // (`isJsxFactoryCall`), and `ix_calls` holds exactly those rows, so the DB
+  // path derives the same value the JSONL writer stored — no column needed.
+  const jsxFns = new Set<number>();
+  for (const c of callRows) if (isJsxFactoryCall(c)) jsxFns.add(c.caller);
+  const functionRows: FunctionRow[] = functionRowsRaw.map((r) => ({ ...r, rendersJsx: jsxFns.has(r.fn) }));
 
   // §2.2a: a DB opened read-only (this function's only caller,
   // `openProjectDbReadonly`) is never migrated forward in place — migration
@@ -255,14 +259,18 @@ export function loadIndexRowsFromDb(db: DatabaseSync): DbIndexRows {
     depsById.set(d.id, list);
   }
   const fnOwnership: Record<string, number> = {};
-  for (const f of functionRows) if (f.module !== null) fnOwnership[String(f.fn)] = f.module;
+  const jsxModules = new Set<number>();
+  for (const f of functionRows) {
+    if (f.module === null) continue;
+    fnOwnership[String(f.fn)] = f.module;
+    if (f.rendersJsx) jsxModules.add(f.module);
+  }
   const modulesIndex: ModulesIndex = {
     schema: INDEX_SCHEMA,
     kind: "modules",
     renderIndependent: true,
-    // Same DB gap as `functionRows` above: `false` until a migration adds
-    // the column, never a guess either way.
-    modules: moduleRowsRaw.map((m) => ({ id: m.id, file: m.file, factoryFn: m.factory_fn, deps: depsById.get(m.id) ?? [], segment: m.segment, rendersJsx: false })),
+    // `buildModulesIndex`'s OR over owned functions, from the same rows.
+    modules: moduleRowsRaw.map((m) => ({ id: m.id, file: m.file, factoryFn: m.factory_fn, deps: depsById.get(m.id) ?? [], segment: m.segment, rendersJsx: jsxModules.has(m.id) })),
     entry: null,
     fnOwnership,
   };

@@ -21,8 +21,6 @@ export const tryShape: Pass<Stmt, TryShape> = {
   stage: "A",
   targets: ["12-try-catch-finally-return", "13-try-finally-no-catch", "14-nested-try-catch", "15-catch-without-binding", "16-finally-with-break-continue"],
   catalogue: [11],
-  after: ["finally-dedup"],
-  before: ["label-clean"],
   match,
   rewrite,
   check,

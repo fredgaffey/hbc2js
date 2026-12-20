@@ -17,8 +17,6 @@ export const tryTail: Pass<Stmt, number> = {
   stage: "A",
   targets: ["610-try-tail-overreach"],
   catalogue: [11],
-  after: ["finally-dedup"],
-  before: ["try-shape"],
   match,
   rewrite,
   check,

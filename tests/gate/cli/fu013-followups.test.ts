@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 
 const CLI = join(repoRoot(), "src", "cli.ts");
+// The dispatch if-chain lives in src/cli/index.ts since the CLI split (src/cli.ts is the entry shim).
+const DISPATCH = join(repoRoot(), "src", "cli", "index.ts");
 const FIXTURE_HBC = join(repoRoot(), "tests", "fixtures", "constructs", "04-for-loop-basic", "v96.hbc");
 
 function run(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {
@@ -70,7 +72,7 @@ test("fu013: setup-vm 98 note is consistent: states the v96 source-mode route wi
 });
 
 test("helpfix-1214: `help <cmd>` exits 0 and equals `<cmd> --help` for EVERY dispatchable command", () => {
-  const src = readFileSync(CLI, "utf8");
+  const src = readFileSync(DISPATCH, "utf8");
   const cmds = [...new Set([...src.matchAll(/argv\[0\] === "([a-z][a-z0-9-]*)"/g)].map((m) => m[1] as string))].filter((c) => c !== "help");
   assert.ok(cmds.length >= 25, `found only ${cmds.length} dispatchable commands`);
   for (const cmd of cmds) {
@@ -82,8 +84,9 @@ test("helpfix-1214: `help <cmd>` exits 0 and equals `<cmd> --help` for EVERY dis
 });
 
 test("helpfix-1214: `--help` and `-h` exit 0 with usage for EVERY dispatchable command", () => {
-  const src = readFileSync(CLI, "utf8");
+  const src = readFileSync(DISPATCH, "utf8");
   const cmds = [...new Set([...src.matchAll(/argv\[0\] === "([a-z][a-z0-9-]*)"/g)].map((m) => m[1] as string))].filter((c) => c !== "help");
+  assert.ok(cmds.length >= 25, `found only ${cmds.length} dispatchable commands`);
   for (const cmd of cmds) {
     for (const flag of ["--help", "-h"]) {
       const r = run([cmd, flag]);

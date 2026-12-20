@@ -27,6 +27,17 @@ import { countElementSites } from "../src/passes/jsx-recover/match.ts";
 const ROOT = new URL("../", import.meta.url).pathname;
 const CORPUS_DIR = join(ROOT, "tests", "fixtures", "constructs");
 
+// The default-options ("after") corpus decompile is the same work in every
+// metric that only differs in which pass its "before" half skips. Gate tests
+// inject the shared on-disk cache here (tests/support/decompiled.ts's
+// `cachedDecompile`, byte-identical to `decompile`) so that work is done once
+// per run instead of once per file; the "before" halves stay direct.
+let decompileDefault = decompile;
+/** Route the default-options decompiles below through `fn` (same contract as `decompile`). */
+export function useSharedDecompile(fn) {
+  decompileDefault = fn;
+}
+
 /** Statements in `list`, recursively — but never descending into a nested
  *  `func`'s own body: that is a separate function, counted on its own when
  *  its turn comes (mirrors `src/passes/ast.ts`'s `stmtLists`). */
@@ -104,7 +115,7 @@ export function measure() {
     const file = join(CORPUS_DIR, dir, "v94.hbc");
     const bytes = new Uint8Array(readFileSync(file));
     const before = decompile(bytes, { moduleName: dir, passes: { skip: ["expr-rebuild"] } });
-    const after = decompile(bytes, { moduleName: dir });
+    const after = decompileDefault(bytes, { moduleName: dir });
     const bRegs = registerOccurrences(before.code);
     const aRegs = registerOccurrences(after.code);
     beforeRegs += bRegs;
@@ -259,7 +270,7 @@ export function measureGlobalAccess(versions = ALL_VERSIONS) {
       if (!existsSync(file)) continue;
       const bytes = new Uint8Array(readFileSync(file));
       const before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["global-access"] } });
-      const after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true });
+      const after = decompileDefault(bytes, { moduleName: dir, resolveV98Ambiguity: true });
       beforeGT += globalThisOccurrences(before.code);
       afterGT += globalThisOccurrences(after.code);
       const beforeBodies = functionBodies(bytes, dir, { skip: ["global-access"] }, true);
@@ -466,7 +477,7 @@ export function measureFnNaming(versions = [94]) {
       if (!existsSync(file)) continue;
       const bytes = new Uint8Array(readFileSync(file));
       const before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["fn-naming"] } }).code;
-      const after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true }).code;
+      const after = decompileDefault(bytes, { moduleName: dir, resolveV98Ambiguity: true }).code;
       const beforeDecls = fnDecls(before);
       const afterDecls = fnDecls(after);
       const total = beforeDecls.size;
@@ -560,7 +571,7 @@ export function measureVarNaming(versions = ALL_VERSIONS, variants = ALL_VARIANT
         let after;
         try {
           before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["var-naming"] } }).code;
-          after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true }).code;
+          after = decompileDefault(bytes, { moduleName: dir, resolveV98Ambiguity: true }).code;
         } catch (e) {
           // A pre-existing stage-B failure independent of this rung (the
           // `.obf` generator `E_UNBOUND_IDENT` in docs/BUGS.md, 2026-08-31,
@@ -677,7 +688,7 @@ export function measureLabelClean(versions = ALL_VERSIONS) {
       if (!existsSync(file)) continue;
       const bytes = new Uint8Array(readFileSync(file));
       const before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["label-clean"] } });
-      const after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true });
+      const after = decompileDefault(bytes, { moduleName: dir, resolveV98Ambiguity: true });
       beforeLabels += labelOccurrences(before.code);
       afterLabels += labelOccurrences(after.code);
       const beforeBodies = functionBodies(bytes, dir, { skip: ["label-clean"] }, true);
@@ -921,7 +932,7 @@ export function measureSwitchRaise(versions = [94]) {
       if (!existsSync(file)) continue;
       const bytes = new Uint8Array(readFileSync(file));
       const before = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true, passes: { skip: ["switch-raise"] } });
-      const after = decompile(bytes, { moduleName: dir, resolveV98Ambiguity: true });
+      const after = decompileDefault(bytes, { moduleName: dir, resolveV98Ambiguity: true });
       beforeLabels += blockLabelDecls(before.code);
       afterLabels += blockLabelDecls(after.code);
       const blocks = switchBlockTexts(after.code);

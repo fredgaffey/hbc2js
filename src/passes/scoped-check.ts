@@ -13,7 +13,8 @@
 // per-list index is moved from `before` to `after` by a one-statement delta.
 
 import type { Stmt } from "../emit/ast.ts";
-import { freeNames, parses, walk } from "./ast.ts";
+import { freeNames, parses } from "./ast-guard.ts";
+import { walk } from "./ast-walk.ts";
 
 /** Per-statement facts, each the statement's own contribution to the
  *  corresponding whole-list computation. */

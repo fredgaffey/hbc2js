@@ -163,13 +163,3 @@ export function operandRolesForTable(table: OpcodeTable): readonly (readonly Ope
   cache.set(table, computed);
   return computed;
 }
-
-/** Operand roles for one opcode number in `table`. */
-export function operandRoles(table: OpcodeTable, opcodeNumber: number): readonly OperandRole[] {
-  const all = operandRolesForTable(table);
-  const roles = all[opcodeNumber];
-  if (roles === undefined) {
-    throw new Hbc2jsError(ErrorCode.E_INTERNAL, `operandRoles: opcode ${opcodeNumber} out of range for table ${table.id}`, { section: "tables/roles" });
-  }
-  return roles;
-}

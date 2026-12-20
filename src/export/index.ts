@@ -1,6 +1,6 @@
 import { helperPrelude } from "../runtime/helpers.ts";
 import { createHash } from "node:crypto";
-import { progress, progressEnabled } from "../util/progress.ts";
+import { progress, progressEnabled, progressTick } from "../util/progress.ts";
 import { Worker } from "node:worker_threads";
 import { siblingWorkerPath } from "../util/worker-path.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -16,7 +16,8 @@ import { exportPathForModule } from "./layout.ts";
 import type { ExportModuleInfo } from "./layout.ts";
 import { buildHelpersJs, buildRegistryJs } from "./registry.ts";
 import { rewriteModuleFile, wrapReadableModule } from "./rewrite.ts";
-import { probeReadableSubtrees, renderModuleTiered, tieredFromOutcome } from "./tiers.ts";
+import { probeReadableSubtrees, renderModuleTiered, renderReadableOutcome, tieredFromOutcome } from "./tiers.ts";
+import { openRenderCheckpoint, renderCheckpointKey } from "./render-checkpoint.ts";
 import type { ReadableOutcome, RenderedTier } from "./tiers.ts";
 import { planRenderWorkers, renderModulesInPool, shareForRenderWorkers } from "./render-pool.ts";
 import { nestedBytecodeSizes } from "../emit/index.ts";
@@ -81,6 +82,11 @@ export interface ExportOptions {
    *  see `resolveWorkerCount`). `1` renders serially on the main thread.
    *  The tree is byte-identical for every value. */
   readonly workers?: number;
+  /** Where each module's readable render is saved as soon as it is done
+   *  (`render-checkpoint.ts`), and resumed from: a rerun on the same input
+   *  renders only the modules not already there. The caller removes it once
+   *  the tree is written. Absent: no checkpoint. */
+  readonly checkpointDir?: string;
 }
 
 export interface ExportResult {
@@ -221,10 +227,13 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
   const workerPlan = shared === undefined ? { count: 1, limitedBy: null, budget: null, max: 1 } : planRenderWorkers(opts.workers, splitResult.module.functions.length, bytes.length);
   const workerCount = workerPlan.count;
   let pooled: Map<number, ReadableOutcome> | undefined;
+  const checkpoint = opts.checkpointDir !== undefined && tier !== "flat" ? openRenderCheckpoint(opts.checkpointDir, renderCheckpointKey(new Uint8Array(bytes), tier, moduleName)) : undefined;
+  if (checkpoint !== undefined && checkpoint.loaded.size > 0) progress(`resuming: ${checkpoint.loaded.size} module render(s) already in the checkpoint ${opts.checkpointDir}`);
   if (shared !== undefined) {
     const jobs: RenderJob[] = [];
     for (const info of segregated.modules) {
       if (plan.replacedModules.has(info.id)) continue;
+      if (checkpoint?.loaded.has(info.id) === true) continue;
       const idxEntry = moduleIndexById.get(info.id);
       jobs.push({
         factoryFn: idxEntry?.factoryFn ?? splitModuleById.get(info.id)?.factoryFunctionIndex ?? null,
@@ -251,20 +260,42 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
       if (splits.size > 0) progress(`splitting ${splits.size} large module(s) into ${[...splits.values()].reduce((n, l) => n + l.length, 0)} function-level jobs`);
     }
     progress(`rendering ${jobs.length} modules on ${Math.min(workerCount, jobs.length)} worker thread(s)${workerPlan.limitedBy === "memory" ? " (capped by physical memory)" : ""}`);
-    let reported = 0;
     const poolStats: PoolStats = { peakWorkers: 0, peakWorkerHeap: 0 };
-    pooled = await renderModulesInPool(shared, jobs, workerPlan, (done) => {
-      if (done - reported >= 250) {
-        reported = done - (done % 250);
-        progress(`rendering modules ${reported}/${jobs.length}`);
-      }
-    }, poolStats, splits);
+    // A line at most every ~10 s (progressTick), from a timer too: the main
+    // thread is idle while the workers run, and a pool whose first replies
+    // are slow must still show it is alive.
+    const subtreeJobs = [...splits.values()].reduce((n, l) => n + l.length, 0);
+    let doneNow = 0;
+    let subtreesNow = 0;
+    const tick = (): void => progressTick("rendering", doneNow, jobs.length, "modules", subtreeJobs > 0 ? `, ${subtreesNow}/${subtreeJobs} function-level jobs` : "");
+    const timer = setInterval(tick, 1000);
+    timer.unref();
+    try {
+      pooled = await renderModulesInPool(shared, jobs, workerPlan, (done, subtreesDone, finished) => {
+        doneNow = done;
+        subtreesNow = subtreesDone;
+        if (checkpoint !== undefined) for (const r of finished) checkpoint.save(r.moduleId, r.outcome);
+        tick();
+      }, poolStats, splits);
+    } finally {
+      clearInterval(timer);
+    }
+    if (checkpoint !== undefined) for (const [id, o] of checkpoint.loaded) pooled.set(id, o);
     progress(`render pool: at most ${poolStats.peakWorkers} worker(s) at once, largest worker heap ${Math.round(poolStats.peakWorkerHeap / 2 ** 20)} MB; main thread rss ${Math.round(process.memoryUsage().rss / 2 ** 20)} MB (process-wide)`);
   }
 
+  // The serial path (one thread): rung 1 is `renderModuleTiered`'s own
+  // `renderReadableOutcome`, read from / saved to the checkpoint.
+  const serialOutcome = (moduleId: number, factoryFn: number | null, rendersJsx: boolean): ReadableOutcome => {
+    const saved = checkpoint?.loaded.get(moduleId);
+    if (saved !== undefined) return saved;
+    const o = renderReadableOutcome({ analysis: splitResult.analysis, factoryFn, moduleId, requestedTier: tier, rendersJsx, moduleName });
+    checkpoint?.save(moduleId, o);
+    return o;
+  };
   let renderedCount = 0;
   for (const info of segregated.modules) {
-    if (pooled === undefined && renderedCount % 250 === 0) progress(`rendering modules ${renderedCount}/${segregated.modules.length}`);
+    if (pooled === undefined) progressTick("rendering", renderedCount, segregated.modules.length, "modules");
     renderedCount += 1;
     // §5.2: "every file in own(P) is deleted from the tree" -- this module's
     // id is covered instead by `substitutions[].replacedModules` (below),
@@ -288,15 +319,9 @@ export async function exportProject(bundlePath: string, opts: ExportOptions = {}
     const tiered =
       outcome !== undefined
         ? tieredFromOutcome({ moduleId: info.id, factoryFn, flatText: originalText }, outcome)
-        : renderModuleTiered({
-            analysis: splitResult.analysis,
-            factoryFn,
-            moduleId: info.id,
-            requestedTier: tier,
-            rendersJsx: rendersJsxTag,
-            moduleName,
-            flatText: originalText,
-          });
+        : tier === "flat"
+          ? renderModuleTiered({ analysis: splitResult.analysis, factoryFn, moduleId: info.id, requestedTier: tier, rendersJsx: rendersJsxTag, moduleName, flatText: originalText })
+          : tieredFromOutcome({ moduleId: info.id, factoryFn, flatText: originalText }, serialOutcome(info.id, factoryFn, rendersJsxTag));
     for (const h of tiered.helpersUsed) helpersUsedAll.add(h);
     // A flat (or stub) module is the split render's text, which calls the
     // split's own helper set; the readable render's set does not cover it

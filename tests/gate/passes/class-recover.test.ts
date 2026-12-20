@@ -5,6 +5,7 @@
 // CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry, rungAllows } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -204,11 +205,11 @@ test("class-recover is a stage-B structure rung on catalogue row 20, before the 
   const { classRecover } = await rung();
   assert.equal(classRecover.stage, "B");
   assert.deepEqual([...(classRecover.catalogue as (number | string)[])], [20]);
-  for (const dep of ["expr-rebuild", "call-shape", "object-literal"]) assert.ok((classRecover.after as string[]).includes(dep), `missing after: ${dep}`);
+  for (const dep of ["expr-rebuild", "call-shape", "object-literal"]) assert.ok((ladderEntry(classRecover.name).after as string[]).includes(dep), `missing after: ${dep}`);
   // D23: a structure-recovery rung runs while every register still carries its
   // bytecode identity, i.e. before fn-naming/reg-split/var-naming. This is the
   // ordering the ladder row's `after: [fn-naming]` did not express.
-  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((classRecover.before as string[]).includes(dep), `missing before: ${dep}`);
+  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((ladderEntry(classRecover.name).before as string[]).includes(dep), `missing before: ${dep}`);
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.indexOf("class-recover") < names.indexOf("fn-naming"));
@@ -217,8 +218,8 @@ test("class-recover is a stage-B structure rung on catalogue row 20, before the 
 
 test("class-recover restricts itself to the versions it was measured at: 98 and 99, layout E (spec 24 section 2)", {}, async () => {
   const { classRecover } = await rung();
-  const ok = classRecover.versions as (v: number, layout: string) => boolean;
-  assert.ok(typeof ok === "function", "F7: the rung must declare a versions predicate");
+  const ok = (v: number, layout: string): boolean => rungAllows(classRecover.name, v, layout);
+  assert.ok(ladderEntry(classRecover.name).gate !== undefined, "F7: the rung's ladder entry must declare a version gate");
   for (const v of [84, 94, 96]) assert.equal(ok(v, "E"), false, `v${v} has no class lowering in hermesc at all`);
   for (const v of [98, 99]) assert.equal(ok(v, "E"), true, `v${v} was measured (spec 24 section 1.0)`);
 });
@@ -355,5 +356,56 @@ test("F24-5: a class method or constructor that captures nothing is declared in 
         assert.ok(/^ {4,}function/.test(line), `${fixture} ${version}: ${line.trim()} must be nested, not at module level`);
       }
     }
+  }
+});
+
+// Findings row 13 (review-single-use A1): the printed class name is a binding
+// inside the whole class. A member's bare read of a host global the class is
+// named after (`{ print: class { who() { print(...) } } }`, NamedEvaluation
+// names the class `print`) was captured by `class print {}`. Fixture 1950.
+test("R-C13: class-recover never prints a class name that a read inside the class would resolve to (fixture 1950)", {}, () => {
+  for (const version of ["v98", "v99"]) {
+    const out = js("1950-global-read-captured-by-class-name", version);
+    for (const name of ["print", "Math", "JSON", "Reflect"]) {
+      assert.doesNotMatch(out, new RegExp(`class ${name}\\b`), `${version}: class ${name} would capture the host global ${name}`);
+      // anonymous either as the inlined property value or, once global-var-read folds the read and the sibling classes are refused, as the hoisted `= class {` carrying fn#N "name"
+      assert.match(out, new RegExp(`\\{${name}: class \\{|= class \\{\\n\\s+constructor\\(\\) \\{\\n\\s+// fn#\\d+ "${name}"`), `${version}: the ${name} class stays anonymous`);
+    }
+    // A class whose name nothing inside it mentions still recovers. (Foo,
+    // Outer and Stat read their program global: recovered while that read
+    // stays `globalThis.X`, refused once a rung folds it to a bare name.)
+    for (const name of ["Inner", "Baz"]) assert.match(out, new RegExp(`class ${name} \\{`), `${version}: class ${name}`);
+    for (const name of ["Foo", "Outer", "Stat"]) if (new RegExp(`class ${name} \\{`).test(out)) assert.doesNotMatch(out, new RegExp(`return ${name};`), `${version}: class ${name} with a bare ${name} read inside`);
+  }
+});
+
+test("R-C13: classMentions finds the name in every class-scoped position and nowhere else", {}, async () => {
+  const { classMentions } = (await import(`${DIR}/match.ts`)) as Any;
+  const id = (name: string): Any => ({ k: "ident", name });
+  const lit = (text: string): Any => ({ k: "lit", text });
+  const fn = (body: Any[]): Any => ({ k: "func", name: null, params: [], body });
+  const ret = (e: Any): Any => ({ k: "return", arg: e });
+  const method = (value: Any, extra: Any = {}): Any => ({ kind: "method", static: false, computed: false, key: id("m"), value, ...extra });
+  assert.equal(classMentions(null, [method(fn([ret(id("print"))]))], "print"), true, "method body");
+  assert.equal(classMentions(null, [method(fn([ret(id("print"))]), { static: true })], "print"), true, "static method body");
+  assert.equal(classMentions(null, [method(fn([{ k: "expr", expr: { k: "class", name: "I", superClass: null, members: [method(fn([ret(id("print"))]))] } }]))], "print"), true, "nested class member");
+  assert.equal(classMentions(id("print"), [], "print"), true, "extends expression");
+  assert.equal(classMentions(null, [method(fn([]), { computed: true, key: id("print") })], "print"), true, "computed key");
+  assert.equal(classMentions(null, [{ kind: "field", static: true, computed: false, key: id("f"), value: id("print") }], "print"), true, "field initialiser");
+  assert.equal(classMentions(null, [method(fn([ret(id("printer"))]))], "print"), false, "another name");
+  assert.equal(classMentions(null, [method(fn([ret(lit('"print"'))]))], "print"), false, "a string is not a read");
+  assert.equal(classMentions(null, [{ ...method(fn([])), key: id("print") }], "print"), false, "a plain (non-computed) key is not a read");
+  assert.equal(classMentions(null, [method(fn([{ k: "expr", expr: { ...fn([]), name: "print" } }]))], "print"), false, "a nested function's own name binds only inside it, it is not a read");
+});
+
+test("R-C13: the matcher itself refuses each captured name (class-name-captures), not only the checker", {}, () => {
+  // Five classes in fixture 1950 are named after a host global they read:
+  // print (method), Math, JSON (nested class), Reflect (static), print (ctor);
+  // with global-var-read folding the program-global reads, Foo, Outer and Stat
+  // (which read their own name) are refused the same way: 8 per version.
+  for (const version of ["v98", "v99"]) {
+    const r = decompile(readFileSync(join(CONSTRUCTS, "1950-global-read-captured-by-class-name", `${version}.hbc`)), { resolveV98Ambiguity: true });
+    const refused = r.diagnostics.filter((d) => d.code === "W_PASS_ABANDONED" && d.message.includes("pass class-recover") && d.message.endsWith(": class-name-captures"));
+    assert.equal(refused.length, 8, `${version}: ${r.diagnostics.map((d) => d.message).join(" | ")}`);
   }
 });

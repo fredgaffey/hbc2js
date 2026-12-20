@@ -39,13 +39,27 @@ function which(bin: string): boolean {
   }
 }
 
-function listZipEntries(apkPath: string): string[] {
+/** The archive's entry names, or `error` when `unzip` ran but could not list
+ *  it (corrupt/truncated archive, listing over `maxBuffer`). Never a bare
+ *  `[]` on failure: an empty list would read as "no native libs, no bundle". */
+function listZipEntries(apkPath: string): { entries: string[]; error: string | null } {
   try {
-    const out = execFileSync("unzip", ["-Z1", apkPath], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    return out.split("\n").filter((l) => l.length > 0);
-  } catch {
-    return [];
+    const out = execFileSync("unzip", ["-Z1", apkPath], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    return { entries: out.split("\n").filter((l) => l.length > 0), error: null };
+  } catch (err) {
+    const e = err as { stderr?: unknown; message?: unknown };
+    const stderr = typeof e.stderr === "string" ? e.stderr : Buffer.isBuffer(e.stderr) ? e.stderr.toString("utf8") : "";
+    const first = stderr.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? (typeof e.message === "string" ? e.message : String(err));
+    return { entries: [], error: `\`unzip\` could not list ${apkPath}: ${first}` };
   }
+}
+
+/** `listZipEntries` for the extraction paths: a listing failure is the
+ *  answer the user needs, so it is thrown rather than turned into "no bundle found". */
+function listZipEntriesOrThrow(apkPath: string): string[] {
+  const { entries, error } = listZipEntries(apkPath);
+  if (error !== null) throw new Error(error);
+  return entries;
 }
 
 function readZipEntry(apkPath: string, entry: string): Uint8Array | null {
@@ -109,7 +123,9 @@ export function analyzeApk(apkPath: string): ApkEvidence {
     return { packageName: null, permissions: [], nativeLibs: [], assetHints: [], usedAapt: false, notes: ["`unzip` not found on PATH; APK evidence stage skipped entirely"] };
   }
 
-  const entries = listZipEntries(apkPath);
+  const listing = listZipEntries(apkPath);
+  if (listing.error !== null) notes.push(`${listing.error}; native libs and asset hints are unknown, not absent`);
+  const entries = listing.entries;
   const nativeLibs = [...new Set(entries.filter((e) => /^lib\/[^/]+\/.+\.so$/.test(e)).map((e) => e.slice(e.lastIndexOf("/") + 1)))].sort();
   const assetHints = [...ASSET_HINT_PACKAGES.keys()].filter((path) => entries.includes(path));
 
@@ -173,7 +189,7 @@ export function extractBundleFromApk(apkPath: string): ExtractedBundle {
   if (!which("unzip")) {
     throw new Error("`unzip` not found on PATH; cannot extract a bundle from an .apk");
   }
-  const entries = listZipEntries(apkPath);
+  const entries = listZipEntriesOrThrow(apkPath);
   const namedCandidates = ["assets/index.android.bundle", "assets/index.bundle"];
   const candidates = pickApkBundleCandidates(entries, namedCandidates);
   if (candidates.length === 0) {
@@ -207,7 +223,7 @@ export function extractHermesBundlesFromApk(apkPath: string): ExtractedBundle[] 
     throw new Error("`unzip` not found on PATH; cannot extract a bundle from an .apk");
   }
   const out: ExtractedBundle[] = [];
-  for (const entryPath of pickApkBundleCandidates(listZipEntries(apkPath))) {
+  for (const entryPath of pickApkBundleCandidates(listZipEntriesOrThrow(apkPath))) {
     const bytes = readZipEntry(apkPath, entryPath);
     if (bytes === null || !isHermesMagic(bytes)) continue;
     const hbcVersion = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);

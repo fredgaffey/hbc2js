@@ -102,7 +102,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { measure } from "../../../tools/passes-metrics.mjs";
+import { measure, useSharedDecompile } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
+
+useSharedDecompile(cachedDecompile);
 
 const REGISTER_REDUCTION_FLOOR_PCT = 18;
 const STATEMENT_REDUCTION_FLOOR_PCT = 12;

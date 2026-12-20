@@ -1,0 +1,8 @@
+sync
+caught bad 1
+fin 2
+c 1
+f 2
+m 9
+cl 7
+d 15

@@ -6,11 +6,12 @@
 // across the spec -> implementation boundary: the export implementation does not add gate
 // tests, it turns these green.
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
+import { cachedExport, exportTimeoutMs, normaliseExportArgs, type CliRun } from "./export-cache.ts";
 
 export const CLI = join(repoRoot(), "src", "cli.ts");
 
@@ -26,18 +27,13 @@ export const HELD_OUT = join(
   "react-navigation-example.debug.hbc",
 );
 
-export interface CliRun {
-  readonly status: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}
+export type { CliRun };
 
 export function runCli(args: readonly string[]): CliRun {
   const r = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", shell: false });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-const OUT_TOKEN = "\u0000OUT\u0000";
 let fingerprintMemo: string | undefined;
 
 /** sha1 of path+CONTENT of every file under src/ and third_party/ plus the
@@ -61,34 +57,40 @@ function inputFingerprint(): string {
   return fingerprintMemo;
 }
 
+/** Expected uncached export time on a quiet box, per bundle (unlisted: default).
+ *  Scaled by load and HBC2JS_TIME_SCALE in `exportTimeoutMs`. Measured: uncached
+ *  rn-template ~600 s at 1-min load ~200 on 10 cores (factor 20 -> ~30 s quiet). */
+const EXPECTED_EXPORT_MS = new Map<string, number>([[RN_TEMPLATE, 60_000], [HELD_OUT, 120_000]]);
+const DEFAULT_EXPECTED_EXPORT_MS = 60_000;
+
+/** Cache root; HBC2JS_EXPORT_CACHE_DIR overrides (e.g. an empty dir to force the
+ *  real cold-export path). */
+export function exportCacheDir(): string {
+  return process.env["HBC2JS_EXPORT_CACHE_DIR"] ?? join(tmpdir(), "hbc2js-test-export-cache-v1");
+}
+
 /** Export `bundle` into a fresh temp dir and return it. Callers pass the dir to
  *  `cleanup` when done. Successful exports are memoised on disk (keyed by bundle
- *  bytes + args + inputFingerprint) and each call gets its own fresh COPY of the
- *  cached tree, so tests may still mutate or build inside `out`. The output path in
- *  stdout/stderr is stored as a token and re-substituted on a hit. */
+ *  bytes + args with default-valued flags dropped + inputFingerprint) and each call
+ *  gets its own fresh COPY of the cached tree, so tests may still mutate or build
+ *  inside `out`. A cold export runs once per key across concurrent test processes
+ *  (lock) under a load-scaled timeout, not the preload's 180 s default
+ *  (export-cache.ts). Callers should assert `run.status === 0` before reading. */
 export function exportTo(bundle: string, extra: readonly string[] = []): { out: string; run: CliRun } {
   const out = mkdtempSync(join(tmpdir(), "hbc2js-export-"));
-  const key = createHash("sha1").update(readFileSync(bundle)).update("\0").update(JSON.stringify(extra)).update("\0").update(inputFingerprint()).digest("hex");
-  const root = join(tmpdir(), "hbc2js-test-export-cache-v1", key);
-  try {
-    const meta = JSON.parse(readFileSync(join(root, "meta.json"), "utf8")) as CliRun;
-    cpSync(join(root, "tree"), out, { recursive: true });
-    const back = (x: string): string => x.split(OUT_TOKEN).join(out);
-    return { out, run: { status: meta.status, stdout: back(meta.stdout), stderr: back(meta.stderr) } };
-  } catch { /* miss: fall through */ }
-  const run = runCli(["export", bundle, "--out", out, "--overwrite", ...extra]);
-  if (run.status === 0) {
-    const tmp = `${root}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
-    try {
-      mkdirSync(tmp, { recursive: true });
-      cpSync(out, join(tmp, "tree"), { recursive: true });
-      writeFileSync(join(tmp, "meta.json"), JSON.stringify({ status: run.status, stdout: run.stdout.split(out).join(OUT_TOKEN), stderr: run.stderr.split(out).join(OUT_TOKEN) }));
-      renameSync(tmp, root);
-    } catch {
-      rmSync(tmp, { recursive: true, force: true }); // lost a race or disk issue: cache is best-effort
-    }
-  }
+  const key = createHash("sha1").update(readFileSync(bundle)).update("\0").update(JSON.stringify(normaliseExportArgs(extra))).update("\0").update(inputFingerprint()).digest("hex");
+  const run = cachedExport({
+    root: join(exportCacheDir(), key), out, label: relative(repoRoot(), bundle),
+    file: process.execPath, args: [CLI, "export", bundle, "--out", out, "--overwrite", ...extra],
+    timeoutMs: exportTimeoutMs(EXPECTED_EXPORT_MS.get(bundle) ?? DEFAULT_EXPECTED_EXPORT_MS),
+  });
   return { out, run };
+}
+
+/** `run.status === 0`, else fail with the child's stderr (a killed or failed export
+ *  otherwise surfaces later as an unrelated ENOENT on EXPORT.json). */
+export function assertExported(run: CliRun, what = "export"): void {
+  if (run.status !== 0) throw new Error(`${what} exited ${run.status}:\n${run.stderr.slice(-4000)}`);
 }
 
 export function cleanup(dir: string): void {

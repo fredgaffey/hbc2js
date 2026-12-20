@@ -3,6 +3,27 @@
 ## Unreleased
 
 ### Added
+- `hbc2js privacy-report <app.apk|bundle> [--json] [--out f] [--all] [--no-deps]`:
+  a one-command privacy/tracking check without a decompile (network endpoints by
+  host with function, module and owning npm package; SDKs with evidence; device
+  identifier APIs and identifier-near-endpoint flows; manifest permissions; the
+  `decompile --fn N` commands that settle intent). Spec 37.
+- `find-string` resolves object/array literal buffers: a string used only in a
+  literal shows `literal-in=N` (JSON `bufferFns`), the function that builds it.
+- `find-string` (findstr-r3-1214): strings used only in object/array literal
+  buffers now resolve to the function that builds the literal (`use=array|key|value`,
+  was `fns=-`); a 120-char preview around the match with its offset (`--full` for
+  all); a triage tag per hit (`code-used` / `string-only` / `link-or-doc`); strings
+  over 4096 chars collapsed (`--all`); a "not proof of a call" note with a
+  `decompile --fn N` next step; the regex dialect in `--help`; the decode cached
+  per bundle hash under `~/.cache/hbc2js/find-string` (`--no-cache`).
+- `bin/hbc2js`: a checkout launcher, so `hbc2js ...` works with `<checkout>/bin` on PATH.
+- `decompile --fn N` re-runs itself with a bigger heap when the scoped estimate
+  needs one; `decompile --json -o <file>` writes the reply (error replies too)
+  to the file and says so.
+- `export` saves each module's render to `<out>.hbc2js-render/` as it finishes;
+  an interrupted export rerun on the same input resumes from it. The render
+  phase prints a `rendering: <done>/<total> modules` line at most every 10 s.
 - CLI: `hbc2js help <command>` prints the same text as `<command> --help`.
   `export` without `--instrument=modules` prints a one-line hint that the tree
   is not boot-provable as written. `setup-vm` for v98/v99 installs hermesc only
@@ -13,6 +34,17 @@
   methods, run right after `class-recover` (spec 17 section 10).
 
 ### Changed
+- `decompile --fn N` (and `--json --fn|--module`) analyses only the function's
+  closure family instead of the whole bundle: about 5 s and 0.5 GB RSS on a
+  30 MB bundle, where it used to take 30 s to several minutes and 1.5 GB or more
+  of heap. It prints a one-line family size first, is always lenient about
+  environments (it no longer stops on `E_ENV_UNRESOLVED`), sizes its heap check
+  for the scoped run, and an `-o` run that fails says that nothing was written.
+  Output equals the whole-analysis slice, except where the global function's own
+  environment is shared with closures outside the family (DECISIONS D25).
+- `export` render phase: the pass hooks' whole-bundle facts are computed once
+  per analysis instead of once per module (a 72k-function bundle's render ran
+  for hours, decoding the whole bundle for every module).
 - Boot equivalence: a VM run killed by the clock or a signal is retried once at
   three times the budget; if still killed, the result is INCONCLUSIVE with an
   `environment:` reason instead of a false DIVERGENT or stub-host gap.

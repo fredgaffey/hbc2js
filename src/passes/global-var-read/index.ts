@@ -18,8 +18,6 @@ export const globalVarRead: Pass<readonly Stmt[], GlobalVarSite> = {
   targets: ["1830-global-var-read-fold"],
   catalogue: ["R2"],
   sameFrame: true,
-  after: ["global-access", "call-shape", "private-fields"],
-  before: ["public-fields", "method-read", "fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

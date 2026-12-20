@@ -29,10 +29,6 @@ export class HelpTopicError extends Error {}
  *  already uses for its own runtime-loaded, non-duplicated content. */
 const AGENT_HELP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "docs", "agent-help");
 
-export function agentHelpDir(): string {
-  return AGENT_HELP_DIR;
-}
-
 function readTopicFile(topic: HelpTopic): string {
   return readFileSync(join(AGENT_HELP_DIR, `${topic}.md`), "utf8").trim();
 }

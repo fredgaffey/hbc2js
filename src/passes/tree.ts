@@ -21,6 +21,8 @@ import { getBuiltinTable } from "../tables/registry.ts";
 import { argSlotBase } from "../emit/semantics.ts";
 import { babelAsyncSlots } from "../analysis/babel-async.ts";
 import { thisFreeSlots } from "../analysis/this-free.ts";
+import { templateIdCensus } from "../analysis/template-ids.ts";
+import type { TemplateIdCensus } from "../analysis/template-ids.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
 import type { PassContext } from "./types.ts";
 
@@ -87,18 +89,40 @@ export interface ModuleView {
    * name around a read.
    */
   enclosingFunctionNames?(index: number): ReadonlySet<string>;
+  /**
+   * docs/specs/passes/14-template-literal.md section 4, T2 guard 5: how many
+   * `getTemplateObject` sites in the whole module use tagged-template id
+   * `id`; `Infinity` when some site's id is unknown
+   * (`src/analysis/template-ids.ts`). Computed on first call, once per module.
+   */
+  templateIdSites?(id: number): number;
 }
 
 /** Builds `ctx.module` from the same `ModuleAnalysis` the pass pipeline already has in hand. */
+/** The whole-bundle facts a module view computes on demand, kept per
+ *  analysis (export-perf-1215): each one decodes every function, and a fresh
+ *  view is built per pass hook -- per export module -- so holding them on the
+ *  view made the export render phase modules x functions (a 72k-function
+ *  bundle sat 35+ minutes in it). They depend on the analysis alone. */
+interface ModuleFacts {
+  babel?: ReadonlySet<string>;
+  thisFree?: ReadonlySet<string>;
+  closureSlots?: ReturnType<typeof closureSlotCensus>;
+  templateIds?: TemplateIdCensus;
+  globalVars?: ReadonlySet<string>;
+  /** `env:slot` -> the first `envGraph.slots` entry for it (what `find` returned). */
+  slotIndex?: Map<string, ModuleAnalysis["envGraph"]["slots"][number]>;
+}
+const MODULE_FACTS = new WeakMap<ModuleAnalysis, ModuleFacts>();
+
 export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   const mod = analysis.module;
-  let babel: ReadonlySet<string> | undefined;
-  let thisFree: ReadonlySet<string> | undefined;
-  let closureSlots: ReturnType<typeof closureSlotCensus> | undefined;
-  let globalVars: ReadonlySet<string> | undefined;
+  let facts = MODULE_FACTS.get(analysis);
+  if (facts === undefined) MODULE_FACTS.set(analysis, (facts = {}));
+  const f = facts;
   return {
     globalVarDeclared(name: string): boolean {
-      if (globalVars === undefined) {
+      if (f.globalVars === undefined) {
         const out = new Set<string>();
         try {
           for (const ins of analysis.decoded(mod.header.globalCodeIndex).instructions) {
@@ -107,21 +131,21 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
         } catch {
           out.clear();
         }
-        globalVars = out;
+        f.globalVars = out;
       }
-      return globalVars.has(name);
+      return f.globalVars.has(name);
     },
     enclosingFunctionNames(index: number): ReadonlySet<string> {
       const names = new Set<string>();
       const seen = new Set<number>();
       const todo = [index];
       while (todo.length > 0) {
-        const f = todo.pop()!;
-        if (seen.has(f)) continue;
-        seen.add(f);
-        const n = mod.functions[f]?.name;
+        const fi = todo.pop()!;
+        if (seen.has(fi)) continue;
+        seen.add(fi);
+        const n = mod.functions[fi]?.name;
         if (n !== undefined && n !== "") names.add(n);
-        for (const key of analysis.envGraph.closureCreationSites.get(f)?.keys() ?? []) todo.push(Number(key.split(":")[0]));
+        for (const key of analysis.envGraph.closureCreationSites.get(fi)?.keys() ?? []) todo.push(Number(key.split(":")[0]));
       }
       return names;
     },
@@ -133,35 +157,50 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
       return index === mod.header.globalCodeIndex;
     },
     envSlotAccesses(env: number, slot: number): readonly { readonly functionIndex: number; readonly offset: number }[] {
-      const s = analysis.envGraph.slots.find((x) => x.env === env && x.slot === slot);
+      if (f.slotIndex === undefined) {
+        f.slotIndex = new Map();
+        for (const x of analysis.envGraph.slots) {
+          const key = `${x.env}:${x.slot}`;
+          if (!f.slotIndex.has(key)) f.slotIndex.set(key, x);
+        }
+      }
+      const s = f.slotIndex.get(`${env}:${slot}`);
       return s === undefined ? [] : s.accesses.map((a) => ({ functionIndex: a.functionIndex, offset: a.offset }));
     },
     depsVerdict(): null {
       return null;
     },
     babelAsyncSlot(env: number, slot: number): boolean {
-      if (babel === undefined) {
+      if (f.babel === undefined) {
         const t0 = passTimingNow();
-        babel = babelAsyncSlots(analysis);
+        f.babel = babelAsyncSlots(analysis);
         recordPassTime("analysis:babel-async", t0);
       }
-      return babel.has(`${env}:${slot}`);
+      return f.babel.has(`${env}:${slot}`);
     },
     thisFreeSlot(env: number, slot: number): boolean {
-      if (thisFree === undefined) {
+      if (f.thisFree === undefined) {
         const t0 = passTimingNow();
-        thisFree = thisFreeSlots(analysis);
+        f.thisFree = thisFreeSlots(analysis);
         recordPassTime("analysis:this-free", t0);
       }
-      return thisFree.has(`${env}:${slot}`);
+      return f.thisFree.has(`${env}:${slot}`);
     },
     closureSlotNames(owner: number): readonly ClosureSlotCandidate[] {
-      if (closureSlots === undefined) {
+      if (f.closureSlots === undefined) {
         const t0 = passTimingNow();
-        closureSlots = closureSlotCensus(analysis);
+        f.closureSlots = closureSlotCensus(analysis);
         recordPassTime("analysis:closure-slots", t0);
       }
-      return closureSlots.byOwner.get(owner) ?? [];
+      return f.closureSlots.byOwner.get(owner) ?? [];
+    },
+    templateIdSites(id: number): number {
+      if (f.templateIds === undefined) {
+        const t0 = passTimingNow();
+        f.templateIds = templateIdCensus(analysis);
+        recordPassTime("analysis:template-ids", t0);
+      }
+      return f.templateIds.incomplete ? Infinity : (f.templateIds.counts.get(id) ?? 0);
     },
   };
 }
@@ -466,16 +505,6 @@ const NEVER_THROWS: ReadonlySet<string> = new Set([
 export function canThrow(insn: Instruction): boolean {
   if (insn.name.startsWith("LoadConst")) return false;
   return !NEVER_THROWS.has(insn.name);
-}
-
-/**
- * The instruction ending `block` (its terminator), or `null` for a synthetic
- * try-head / a block with no instructions. Ladder §4.1: replaces the private
- * `instructionsOf(...).at(-1)!` idiom.
- */
-export function lastInstruction(fn: StructuredFunction, block: BlockId): Instruction | null {
-  const insns = instructionsOf(fn, block);
-  return insns === null || insns.length === 0 ? null : insns[insns.length - 1]!;
 }
 
 /**

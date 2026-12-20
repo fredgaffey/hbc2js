@@ -13,7 +13,7 @@ import { rewrite } from "./rewrite.ts";
 import { anyPassThroughBetween, nextRelevant, stmtInterest } from "./stmt-index.ts";
 
 const NO_USES = { reads: 0, writes: 0, nested: 0 } as const;
-import type { Match, PassContext } from "../types.ts";
+import type { Match, NullCertificate, PassContext } from "../types.ts";
 
 export type ExprRebuildRule = "R1a" | "R1b" | "R1c";
 
@@ -635,7 +635,7 @@ function tryDA(list: readonly Stmt[], j: number, reg: string, memo: Memo): boole
  * because it happened to have only one read *in the whole function*, none
  * of it at `j`.
  */
-function isDeadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], j: number, reg: string, readsAtJ: number, memo: Memo): boolean {
+function isDeadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], j: number, reg: string, readsAtJ: number, memo: Memo, rec?: Fact[]): boolean {
   // D-a `||` D-b, two pure predicates — so the cheaper one may be tried
   // first, and which one is cheaper depends only on whether `fnBody`'s
   // register-use map has already been paid for. When it has (the usual
@@ -650,13 +650,41 @@ function isDeadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], j: number, 
   // of evaluation changes.
   const warm = registerUsesIfMemoised(fnBody);
   const dbHolds = (u: IdentUses): boolean => u.reads === readsAtJ && u.writes === 1 && u.nested === 0;
-  if (warm !== undefined && dbHolds(warm.get(reg) ?? NO_USES)) return true;
+  // P-1 F2: `rec` gets every whole-function fact actually consulted with its
+  // outcome. Any consulted set that fixed the value is an implicant of the
+  // order-free formula `DB || (!EX && D-a)`, so it fixes it under the other
+  // evaluation order too (design/p1-f2-null-certificate.md section 3).
+  if (warm !== undefined) {
+    const db = dbHolds(warm.get(reg) ?? NO_USES);
+    rec?.push({ k: "DB", reg, r: readsAtJ, want: db });
+    if (db) return true;
+  }
   // D-a is a normal-path proof only: a write the enclosing `try`'s handler or
   // finalizer reads is live on the exception edge however soon the list
   // redefines it (D-b already counts those reads, so it needs no guard).
-  if (!exceptionLiveRegisters(fnBody, list).has(reg) && tryDA(list, j, reg, memo)) return true;
+  const ex = exceptionLiveRegisters(fnBody, list).has(reg);
+  rec?.push({ k: "EX", reg, want: ex });
+  if (!ex && tryDA(list, j, reg, memo)) return true;
   if (warm !== undefined) return false; // D-b already asked and answered above
-  return dbHolds(registerUses(fnBody).get(reg) ?? NO_USES); // one memoised walk per fnBody, not one per candidate (P-1)
+  const db = dbHolds(registerUses(fnBody).get(reg) ?? NO_USES); // one memoised walk per fnBody, not one per candidate (P-1)
+  rec?.push({ k: "DB", reg, r: readsAtJ, want: db });
+  return db;
+}
+
+/** P-1 F2: one whole-function fact a null `match` consulted, with the
+ *  yes/no answer it got. DB: `registerUses(fnBody)[reg]` is exactly
+ *  `{reads: r, writes: 1, nested: 0}`. EX: `reg` is in
+ *  `exceptionLiveRegisters(fnBody, list)`. RJ: `rejectedCandidates` maps
+ *  `stmt` to exactly the array `arr` (identity). */
+export type Fact = { readonly k: "DB"; readonly reg: string; readonly r: number; readonly want: boolean } | { readonly k: "EX"; readonly reg: string; readonly want: boolean } | { readonly k: "RJ"; readonly stmt: Stmt; readonly arr: readonly Stmt[] | undefined };
+
+let classifyCalls = 0;
+/** Test hook (P-1 F2): `classifySite` entries since the last reset. */
+export function _classifyCallsForTests(): number {
+  return classifyCalls;
+}
+export function _resetClassifyCallsForTests(): void {
+  classifyCalls = 0;
 }
 
 /** §4's whole matcher for one candidate store `L[i] = reg <- value`, tried
@@ -664,7 +692,8 @@ function isDeadAfter(list: readonly Stmt[], fnBody: readonly Stmt[], j: number, 
  *  before this is even called). Exported for `check.ts` (re-derives the
  *  same verdict from `before`) and for direct unit tests of the refuse
  *  reasons. */
-export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: number, reg: string, value: Expr): ClassifyResult {
+export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: number, reg: string, value: Expr, rec?: Fact[]): ClassifyResult {
+  classifyCalls++;
   if (value.k === "ident" && value.name === reg) return { ok: true, rule: "R1c", j: i };
 
   // One search episode, one register: every `scanFrom` this call makes
@@ -757,7 +786,9 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
     // which `isDeadAfter` already answers.
     if (stmtInterest(list[j]!).jump && consumerVerdict !== "dead") {
       const u = registerUses(fnBody).get(reg) ?? NO_USES;
-      if (!(u.reads === 1 && u.writes === 1 && u.nested === 0)) return { ok: false, reason: "use-under-control-flow" };
+      const db = u.reads === 1 && u.writes === 1 && u.nested === 0;
+      rec?.push({ k: "DB", reg, r: 1, want: db });
+      if (!db) return { ok: false, reason: "use-under-control-flow" };
     }
     const loopGuard = loopTestGuard(list[j]!, value, reg);
     if (loopGuard !== null) return { ok: false, reason: loopGuard };
@@ -827,7 +858,7 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
     // redefinition *after* `j`, never re-examining `j` itself) used to
     // treat `j`'s own read of its fresh output as an unrelated live use of
     // the value being folded away, and refuse a genuinely safe site.
-    if (!isPlainStoreTo(list[j]!, reg) && !isDeadAfter(list, fnBody, j, reg, 1, memo)) return { ok: false, reason: "not-dead" };
+    if (!isPlainStoreTo(list[j]!, reg) && !isDeadAfter(list, fnBody, j, reg, 1, memo, rec)) return { ok: false, reason: "not-dead" };
     return { ok: true, rule: "R1a", j };
   }
 
@@ -836,7 +867,7 @@ export function classifySite(list: readonly Stmt[], fnBody: readonly Stmt[], i: 
   // R1b candidate: j = i. D-b's "one read at j" becomes "reg's own value
   // reads reg" (a self-referential store like `reg = reg + 1`) — 0 for an
   // ordinary store, which is the common case (see `isDeadAfter`'s comment).
-  if (!isDeadAfter(list, fnBody, i, reg, exprCounts(value, reg).reads, memo)) return { ok: false, reason: "not-dead" };
+  if (!isDeadAfter(list, fnBody, i, reg, exprCounts(value, reg).reads, memo, rec)) return { ok: false, reason: "not-dead" };
   return { ok: true, rule: "R1b", j: i };
 }
 
@@ -878,24 +909,70 @@ export function rewritePrefiltered(site: ExprRebuildMatch): readonly Stmt[] {
   return hit;
 }
 
-function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext): boolean {
+function candidatePassesEffectCheck(site: ExprRebuildMatch, ctx: PassContext, rec?: Fact[]): boolean {
   const { i, j } = site.data;
   const list = site.root;
   const window = list.slice(i, Math.max(i, j) + 1);
   const prior = rejectedCandidates.get(list[i]!);
-  if (prior !== undefined && prior.length === window.length && prior.every((s, k) => s === window[k])) return false;
+  if (prior !== undefined && prior.length === window.length && prior.every((s, k) => s === window[k])) {
+    rec?.push({ k: "RJ", stmt: list[i]!, arr: prior });
+    return false;
+  }
   const after = rewrite(site);
   if (expressionOnlyCheck(list, after, { carryLiveIn: !derivedCtorFrame(ctx), dryRun: true, carryRewrittenFirstDef: true }).ok) {
     prefilteredAfter.set(site, after);
     return true;
   }
   rejectedCandidates.set(list[i]!, window);
+  rec?.push({ k: "RJ", stmt: list[i]!, arr: window });
   return false;
 }
 
+/** P-1 F2: the facts of the last `match` call that returned null, handed to
+ *  `nullCertificate` by the driver right after (same `list`, same fnBody). */
+let lastNull: { readonly list: readonly Stmt[]; readonly fnBody: readonly Stmt[]; readonly facts: readonly Fact[] } | null = null;
+
+/** P-1 F2 (design/p1-f2-null-certificate.md): a null verdict still holds
+ *  while every recorded fact has the same answer against the new fnBody.
+ *  `list`'s identity covers every list-local input (stage-B lists are
+ *  immutable); `cfg` (generator frame, derived ctor) is fixed for the call.
+ *  RJ is checked first and always (another list sharing the store statement
+ *  can rewrite `rejectedCandidates` within one round); DB and EX are pure in
+ *  fnBody, so they are skipped when fnBody is the one the facts came from. */
+export function nullCertificate(list: readonly Stmt[], ctx: PassContext): NullCertificate | undefined {
+  const last = lastNull;
+  lastNull = null; // read once: do not pin this function's AST until the next match
+  if (last === null || last.list !== list || last.fnBody !== (ctx.fnBody ?? list)) return undefined;
+  const { facts, fnBody: issued } = last;
+  return {
+    holds(c: PassContext): boolean {
+      for (const f of facts) if (f.k === "RJ" && rejectedCandidates.get(f.stmt) !== f.arr) return false;
+      const fb = c.fnBody ?? list;
+      if (fb === issued) return true;
+      for (const f of facts) if (f.k === "DB") {
+        const u = registerUses(fb).get(f.reg) ?? NO_USES;
+        if ((u.reads === f.r && u.writes === 1 && u.nested === 0) !== f.want) return false;
+      }
+      for (const f of facts) if (f.k === "EX" && exceptionLiveRegisters(fb, list).has(f.reg) !== f.want) return false;
+      return true;
+    },
+  };
+}
+
+// P-1 F2 audit (design/p1-f2-null-certificate.md section 3): besides `list`
+// itself, a null verdict here reads only `ctx.cfg` (constant per function),
+// `registerUses(fnBody)` (DB), `exceptionLiveRegisters(fnBody, list)` (EX)
+// and `rejectedCandidates` (RJ). Any new `ctx`/`fnBody`/module-global read
+// added below must be recorded as a `Fact` too, or certificates go stale
+// (`HBC2JS_PERF_SHADOW=1` catches it).
 export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch | null {
-  if (isGeneratorFrame(ctx)) return null; // refuse the whole function (§7 generator-frame)
+  lastNull = null;
   const fnBody = ctx.fnBody ?? list;
+  if (isGeneratorFrame(ctx)) {
+    lastNull = { list, fnBody, facts: [] };
+    return null; // refuse the whole function (§7 generator-frame)
+  }
+  const facts: Fact[] = [];
   for (let i = 0; i < list.length; i++) {
     const s = list[i]!;
     if (s.k !== "expr" || s.expr.k !== "assign" || s.expr.target.k !== "ident") continue;
@@ -910,7 +987,7 @@ export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch
       ctx.refuse?.(s, "spread-staging");
       continue;
     }
-    const verdict = classifySite(list, fnBody, i, reg, value);
+    const verdict = classifySite(list, fnBody, i, reg, value, facts);
     // surfaced as W_PASS_REFUSED so its corpus cost is countable (review
     // land14 C); the other classifySite reasons stay silent as before
     if (!verdict.ok && verdict.reason === "env-slot-before-impure") ctx.refuse?.(s, verdict.reason);
@@ -922,12 +999,13 @@ export function match(list: readonly Stmt[], ctx: PassContext): ExprRebuildMatch
       // every later fold in the list. Pre-run exactly that obligation (pure,
       // framework-owned) and move on to the next candidate instead. The
       // driver still runs the full, independent `check` on what we return.
-      if (!candidatePassesEffectCheck(site, ctx)) {
+      if (!candidatePassesEffectCheck(site, ctx, facts)) {
         ctx.refuse?.(s, "effect-check-prefilter");
         continue;
       }
       return site;
     }
   }
+  lastNull = { list, fnBody, facts };
   return null;
 }

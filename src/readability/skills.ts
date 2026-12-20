@@ -82,9 +82,3 @@ export function loadSkill(id: SkillId, dir: string = SKILLS_DIR): Skill {
   if (skill.id !== id) throw new SkillError(`${p}: declares id \`${skill.id}\`, expected \`${id}\``);
   return skill;
 }
-
-/** The skill a job kind loads, or `undefined` when the readability layer does
- *  not serve that kind. */
-export function skillForKind(kind: JobKind): SkillId | undefined {
-  return SKILL_FOR_KIND[kind];
-}

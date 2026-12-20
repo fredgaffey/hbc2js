@@ -57,9 +57,17 @@ sidecar field on it), so it must reach the same fixed point structurally:
 `match` must return `null` on its own `rewrite`'s output, not merely on the
 original shape.
 
-Registration is one line in `src/passes/registry.ts`. Order there is explicit
-data, not import order. A rung whose output is not runnable JS (`jsx-recover`,
-D20) sets `optIn: true`: it is registered, ordered, catalogued and tested like
+Registration is one entry in `src/passes/ladder.ts`, the one ladder file:
+position (order there = run order), a mandatory one-line `why`, `spec`, and
+the rung's `after`/`before`, version `gate` (`{ minHbc?, maxHbc?, layouts? }`
+as data) and `optIn`. A pass object in `<rung>/index.ts` carries none of
+these (it says what the rung does, not where it runs); `registry.ts` derives
+`REGISTRY` from the ladder, and a late rerun is written only as
+`rerun(base, {...})`. Then `UPDATE_PASS_ORDER=1 npm test --
+tests/gate/passes/pass-order.test.ts` regenerates the flat rendering
+`tests/gate/passes/pass-order.expected`, which also checks every declared
+constraint, name and gate. A rung whose output is not runnable JS (`jsx-recover`,
+D20) sets `optIn: true` in its ladder entry: it is registered, ordered, catalogued and tested like
 any other, but `enabledPasses` drops it unless `optIn: [name]` (the CLI's
 `--jsx`) selects it — so the default pipeline, the one the equivalence gate
 executes, never runs it.
@@ -151,15 +159,19 @@ property define — and `PutById` — a full `[[Set]]` — both print `o.k = v`)
 `ast.ts` may therefore import `src/emit/ast.ts`, `src/emit/print.ts`,
 `src/emit/origin.ts` and `src/cfg/types.ts`; a pass still may not.
 
-**Base layer** (`src/passes/ast-walk.ts`, deepen-liveness-1214). The
-traversal (`walk`, `exprChildren`, `mapExpr`, `mapStmts`, pattern walkers),
-the statement-list structure (`stmtLists`, `continuationAfter`,
-`exceptionLiveRegisters`, `spliceList`, `handlerEndsAbruptly`, `leavesEarly`)
-and the uses / def-use / liveness helpers (`registerUses`, `liveOnEntry`,
-`storeLiveAfter`, ...) live here, moved verbatim out of `ast.ts`, which
-re-exports the public names (rungs see no change; D12a still allows only
-`../ast.ts`). It imports nothing from `ast.ts`, so modules behind the facade
-(`liveness.ts`) take what they need from it without an `ast.ts` <-> module
+**Base layer** (deepen-liveness-1214; split into five files in
+astwalk-split-1215, moved verbatim out of `ast.ts`). Ranked bottom-up, each
+importing only lower ranks (`tests/gate/arch/module-layers.test.ts`):
+`ast-children.ts` (one-level children: `exprChildren`, `mapExprChildren`,
+`jsxParts`/`classParts`/`propParts`, `walkPattern`), `ast-walk.ts` (the
+recursion: `walk`, `mapExpr`, `mapStmts`, `mapPattern`), `ast-sites.ts` (the
+statement-list structure: `stmtLists`, `continuationAfter`, `spliceList`,
+`handlerEndsAbruptly`, `leavesEarly`), `ast-uses.ts` (`identUses`,
+`registerUses` and its memo, `isRegisterName`) and `ast-defuse.ts`
+(`exceptionLiveRegisters`, `defUse`, `liveOnEntry`, `storeLiveAfter`, ...).
+`ast.ts` re-exports the public names (rungs see no change; D12a still allows
+only `../ast.ts`). None imports `ast.ts`, so modules behind the facade
+(`liveness.ts`) take what they need from them without an `ast.ts` <-> module
 import cycle. `tests/gate/passes/facade-layering.test.ts` enforces that no
 module `ast.ts` imports or re-exports from imports `./ast.ts` back (shrink-only
 allowlist: `scoped-check.ts`).
@@ -179,7 +191,7 @@ byte-identically (`regDeadAfter` would be stricter and move goldens); it
 answers in live polarity and is never a deadness proof. No query takes an options
 bag or edge subset; internally a "dead" verdict is a branded value only the
 all-edges analysis constructs. In LV1 it is a wrapper over the helpers above;
-the all-edges rule itself has one copy, `ast-walk.ts`'s `liveAfterTail`, which
+the all-edges rule itself has one copy, `ast-defuse.ts`'s `liveAfterTail`, which
 `storeLiveAfter`, `regDeadAfter`, `regDeadAfterTail` and `liveAfter` all call
 (identical answers; `tests/gate/passes/liveness-module.test.ts` holds the edge
 table and the construct-corpus differential). A list not identity-reachable
@@ -209,13 +221,22 @@ snapshot nor a function body of its own (only a same-frame sub-list of the
 snapshot is stray; a separate function's liveness depends on its own body, so
 rebuilt hypothetical bodies are accepted). The `deleted`-key check also runs
 in strict mode only. The facade-layering walk skips `import type`/`export
-type` edges (erased at runtime). Known limits (review F5/F6): a strict throw
-inside `rewrite`/`check` is wrapped into `E_PASS_CRASH`, so the sentinel's
-"threw" branch only sees `match` throws; the `!regThrowLive(` ratchet misses
-`=== false`, temp-variable and ternary spellings, and the direct-import scan
-does not strip comments. The stray sentinel runs v99/v98 plus the
-generator/async fixtures at v84/v94/v96 (~3 s; only the two private-fields sites query today, so the
-opcode-era runs guard future migrations).
+type` edges (erased at runtime). LV3 hardening: an `i` outside `-1..list.length-1` (or not an integer) is a
+stray query too; strict throws are counted (`livenessStrictThrows`), so the
+sentinel (`tests/support/liveness-sentinel.ts`) reports "threw" even when a
+throw inside `rewrite`/`check` reaches it wrapped as `E_PASS_CRASH` (review
+F5). The ratchet scanners live in `tests/support/liveness-scan.ts`: the
+`regThrowLive` counter counts every use that is not a plain operand of an
+`if`/`while` condition or `||`/`&&` (so `!call`, `=== false`, ternaries,
+stored-then-negated, `return call` and `as`-aliases all count; review F6), the
+direct-import scan strips comments, the helper counter sees arrow helpers and
+the odd names (pin 26 -> 36, a widening, not a regression), and legacy names
+count through `import * as` and `export {..} from`. The stray sentinel runs
+v99/v98 plus the generator/async fixtures at v84/v94/v96 (~3 s each) and the
+rn-template bundle (~25 s on a loaded Mac; it makes no framed queries yet, it
+guards LV4+). `setLivenessObserver` (not on the facade) feeds
+`tools/passes/liveness-census.ts`, which prints per call site the query count
+and the counts disagreeing with the frozen oracle in each direction.
 
 ## The import boundary (D12a, enforced by `tests/gate/passes/imports.test.ts`)
 
@@ -273,6 +294,18 @@ npm run cli -- …/v94.hbc --emit-tree      # tree IR + `passes=`/`abandoned=` p
 npm run cli -- --list-passes
 node --test "tests/gate/passes/*.test.ts"
 ```
+
+## Testing one rung on one fixture (single-rung harness)
+
+`tests/support/rung.ts` hands a rung the exact tree the production ladder gives it, and nothing else:
+`const p = snapshotBefore("<rung>", { construct, v })` (every earlier rung applied, no later one; `p.gatedOut`
+when the rung's gate excludes the version), `const r = runRung(p)` (that one rung alone; optional
+`{ pass }` swaps in a mutated pass), `runRungAcross(name, construct)` for every version. Assert on
+`r.perFunction.get(i)` `{ before, after, applied, abandoned }`, and for stage-B rungs on ONE function's
+before/after (`printRungTree`), not the whole text: a parent's snapshot already embeds its finished children.
+`printTree` does not print stage-A `form` annotations; walk the tree for `loop.form`. Migrate an old
+`decompile(..., { passes: { skip/only } })` rung test when you touch it; examples: `tests/gate/passes/rung-examples.test.ts`,
+`call-shape-late.test.ts`, `for-of.test.ts`, `destructure.test.ts`.
 
 ## Checklist for a new pass
 

@@ -15,6 +15,7 @@ import { decompile } from "../../../src/decompile.ts";
 import { hbc2jsDecompiler, runTier } from "../../../src/harness/tiers.ts";
 import { VERDICT } from "../../../src/harness/ladder.ts";
 import { REGISTRY, callShapeLate } from "../../../src/passes/registry.ts";
+import { runRung, snapshotBefore } from "../../support/rung.ts";
 import { check } from "../../../src/passes/call-shape/check.ts";
 import { match } from "../../../src/passes/call-shape/match.ts";
 import { rewrite } from "../../../src/passes/call-shape/rewrite.ts";
@@ -23,10 +24,14 @@ const FIX = "660-call-shape-late";
 const bytes = (v: number) => new Uint8Array(readFileSync(join(repoRoot(), "tests/fixtures/constructs", FIX, `v${v}.hbc`)));
 const applies = (code: string) => (code.match(/Reflect\.apply\(/g) ?? []).length;
 
-test(`${FIX}: call-shape alone leaves Reflect.apply on a reused this-register (v84/v94/v96)`, () => {
+test(`${FIX}: call-shape alone leaves Reflect.apply on a reused this-register, and call-shape-late alone folds it (v84/v94/v96)`, () => {
   for (const v of [84, 94, 96]) {
-    const code = decompile(bytes(v), { moduleName: FIX, passes: { skip: ["call-shape-late"] } }).code;
-    assert.ok(applies(code) > 0, `v${v}: fixture no longer reproduces:\n${code}`);
+    // The exact tree the ladder hands the rung: every earlier rung applied, no later one.
+    const p = snapshotBefore("call-shape-late", { construct: FIX, v });
+    assert.ok(applies(p.text) > 0, `v${v}: fixture no longer reproduces:\n${p.text}`);
+    const r = runRung(p);
+    assert.ok(r.fired, `v${v}: call-shape-late did not fire`);
+    assert.equal(applies(r.text), 0, `v${v}:\n${r.text}`);
   }
 });
 

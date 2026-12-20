@@ -70,5 +70,11 @@ export function semanticsFor(version: number): VersionSemantics {
  * with argCount 9 and frameSize 24 lands exactly on r16..r9.
  */
 export function argSlotBase(version: number, frameSize: number): number {
-  return frameSize - (version >= 97 ? 8 : 7);
+  return frameSize - outgoingCallSlots(version);
+}
+
+/** The N of `argSlotBase`: registers reserved above the locals for the
+ *  outgoing-call block (7 at v84/94/96, 8 at v98/99). */
+export function outgoingCallSlots(version: number): number {
+  return version >= 97 ? 8 : 7;
 }

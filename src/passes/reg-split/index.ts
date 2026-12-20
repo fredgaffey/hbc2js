@@ -25,8 +25,6 @@ export const regSplit: Pass<readonly Stmt[], RegSplitSite> = {
   stage: "B",
   targets: ["04-for-loop-basic", "02-while-loop", "11-nested-loops-mixed", "14-nested-try-catch", "22-nested-closures-counters"],
   catalogue: ["R9"],
-  after: ["expr-rebuild", "call-shape", "global-access", "fn-naming", "template-literal", "default-params", "destructure", "spread-rest", "optional-chain", "jsx-recover"],
-  before: ["var-naming"],
   match,
   rewrite,
   check,
@@ -44,5 +42,4 @@ export const regSplit: Pass<readonly Stmt[], RegSplitSite> = {
   // it belongs in the structure-recovery block, which `registry.ts` now
   // runs entirely before the renaming block `reg-split` opens. `reg-split`
   // no longer runs before any structure rung, so it is safe to default on.
-  optIn: false,
 };

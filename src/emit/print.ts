@@ -3,6 +3,7 @@
 import type { ClassMember, Expr, Origin, Param, Pattern, PatternElement, Stmt } from "./ast.ts";
 import { originOf } from "./origin.ts";
 import { jsxToCall } from "./ast.ts";
+import { workCounters } from "../util/work-counters.ts";
 
 /** F16 §3: render a pattern. `hole` prints as an empty slot (a run of them
  *  is what gives `[a, , b]` its double comma — handled by the caller joining
@@ -219,6 +220,11 @@ function countNewlines(s: string): number {
  *  point (`printProgram`) switches it off for its duration. */
 let plainLineMemo: WeakMap<Stmt, { readonly depth: number; readonly lines: readonly string[] }> | undefined;
 const plainLineMemoStore = new WeakMap<Stmt, { readonly depth: number; readonly lines: readonly string[] }>();
+let plainLineMisses = 0;
+/** Counted work: statements `printParseCheckSource` printed afresh (memo misses, the wrapper included). */
+export function _plainLineMissesForTests(): number {
+  return plainLineMisses;
+}
 
 /** The exact text `printProgram` returns for the stage-B parse guard's
  *  throwaway wrapper `function _hbc2js_parses_check() { …stmts }` under
@@ -363,7 +369,29 @@ function pad(depth: number, opts: PrintOptions): string {
 }
 
 function printBody(body: readonly Stmt[], depth: number, out: string[], opts: PrintOptions): void {
-  for (const s of body) printStmt(s, depth, out, opts);
+  let safe = true;
+  for (const s of body) {
+    classCtorDeclSafe = safe;
+    printStmt(s, depth, out, opts);
+    if (!(s.k === "func" || s.k === "comment" || s.k === "directive" || s.k === "decl")) safe = false;
+  }
+}
+
+/** Fixture 1500: whether the statement being printed has only declarations
+ *  ahead of it in its list, so nothing can run before it. An unraised class
+ *  constructor declaration prints as `var N = class { ... };` there -- a class
+ *  is not hoisted like the function declaration it replaces, so this is the
+ *  only position where the two are indistinguishable. */
+let classCtorDeclSafe = false;
+
+/** A class constructor (`classCtor`) left a plain function by every rung,
+ *  printed as the constructor-only class it is: non-writable `prototype`,
+ *  and a call without `new` throws the class-constructor TypeError (fixture
+ *  1500). A class body is strict code, so a leading `"use strict"` goes (a
+ *  directive is a SyntaxError beside non-simple parameters). */
+function ctorOnlyClass(name: string | null, params: readonly Param[], body: readonly Stmt[]): Extract<Expr, { k: "class" }> {
+  const rest = body.filter((st, i) => !(st.k === "directive" && body.slice(0, i).every((b) => b.k === "directive" || b.k === "comment")));
+  return { k: "class", name, superClass: null, members: [{ kind: "method", static: false, computed: false, key: { k: "ident", name: "constructor" }, value: { k: "func", name: null, params, body: rest } }] };
 }
 
 /** Indent depth of the statement being printed; an inline function expression
@@ -380,6 +408,7 @@ function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): v
       return;
     }
   }
+  if (memo !== undefined) plainLineMisses++;
   const start = out.length;
   const saved = curDepth;
   curDepth = depth;
@@ -388,7 +417,10 @@ function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): v
   } finally {
     curDepth = saved;
   }
-  if (memo !== undefined) memo.set(s, { depth, lines: out.slice(start) });
+  if (memo !== undefined) {
+    workCounters.printStmtMisses++;
+    memo.set(s, { depth, lines: out.slice(start) });
+  }
 }
 
 function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOptions): void {
@@ -532,6 +564,10 @@ function printStmtInner(s: Stmt, depth: number, out: string[], opts: PrintOption
       out.push(`${p}}`);
       return;
     case "func": {
+      if (s.classCtor === true && classCtorDeclSafe && s.generator !== true && s.async !== true) {
+        out.push(`${p}var ${s.name} = ${withMarksSuspended(() => renderClass(ctorOnlyClass(null, s.params, s.body)))};`);
+        return;
+      }
       const startIdx = out.length;
       out.push(`${p}${s.async === true ? "async " : ""}function${s.generator === true ? "*" : ""} ${s.name}(${paramList(s.params)}) {`);
       printBody(s.body, depth + 1, out, opts);
@@ -746,6 +782,7 @@ function render(e: Expr): string {
       // section 16's "partial by design").
       return withMarksSuspended(() => renderClass(e));
     case "func": {
+      if (e.classCtor === true && e.generator !== true && e.async !== true) return withMarksSuspended(() => renderClass(ctorOnlyClass(e.name, e.params, e.body)));
       const out: string[] = [];
       const d = curDepth;
       const closer = `\n${"  ".repeat(d)}}`;

@@ -24,6 +24,13 @@ export function makeDiagnosticSink(onDiagnostic?: (d: Diagnostic) => void): Diag
   };
 }
 
+/** The opcode table a bare version number means when nothing is probed: the
+ *  first (preferred) candidate of `candidatesForVersion`, or undefined for a
+ *  version with no table. Used by tests/support/lower-asm.ts. */
+export function preferredOpcodeTable(version: number): OpcodeTableId | undefined {
+  return candidatesForVersion(version).opcodeTables[0];
+}
+
 /** §6.1 — version -> candidate layout classes and opcode-table candidates. */
 function candidatesForVersion(version: number): { layouts: readonly LayoutClass[]; opcodeTables: readonly OpcodeTableId[] } {
   if (version < 51) {

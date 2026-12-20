@@ -701,11 +701,15 @@ hash does **not** change.
 
 ## 2. Pass placement
 
+Placement lives in `src/passes/ladder.ts` (the pass object carries only
+`stage: "B"`, `catalogue: [20]` and its matcher; ordering and gating are the
+ladder entry's):
+
 ```
-class-recover: { stage: "B", catalogue: [20],
-                 after:  ["expr-rebuild", "global-access", "call-shape", "object-literal"],
-                 before: ["fn-naming", "reg-split", "var-naming"],
-                 versions: (v, layout) => v >= 98 && layout === "E" }
+{ pass: classRecover, spec: "passes/24 §2",
+  after:  ["expr-rebuild", "global-access", "call-shape", "object-literal"],
+  before: NAMING,                       // ["fn-naming", "reg-split", "var-naming"]
+  gate:   V98_LAYOUT_E }                // { minHbc: 98, layouts: ["E"] }
 ```
 
 * **Structure-recovery block, before the renaming block.** D23: a
@@ -959,6 +963,22 @@ Each is a distinct counted `abandoned` reason.
   prototype registers are aliased (§1.4) while F24-3 has not landed. Until
   then, C4 refuses every such site rather than guess which installs are
   static.
+* **R-C13 `class-name-captures`** (findings row 13, 2026-12-21) — the class
+  name the rung prints (the constructor's NamedEvaluation name, F24-4) is a
+  binding visible in every method/accessor body, field initialiser, computed
+  key and the `extends` expression. Before this rung no such binding exists,
+  so any identifier of that name inside the class resolves *outside* it: a
+  host global global-access folded (`{ print: class { who() { print(1) } } }`
+  names the class `print`), a program global a later read-folding rung
+  folds, or an emitter helper such as `Object`. Naming the class would
+  capture that read. The rung therefore refuses the whole group when the
+  name occurs as an identifier anywhere inside the class (`classMentions`,
+  checked again by the checker). It is placed here rather than in each
+  folding rung because it is complete by construction: stage B runs on a
+  nested function before its parent is emitted, so every member body is
+  final when its class is formed, and this is the one place the binding is
+  introduced. Conservative: a member's own local of the same name also
+  refuses. Fixture 1950.
 
 ---
 
@@ -1446,6 +1466,19 @@ class to an identifier). Test:
 `tests/gate/decompile/hunt8-1214-anon-class-name.test.ts` (fixture
 `1081-anon-class-name`, v98/v99; failed before with `derived "r0_2"`).
 
+## Unraised constructors print as classes (fixture 1500, hub-hunt-1214)
+
+A class constructor (header `prohibitInvoke: "call"`) that this rung does not
+raise -- the head store was folded away (`return class {...}` straight out of
+a function, `var A = class {}` stored straight to a global, a class called at
+its creation site) -- used to print as a plain `function`, which has a
+writable `prototype` and, called without `new`, runs its body instead of
+throwing the VM's "Class constructor invoked without new". The emitter now
+tags such a function node `classCtor`, the rungs that copy function nodes
+keep the tag, and the printer prints a tagged expression as
+`class N { constructor(...) {...} }` and a tagged declaration as
+`var N = class { constructor(...) {...} };` -- the latter only when nothing
+but declarations precedes it in its list, since a class is not hoisted.
 ## 13. Public field declarations: `public-fields` (2026-12-14)
 
 hermesc compiles a base class's public field declarations into the

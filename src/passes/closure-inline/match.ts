@@ -136,7 +136,7 @@ export function nameOnlyDecl(s: Stmt): Func | null {
   if (s.k !== "init" || s.kind !== "var" || !/^_fn\d+$/.test(s.name)) return null;
   const u = unwrapNameOnly(s.value);
   if (u === null || u.fn.generator === true || u.fn.async === true) return null;
-  return { k: "func", name: s.name, params: u.fn.params, body: u.fn.body } as Func;
+  return { k: "func", name: s.name, params: u.fn.params, body: u.fn.body, ...(u.fn.classCtor === true ? { classCtor: true as const } : {}) } as Func;
 }
 
 /** Per top-level declaration: `ok` or the refusal reason. `entry` null =

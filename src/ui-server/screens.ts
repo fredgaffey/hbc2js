@@ -73,6 +73,9 @@ export interface ScreensResult {
    *  from has not settled yet, so `screens` is the empty placeholder and the
    *  client should poll (`ui/src/listing/use-screens.ts`). */
   readonly computing?: boolean;
+  /** Mirrors `SegregationResult.error`: the segregation failed, so there is
+   *  no tree to derive screens from. Never cached. */
+  readonly error?: string;
 }
 
 /** The pure core, exported for tests: candidates in, tree out. Keeping it
@@ -234,6 +237,7 @@ export function screensOf(ctx: ScreensCtx): ScreensResult | null {
   // Not settled yet: answer the same placeholder shape segregation does
   // rather than caching a tree built from an empty module list.
   if (seg.computing === true) return { screens: [], total: 0, computing: true };
+  if (seg.error !== undefined) return { screens: [], total: 0, error: seg.error };
 
   const artifact = ctx.resources.artifact;
   const dir = moduleDirOf(ctx.artifactDir);

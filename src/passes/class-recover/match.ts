@@ -5,7 +5,7 @@
 // ES5-transpiled one (spec 24 sections 1.5 and 1.8), so shape is never asked
 // first.
 import type { ClassMember, Expr, Stmt } from "../ast.ts";
-import { classSiteAt, freeNames, isPure, originOf } from "../ast.ts";
+import { classSiteAt, freeNames, isPure, originOf, walk } from "../ast.ts";
 import type { ClassSite } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { isPrototypeReadResidue } from "./residue.ts";
@@ -43,7 +43,8 @@ export type Refusal =
   | "enumerable-member"
   | "ctor-not-in-body"
   | "method-not-in-body"
-  | "no-members";
+  | "no-members"
+  | "class-name-captures";
 
 const REFUSED_ONCE = new WeakMap<object, Set<string>>();
 
@@ -63,6 +64,18 @@ function refuse(ctx: PassContext, offset: number, reason: Refusal): null {
   seen.add(id);
   ctx.diagnostic?.({ severity: "info", code: "W_PASS_ABANDONED", message: `pass class-recover left fn#${ctx.functionIndex} @${offset} as is: ${reason}`, context: { functionIndex: ctx.functionIndex, offset } });
   return null;
+}
+
+/** Does `name` occur as an identifier anywhere inside a class with this
+ *  heritage and these members -- method and accessor bodies (nested
+ *  functions and classes included), field initialisers, computed keys and
+ *  the `extends` expression? Every one of them is in the class scope, where a
+ *  named class binds its own name. Exported for the checker. */
+export function classMentions(superClass: Expr | null, members: readonly ClassMember[], name: string): boolean {
+  let hit = false;
+  const cls: Expr = { k: "class", name: null, superClass, members };
+  walk([{ k: "expr", expr: cls }], { expr: (e) => { if (e.k === "ident" && e.name === name) hit = true; } });
+  return hit;
 }
 
 const identName = (e: Expr): string | null => (e.k === "ident" ? e.name : null);
@@ -409,6 +422,13 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
     movedNames,
     path,
   };
+
+  // R-C13 (findings row 13): the printed class name is a binding visible in
+  // every member, the heritage and every computed key. Before this rung no
+  // such binding exists, so ANY identifier of that name inside the class
+  // resolves outside it today (a folded host/program global, an emitter
+  // helper such as `Object`) and naming the class would capture it.
+  if (group.className !== null && classMentions(group.superClass, all, group.className)) return refuse(ctx, off, "class-name-captures");
 
   // R-C5: a moved declaration referenced anywhere else stays a declaration,
   // which this rung cannot express -- so the whole group is refused.

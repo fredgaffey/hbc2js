@@ -51,6 +51,10 @@ const ACYCLIC: RecoverOptions = { loops: false };
 
 export interface Recovered {
   readonly ok: true;
+  /** Fixture 1501: a v<=96 refused group kept a generator by the shim shell;
+   *  `refusal` is the full recovery's reason, still reported. */
+  readonly shellOf?: true;
+  readonly refusal?: Refused;
   /** The recovered `function*` declaration, ready to replace the stub. */
   readonly fn: Stmt & { readonly k: "func" };
   /** How many suspend sites became a `yield` (the metric §5 asks for). */
@@ -787,8 +791,17 @@ function group(stub: FuncStmt): Group | Refused {
  */
 export function recover(stub: FuncStmt, opts: RecoverOptions = ACYCLIC): Recovery {
   if (stub.generator === true || stub.async === true) return no("no-generator-site", "already recovered");
-  const shell = loweredShell(stub);
+  const shell = loweredShell(stub, false);
   if (shell !== null) return shell;
+  const full = recoverFull(stub, opts);
+  // Fixture 1501: the last rung to try a v<=96 group (`yield-loop`, the
+  // `loops: true` instance) keeps a refused group a generator function.
+  if (full.ok || !opts.loops) return full;
+  const shim = loweredShell(stub, true);
+  return shim === null ? full : { ...shim, refusal: full };
+}
+
+function recoverFull(stub: FuncStmt, opts: RecoverOptions): Recovery {
   const g = group(stub);
   if ("ok" in g) return g;
   // R-Y6: `yield*` is lowered through a module-level mutable flag (§1.5).
@@ -850,19 +863,66 @@ export function recover(stub: FuncStmt, opts: RecoverOptions = ACYCLIC): Recover
  *  register/environment stores and closure declarations. A stub with an
  *  observable prologue (a default parameter's call) returns null and stays a
  *  plain function. */
-function loweredShell(stub: FuncStmt): Recovered | null {
-  const body = stub.body;
+function loweredShell(stub: FuncStmt, allowShim: boolean): Recovered | null {
+  let body = stub.body;
   const last = body[body.length - 1];
   if (last === undefined || last.k !== "return" || last.arg === null) return null;
-  const call = last.arg;
-  if (call.k !== "call" || call.callee.k !== "ident" || call.callee.name !== "__hbc_makeGeneratorLowered" || call.args.length !== 1 || call.args[0]!.k !== "ident") return null;
+  let call = last.arg;
+  let held: string | null = null;
+  // `rN = <driver>(...); return rN;` -- the driver call held in a register.
+  const prev = body[body.length - 2];
+  if (call.k === "ident" && prev !== undefined && prev.k === "expr" && prev.expr.k === "assign" && prev.expr.target.k === "ident" && prev.expr.target.name === call.name && isRegisterName(call.name)) {
+    held = call.name;
+    const rest = body.slice(0, -2);
+    let other = false;
+    // Nested functions own a separate register file (r0 restarts per function).
+    walk(rest.filter((x) => x.k !== "func"), { expr: (e) => { if (e.k === "ident" && e.name === held) other = true; } });
+    if (other) return null;
+    call = prev.expr.value;
+    body = [...rest, { k: "return", arg: call }];
+  }
+  if (call.k !== "call" || call.callee.k !== "ident" || call.args[0]?.k !== "ident") return null;
+  // v>=97: `__hbc_makeGeneratorLowered(<body>)`. v<=96 (fixture 1501): a
+  // refused group's `__hbc_makeGenerator(<factory>, this, arguments)` -- the
+  // factory runs only shim bookkeeping before returning its step closure, so
+  // calling it at the first `next()` instead of at the call is unobservable,
+  // and inside the `function*` `this`/`arguments` are the stub's own.
+  const lowered = call.callee.name === "__hbc_makeGeneratorLowered" && call.args.length === 1;
+  const shim = call.callee.name === "__hbc_makeGenerator" && allowShim && call.args.length === 3 && call.args[1]!.k === "this" && isOwnArgs(call.args[2]!) && factoryIsBookkeeping(body, call.args[0]!.k === "ident" ? call.args[0]!.name : "");
+  if (!lowered && !shim) return null;
   for (const s of body.slice(0, -1)) {
     if (s.k === "func" || s.k === "directive" || isPureStmt(s)) continue;
     if (s.k === "init" && isPure(s.value)) continue;
     return null;
   }
-  const ret: Stmt = { k: "return", arg: { k: "yield", delegate: true, arg: call } };
-  return { ok: true, yields: 0, loops: 0, fn: { k: "func", name: stub.name, params: stub.params, generator: true, body: [...body.slice(0, -1), ret] } };
+  // The held form keeps its register store: `rN = <driver>(...); return yield* rN;`.
+  const ret: Stmt = { k: "return", arg: { k: "yield", delegate: true, arg: held === null ? call : { k: "ident", name: held } } };
+  return { ok: true, yields: 0, loops: 0, fn: { k: "func", name: stub.name, params: stub.params, generator: true, body: [...(held === null ? body : stub.body).slice(0, -1), ret] }, ...(shim ? { shellOf: true as const } : {}) };
+}
+
+/** `function* f() { ...; return yield* __hbc_makeGenerator(...); }`. */
+function isShimShell(f: FuncStmt): boolean {
+  const last = f.body[f.body.length - 1];
+  if (f.generator !== true || last === undefined || last.k !== "return" || last.arg === null || last.arg.k !== "yield" || !last.arg.delegate) return false;
+  const isShim = (c: Expr | null): boolean => c !== null && c.k === "call" && c.callee.k === "ident" && c.callee.name === "__hbc_makeGenerator";
+  if (isShim(last.arg.arg)) return true;
+  const prev = f.body[f.body.length - 2];
+  return prev !== undefined && prev.k === "expr" && prev.expr.k === "assign" && isShim(prev.expr.value);
+}
+
+/** `arguments`, or `arguments-form`'s `__hbc_arguments(arguments)` copy. */
+function isOwnArgs(e: Expr): boolean {
+  if (e.k === "argumentsObject") return true;
+  return e.k === "call" && e.callee.k === "ident" && e.callee.name === "__hbc_arguments" && e.args.length === 1 && e.args[0]!.k === "argumentsObject";
+}
+
+/** The v<=96 factory `name` declared in `body` runs nothing observable before
+ *  it returns its step closure: `group`'s own shim-shape test. */
+function factoryIsBookkeeping(body: readonly Stmt[], name: string): boolean {
+  const decl = body.find((s): s is FuncStmt => s.k === "func" && s.name === name);
+  if (decl === undefined) return false;
+  const g = group({ ...decl, body: [decl, { k: "return", arg: { k: "call", callee: { k: "ident", name: "__hbc_makeGenerator" }, args: [{ k: "ident", name }, { k: "this" }, { k: "argumentsObject" }] } }] } as unknown as FuncStmt);
+  return !("ok" in g);
 }
 
 /** F25-5: `__this` -> `this`, `__args` -> `arguments`. Legal only because the
@@ -894,6 +954,8 @@ export function makeMatch(opts: RecoverOptions): (list: readonly Stmt[], ctx: Pa
       const s = list[i]!;
       if (s.k !== "func") continue;
       const r = recover(s, opts);
+      // A shim shell still reports why the full recovery refused (fixture 1501).
+      if (r.ok && r.refusal !== undefined) ctx.refuse?.(s, r.refusal.reason);
       if (!r.ok) {
         ctx.refuse?.(s, r.reason); // section 4/5: a counted refusal, never a wrong rewrite.
         continue;
@@ -950,7 +1012,10 @@ export function makeCheck(opts: RecoverOptions): (before: readonly Stmt[] | Stmt
     // Obligation 5, second half: no protocol identifier survives, and the
     // result is real JavaScript.
     let residue: string | null = null;
-    walk([got], { expr: (e) => { if (e.k === "ident" && (RESIDUE as readonly string[]).includes(e.name)) residue ??= e.name; } });
+    // A v<=96 shell (fixture 1501) keeps the shim's factory as a nested
+    // declaration; the protocol names live there, legitimately.
+    const scanned: readonly Stmt[] = got.k === "func" && isShimShell(got) ? got.body.filter((x) => x.k !== "func") : [got];
+    walk(scanned, { expr: (e) => { if (e.k === "ident" && (RESIDUE as readonly string[]).includes(e.name)) residue ??= e.name; } });
     if (residue !== null) return { ok: false, reason: `\`${residue}\` survives in the recovered generator` };
     // `parses(a)` and no free name of `a` missing from `b`, in time linear in
     // the replaced statement (spec 29 section 12, "Scoped rewrite checks").

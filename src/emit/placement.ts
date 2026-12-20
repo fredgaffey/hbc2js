@@ -100,6 +100,9 @@ export function resolveOrphanHosts(input: OrphanPlacementInput): OrphanPlacement
   const placements: OrphanPlacement[] = [];
   for (let orphan = 0; orphan < functionCount; orphan++) {
     if (orphan === globalIndex) continue;
+    // Absent from `parentOf` = outside a scoped analysis (fn-fast-1214); a
+    // whole-module layout has an entry for every function.
+    if (!parentOf.has(orphan)) continue;
     if ((parentOf.get(orphan) ?? null) !== null) continue;
 
     const tree = subtreeOf(orphan);
@@ -189,4 +192,56 @@ export function withExtraDeclarations(body: readonly Stmt[], extras: readonly Ex
     while (at < body.length && (body[at]!.k === "directive" || body[at]!.k === "comment" || body[at]!.k === "decl" || body[at]!.k === "init")) at++;
   }
   return [...body.slice(0, at), ...extras, ...body.slice(at)];
+}
+
+export interface NoCaptureJoinInput {
+  readonly functionCount: number;
+  readonly globalIndex: number;
+  /** The FINAL placement of every function (mutated: joined functions get a host). */
+  readonly parentOf: Map<number, number | null>;
+  /** `closureEnvOf(f) === null`: every creation site passes no environment. */
+  readonly capturesNothing: (f: number) => boolean;
+  readonly hasCopies: (f: number) => boolean;
+  /** Creation-site keys `"<creatorFn>:<offset>"`. */
+  readonly creationSites: (f: number) => Iterable<string> | undefined;
+}
+
+/** Fixture 1804 (spec 27 section 12, fix1804-1214): an orphan that captures
+ *  nothing and is created in two or more functions, none inside its own
+ *  subtree, is hosted at the lowest common ancestor of its creators under the
+ *  placement as it stands -- so the caller must run this after the last pass
+ *  that moves a function (review-fix1804 F1). Returns the joined functions. */
+export function joinNoCaptureHosts(input: NoCaptureJoinInput): Set<number> {
+  const { parentOf } = input;
+  const chainUp = (f: number): number[] => {
+    const out: number[] = [];
+    const seen = new Set<number>();
+    let cur: number | null = f;
+    while (cur !== null && !seen.has(cur)) {
+      seen.add(cur);
+      out.push(cur);
+      cur = parentOf.get(cur) ?? null;
+    }
+    return out;
+  };
+  const isAncestor = (candidate: number, of: number): boolean => chainUp(of).includes(candidate);
+  const joined = new Set<number>();
+  for (let f = 0; f < input.functionCount; f++) {
+    if (f === input.globalIndex) continue;
+    if (!input.capturesNothing(f) || (parentOf.get(f) ?? null) !== null || input.hasCopies(f)) continue;
+    const keys = input.creationSites(f);
+    if (keys === undefined) continue;
+    const creators = [...new Set([...keys].map((k) => Number(k.slice(0, k.indexOf(":")))))];
+    if (creators.length < 2 || creators.some((c) => !Number.isInteger(c) || c === f || isAncestor(f, c))) continue;
+    let common = chainUp(creators[0]!);
+    for (const c of creators.slice(1)) {
+      const up = new Set(chainUp(c));
+      common = common.filter((x) => up.has(x));
+    }
+    const host = common[0];
+    if (host === undefined || host === f || isAncestor(f, host)) continue;
+    parentOf.set(f, host);
+    joined.add(f);
+  }
+  return joined;
 }

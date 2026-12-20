@@ -7,8 +7,9 @@ import { rewrite } from "./rewrite.ts";
 
 /** Rename a generated `_fnN` top-level binding (and every reference to it,
  *  including a recursive self-reference inside its own body) to a readable
- *  name recovered from the bytecode's own function-name table, or — when
- *  that is empty — the one property/variable it is unambiguously assigned to
+ *  name recovered from the bytecode's own function-name table (an empty
+ *  entry means `.name` is "": the function goes to the name-only class, its
+ *  binding named from a sole `X.key = _fnN` write, sections 4a-4b)
  *  — docs/LOWERING-CATALOGUE.md row R4, docs/specs/passes/05-fn-naming.md.
  *  Stage B, pure alpha-renaming: no statement moves, no expression changes
  *  shape — the first rung of D23's renaming block (`registry.ts`), which
@@ -46,7 +47,6 @@ export const fnNaming: Pass<readonly Stmt[], FnNamingSite> = {
   stage: "B",
   targets: ["19-var-hoisting", "21-iife-closures", "22-nested-closures-counters", "17-closure-loop-var"],
   catalogue: ["R4"],
-  after: ["expr-rebuild", "global-access", "jsx-recover"],
   match,
   rewrite,
   check,

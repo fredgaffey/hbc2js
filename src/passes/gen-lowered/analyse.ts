@@ -1,6 +1,6 @@
 // gen-lowered (docs/specs/passes/37-gen-lowered.md section 3, steps 1-2): the
 // pure analysis of a v>=97 lowered generator over the stage-B AST. Not a
-// registered pass yet (tests/gate/passes/imports.test.ts DISABLED_PASSES).
+// registered pass yet (an `unregistered gen-lowered` line in tests/gate/passes/pass-order.expected).
 //
 // Step 1 finds the generator's env slots by ROLE (never by index):
 //   status  — the slot compared to 2 in the S2 re-entrancy trap;
@@ -51,7 +51,9 @@ export type Exit =
   /** Back to the dispatch through the landing (S8): `to` is the index
    *  written; `handler` is the handler-slot value the path assumed or wrote
    *  (`"other"`: none of the values the landing compares against). */
-  | { readonly k: "redispatch"; readonly to: number; readonly handler: number | "other" | null };
+  /** `sent`: the exception the landing caught is the sent value; `origin`:
+   *  its first traced `throw` on the path (null: none). */
+  | { readonly k: "redispatch"; readonly to: number; readonly handler: number | "other" | null; readonly sent?: boolean; readonly origin?: ThrowOrigin | null };
 
 /** The first `throw` of an exception that a path ends by throwing (through
  *  any catch/rethrow of the emitted trys): its operand as written and the
@@ -79,7 +81,9 @@ export interface ArmPath {
    *  entry: register constants, status mirrors, the action/value reads). */
   readonly pre: readonly Stmt[];
   readonly conds: readonly Cond[];
-  readonly events: readonly { readonly slot: string; readonly value: number | null }[];
+  /** `at`: the index in the full trace (`pre` then `trace`) at which the
+   *  write ran. */
+  readonly events: readonly { readonly slot: string; readonly value: number | null; readonly at?: number }[];
   readonly exit: Exit;
 }
 
@@ -100,6 +104,10 @@ export interface ArmGraph {
   readonly slots: GenSlots;
   readonly body: Extract<Stmt, { k: "func" }>;
   readonly arms: ReadonlyMap<number, Arm>;
+  /** `keepHandlerWrites` only: the S8 landing run for each non-zero handler
+   *  value the arms write, value -> the dispatch state it re-dispatches to
+   *  (absent: the landing did not fold to one constant index). */
+  readonly landing?: ReadonlyMap<number, number>;
 }
 
 type Func = Extract<Stmt, { k: "func" }>;
@@ -137,7 +145,11 @@ export function findLoweredBody(stub: Stmt): Func | GenRefusal {
   return body ?? { refused: "no-provenance", detail: `${name} is not declared in the stub` };
 }
 
-export function analyseLowered(s: Stmt, opts?: { readonly skipProvenance?: boolean }): ArmGraph | GenRefusal {
+/** `keepHandlerWrites` (the async rebuild, docs/design-async-recovery.md
+ *  section 7): handler-slot writes also stay in the trace at their position,
+ *  so a rebuild can place the source `try` boundaries, and every state the
+ *  S8 landing maps a written handler value to is explored. */
+export function analyseLowered(s: Stmt, opts?: { readonly skipProvenance?: boolean; readonly keepHandlerWrites?: boolean }): ArmGraph | GenRefusal {
   try {
     let body: Func;
     if (opts?.skipProvenance) {
@@ -149,7 +161,8 @@ export function analyseLowered(s: Stmt, opts?: { readonly skipProvenance?: boole
       body = b;
     }
     const found = findSlots(body);
-    return { slots: found.slots, body, arms: buildArms(body, found, opts?.skipProvenance ? 0 : stubInitial(s, found.slots.handler)) };
+    const { arms, landing } = buildArms(body, found, opts?.skipProvenance ? 0 : stubInitial(s, found.slots.handler), opts?.keepHandlerWrites === true);
+    return { slots: found.slots, body, arms, ...(landing ? { landing } : {}) };
   } catch (e) {
     if (e instanceof Refuse) return { refused: e.reason, detail: e.message };
     throw e;
@@ -198,6 +211,7 @@ interface Ctx {
   readonly index: string | null;
   readonly handler: string | null;
   readonly dispatchLoop: Stmt | null;
+  readonly keepHandlerWrites?: boolean;
 }
 
 class St {
@@ -206,7 +220,7 @@ class St {
   trace: Stmt[] = [];
   conds: Cond[] = [];
   excOrigin: ThrowOrigin | null = null;
-  events: { slot: string; value: number | null }[] = [];
+  events: { slot: string; value: number | null; at: number }[] = [];
   armStart = 0;
   handlerNot: number[] = [];
   clone(): St {
@@ -515,7 +529,7 @@ interface Path {
 }
 const NORMAL: Flow = { k: "normal" };
 
-function buildArms(body: Func, found: Found, initialHandler: number): Map<number, Arm> {
+function buildArms(body: Func, found: Found, initialHandler: number, keepHandlerWrites = false): { arms: Map<number, Arm>; landing: Map<number, number> | null } {
   const arms = new Map<number, Arm>();
   const hasHandler = found.slots.handler !== null;
   const entry = new Map<number, number | null>([[0, hasHandler ? initialHandler : null]]);
@@ -527,12 +541,14 @@ function buildArms(body: Func, found: Found, initialHandler: number): Map<number
       todo.push(j);
     } else if (prev !== h) refuse("handler-ambiguous", `state ${j} entered with handler ${prev} and ${h} (from ${from})`);
   };
-  while (todo.length > 0) {
+  let landing: Map<number, number> | null = null;
+  for (;;) {
+    while (todo.length > 0) {
     const k = todo.shift()!;
     if (arms.has(k)) continue;
     if (arms.size >= MAX_STATES) refuse("path-limit", "too many states");
     const h = entry.get(k) ?? null;
-    const run = (a: number): ArmPath[] => scenario(body, found, k, a, h);
+    const run = (a: number): ArmPath[] => scenario(body, found, k, a, h, keepHandlerWrites);
     const paths = { next: run(0), throw: run(1), return: run(2) };
     const prologue = JSON.stringify(paths.next.map((p) => p.exit)) !== JSON.stringify(paths.throw.map((p) => p.exit));
     arms.set(k, { state: k, prologue, entryHandler: h, paths });
@@ -543,8 +559,49 @@ function buildArms(body: Func, found: Found, initialHandler: number): Map<number
         reach(p.exit.to, hv, k);
       }
     }
+    }
+    // Handler mode: a handler state may be reachable only through an
+    // exception no traced path throws (an implicit throw inside the try):
+    // explore every state the landing maps a written handler value to, with
+    // that value (the landing does not write the handler slot).
+    if (!keepHandlerWrites || !hasHandler) break;
+    landing = landingMap(found, arms);
+    for (const [v, j] of landing) if (!entry.has(j)) reach(j, v, -1);
+    if (todo.length === 0) break;
   }
-  return arms;
+  return { arms, landing };
+}
+
+/** Run the S8 landing (the dispatch loop's statements after the labeled
+ *  block holding the emitted try) once per non-zero handler value written
+ *  anywhere, after the register constants of the dispatch prologue (arm 0's
+ *  `pre`). A value maps to a state only when the run is one path ending in
+ *  `continue` with a constant index. */
+function landingMap(found: Found, arms: ReadonlyMap<number, Arm>): Map<number, number> {
+  const out = new Map<number, number>();
+  const loop = found.cx.dispatchLoop;
+  const h = found.slots.handler;
+  const pre = arms.get(0)?.paths.next[0]?.pre;
+  if (h === null || loop?.k !== "while" || pre === undefined) return out;
+  const at = loop.body.findIndex((x) => x.k === "labeled");
+  if (at < 0) return out;
+  const values = new Set<number>();
+  for (const arm of arms.values()) for (const p of [...arm.paths.next, ...arm.paths.throw]) for (const e of p.events) if (e.slot === h && e.value !== null && e.value !== 0) values.add(e.value);
+  const cx: Ctx = { ...found.cx, action: 0 };
+  for (const v of values) {
+    try {
+      const st = new St();
+      for (const x of pre) execStmt(x, st, cx);
+      st.slots.set(h, num(v));
+      st.regs.set("__exc", { t: "exc", of: OTHER });
+      const ps = execList(loop.body.slice(at + 1), st, cx);
+      const j = ps.length === 1 && ps[0]!.flow.k === "continue" ? ps[0]!.st.slots.get(found.slots.index) : undefined;
+      if (j?.t === "num") out.set(v, j.v);
+    } catch (e) {
+      if (!(e instanceof Refuse)) throw e;
+    }
+  }
+  return out;
 }
 
 /** The handler value at the end of a path: its last handler write, else the
@@ -560,8 +617,8 @@ function handlerAfter(p: ArmPath, slot: string, entry: number | null): number | 
   return entry;
 }
 
-function scenario(body: Func, found: Found, k: number, action: number, entryHandler: number | null): ArmPath[] {
-  const cx: Ctx = { ...found.cx, action };
+function scenario(body: Func, found: Found, k: number, action: number, entryHandler: number | null, keepHandlerWrites = false): ArmPath[] {
+  const cx: Ctx = { ...found.cx, action, keepHandlerWrites };
   const st = new St();
   st.slots.set(found.slots.status, num(k === 0 ? 0 : 1));
   st.slots.set(found.slots.index, num(k));
@@ -588,7 +645,8 @@ function scenario(body: Func, found: Found, k: number, action: number, entryHand
       const j = p.st.slots.get(found.slots.index);
       if (j?.t !== "num") refuse("protocol-shape", `state ${k}: re-dispatch to a non-constant index`);
       const h = found.slots.handler === null ? null : p.st.slots.get(found.slots.handler);
-      out.push({ ...base, exit: { k: "redispatch", to: (j as { v: number }).v, handler: h === null ? null : h?.t === "num" ? h.v : "other" } });
+      const exc = p.st.regs.get("__exc");
+      out.push({ ...base, exit: { k: "redispatch", to: (j as { v: number }).v, handler: h === null ? null : h?.t === "num" ? h.v : "other", ...(keepHandlerWrites ? { sent: exc !== undefined && isSentAV(exc), origin: p.st.excOrigin } : {}) } });
     } else refuse("protocol-shape", `state ${k}: the body falls off its end (${f.k})`);
   }
   return out;
@@ -627,7 +685,8 @@ function leaf(s: Stmt, st: St, cx: Ctx): void {
     }
     if (cx.roles.has(t.name)) {
       st.slots.set(t.name, v);
-      st.events.push({ slot: t.name, value: v.t === "num" ? v.v : null });
+      st.events.push({ slot: t.name, value: v.t === "num" ? v.v : null, at: st.trace.length });
+      if (cx.keepHandlerWrites === true && t.name === cx.handler) st.trace.push(s);
       return;
     }
     if (isSlotName(t.name)) st.slots.set(t.name, v.t === "other" ? { t: "slot", name: t.name } : v);

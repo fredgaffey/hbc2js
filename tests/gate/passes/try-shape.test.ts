@@ -41,12 +41,12 @@ test("try-shape is a stage-A rung on catalogue row 11, ordered before label-clea
   const { tryShape } = await rung();
   assert.equal(tryShape.stage, "A");
   assert.deepEqual([...(tryShape.catalogue as (number | string)[])], [11]);
-  assert.ok((tryShape.before as string[]).includes("label-clean"));
   // `after: ["finally-dedup"]` cannot be declared until that rung exists:
   // enabledPasses throws E_PASS_ORDER for an unknown dependency (spec 22
   // section 7). Registration must therefore not name it yet.
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
+  assert.ok(((REGISTRY as { name: string; before?: string[] }[]).find((p) => p.name === tryShape.name)!.before as string[]).includes("label-clean"));
   assert.ok(names.includes("try-shape"));
   assert.ok(names.indexOf("try-shape") < names.indexOf("label-clean"));
   assert.doesNotThrow(() => enabledPasses({}));

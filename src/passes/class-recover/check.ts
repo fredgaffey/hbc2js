@@ -4,7 +4,7 @@
 import type { Stmt } from "../ast.ts";
 import { effectSequence, freeNames, parses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
-import { buildAfter, match, viewAfter, viewOf } from "./match.ts";
+import { buildAfter, classMentions, match, viewAfter, viewOf } from "./match.ts";
 import { isPrototypeReadResidue } from "./residue.ts";
 
 export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: PassContext): CheckResult {
@@ -80,6 +80,8 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
 
   // 3 (continued): no new free name, every moved declaration gone, and the
   // result still parses.
+  // R-C13: the class name must not capture an identifier inside the class.
+  if (g.className !== null && classMentions(g.superClass, g.members, g.className)) return { ok: false, reason: `class-recover's class name ${g.className} would capture a read inside the class` };
   const beforeFree = freeNames(before);
   for (const name of freeNames(after)) if (!beforeFree.has(name)) return { ok: false, reason: `class-recover introduced the free name ${name}` };
   for (const name of g.movedNames) if (after.some((s) => s.k === "func" && s.name === name)) return { ok: false, reason: `class-recover moved ${name} into a class body but left its declaration behind` };

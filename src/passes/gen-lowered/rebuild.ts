@@ -27,6 +27,17 @@ import type { ArmGraph, ArmPath, GenRefusal, RefusalReason } from "./analyse.ts"
 
 const SENT = "\u0000sent";
 const ACTION = "\u0000action";
+/** Async handler mode: a handler-slot write `handler = n` kept in place as
+ *  `\u0000handler(n)` until `structureList` turns it into a try boundary. */
+const HMARK = "\u0000handler";
+const marker = (n: number): Stmt => ({ k: "expr", expr: { k: "call", callee: { k: "ident", name: HMARK }, args: [{ k: "lit", text: String(n) }] } });
+function markerValue(s: Stmt): number | null {
+  if (s.k !== "expr" || s.expr.k !== "call" || s.expr.callee.k !== "ident" || s.expr.callee.name !== HMARK) return null;
+  const a = s.expr.args[0];
+  return a?.k === "lit" ? Number(a.text) : null;
+}
+/** The catch binding of handler state k. */
+const catchName = (k: number): string => `_err${k}`;
 const id = (name: string): Expr => ({ k: "ident", name });
 const assign = (name: string, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target: id(name), value } });
 
@@ -73,7 +84,15 @@ class Ctx {
   readonly locals: ReadonlySet<string>;
   readonly actionParam: string | null;
   readonly valueParam: string | null;
-  constructor(g: ArmGraph) {
+  readonly handler: string | null;
+  readonly thrown: string | null;
+  /** docs/design-async-recovery.md section 7 (AR-L7): handler slots are
+   *  rebuilt as try/catch, valid only under the spawnAsync driver. */
+  readonly asyncHandlers: boolean;
+  constructor(g: ArmGraph, asyncHandlers = false) {
+    this.handler = g.slots.handler;
+    this.thrown = g.slots.thrown;
+    this.asyncHandlers = asyncHandlers;
     this.roles = new Set([g.slots.status, g.slots.index, g.slots.handler, g.slots.thrown].filter((x): x is string => x !== null));
     this.actionParam = g.body.params[0]?.name ?? null;
     this.valueParam = g.body.params[1]?.name ?? null;
@@ -116,12 +135,12 @@ function rawTree(paths: readonly ArmPath[], d: number, from: number, userThrow: 
     const ex = p0.exit;
     let end = f0.length;
     let exitExpr: Expr | null = ex.k === "suspend" || ex.k === "complete" ? ex.value : ex.k === "throw" ? ex.arg : null;
-    if (ex.k === "throw" && userThrow) {
+    if ((ex.k === "throw" || (ex.k === "redispatch" && cx.asyncHandlers)) && userThrow) {
       // Section 3.3 (b): the thrown value is the operand of the FIRST throw
       // (the emitted catch/landing rethrows it). Everything the path ran
       // after that throw is the landing: register copies only (plus the
       // untraced `__exc` and role-slot writes), so it is dropped whole.
-      if (!ex.origin || ex.origin.at < from) refuse("protocol-shape", "a thrown value whose first throw is not on the path");
+      if (!ex.origin || ex.origin.at < from) return refuse("protocol-shape", "a thrown value whose first throw is not on the path");
       end = ex.origin!.at;
       exitExpr = ex.origin!.arg;
       for (const s of f0.slice(end)) {
@@ -183,11 +202,15 @@ function liveTree(n: { stmts: readonly Stmt[]; fork: { test: Expr; yes: unknown;
 /** Split one arm tree into kept user statements and substituted exits
  *  (section 3.2 (a), per tree: the copy map flows from a node into both
  *  children, liveness is the union over the continuations). */
-function cleanTree(raw: RawNode, cx: Ctx, preLen: number, map0?: Map<string, Expr>): CNode {
+function cleanTree(raw: RawNode, cx: Ctx, preLen: number, map0?: Map<string, Expr>, caught: string | null = null): CNode {
   const map = map0 ?? new Map<string, Expr>();
   if (!map0) {
     if (cx.actionParam) map.set(cx.actionParam, id(ACTION));
     if (cx.valueParam) map.set(cx.valueParam, id(SENT));
+    // A handler state's arm: the thrown slot holds the caught exception
+    // (written by the landing that re-dispatched here; any later landing
+    // ends the arm), i.e. the catch binding.
+    if (caught !== null && cx.thrown !== null) map.set(cx.thrown, id(caught));
   }
   const all = raw.stmts;
   const out: Stmt[] = [];
@@ -207,13 +230,25 @@ function cleanTree(raw: RawNode, cx: Ctx, preLen: number, map0?: Map<string, Exp
       if (liveAfter(n, i)) out.push(assign(n, e));
     }
   };
-  const nonLocal = (e: Expr): boolean => exprSome(e, (x) => x.k === "ident" && x.name !== SENT && x.name !== ACTION && !cx.isReg(x.name));
+  const nonLocal = (e: Expr): boolean => exprSome(e, (x) => x.k === "ident" && x.name !== SENT && x.name !== ACTION && x.name !== caught && !cx.isReg(x.name));
   const writesRegInside = (e: Expr): boolean => exprSome(e, (x) => x.k === "assign" && x.target.k === "ident" && cx.isReg(x.target.name));
   all.forEach((s, i) => {
     const t = target(s);
     const inPre = raw.at + i < preLen;
     if (t && inPre && !(cx.isReg(t.name) && pure(subst(t.value)))) refuse("protocol-shape", "a non-copy statement before the dispatch");
     if (inPre && !t) refuse("protocol-shape", "a non-copy statement before the dispatch");
+    if (t && cx.asyncHandlers && t.name === cx.handler) {
+      // A try boundary. It changes no value, but a sunk copy that reads a
+      // non-register name (a global read can throw ReferenceError, review
+      // F1) must be written out on the side of the boundary where it ran:
+      // materialise those first. Registers, the sent value, the action and
+      // the catch binding cannot throw and stay sunk.
+      const v = subst(t.value);
+      if (v.k !== "lit" || !/^\d+$/.test(v.text)) refuse("handler-ambiguous", "a non-constant handler write");
+      invalidate(i, nonLocal);
+      out.push(marker(Number((v as { text: string }).text)));
+      return;
+    }
     if (t) {
       const v = subst(t.value);
       if (writesRegInside(t.value)) refuse("not-straight-line", "a register written inside an expression");
@@ -254,7 +289,7 @@ function cleanTree(raw: RawNode, cx: Ctx, preLen: number, map0?: Map<string, Exp
     if (!effectFree(test)) invalidate(all.length - 1, nonLocal);
     return {
       stmts: out,
-      fork: { test, yes: cleanTree(raw.fork.yes, cx, preLen, new Map(map)), no: cleanTree(raw.fork.no, cx, preLen, new Map(map)) },
+      fork: { test, yes: cleanTree(raw.fork.yes, cx, preLen, new Map(map), caught), no: cleanTree(raw.fork.no, cx, preLen, new Map(map), caught) },
       exit: null,
       path: null,
     };
@@ -302,10 +337,10 @@ function checkUser(n: CNode, cx: Ctx): void {
   }
 }
 
-function cleanPaths(paths: readonly ArmPath[], cx: Ctx, userThrow: boolean): CNode {
+function cleanPaths(paths: readonly ArmPath[], cx: Ctx, userThrow: boolean, caught: string | null = null): CNode {
   const preLen = paths[0]!.pre.length;
   if (paths.some((p) => p.pre.length !== preLen)) refuse("protocol-shape", "paths of one arm with different dispatch prologues");
-  const t = cleanTree(rawTree(paths, 0, 0, userThrow, cx), cx, preLen);
+  const t = cleanTree(rawTree(paths, 0, 0, userThrow, cx), cx, preLen, undefined, caught);
   tidy(t, cx);
   checkUser(t, cx);
   return t;
@@ -313,9 +348,9 @@ function cleanPaths(paths: readonly ArmPath[], cx: Ctx, userThrow: boolean): CNo
 
 /** Step 4 (sections 3.2-3.3): the `function*` body, or a refusal (the
  *  section 1 floor stays). */
-export function rebuildLowered(g: ArmGraph): Stmt[] | GenRefusal {
+export function rebuildLowered(g: ArmGraph, opts?: { readonly asyncHandlers?: boolean }): Stmt[] | GenRefusal {
   try {
-    return rebuild(g);
+    return rebuild(g, opts?.asyncHandlers === true);
   } catch (e) {
     if (e instanceof Refuse) return { refused: e.reason, detail: e.message };
     throw e;
@@ -336,28 +371,71 @@ interface Stop {
   readonly depth: number;
   used: boolean;
 }
+/** A structured list and, for the top of a catch body, the boundary it
+ *  left an enclosing try by (with the statements after it). */
+interface Structured {
+  readonly out: Stmt[];
+  readonly escape: { readonly to: number; readonly rest: readonly Stmt[] } | null;
+}
 interface ECtx {
   readonly stops: ReadonlyMap<number, Stop>;
   readonly depth: number;
 }
 
-function rebuild(g: ArmGraph): Stmt[] {
-  if (g.slots.handler !== null || g.slots.thrown !== null) refuse("not-straight-line", "a handler slot: a source try around a yield (step 3)");
-  const cx = new Ctx(g);
+function rebuild(g: ArmGraph, asyncHandlers: boolean): Stmt[] {
+  const handlers = g.slots.handler !== null || g.slots.thrown !== null;
+  if (handlers && !(asyncHandlers && g.slots.handler !== null)) refuse("not-straight-line", "a handler slot: a source try around a yield (step 3)");
+  const cx = new Ctx(g, handlers);
+  // Handler mode (docs/design-async-recovery.md section 7): handler value ->
+  // dispatch state, from the landing run (analyse) and every re-dispatch
+  // exit of the next/throw actions (.return() is never called by
+  // spawnAsync); they must agree.
+  const hstate = new Map<number, number>(g.landing ?? []);
+  if (handlers) {
+    for (const arm of g.arms.values()) {
+      for (const p of [...arm.paths.next, ...arm.paths.throw]) {
+        if (p.exit.k !== "redispatch") continue;
+        const h = p.exit.handler;
+        if (typeof h !== "number" || h === 0) refuse("handler-ambiguous", `state ${arm.state}: a re-dispatch with handler ${String(h)}`);
+        const prev = hstate.get(h as number);
+        if (prev !== undefined && prev !== p.exit.to) refuse("handler-ambiguous", `handler ${String(h)} lands in states ${prev} and ${p.exit.to}`);
+        hstate.set(h as number, p.exit.to);
+      }
+    }
+  }
+  const handlerStates = new Set(hstate.values());
+  /** Handler value -> the value its handler state restores first (the
+   *  enclosing try's, 0 = none): the try nesting. */
+  const parent = new Map<number, number>();
   const arms = new Map<number, CNode>();
   const succ = new Map<number, number[]>();
-  // Clean every reachable arm once, checking its S5 branches (C2).
-  const todo = [0];
+  // Clean every reachable arm once, checking its S5 branches (C2); in
+  // handler mode every landing state too.
+  const todo = [0, ...handlerStates];
   while (todo.length > 0) {
     const k = todo.pop()!;
     if (arms.has(k)) continue;
     const arm = g.arms.get(k);
     if (!arm) return refuse("protocol-shape", `no arm ${k}`);
-    if (!arm.prologue) refuse("not-straight-line", `state ${k} is a handler state`);
-    checkPrologue(arm.paths.throw, arm.paths.return, k, cx);
-    for (const p of arm.paths.next) if (p.exit.k === "redispatch") refuse("not-straight-line", `state ${k}: next path re-dispatches`);
-    const t = cleanPaths(arm.paths.next, cx, true);
+    const isHandler = handlers && !arm.prologue;
+    if (!arm.prologue && !isHandler) refuse("not-straight-line", `state ${k} is a handler state`);
+    if (isHandler && !handlerStates.has(k)) refuse("handler-ambiguous", `state ${k}: a handler state no landing reaches`);
+    if (!isHandler) checkPrologue(arm.paths.throw, arm.paths.return, k, cx, handlers ? { entry: arm.entryHandler ?? 0, hstate } : null);
+    if (!handlers) for (const p of arm.paths.next) if (p.exit.k === "redispatch") refuse("not-straight-line", `state ${k}: next path re-dispatches`);
+    const t = cleanPaths(arm.paths.next, cx, true, isHandler ? catchName(k) : null);
     arms.set(k, t);
+    if (isHandler) {
+      // The catch body starts by restoring the enclosing handler value;
+      // only copies that cannot throw may run before it (they ran with this
+      // handler still active; in the catch they run outside it).
+      const i = t.stmts.findIndex((x) => markerValue(x) !== null);
+      if (i < 0) refuse("handler-ambiguous", `state ${k}: a handler state that does not leave its try first`);
+      for (const x of t.stmts.slice(0, i)) {
+        const tx = target(x);
+        if (!tx || !pure(tx.value)) refuse("handler-ambiguous", `state ${k}: code before the handler state leaves its try`);
+      }
+      for (const [v, st] of hstate) if (st === k) parent.set(v, markerValue(t.stmts[i]!)!);
+    }
     const ts = [...new Set(arm.paths.next.flatMap((p) => (p.exit.k === "suspend" ? [p.exit.to] : [])))];
     succ.set(k, ts);
     todo.push(...ts);
@@ -421,6 +499,7 @@ function rebuild(g: ArmGraph): Stmt[] {
     // Section 3.3 (c): a header is a state that reaches itself along
     // suspension edges without passing a stop.
     const isHeader = reach(succ.get(k) ?? [], e.stops).has(k);
+    if (isHeader && cx.asyncHandlers) refuse("loop-shape", `state ${k}: a loop in a body with a handler slot`);
     if (!isHeader) return emitArm(k, pending, e);
     if (pending === null) return refuse("loop-shape", "a back edge to the start state");
     const loopStates = new Set([...reach(succ.get(k) ?? [], e.stops)].filter((s) => s === k || reach(succ.get(s) ?? [], e.stops).has(k)));
@@ -502,7 +581,7 @@ function rebuild(g: ArmGraph): Stmt[] {
       const v = n.exit === null ? null : sentName === null ? n.exit : fill(n.exit);
       if (ex.k === "suspend") out.push(...transfer(ex.to, v!, inner));
       else if (ex.k === "complete") out.push({ k: "return", arg: v!.k === "lit" && v!.text === "undefined" ? null : v });
-      else if (ex.k === "throw") out.push({ k: "throw", arg: v! });
+      else if (ex.k === "throw" || (ex.k === "redispatch" && cx.asyncHandlers)) out.push({ k: "throw", arg: v! });
       else refuse("not-straight-line", `state ${k}: next path ends in ${ex.k}`);
       return out;
     };
@@ -514,7 +593,117 @@ function rebuild(g: ArmGraph): Stmt[] {
     return body;
   };
 
+  /** Handler values from `v` out to 0 (`v` first). */
+  const ancestors = (v: number): number[] => {
+    const out = [v];
+    while (out[out.length - 1] !== 0) {
+      const p = parent.get(out[out.length - 1]!);
+      if (p === undefined) return refuse("handler-ambiguous", `handler value ${out[out.length - 1]} with no handler state`);
+      if (out.includes(p) || out.length > 64) refuse("handler-ambiguous", "a cyclic try nesting");
+      out.push(p);
+    }
+    return out;
+  };
+  const terminates = (s: Stmt | undefined): boolean =>
+    s !== undefined &&
+    (s.k === "return" || s.k === "throw" || (s.k === "if" && terminates(s.then[s.then.length - 1]) && terminates(s.else[s.else.length - 1])) || (s.k === "try" && terminates(s.block[s.block.length - 1]) && terminates(s.handler[s.handler.length - 1])));
+  const js = (x: unknown): string => JSON.stringify(x);
+  /** The catch body of handler value v: its handler state, emitted alone
+   *  (it is entered only by the landing), minus the leading boundary. */
+  const catchBody = (v: number): Structured => {
+    const body = emitState(hstate.get(v)!, null, { stops: new Map(), depth: 0 });
+    const i = body.findIndex((x) => markerValue(x) !== null);
+    if (i < 0) refuse("handler-ambiguous", `handler value ${v}: its catch body does not leave the try`);
+    return structureList([...body.slice(0, i), ...body.slice(i + 1)], parent.get(v)!, true);
+  };
+  interface Frame {
+    readonly v: number;
+    readonly out: Stmt[];
+    /** A catch body that left this frame's try (and possibly outer ones)
+     *  early: `rest` must be exactly what runs after the try it escapes to. */
+    readonly pending: { readonly to: number; readonly rest: readonly Stmt[]; readonly at: number }[];
+  }
+  /** Section 7: the boundaries of one statement list become try statements.
+   *  `start` is the handler value in force on entry; a try still open at the
+   *  end closes only after a statement that ends the list (return/throw).
+   *  A boundary that leaves a try opened outside the list refuses, except at
+   *  the top of a catch body (`catchTop`): a catch that falls out of an
+   *  enclosing try too (a catch inside try/finally). Its rest is returned as
+   *  the escape; the caller proves it is the code after that try. */
+  const structureList = (list: readonly Stmt[], start: number, catchTop = false): Structured => {
+    const frames: Frame[] = [{ v: start, out: [], pending: [] }];
+    const top = (): Frame => frames[frames.length - 1]!;
+    /** Frame f ends: an escape aimed at f's value must be followed by
+     *  exactly its rest; one aimed further out needs nothing after it here. */
+    const settle = (f: Frame): Frame["pending"] => {
+      const up: Frame["pending"] = [];
+      for (const p of f.pending) {
+        if (p.to === f.v) {
+          if (js(f.out.slice(p.at)) !== js(structureList(p.rest, p.to).out)) refuse("handler-ambiguous", "a catch that leaves its try/finally into different code");
+        } else {
+          if (f.out.length !== p.at) refuse("handler-ambiguous", "a catch that leaves its try past other code");
+          up.push(p);
+        }
+      }
+      return up;
+    };
+    const close = (): void => {
+      const f = frames.pop()!;
+      const up = settle(f);
+      const c = catchBody(f.v);
+      const t = top();
+      t.out.push({ k: "try", block: f.out, param: catchName(hstate.get(f.v)!), handler: c.out });
+      for (const p of up) t.pending.push({ ...p, at: t.out.length });
+      if (c.escape) t.pending.push({ ...c.escape, at: t.out.length });
+    };
+    // `if (c) {T; return} else {E}` is `if (c) {T; return} E`: a boundary in
+    // E then sits in this list (a source `if (c) throw` inside a try).
+    const flat: Stmt[] = [];
+    const push = (s: Stmt): void => {
+      if (s.k === "if" && s.else.length > 0 && terminates(s.then[s.then.length - 1])) {
+        flat.push({ ...s, else: [] });
+        s.else.forEach(push);
+      } else flat.push(s);
+    };
+    list.forEach(push);
+    let escape: Structured["escape"] = null;
+    scan: for (let idx = 0; idx < flat.length; idx++) {
+      const s = flat[idx]!;
+      const m = markerValue(s);
+      if (m === null) {
+        top().out.push(nested(s, top().v));
+        continue;
+      }
+      const anc = ancestors(m);
+      while (!anc.includes(top().v)) {
+        if (frames.length === 1) {
+          if (!catchTop || !ancestors(start).includes(m)) refuse("handler-ambiguous", "a try left outside the block that entered it");
+          escape = { to: m, rest: flat.slice(idx + 1) };
+          break scan;
+        }
+        close();
+      }
+      for (const v of anc.slice(0, anc.indexOf(top().v)).reverse()) {
+        if (!hstate.has(v)) refuse("handler-ambiguous", `handler value ${v} that no landing maps`);
+        frames.push({ v, out: [], pending: [] });
+      }
+    }
+    if (frames.length > 1) {
+      if (escape !== null || !terminates(top().out[top().out.length - 1])) refuse("handler-ambiguous", "a try that neither closes nor ends the block");
+      while (frames.length > 1) close();
+    }
+    if (settle(frames[0]!).length > 0) refuse("handler-ambiguous", "a catch that leaves a try outside its block");
+    return { out: frames[0]!.out, escape };
+  };
+  const nested = (s: Stmt, cur: number): Stmt => {
+    if (s.k === "if") return { ...s, then: structureList(s.then, cur).out, else: structureList(s.else, cur).out };
+    if (s.k === "labeled") return { ...s, body: structureList(s.body, cur).out };
+    if (deepSome(s, (e) => e.k === "ident" && e.name === HMARK)) refuse("handler-ambiguous", "a try boundary inside a compound statement");
+    return s;
+  };
+
   let out = emitState(0, null, { stops: new Map(), depth: 0 });
+  if (cx.asyncHandlers) out = structureList(out, 0).out;
   // A temp whose every assignment is the same operand is that operand: each
   // assignment is followed by its yield with nothing evaluated in between
   // (a continue/break/fall lands on the yield), so the yield reads it there.
@@ -535,9 +724,14 @@ function rebuild(g: ArmGraph): Stmt[] {
       if (s.k === "if") return { ...s, then: mapS(s.then), else: mapS(s.else) };
       if (s.k === "while") return { ...s, body: mapS(s.body) };
       if (s.k === "labeled") return { ...s, body: mapS(s.body) };
+      if (s.k === "try") return { ...s, block: mapS(s.block), handler: mapS(s.handler), ...(s.finalizer ? { finalizer: mapS(s.finalizer) } : {}) };
       return s;
     });
   out = mapS(out);
+  if (cx.asyncHandlers) {
+    out = tidyTries(out);
+    if (deepSome(out, (e) => e.k === "ident" && e.name === HMARK)) refuse("handler-ambiguous", "a try boundary left over");
+  }
   const regs = new Set<string>(declared);
   deepSome(out, (e) => {
     if (e.k === "ident" && cx.isReg(e.name)) regs.add(e.name);
@@ -546,12 +740,52 @@ function rebuild(g: ArmGraph): Stmt[] {
   return regs.size > 0 ? [{ k: "decl", kind: "let", names: [...regs] }, ...out] : out;
 }
 
+/** Readability over the structured tries, each step exact:
+ *  * `try {A} catch (e) {F; throw e} F; R` with `e` unread in F and no
+ *    return/break/continue in A or F is `try {A} finally {F} R` (the normal
+ *    path runs F once after A; an exception runs F and rethrows it);
+ *  * a catch body ending with the statements that follow the try sheds that
+ *    tail: it falls through into the same statements. */
+export function tidyTries(list: readonly Stmt[]): Stmt[] {
+  const jumps = (x: unknown): boolean => deepSome(x, (e) => (e as { k: string }).k === "return" || (e as { k: string }).k === "break" || (e as { k: string }).k === "continue");
+  const js = (x: unknown): string => JSON.stringify(x);
+  const xs: Stmt[] = list.map((s): Stmt => {
+    if (s.k === "if") return { ...s, then: tidyTries(s.then), else: tidyTries(s.else) };
+    if (s.k === "labeled") return { ...s, body: tidyTries(s.body) };
+    if (s.k === "try") return { ...s, block: tidyTries(s.block), handler: tidyTries(s.handler) };
+    return s;
+  });
+  for (let i = xs.length - 1; i >= 0; i--) {
+    const s = xs[i]!;
+    if (s.k !== "try" || s.param === null || s.finalizer || s.hasCatch === false) continue;
+    const rest = xs.slice(i + 1);
+    const h = s.handler;
+    const last = h[h.length - 1];
+    const f = h.slice(0, -1);
+    if (last?.k === "throw" && last.arg.k === "ident" && last.arg.name === s.param && f.length > 0 && !readsName(f, s.param) && !jumps(f) && !jumps(s.block) && js(f) === js(rest.slice(0, f.length))) {
+      xs.splice(i, 1 + f.length, { k: "try", block: s.block, param: null, handler: [], hasCatch: false, finalizer: f });
+      continue;
+    }
+    if (rest.length > 0 && rest.length <= h.length && js(h.slice(h.length - rest.length)) === js(rest)) xs[i] = { ...s, handler: h.slice(0, h.length - rest.length) };
+  }
+  return xs;
+}
+
 /** S5 exactness (C2): the throw branch drops to `throw <sent>`, the return
- *  branch to `return {value: <sent>, done: true}`, with no user statement. */
-function checkPrologue(th: readonly ArmPath[], ret: readonly ArmPath[], k: number, cx: Ctx): void {
-  if (th.length !== 1 || ret.length !== 1) refuse("protocol-shape", `state ${k}: S5 branches fork`);
+ *  branch to `return {value: <sent>, done: true}`, with no user statement.
+ *  Handler mode: a resume state inside a try (entry handler h != 0) throws
+ *  the sent value into h's handler state instead, and the return branch is
+ *  not checked (spawnAsync never calls .return()). */
+function checkPrologue(th: readonly ArmPath[], ret: readonly ArmPath[], k: number, cx: Ctx, h: { readonly entry: number; readonly hstate: ReadonlyMap<number, number> } | null = null): void {
+  if (th.length !== 1 || (h === null && ret.length !== 1)) refuse("protocol-shape", `state ${k}: S5 branches fork`);
   const t = th[0]!;
+  if (h !== null && h.entry !== 0) {
+    const ex = t.exit;
+    if (ex.k !== "redispatch" || ex.sent !== true || ex.handler !== h.entry || h.hstate.get(h.entry) !== ex.to || cleanPaths([t], cx, false).stmts.length > 0) refuse("protocol-shape", `state ${k}: S5 throw branch is not exactly a throw of the sent value into its handler`);
+    return;
+  }
   if (t.exit.k !== "throw" || !t.exit.sent || cleanPaths([t], cx, false).stmts.length > 0) refuse("protocol-shape", `state ${k}: S5 throw branch is not exactly a throw of the sent value`);
+  if (h !== null) return;
   const r = ret[0]!;
   const rc = r.exit.k === "complete" ? cleanPaths([r], cx, false) : null;
   if (!rc || rc.stmts.length > 0 || rc.exit?.k !== "ident" || rc.exit.name !== SENT) refuse("protocol-shape", `state ${k}: S5 return branch is not exactly a return of the sent value`);

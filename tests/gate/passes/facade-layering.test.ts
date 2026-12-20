@@ -14,7 +14,7 @@ import { repoRoot } from "../../support/paths.ts";
 // `import type` / `export type` edges are skipped (TypeScript erases them, so
 // they are no runtime cycle): that removed the generator-shape.ts and
 // restructure.ts false positives (ast.ts -> types.ts -> tree.ts, type-only).
-const ALLOW = new Set<string>(["scoped-check.ts"]);
+const ALLOW = new Set<string>([]);
 
 const dir = (): string => join(repoRoot(), "src/passes");
 /** Relative imports/re-exports of `file` (a path under src/passes) that

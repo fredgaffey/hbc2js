@@ -1,0 +1,178 @@
+// privacy-report (docs/specs/37-privacy-report.md): the signature table, the
+// pure report builder, and the CLI on a synthetic fixture
+// (tests/fixtures/privacy/app.js, compiled with tools/hermesc/v96).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { repoRoot } from "../../support/paths.ts";
+import { hostMatches, identifierSignature, sdkForHost, sdkForNativeModuleString, sdkForPackage, sdkForSoLib, SDK_SIGNATURES, ID_QUERY_PARAM, IDENTIFIER_SIGNATURES } from "../../../src/privacy/signatures.ts";
+import { buildPrivacyReport, classifyUrl, hostOf, permissionSensitivity, urlsIn } from "../../../src/privacy/report.ts";
+import type { BuildInput, StringHit } from "../../../src/privacy/report.ts";
+import { formatPrivacyReport } from "../../../src/privacy/format.ts";
+
+const CLI = join(repoRoot(), "src", "cli.ts");
+const FIX = join(repoRoot(), "tests", "fixtures", "privacy", "v96.hbc");
+const run = (args: readonly string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+
+test("signature table: ids unique, every SDK identifiable by a package or host, host match is by label suffix", () => {
+  assert.equal(new Set(SDK_SIGNATURES.map((s) => s.id)).size, SDK_SIGNATURES.length);
+  for (const s of SDK_SIGNATURES) assert.ok(s.packages.length + s.hosts.length > 0, s.id);
+  assert.ok(hostMatches("o1.ingest.sentry.io", "sentry.io"));
+  assert.ok(hostMatches("SENTRY.IO", "sentry.io"));
+  assert.ok(!hostMatches("notsentry.io", "sentry.io"), "suffix must be on a label boundary");
+  assert.deepEqual(sdkForHost("api2.amplitude.com").map((s) => s.id), ["amplitude"]);
+  assert.deepEqual(sdkForHost("api.example.com"), []);
+  assert.deepEqual(sdkForPackage("@sentry/react-native").map((s) => s.id), ["sentry"]);
+  assert.deepEqual(sdkForPackage("@react-native-firebase/crashlytics").map((s) => s.id), ["crashlytics"]);
+  assert.deepEqual(sdkForPackage("@react-native-firebase/app"), [], "the firebase core package is not itself a tracker");
+  assert.deepEqual(sdkForSoLib("libbugsnag-ndk.so").map((s) => s.id), ["bugsnag"]);
+  assert.deepEqual(sdkForNativeModuleString("RNSentry").map((m) => [m.sdk.id, m.strong]), [["sentry", true]]);
+  assert.deepEqual(sdkForNativeModuleString("Adjust").map((m) => [m.sdk.id, m.strong]), [["adjust", false]], "generic names are weak evidence");
+  assert.equal(new Set(IDENTIFIER_SIGNATURES.map((s) => s.name)).size, IDENTIFIER_SIGNATURES.length);
+  assert.equal(identifierSignature("getUniqueId")?.kind, "device-id");
+  assert.equal(identifierSignature("getUniqueId")?.shape, "api");
+  assert.equal(identifierSignature("deviceId")?.shape, "key");
+  assert.equal(identifierSignature("getuniqueid"), undefined, "exact, case-sensitive");
+  assert.ok(ID_QUERY_PARAM.test("https://x.test.com/check?uniqueId="));
+  assert.ok(ID_QUERY_PARAM.test("https://x.test.com/a?x=1&device_id="));
+  assert.ok(!ID_QUERY_PARAM.test("https://x.test.com/guid=1"));
+});
+
+test("URL extraction and classification: userinfo, bare hosts, docs, prose links, code/literal/string-only", () => {
+  assert.equal(hostOf("https://key@o42.ingest.sentry.io/77"), "o42.ingest.sentry.io");
+  assert.equal(hostOf("https://"), null);
+  assert.deepEqual(urlsIn("see https://a.test.com/x, and wss://b.test.com/s."), ["https://a.test.com/x", "wss://b.test.com/s"]);
+  assert.deepEqual(urlsIn("api.segment.io"), ["api.segment.io"]);
+  assert.deepEqual(urlsIn("com.facebook.react"), [], "a Java package name is not a host");
+  const code = { fns: [1], bufferFns: [] };
+  assert.equal(classifyUrl("https://www.w3.org/2000/svg", "https://www.w3.org/2000/svg", code), "link-or-doc");
+  const prose = "Something went wrong while rendering this component tree, please read https://errors.test.com/e/42 for the details and remedies.";
+  assert.equal(classifyUrl("https://errors.test.com/e/42", prose, code), "link-or-doc");
+  assert.equal(classifyUrl("https://a.test.com", "https://a.test.com", code), "code");
+  assert.equal(classifyUrl("https://a.test.com", "https://a.test.com", { fns: [], bufferFns: [3] }), "literal");
+  assert.equal(classifyUrl("https://a.test.com", "https://a.test.com", { fns: [], bufferFns: [] }), "string-only");
+  assert.equal(permissionSensitivity("android.permission.ACCESS_FINE_LOCATION"), "precise location");
+  assert.equal(permissionSensitivity("com.google.android.gms.permission.AD_ID"), "advertising ID");
+  assert.equal(permissionSensitivity("android.permission.INTERNET"), null);
+});
+
+function input(hits: StringHit[], extra: Partial<BuildInput> = {}): BuildInput {
+  return {
+    input: "x.apk",
+    bundlePath: "app/assets/index.android.bundle",
+    facts: { hbcVersion: 96, functions: 100, strings: 50, modules: 10, undecodable: 0, reactNativeVersion: null, reactNativeVersionSource: null },
+    hits,
+    ownerOfModule: new Map([[5, "@sentry/react-native@5.0.0"]]),
+    packages: [{ name: "@sentry/react-native", version: "5.0.0", how: "signature-match" }],
+    apk: { packageName: "com.test.app", permissions: ["android.permission.CAMERA", "android.permission.INTERNET"], nativeLibs: ["libsentry.so", "libhermes.so"], manifestSource: "heuristic", bundleEntry: "assets/index.android.bundle", otherBundles: [] },
+    notes: [],
+    ...extra,
+  };
+}
+
+test("report builder: SDK evidence and confidence, owners, identifier-to-endpoint flows, closer-look commands, honesty sections", () => {
+  const hits: StringHit[] = [
+    { sid: 1, string: "https://k@o1.ingest.sentry.io/2", fns: [], bufferFns: [40], modules: [5] },
+    { sid: 2, string: "https://api.shop.test.com/v1/me", fns: [21, 22], bufferFns: [], modules: [3] },
+    { sid: 3, string: "getUniqueId", fns: [22], bufferFns: [], modules: [3] },
+    { sid: 4, string: "https://never.test.com/", fns: [], bufferFns: [], modules: [] },
+    { sid: 5, string: "https://v.test.net/check?uniqueId=", fns: [30], bufferFns: [], modules: [4] },
+    { sid: 6, string: "deviceId", fns: [], bufferFns: [], modules: [] },
+  ];
+  const r = buildPrivacyReport(input(hits));
+  const sentry = r.sdks.find((s) => s.id === "sentry")!;
+  assert.equal(sentry.confidence, "high");
+  assert.deepEqual(new Set(sentry.evidence.map((e) => e.kind)), new Set(["package", "so-lib", "host"]));
+  const shop = r.endpoints.find((h) => h.host === "api.shop.test.com")!;
+  assert.equal(shop.counts.code, 1);
+  assert.deepEqual(shop.urls[0]!.owners, ["app code or unidentified package"]);
+  assert.deepEqual(r.endpoints.find((h) => h.host === "o1.ingest.sentry.io")!.urls[0]!.owners, ["@sentry/react-native@5.0.0"]);
+  assert.equal(r.endpoints.find((h) => h.host === "never.test.com")!.urls[0]!.use, "string-only");
+  assert.deepEqual(r.flows.map((f) => [f.scope, f.identifier, f.host, f.where]), [
+    ["url-query-param", "uniqueId", "v.test.net", 30],
+    ["same-function", "getUniqueId", "api.shop.test.com", 22],
+  ]);
+  assert.ok(r.closerLook.some((c) => c.command === "hbc2js decompile app/assets/index.android.bundle --fn 22"));
+  assert.ok(r.closerLook.some((c) => c.command.endsWith("--fn 30")));
+  assert.deepEqual(r.permissions.rows.map((p) => p.sensitive), ["camera", null]);
+  assert.ok(r.searched.length >= 4 && r.notSearched.length >= 2);
+  const text = formatPrivacyReport(r);
+  for (const h of ["## 1. App facts", "## 2. Network endpoints", "## 3. SDKs", "## 4. Device identifiers", "## 5. Permissions", "## 6. Needs a closer look", "## What was searched", "Not searched:"]) assert.ok(text.includes(h), h);
+  assert.ok(!text.includes("never.test.com/"), "string-only URLs stay out of the default view");
+  assert.ok(formatPrivacyReport(r, { all: true }).includes("never.test.com/"));
+  assert.match(text, /data-only reference|literal in fn 40/);
+  const none = formatPrivacyReport(buildPrivacyReport(input([], { packages: null, ownerOfModule: null, apk: null })));
+  assert.match(none, /None of the SDKs in the signature table matched \(see 'What was searched'\)/);
+  assert.match(none, /npm packages: not identified \(--no-deps\)/);
+  assert.doesNotMatch(none, /no tracking/i);
+});
+
+test("privacy-report CLI on the synthetic fixture: literal-buffer DSN, SDKs, identifier flow, --json/--out, usage", () => {
+  const t = run(["privacy-report", FIX, "--no-deps"]);
+  assert.equal(t.status, 0, t.stderr);
+  assert.match(t.stdout, /`https:\/\/abc123@o42\.ingest\.sentry\.io\/77` \[literal\] literal in fn \d+; module 1/);
+  assert.match(t.stdout, /\*\*Sentry\*\* \[crash-reporting\], confidence high/);
+  assert.match(t.stdout, /\*\*Amplitude\*\*/);
+  assert.match(t.stdout, /uniqueId -> updates\.vendor-cdn\.test\.net .*url-query-param/);
+  assert.match(t.stdout, /getUniqueId -> updates\.vendor-cdn\.test\.net .*same-function/);
+  assert.match(t.stdout, /Not shown: .*reactjs\.org/);
+  assert.match(t.stdout, /hbc2js decompile \S+v96\.hbc --fn \d+/);
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-privacy-"));
+  try {
+    const out = join(dir, "r.json");
+    const j = run(["privacy-report", FIX, "--json", "--no-deps", "--out", out]);
+    assert.equal(j.status, 0, j.stderr);
+    const r = JSON.parse(readFileSync(out, "utf8")) as { schema: string; facts: { modules: number; functions: number }; endpoints: { host: string }[] };
+    assert.equal(r.schema, "hbc2js.privacy-report/1");
+    assert.equal(r.facts.modules, 4);
+    assert.ok(r.endpoints.some((h) => h.host === "api.example-shop.test.com"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(run(["privacy-report"]).status, 2);
+  const fs = run(["find-string", FIX, "sentry"]);
+  assert.match(fs.stdout, /fns=\d+\tmodules=1\tuse=value\t/, "find-string resolves object-literal buffers (findstr-r3 format: the literal-building function, use=value)");
+});
+
+test("privacy-report on a synthetic APK: bundle extraction, .so SDK evidence, manifest permissions", (t) => {
+  if (spawnSync("zip", ["-v"]).status !== 0 || spawnSync("unzip", ["-v"]).status !== 0) {
+    t.skip("zip/unzip not on PATH");
+    return;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-privacy-apk-"));
+  try {
+    mkdirSync(join(dir, "assets"));
+    mkdirSync(join(dir, "lib", "arm64-v8a"), { recursive: true });
+    writeFileSync(join(dir, "assets", "index.android.bundle"), readFileSync(FIX));
+    writeFileSync(join(dir, "lib", "arm64-v8a", "libbugsnag-ndk.so"), "");
+    const utf16 = (s: string) => Buffer.concat([Buffer.from(s, "utf16le"), Buffer.alloc(2)]);
+    writeFileSync(join(dir, "AndroidManifest.xml"), Buffer.concat([Buffer.alloc(8), utf16("android.permission.ACCESS_FINE_LOCATION"), utf16("android.permission.INTERNET")]));
+    const apk = join(dir, "t.apk");
+    assert.equal(spawnSync("zip", ["-qr", apk, "assets", "lib", "AndroidManifest.xml"], { cwd: dir }).status, 0);
+    const r = run(["privacy-report", apk, "--no-deps"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Bundle: assets\/index\.android\.bundle/);
+    assert.match(r.stdout, /\*\*Bugsnag\*\*.*\n  - so-lib: lib\/\*\/libbugsnag-ndk\.so in the APK/);
+    assert.match(r.stdout, /android\.permission\.ACCESS_FINE_LOCATION: precise location/);
+    assert.match(r.stdout, /hbc2js decompile app\/assets\/index\.android\.bundle --fn \d+/);
+    assert.ok(existsSync(apk));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("report builder: a function naming many identifier APIs is an API table, not a read; same-module look picks a function in that module", () => {
+  const names = ["getUniqueId", "getAndroidId", "getIpAddress", "getMacAddress", "getSerialNumber"];
+  const hits: StringHit[] = names.map((n, i) => ({ sid: 10 + i, string: n, fns: n === "getUniqueId" ? [7, 50] : [7], bufferFns: [], modules: n === "getUniqueId" ? [1, 9] : [1] }));
+  hits.push({ sid: 20, string: "https://r.test.com/v?x=1", fns: [51], bufferFns: [], modules: [9] });
+  const r = buildPrivacyReport(input(hits, { moduleOfFn: new Map([[7, 1], [50, 9], [51, 9]]) }));
+  assert.deepEqual(r.apiTables, [{ fn: 7, module: 1, names: [...names].sort() }]);
+  assert.deepEqual(r.identifiers.find((i) => i.name === "getUniqueId")!.fns, [50]);
+  assert.deepEqual(r.identifiers.find((i) => i.name === "getAndroidId")!.fns, []);
+  assert.deepEqual(r.flows.map((f) => [f.scope, f.identifier, f.where]), [["same-module", "getUniqueId", 9]]);
+  assert.ok(r.closerLook.some((c) => c.command.endsWith("--fn 50") && c.why.includes("module 9")));
+  assert.match(formatPrivacyReport(r), /fn 7 \(module 1\) names 5 identifier APIs at once/);
+});

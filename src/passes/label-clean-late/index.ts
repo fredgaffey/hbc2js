@@ -15,8 +15,6 @@ export const labelCleanLate: Pass<readonly Stmt[], LateSite> = {
   stage: "B",
   targets: ["650-label-clean-late"],
   catalogue: ["R8"],
-  after: ["optional-chain", "destructure", "switch-chain", "babel-async", "array-literal", "try-clean", "jsx-recover", "object-literal-arg"],
-  before: ["fn-naming", "closure-inline", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

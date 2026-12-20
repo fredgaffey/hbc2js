@@ -23,8 +23,6 @@ export const tryClean: Pass<readonly Stmt[], Analysis> = {
   stage: "B",
   targets: ["12-try-catch-finally-return", "13-try-finally-no-catch", "14-nested-try-catch", "15-catch-without-binding", "16-finally-with-break-continue"],
   catalogue: [11, 12],
-  after: ["expr-rebuild"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,
