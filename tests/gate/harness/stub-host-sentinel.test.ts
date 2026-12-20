@@ -80,6 +80,8 @@ test("stub-host sentinel (BH3): the prelude's only manifest-dependent injection 
   assert.deepEqual(holes.filter((h) => !allowed.has(h)), [], "buildPrelude interpolates something other than run settings / TRACE_PREFIX / hostPrelude(plan)");
   assert.deepEqual(holes.filter((h) => h === "hostPrelude(plan)"), ["hostPrelude(plan)"], "exactly one host section");
   assert.deepEqual(templateHoles("boot-host/index.ts", "export function hostPrelude("), ["JSON.stringify(plan)"]);
+  // Crawler T17 / AT-27: the crawl fragments are fixed text (the plan reaches them only via __hbcHost).
+  assert.deepEqual(templateHoles("boot-host/prelude/ui-tree.ts", "const FRAGMENT = `"), []);
   const p = buildPrelude(0, 3, true, null, deriveNativeManifest(inputs.find((i) => i.id === "native-manifest#all")!.source), false, false);
   assert.equal(p.split("var __hbcHost = ").length, 2);
   for (const gone of ["__hbcNatives = {", "__hbcSync = {", "__hbcPromises = {", "__hbcInstallGlobals = [", "__hbcJsiGlobals = [", "__hbcJsiValues = {", "NitroModules$/", "ExpoModulesCore$/"]) assert.ok(!p.includes(gone), `prelude still carries ${gone}`);

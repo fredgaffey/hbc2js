@@ -12,6 +12,7 @@ import type { NativeManifest, NativeOverride } from "../native-manifest.ts";
 import { CATALOG, KNOWN_INSTALLERS } from "./catalog.ts";
 import type { HostPlan } from "./facts.ts";
 import { foldPlan, methodTable, type Catalog } from "./fold.ts";
+import { uiTreePrelude } from "./prelude/ui-tree.ts";
 
 export type { HostPlan, HostValue } from "./facts.ts";
 export { HostRuleError, hostInputs, manifestFromPlan, type Catalog } from "./fold.ts";
@@ -116,5 +117,12 @@ export function hostPrelude(plan: HostPlan): string {
     }
     return yes && !veto && jsi !== true;
   }
-`;
+` + (plan.crawl !== undefined ? crawlFragments() : "");
+}
+
+/** Crawler T17 (DD2): the crawl-mode prelude fragments, appended to the host
+ *  section only when `plan.crawl` is set, so B1/B2 prelude bytes (pin (a))
+ *  never see them. Each fragment is fixed text (no interpolation, AT-27). */
+export function crawlFragments(): string {
+  return uiTreePrelude();
 }

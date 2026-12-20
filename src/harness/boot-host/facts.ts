@@ -99,4 +99,16 @@ export interface HostPlan {
   /** Globals the native side defines before any JS runs, in fact order. */
   readonly startup: readonly { readonly name: string; readonly value: HostValue }[];
   readonly installers: readonly InstallerFact[];
+  /** Crawler T17: crawl mode. Present (even `{}`): hostPrelude appends the
+   *  crawl fragments (boot-host/prelude/), which record `ui.op`; absent: the
+   *  prelude bytes are B1/B2's, unchanged. */
+  readonly crawl?: CrawlHostPlan;
+}
+
+/** What crawl mode takes from the native side. `viewConfigs`: Paper view
+ *  configs by view name (`NativeProps`, `bubblingEventTypes`, ...), answered
+ *  by getViewManagerConfig / getConstantsForViewManager; a name it lacks gets
+ *  the stub's minimal config. T16's `viewConfig` catalog facts fill it. */
+export interface CrawlHostPlan {
+  readonly viewConfigs?: Readonly<Record<string, unknown>>;
 }

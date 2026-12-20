@@ -266,6 +266,27 @@ table. With the slot null (every B1/B2 run) neither path exists, so B1/B2
 verdicts and the pin (c) Hermes traces are unchanged; only the pin (a)
 prelude hashes moved, once (`tests/gate/harness/boot-crawl-seam.test.ts`).
 
+**Crawl node table and measure boxes (crawler T17).** `HostPlan.crawl`
+(boot-host/facts.ts; `{}` is enough) makes `hostPrelude` append the crawl
+fragments after the host section, as fixed text outside its template (no new
+interpolation, AT-27; pinned in `stub-host-sentinel.test.ts`). The first,
+`boot-host/prelude/ui-tree.ts`, embeds `src/crawl/shared/tree.js` and
+`layout.js` and sets `__hbcCrawlHooks`: every Paper UIManager and
+`nativeFabricUIManager` tree op goes through the shared op model (the node
+table) and is recorded as `ui.op` in its normal form (canonical tags), next to
+the unchanged `ui.view` / `ui.commit` records; Fabric ops return the model's
+node records (`props`, `children`, `handle` = the instanceHandle);
+`measure`, `measureInWindow`, `measureLayout(RelativeToParent)` and
+`findSubviewIn` call back synchronously with layout.js's fixed box (x 0,
+y 48 x depth-first index, 360 x 48) from the newest committed tree holding the
+node, recorded as `ui.measure <canonical tag> <callback args>`; an unknown
+node gets no callback (`measureLayout`: its onFail). Paper
+`getViewManagerConfig` / `getConstantsForViewManager` answer from
+`plan.crawl.viewConfigs` when it names the view, else the stub's minimal
+config. `project(trace, { crawl: true })` adds `uiOps`; the B1/B2 projection
+never contains `ui.op`. Without `plan.crawl` the prelude bytes (pin (a)) and
+traces (pin (c)) are unchanged (`tests/gate/crawl/ui-tree.test.ts`).
+
 **Engine port (BH4).** `bootTrace` assembles the boot source and keeps the
 host's run policy (one retry at 3x the clock on a kill, the trace parse); the
 engine only loads and runs it (`boot-host/engine.ts`, `Engine`). The Hermes VM

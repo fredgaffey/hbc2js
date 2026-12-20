@@ -7,6 +7,7 @@
 import { buildPrelude } from "../boot-equiv.ts";
 import type { Trace, TraceRecord } from "../trace.ts";
 import type { HostPlan } from "./facts.ts";
+import type { NormOp } from "../../crawl/shared/tree.js";
 
 export const PROBE_FN = "__HBC_BOOT_PROBE__";
 
@@ -51,6 +52,8 @@ export interface ProjectOptions {
    *  stubs it installs are projected too (`jsi <fn> <args...>`, Fred 14 Dec),
    *  in their own firstNative window so the `native` entries are unchanged. */
   readonly plan?: HostPlan;
+  /** Crawler T17: also return the crawl-mode `ui.op` stream (`uiOps`). */
+  readonly crawl?: boolean;
 }
 
 /** §3 B2: what the run window produced on one side. */
@@ -73,6 +76,8 @@ export interface Projection {
   readonly projection: string[];
   readonly run: RunObservation;
   readonly throws: ThrowScan;
+  /** Only with `crawl: true`: the `ui.op` records, in order (uiOpRecords). */
+  readonly uiOps?: NormOp[];
 }
 
 type Rec = { k?: string; fn?: string; args?: readonly unknown[]; throws?: unknown; phase?: string; name?: string; message?: string };
@@ -184,5 +189,15 @@ export function throwScan(trace: AnyTrace): ThrowScan {
 
 /** One side's boot trace, read: projection, run observation, throw scans. */
 export function project(trace: AnyTrace, opts: ProjectOptions = {}): Projection {
-  return { projection: projectRecords(trace, opts), run: observeRecords(trace), throws: throwScan(trace) };
+  const p = { projection: projectRecords(trace, opts), run: observeRecords(trace), throws: throwScan(trace) };
+  return opts.crawl === true ? { ...p, uiOps: uiOpRecords(trace) } : p;
+}
+
+/** Crawler T17: the crawl-mode op stream, each `ui.op` record's op in
+ *  shared/tree.js normal form. Never part of the B1/B2 projection: `ui.op`
+ *  is not a native entry point and not a JSI-global call. */
+export function uiOpRecords(trace: AnyTrace): NormOp[] {
+  const out: NormOp[] = [];
+  for (const r of recordsOf(trace)) if (r.k === "call" && r.fn === "ui.op") out.push(r.args?.[0] as NormOp);
+  return out;
 }
