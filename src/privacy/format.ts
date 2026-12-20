@@ -55,6 +55,8 @@ export function formatPrivacyReport(r: PrivacyReport, opts: { readonly all?: boo
     out.push(`- **${s.name}** [${s.categories.join(", ")}], confidence ${s.confidence}`);
     for (const e of s.evidence) out.push(`  - ${e.kind}: ${e.detail}${e.fns !== undefined && e.fns.length > 0 ? `; fn ${list(e.fns)}` : ""}${e.modules !== undefined && e.modules.length > 0 ? `; module ${list(e.modules)}` : ""} (${e.confidence})`);
   }
+  const untested = r.sdksTested.filter((t) => !t.matched);
+  out.push(`Tested, no evidence found (${untested.length} of ${r.sdksTested.length} signatures): ${untested.map((t) => t.name).join(", ") || "-"}`);
   out.push("");
 
   out.push("## 4. Device identifiers and sensitive APIs", "");
@@ -67,7 +69,7 @@ export function formatPrivacyReport(r: PrivacyReport, opts: { readonly all?: boo
   for (const t of r.apiTables) out.push(`- fn ${t.fn} (module ${t.module ?? "-"}) names ${t.names.length} identifier APIs at once (${t.names.slice(0, 6).join(", ")}${t.names.length > 6 ? ", …" : ""}): a library's method/export table, not a read; the rows below exclude it`);
   const ids = r.identifiers.filter((i) => opts.all === true || i.fns.length + i.literalIn.length > 0);
   if (ids.length === 0) out.push("No identifier API or field name from the table is loaded by any function.");
-  for (const i of ids.slice(0, 30)) out.push(`- ${i.name} [${i.kind}, ${i.shape === "api" ? "API name" : "field name, weaker"}${i.note !== undefined ? `; ${i.note}` : ""}]: ${where(i)}; owner: ${i.owners.join(" / ") || "-"}`);
+  for (const i of ids.slice(0, 30)) out.push(`- ${i.name} [${i.kind}, ${i.shape === "api" ? "API name" : "field name, weaker"}${i.note !== undefined ? `; ${i.note}` : ""}]: ${where(i)}; owner: ${i.owners.join(" / ") || "-"}; confidence ${i.confidence}`);
   if (ids.length > 30) out.push(`- … ${ids.length - 30} more (--json)`);
   out.push("");
 

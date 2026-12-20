@@ -94,6 +94,7 @@ export interface IdentifierRow {
   readonly literalIn: readonly number[];
   readonly modules: readonly number[];
   readonly owners: readonly string[];
+  readonly confidence: Confidence;
 }
 
 export interface FlowRow {
@@ -123,6 +124,8 @@ export interface PrivacyReport {
   readonly endpoints: readonly HostRow[];
   readonly sdks: readonly SdkRow[];
   readonly identifiers: readonly IdentifierRow[];
+  /** Every SDK signature that was tested, with whether it matched (so zero is visible). */
+  readonly sdksTested: readonly { readonly id: string; readonly name: string; readonly matched: boolean }[];
   /** Functions naming >= API_TABLE_MIN distinct identifier APIs: a library's
    *  export/method table (e.g. a device-info module), listed once instead of per name. */
   readonly apiTables: readonly { readonly fn: number; readonly module: number | null; readonly names: readonly string[] }[];
@@ -280,7 +283,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   for (const hit of inp.hits) {
     const sig = identifierSignature(hit.string);
     if (sig === undefined) continue;
-    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns.filter((f) => !tableFns.has(f)), literalIn: hit.bufferFns.filter((f) => !tableFns.has(f)), modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length) });
+    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns.filter((f) => !tableFns.has(f)), literalIn: hit.bufferFns.filter((f) => !tableFns.has(f)), modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length), confidence: "low" });
   }
   identifiers.sort((a, b) => (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
 
@@ -305,6 +308,17 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   }
   const scopeRank = { "url-query-param": 0, "same-function": 1, "same-module": 2 };
   flows.sort((a, b) => scopeRank[a.scope] - scopeRank[b.scope] || RANK[b.confidence] - RANK[a.confidence]);
+
+  // identifier confidence: high/medium when read where an endpoint URL is built;
+  // inside an identified library package it is the library's own business (low);
+  // otherwise an API name is medium and a field name low.
+  const isPackage = (o: string) => /@/.test(o.slice(1)) && !o.startsWith("not checked");
+  for (let i = 0; i < identifiers.length; i++) {
+    const id = identifiers[i]!;
+    const near = flows.find((f) => f.identifier === id.name && f.scope !== "same-module" && [...id.fns, ...id.literalIn].includes(f.where));
+    const confidence: Confidence = near !== undefined ? near.confidence : id.owners.length > 0 && id.owners.every(isPackage) ? "low" : id.shape === "api" && id.fns.length + id.literalIn.length > 0 ? "medium" : "low";
+    identifiers[i] = { ...id, confidence };
+  }
 
   // (5) permissions
   const permissions = inp.apk === null ? { source: "none" as const, rows: [] } : { source: inp.apk.manifestSource, rows: inp.apk.permissions.map((name) => ({ name, sensitive: permissionSensitivity(name) })) };
@@ -351,6 +365,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     endpoints,
     sdks,
     identifiers,
+    sdksTested: table.map((s) => ({ id: s.id, name: s.name, matched: ev.has(s.id) })),
     apiTables,
     flows: flows.slice(0, 100),
     permissions,

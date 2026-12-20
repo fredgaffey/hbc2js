@@ -209,3 +209,27 @@ test("F13: the native/dex gap is a top-level caveat before section 1, not only a
   assert.ok(at > 0 && at < text.indexOf("## 1. App facts"), "caveat precedes the first section");
   assert.match(text, /\*\*Caveat:\*\* .*JavaScript bundle only/);
 });
+
+test("F11: each identifier hit carries confidence and owner; the SDK signatures tested are listed even at zero matches", () => {
+  const hits: StringHit[] = [
+    { sid: 1, string: "https://api.shop.test.com/v1/me", fns: [21], bufferFns: [], modules: [3] },
+    { sid: 2, string: "getUniqueId", fns: [21], bufferFns: [], modules: [3] },
+    { sid: 3, string: "getAndroidId", fns: [60], bufferFns: [], modules: [5] },
+    { sid: 4, string: "getMacAddress", fns: [70], bufferFns: [], modules: [8] },
+    { sid: 5, string: "deviceId", fns: [71], bufferFns: [], modules: [8] },
+  ];
+  const r = buildPrivacyReport(input(hits));
+  const conf = (n: string) => r.identifiers.find((i) => i.name === n)!.confidence;
+  assert.equal(conf("getUniqueId"), "high", "API name loaded in the function that builds an endpoint URL");
+  assert.equal(conf("getAndroidId"), "low", "inside an identified library package");
+  assert.equal(conf("getMacAddress"), "medium", "API name in unattributed code, no endpoint nearby");
+  assert.equal(conf("deviceId"), "low", "a field name is weaker");
+  const text = formatPrivacyReport(r);
+  assert.match(text, /- getUniqueId \[.*\]: .*owner: unknown; confidence high/);
+  assert.match(text, /- getAndroidId \[.*\]: .*owner: @sentry\/react-native@5\.0\.0; confidence low/);
+  assert.equal(r.sdksTested.length, SDK_SIGNATURES.length);
+  assert.deepEqual(r.sdksTested.filter((s) => s.matched).map((s) => s.id), ["sentry"]);
+  assert.match(text, /Tested, no evidence found \(\d+ of \d+ signatures\): .*Bugsnag/);
+  const none = formatPrivacyReport(buildPrivacyReport(input([], { packages: null, ownerOfModule: null, apk: null })));
+  assert.match(none, new RegExp(`Tested, no evidence found \\(${SDK_SIGNATURES.length} of ${SDK_SIGNATURES.length} signatures\\)`));
+});
