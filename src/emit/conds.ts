@@ -23,14 +23,6 @@ const cmp =
     return negate ? un("!", e) : e;
   };
 
-/**
- * Register operands of a conditional jump, in source order, skipping the address.
- * Every `DEFINE_JUMP_*` opcode is `(Addr, …)`.
- */
-export function condRegisters(insn: Instruction): number[] {
-  return insn.operands.filter((o) => o.role === "reg").map((o) => o.value);
-}
-
 const TABLE: Readonly<Record<string, CondBuilder>> = {
   JmpTrue: (o) => o[0]!,
   JmpFalse: (o) => un("!", o[0]!),

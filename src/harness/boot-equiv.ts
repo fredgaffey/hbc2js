@@ -19,13 +19,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { decompile } from "../decompile.ts";
-import { NO_VM_HELP, findAllHermesVms, runHermes } from "./hermes-vm.ts";
+import { NO_VM_HELP, findAllHermesVms } from "./hermes-vm.ts";
 import type { HermesRunResult, HermesVm } from "./hermes-vm.ts";
 import { TRACE_VERDICT, compareTraces } from "./compare.ts";
 import type { TraceComparison, TraceVerdict } from "./compare.ts";
 import type { ErrRecord, Trace, TraceRecord } from "./trace.ts";
 import { isComparable } from "./trace.ts";
-import { PROMISE_METHODS, SYNC_METHODS, type NativeManifest } from "./native-manifest.ts";
+import type { NativeManifest } from "./native-manifest.ts";
+import { asHostPlan, hostPrelude, type HostPlan } from "./boot-host/index.ts";
+import { BOOT_RUN_POLICY, hermesEngine, incompleteReason, runUnderPolicy, type Engine, type PolicyRun, type RunPolicy } from "./boot-host/engine.ts";
 
 /** §3, §5: default cap on recorded native-module interactions per side. */
 export const DEFAULT_FIRST_NATIVE = 64;
@@ -89,8 +91,13 @@ export interface BootTraceOptions {
   /** Spec 31 §4.2 / spec 33 L4: the native-module presence manifest
    *  (`native-manifest.ts`). Absent: the open host, where every name is a
    *  present module with no constants beyond `hostConstants`. A comparison
-   *  passes the SAME manifest (derived from the original) to both sides. */
+   *  passes the SAME manifest (derived from the original) to both sides.
+   *  @deprecated pass `host` (boot-host/index.ts planHost); adapted through
+   *  planFromManifest. `host` wins when both are given. */
   readonly natives?: NativeManifest;
+  /** The stub host's plan (boot-host/index.ts `planHost`, from the original
+   *  and its boot-native.json); the same plan goes to both sides. */
+  readonly host?: HostPlan;
   /** Where to resolve Babel from when the source needs class-syntax
    *  lowering (an export tree's directory); hbc2js's own install otherwise. */
   readonly lowerFrom?: string;
@@ -99,6 +106,13 @@ export interface BootTraceOptions {
    *  never by the prelude builder, which stays a pure function of its
    *  arguments (boothost reviews). */
   readonly throwStack?: boolean;
+  /** BH4: the engine port (boot-host/engine.ts). Absent: the Hermes VM
+   *  (\`vm\`, else discovered; \`hermesc\` compiles first). Tests inject
+   *  tests/support/node-vm-engine.ts; production never does. */
+  readonly engine?: Engine;
+  /** BH5: what the host does on a killed run (boot-host/engine.ts RunPolicy).
+   *  Absent: BOOT_RUN_POLICY, one retry at 3x the clock. */
+  readonly policy?: RunPolicy;
 }
 
 export interface BootRunOptions {
@@ -137,14 +151,8 @@ export interface BootTraceResult {
   readonly retried?: boolean;
 }
 
-/** Why a VM run did not finish on its own (bootflake-1213), or null: killed
- *  by the wall-clock budget, or by a signal (load, OOM killer, the output
- *  buffer cap). Its stdout is whatever was flushed before the kill. */
-export function incompleteReason(raw: HermesRunResult, timeoutMs: number): string | null {
-  if (raw.timedOut) return `the Hermes VM run timed out after ${timeoutMs} ms (HBC2JS_BOOT_TIMEOUT_MS) and its output is truncated`;
-  if (raw.signal !== undefined && raw.signal !== null) return `the Hermes VM run was killed by ${raw.signal} and its output is truncated`;
-  return null;
-}
+// incompleteReason moved to boot-host/engine.ts with the run policy (BH5).
+export { incompleteReason };
 
 function resolveVm(override: string | undefined): HermesVm | null {
   if (override !== undefined) return { hbcVersion: 0, path: override };
@@ -180,14 +188,12 @@ function excerpt(s: string): string {
  *  cannot collide with a top-level `var` the bundle itself declares; only the
  *  specific global names spec §4.1 lists, plus the two boot-orchestration
  *  hooks `__hbcBootEnd`/`__hbcBootErr`, are left on `globalThis`. */
-export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
+export function buildPrelude(seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false): string {
+  const plan = asHostPlan(host);
   return `
 (function () {
   "use strict";
-  // Spec 31 §4.2 (L4): present native modules -> their constants; null is
-  // the open host (every name present).
-  var __hbcNatives = ${JSON.stringify(natives === null ? null : natives.present)};
-  function present(n) { return __hbcNatives === null || Object.prototype.hasOwnProperty.call(__hbcNatives, n); }
+${hostPrelude(plan)}
   // Spec 33 apps stub-host addition (spec 31 §4.2): Android's Hermes ships
   // \`Intl\`; the host VMs here are built without it. An empty namespace lets
   // an app's formatjs polyfills (\`defineProperty(Intl, 'Locale', …)\`)
@@ -225,9 +231,6 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
       }),
     };
   }
-  var __hbcPromises = ${JSON.stringify(PROMISE_METHODS)};
-  var __hbcSync = ${JSON.stringify(SYNC_METHODS)};
-  function consts(n) { return __hbcNatives !== null && Object.prototype.hasOwnProperty.call(__hbcNatives, n) ? __hbcNatives[n] : null; }
   // Spec 33 §3 B2 / §4(c): null in B1 (schedules are only recorded, as in
   // spec 31); in B2 the host keeps callbacks and drains them on the virtual
   // clock after driving runApplication.
@@ -393,37 +396,11 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
           // …and its sync value getters (SYNC_METHODS: a device locale).
           var smod = __hbcSync[name.slice(name.lastIndexOf(".") + 1)];
           if (smod && Object.prototype.hasOwnProperty.call(smod, p)) return JSON.parse(JSON.stringify(smod[p]));
-          // Spec 33 stub-host addition (spec 31 §4.2): a JSI library's
-          // \`<X>TurboModule.installTurboModule()\` (worklets, reanimated)
-          // natively installs \`globalThis.__<x>ModuleProxy\`, which the
-          // library reads next; stand in a recording stub for it.
-          if (p === "installTurboModule") {
-            var m = /\.([A-Za-z]+?)(?:TurboModule|Module)$/.exec(name);
-            if (m !== null) {
-              var g = "__" + m[1].charAt(0).toLowerCase() + m[1].slice(1) + "ModuleProxy";
-              if (globalThis[g] === undefined) globalThis[g] = hostStub(g, true);
-            }
-          }
-          // Likewise expo-modules-core's \`ExpoModulesCore.installModules()\`
-          // installs the JSI \`globalThis.expo\`: capitalised members are
-          // extendable base classes (EventEmitter, NativeModule, SharedObject,
-          // ...) with no-op listener methods; the rest are JSI host stubs.
-          if (p === "installModules" && /ExpoModulesCore$/.test(name) && globalThis.expo === undefined) globalThis.expo = expoStub();
-          // react-native-nitro-modules: \`NitroModules.install()\` installs the
-          // JSI \`globalThis.NitroModulesProxy\` (createHybridObject, box, ...),
-          // which the library reads back at once (spec 33 apps).
-          if (p === "install" && /\.NitroModules$/.test(name) && globalThis.NitroModulesProxy === undefined) globalThis.NitroModulesProxy = hostStub("NitroModulesProxy", true);
-          // #37612: a bridge module's JSI installer \`install()\` (MMKV-style
-          // storage) defines functions on the global object natively and
-          // returns true; the library checks both. Manifest
-          // \`installGlobals\` names them (see installGlobalEvidence).
-          if (p === "install") {
-            for (var gi = 0; gi < __hbcInstallGlobals.length; gi++) if (globalThis[__hbcInstallGlobals[gi]] === undefined) globalThis[__hbcInstallGlobals[gi]] = hostStub(__hbcInstallGlobals[gi], false, undefined, true, true);
-            // Each reads as a fresh install's empty store (#37617).
-            // JSI installers return a boolean (MMKV, quick-sqlite, ...);
-            // nitro's \`NitroModules.install()\` is void.
-            if (jsi !== true && !/\.NitroModules$/.test(name)) return true;
-          }
+          // A library's native installer (installTurboModule, Expo
+          // installModules, Nitro / MMKV-style install()): the plan's
+          // installer facts (boot-host/catalog.ts KNOWN_INSTALLERS + the
+          // #37612 install-globals rule), read by hostInstall.
+          if (hostInstall(name, p, jsi)) return true;
           if (jsi === true) return hostStub(name + "." + String(p) + "()", true, undefined, fnLike);
           return undefined;
         };
@@ -455,6 +432,11 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
     return { NativeProps: {}, bubblingEventTypes: {}, directEventTypes: {}, Commands: {}, Constants: {} };
   }
   function runHook(name, p, a) {
+    // Crawler DD2 / X1: a crawl hook table answers first; null = not handled.
+    if (__hbcCrawlHooks !== null && typeof __hbcCrawlHooks.runHook === "function") {
+      var ch = __hbcCrawlHooks.runHook(name, p, a);
+      if (ch !== null && ch !== undefined) return ch;
+    }
     if (/UIManager$/.test(name) || name === "nativeFabricUIManager") {
       if (p === "createView" || p === "createNode") {
         emit({ k: "call", fn: "ui.view", args: [String(a[1])], ret: undefined, throws: undefined });
@@ -496,16 +478,11 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
   }
 
   globalThis.global = globalThis;
-  // Stub-host addition (spec 31 §4.2): JSI globals a native package installs
-  // at startup (manifest \`jsiGlobals\`, reanimated 2's
-  // \`__reanimatedModuleProxy\`, corpus a08) are recording host objects.
-  var __hbcInstallGlobals = ${JSON.stringify(natives === null ? [] : (natives.installGlobals ?? []))};
-  var __hbcJsiGlobals = ${JSON.stringify(natives === null ? [] : (natives.jsiGlobals ?? []))};
-  for (var __hbcJi = 0; __hbcJi < __hbcJsiGlobals.length; __hbcJi++) if (globalThis[__hbcJsiGlobals[__hbcJi]] === undefined) globalThis[__hbcJsiGlobals[__hbcJi]] = hostStub(__hbcJsiGlobals[__hbcJi], true, undefined, true);
-  // …and JSI globals with a value (manifest \`jsiValues\`: reanimated 3's
-  // \`_REANIMATED_VERSION_CPP\`, the bundle's own jsVersion, corpus a15).
-  var __hbcJsiValues = ${JSON.stringify(natives === null ? {} : (natives.jsiValues ?? {}))};
-  for (var __hbcJv in __hbcJsiValues) if (globalThis[__hbcJv] === undefined) globalThis[__hbcJv] = __hbcJsiValues[__hbcJv];
+  // Stub-host addition (spec 31 §4.2): globals a native package installs
+  // at startup (plan \`startup\`: reanimated 2's \`__reanimatedModuleProxy\`,
+  // corpus a08, as recording host objects; reanimated 3's
+  // \`_REANIMATED_VERSION_CPP\` value, corpus a15).
+  hostStartup();
 
   // VM stand-in (spec 31 §4.2): the Hermes RN ships since 0.74 has a native
   // UTF-8 TextEncoder that bundles read bare (Expo's runtime builds
@@ -985,6 +962,19 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
     if (__hbcRealSetTimeout !== null) __hbcRealSetTimeout(loop, 0);
     else loop();
   }
+  // Crawler DD2 / X1: bridgeless RN registers its callable modules
+  // (RCTEventEmitter, RCTDeviceEventEmitter, ...) through the host global
+  // RN$registerCallableModule, the counterpart of RN$AppRegistry read below.
+  // Installed only under a crawl hook table, so a B1/B2 run never sees it.
+  // The factory stays lazy (the host calls it on first use).
+  var __hbcCallables = Object.create(null);
+  if (__hbcCrawlHooks !== null) {
+    globalThis.RN$registerCallableModule = function (name, factory) {
+      callRecord("host.registerCallableModule", [enc(name)], undefined);
+      __hbcCallables[String(name)] = factory;
+      if (typeof __hbcCrawlHooks.registerCallableModule === "function") __hbcCrawlHooks.registerCallableModule(String(name), factory);
+    };
+  }
   globalThis.__hbcRunApp = function () {
     if (__hbcRun === null || !__hbcEnded) return;
     // Spec 33 L4: RN registers its own "LogBox" surface (opened only for the
@@ -1028,9 +1018,9 @@ export function buildPrelude(seed: number, firstNative: number, wrapFactories: b
 `;
 }
 
-export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, natives: NativeManifest | null, webpack = false, throwStack = false): string {
+export function buildBootSource(bundleSource: string, seed: number, firstNative: number, wrapFactories: boolean, run: BootRunOptions | null, host: HostPlan | NativeManifest | null, webpack = false, throwStack = false): string {
   const drive = run !== null ? "__hbcRunApp();\n" : "";
-  return `${buildPrelude(seed, firstNative, wrapFactories, run, natives, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
+  return `${buildPrelude(seed, firstNative, wrapFactories, run, host, webpack, throwStack)}\n${unicodePropertyStandIn(bundleSource)}try {\n${bundleSource}\n__hbcBootEnd();\n} catch (__hbcE) {\n__hbcBootErr(__hbcE);\n}\n${drive}`;
 }
 
 // --- #37611: Unicode property escapes the executing VM lacks ----------
@@ -1212,62 +1202,57 @@ export function lowerClassSyntax(source: string, fromDir: string | undefined): s
  *  §8). Always concatenates the prelude with `bundleSource`; runs
  *  `hermes <file.js>` in source mode, or, with `opts.hermesc` (spec 33 L2),
  *  compiles that concatenation and runs `hermes -b` on the result. */
-export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): BootTraceResult {
+export function bootTrace(bundleSource: string, opts: BootTraceOptions = {}): BootTraceResult {
+  // BH5: a shim. The engine port (boot-host/engine.ts): the Hermes VM (source
+  // mode, or hermesc + \`hermes -b\`) unless a caller injects one (tests).
+  if (opts.engine !== undefined) return bootWith(opts.engine, bundleSource, opts);
+  const found = resolveVm(opts.vm);
+  if (found === null) {
+    return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
+  }
+  return bootWith(hermesEngine(found, { ...(opts.hermesc !== undefined ? { hermesc: opts.hermesc } : {}), memoryLimitMb: bootVmMemoryMb(), supportsPrivate: classSyntaxSupported, excerpt }), bundleSource, opts);
+}
+
+/** The host's side of one boot on a given engine: lower class syntax the
+ *  engine cannot parse, assemble prelude + bundle, load, run under the run
+ *  policy (\`opts.policy\`, default BOOT_RUN_POLICY), parse the trace.
+ *  \`opts.engine\` / \`vm\` / \`hermesc\` are bootTrace's, ignored here. */
+export function bootWith(engine: Engine, bundleSourceIn: string, opts: BootTraceOptions = {}): BootTraceResult {
   let bundleSource = bundleSourceIn;
   const seed = opts.seed ?? 0;
   const firstNative = opts.firstNative ?? DEFAULT_FIRST_NATIVE;
   const timeout = opts.timeoutMs ?? bootTimeoutMs(bundleSource.length);
-  const vm = resolveVm(opts.vm);
-  if (vm === null) {
-    return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
-  }
+  const vm = engine.vm;
 
   // The engine that parses the concatenated source: hermesc when compiling,
   // else the VM in source mode.
   let lowered = false;
-  if (PRIVATE_SYNTAX.test(bundleSource) && !classSyntaxSupported(opts.hermesc ?? vm.path, opts.hermesc !== undefined ? "hermesc" : "vm")) {
+  if (PRIVATE_SYNTAX.test(bundleSource) && !engine.parsesPrivate()) {
     const low = lowerClassSyntax(bundleSource, opts.lowerFrom);
     if (low === null) {
-      const why = `${opts.hermesc ?? vm.path} cannot parse class private members (#x) and no @babel/core with the class-properties / private-methods / private-property-in-object plugins could be resolved to lower them (install them in the export tree or beside the bundle (\`npm install\` there${opts.lowerFrom !== undefined ? `; searched upward from ${opts.lowerFrom}` : ""}), use a Hermes >= v98 VM via --vm, or build one: tools/build-hermes-vm.sh 98)`;
+      const why = `${engine.parserPath} cannot parse class private members (#x) and no @babel/core with the class-properties / private-methods / private-property-in-object plugins could be resolved to lower them (install them in the export tree or beside the bundle (\`npm install\` there${opts.lowerFrom !== undefined ? `; searched upward from ${opts.lowerFrom}` : ""}), use a Hermes >= v98 VM via --vm, or build one: tools/build-hermes-vm.sh 98)`;
       return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why };
     }
     bundleSource = low;
     lowered = true;
   }
 
-  const dir = mkdtempSync(join(tmpdir(), "hbc2js-boot-equiv-"));
-  let raw: HermesRunResult;
-  let runVm: (t: number) => HermesRunResult;
-  let retried = false;
-  let timeoutUsed = timeout;
+  const program = engine.load(buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.host ?? opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"), timeout);
+  if (!program.ok) return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why: program.why };
+  let run: PolicyRun;
   try {
-    const file = join(dir, "boot.js");
-    writeFileSync(file, buildBootSource(bundleSource, seed, firstNative, opts.wrapFactories ?? true, opts.run ?? null, opts.natives ?? null, opts.webpack ?? false, opts.throwStack ?? process.env.HBC2JS_BOOT_STACK === "1"));
-    if (opts.hermesc !== undefined) {
-      const hbc = join(dir, "boot.hbc");
-      const c = spawnSync(opts.hermesc, ["-w", "-emit-binary", `-out=${hbc}`, file], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: Math.max(timeout, 120000) });
-      if (c.status !== 0) {
-        const why = `hermesc could not compile the prelude+bundle: ${excerpt(c.stderr !== "" ? c.stderr : String(c.error ?? c.status))}`;
-        return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm, ran: false, why };
-      }
-      runVm = (t) => runHermes(vm.path, hbc, { timeout: t, bytecode: true, memoryLimitMb: bootVmMemoryMb() });
-    } else runVm = (t) => runHermes(vm.path, file, { timeout: t, bytecode: false, quiet: true, memoryLimitMb: bootVmMemoryMb() });
     // bootflake-1213: a killed run (timeout, signal) is an environmental
-    // failure, not a result. One retry at 3x the clock (T2's unstable-VM
-    // policy, docs/EQUIVALENCE.md §2.5); still killed -> `incomplete`.
-    raw = runVm(timeout);
-    if (incompleteReason(raw, timeout) !== null) {
-      retried = true;
-      timeoutUsed = timeout * 3;
-      raw = runVm(timeoutUsed);
-    }
+    // failure, not a result; the policy says how often to retry and at
+    // what clock (docs/EQUIVALENCE.md §2.5); still killed -> \`incomplete\`.
+    run = runUnderPolicy(program, timeout, opts.policy ?? BOOT_RUN_POLICY);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    program.dispose();
   }
+  const { raw, retried, incomplete } = run;
+  const timeoutUsed = run.timeoutMs;
 
   const records = parseTraceLines(raw.stdout);
   if (raw.timedOut) records.push({ k: "limit", why: "timeout" });
-  const incomplete = incompleteReason(raw, timeoutUsed);
   if (incomplete !== null && !raw.timedOut) records.push({ k: "limit", why: "killed" });
   const reachedEnd = records.some((r) => r.k === "end");
   const bootErrRec = records.find((r): r is ErrRecord => r.k === "err" && r.phase === "boot");
@@ -1281,7 +1266,7 @@ export function bootTrace(bundleSourceIn: string, opts: BootTraceOptions = {}): 
     lowered,
     why: ran ? null : `hermes produced no boot trace at all: ${noTraceReason(raw, timeoutUsed)}`,
     raw,
-    incomplete: incomplete === null ? null : `${incomplete}${retried ? " (also on the one retry at 3x the clock)" : ""}`,
+    incomplete,
     retried,
   };
 }

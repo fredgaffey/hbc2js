@@ -413,7 +413,16 @@ export interface Diagnostic {
    invariants that only our own code can break; use `ParseError` for anything
    an attacker-controlled file can trigger.
 
-### 6.3 CLI exit codes (`src/cli.ts`)
+### 6.3 CLI exit codes (`src/cli.ts` and `src/cli/**`)
+
+`src/cli.ts` is the entry shim (it only calls `main()` from `src/cli/index.ts`). `src/cli.ts` and
+`src/cli/**` are the only code that writes stdout/stderr or exits; a returned exit code is delivered
+by `src/cli/index.ts` (later its command table) alone. `src/cli/**` has no top-level side effects, a
+command module never imports another command or the dispatcher, and no library module imports the
+CLI (`tests/gate/cli/layering.test.ts`, which also baselines today's out-of-CLI writers).
+Each command lives in `src/cli/commands/<name>.ts` (first line `// cli-heads: <head>...`) and exports
+its run function; `index.ts` dispatches to it. `commands/device.ts` is the adapter that writes the pure
+result of `src/device/device.ts`, and `help` receives the forwardable command list as a parameter.
 
 | Code | Meaning |
 |---|---|

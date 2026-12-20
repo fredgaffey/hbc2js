@@ -11,8 +11,9 @@ import { children } from "../structure/ir.ts";
 import type { Stmt, StructuredFunction } from "../structure/ir.ts";
 import { checkIsomorphic, reconstruct } from "../structure/verify.ts";
 import { passTimingNow, recordPassTime } from "./timing.ts";
+import { passWork, workCounters } from "../util/work-counters.ts";
 import { blocksPrintedOutside } from "./tree.ts";
-import type { AbandonedRecord, AppliedRecord, Pass, PassContext } from "./types.ts";
+import type { AbandonedRecord, AppliedRecord, LadderObserver, Pass, PassContext } from "./types.ts";
 
 export interface ApplyResult {
   readonly fn: StructuredFunction;
@@ -24,7 +25,9 @@ export interface ApplyResult {
 /** Guard against a matcher that keeps producing fresh matches (PL-08 says it must not). */
 const MAX_SITES_PER_PASS = 10_000;
 
-export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[], base: Omit<PassContext, "applied" | "structured" | "parentOf">): ApplyResult {
+/** `observe` (explicit-ladder H1, tests only) is called with the input of
+ *  every pass, immediately before it runs, and once with `"<end>"`. */
+export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[], base: Omit<PassContext, "applied" | "structured" | "parentOf">, observe?: LadderObserver): ApplyResult {
   const applied: AppliedRecord[] = [];
   const abandoned: AbandonedRecord[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -32,6 +35,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
   let current = fn;
 
   for (const pass of passes) {
+    observe?.({ stage: "A", before: pass.name, functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice() });
     const passStart = passTimingNow();
     // Sites the pass matched but whose rewrite failed a check. Keyed by node
     // identity: the node survives untouched in the tree, so it is seen again on
@@ -54,8 +58,11 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
       },
     };
     let firedHere = false;
+    const work = passWork(pass.name, "A");
     for (let guard = 0; guard < MAX_SITES_PER_PASS; guard++) {
-      const site = firstMatch(current.root, pass, ctx, refused);
+      workCounters.aSiteRounds++;
+      work.rounds++;
+      const site = firstMatch(current.root, pass, ctx, refused, work);
       if (site === null) break;
       const { node, match } = site;
       // hunt1b-1214: a stage-A site whose blocks the structurer also printed
@@ -82,6 +89,7 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
       }
       const root = splice(current.root, node, after);
       const probe: StructuredFunction = { ...current, root };
+      workCounters.aIsoChecks++;
       const iso = checkIsomorphic(probe, reconstruct(probe));
       if (!iso.ok) {
         refused.add(node);
@@ -102,14 +110,17 @@ export function applyPasses(fn: StructuredFunction, passes: readonly Pass<Stmt>[
   for (const a of abandoned) {
     diagnostics.push({ severity: "info", code: "W_PASS_ABANDONED", message: `pass ${a.pass} left fn#${a.at.functionIndex} @${a.at.offset} as is: ${a.reason}`, context: { functionIndex: a.at.functionIndex, offset: a.at.offset } });
   }
+  observe?.({ stage: "A", before: "<end>", functionIndex: base.functionIndex, tree: current, applied: appliedNames.slice() });
   return { fn: current, applied, abandoned, diagnostics };
 }
 
 /** Innermost (post-order) node the pass matches and has not refused. */
-function firstMatch(root: Stmt, pass: Pass<Stmt>, ctx: PassContext, refused: ReadonlySet<Stmt>): { node: Stmt; match: NonNullable<ReturnType<Pass<Stmt>["match"]>> } | null {
+function firstMatch(root: Stmt, pass: Pass<Stmt>, ctx: PassContext, refused: ReadonlySet<Stmt>, work: { matches: number }): { node: Stmt; match: NonNullable<ReturnType<Pass<Stmt>["match"]>> } | null {
   for (const node of postOrder(root)) {
     if (refused.has(node)) continue;
     let m: ReturnType<Pass<Stmt>["match"]>;
+    workCounters.aMatchCalls++;
+    work.matches++;
     try {
       m = pass.match(node, ctx);
     } catch (e) {

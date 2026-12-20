@@ -126,26 +126,3 @@ export class BinaryReader {
     return this.view.getUint8(at);
   }
 }
-
-/** Standalone bounds-checked reads at an explicit offset, for one-off probing
- *  (layout candidates) without constructing a full reader. Same overrun behaviour. */
-export function readU32At(bytes: Uint8Array, offset: number, section?: string): number {
-  if (offset < 0 || offset + 4 > bytes.length) {
-    throw new Hbc2jsError(ErrorCode.E_SECTION_OVERRUN, `u32 read at ${offset} out of range`, {
-      offset,
-      ...(section !== undefined ? { section } : {}),
-    });
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return view.getUint32(offset, true);
-}
-
-export function readU8At(bytes: Uint8Array, offset: number, section?: string): number {
-  if (offset < 0 || offset + 1 > bytes.length) {
-    throw new Hbc2jsError(ErrorCode.E_SECTION_OVERRUN, `u8 read at ${offset} out of range`, {
-      offset,
-      ...(section !== undefined ? { section } : {}),
-    });
-  }
-  return bytes[offset]!;
-}

@@ -1,0 +1,67 @@
+; hbc2js disassembly of 1814-public-field-decl-arrow-this-method/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=4 strings=9 globalCodeIndex=0
+function #0 "global"  params=1 frame=22 env=0 flags=dbg,overflowed  @0x00000120 size=163
+  0000  DeclareGlobalVar     s6 "k"
+  0005  DeclareGlobalVar     s5 "f"
+  000a  LoadConstUndefined   r1
+  000c  CreateBaseClass      r2, r3, r1, 1
+  0012  Mov                  r5, r3
+  0015  LoadConstString      r4, s2 "reset"
+  0019  CreateClosure        r3, r1, f2 "reset"
+  001e  DefineOwnByVal       r5, r3, r4, 0
+  0023  GetByIdShort         r2, r2, #c0, s8 "prototype"
+  0028  NewObjectWithParent  r3, r2
+  002b  CreateFunctionEnvironment r2, 1
+  002e  StoreToEnvironment   r2, 0, r3
+  0032  LoadConstZero        r0
+  0034  DefineOwnById        r3, r0, #c0, 4
+  003a  CreateClosure        r2, r2, f3 "inc"
+  003f  DefineOwnById        r3, r2, #c1, 3
+  0045  GetGlobalObject      r2
+  0047  PutByIdLoose         r2, r3, #c2, s6 "k"
+  004d  GetByIdShort         r3, r2, #c1, s6 "k"
+  0052  GetByIdShort         r3, r3, #c2, s3 "inc"
+  0057  PutByIdLoose         r2, r3, #c3, s5 "f"
+  005d  TryGetById           r7, r2, #c3, s7 "print"
+  0063  GetByIdShort         r3, r2, #c4, s5 "f"
+  0068  Call1                r13, r3, r1
+  006c  GetByIdShort         r3, r2, #c4, s5 "f"
+  0071  Call1                r12, r3, r1
+  0075  GetByIdShort         r3, r2, #c1, s6 "k"
+  007a  GetByIdShort         r11, r3, #c5, s4 "count"
+  007f  GetByIdShort         r8, r2, #c1, s6 "k"
+  0084  GetByIdShort         r3, r8, #c6, s2 "reset"
+  0089  Call1                r3, r3, r8
+  008d  GetByIdShort         r10, r3, #c5, s4 "count"
+  0092  GetByIdShort         r2, r2, #c4, s5 "f"
+  0097  Call1                r9, r2, r1
+  009b  LoadConstUndefined   r14
+  009d  Call                 r2, r7, 6
+  00a1  Ret                  r2
+
+function #1 "Counter"  params=1 frame=3 env=0 flags=strict,dbg,overflowed,ctor  @0x000001c3 size=38
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s8 "prototype"
+  0007  NewObjectWithParent  r1, r1
+  000a  CreateFunctionEnvironment r2, 1
+  000d  StoreToEnvironment   r2, 0, r1
+  0011  LoadConstZero        r0
+  0013  DefineOwnById        r1, r0, #c0, 4
+  0019  CreateClosure        r2, r2, f3 "inc"
+  001e  DefineOwnById        r1, r2, #c1, 3
+  0024  Ret                  r1
+
+function #2 "reset"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x000001e9 size=13
+  0000  LoadParam            r1, 0
+  0003  LoadConstZero        r0
+  0005  PutByIdStrict        r1, r0, #c0, s4 "count"
+  000b  Ret                  r1
+
+function #3 "inc"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,nc  @0x000001f6 size=28
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  GetByIdShort         r1, r0, #c0, s4 "count"
+  000c  Inc                  r1, r1
+  000f  PutByIdStrict        r0, r1, #c0, s4 "count"
+  0015  GetByIdShort         r0, r0, #c0, s4 "count"
+  001a  Ret                  r0

@@ -4,6 +4,7 @@
 // CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -103,8 +104,8 @@ test("arguments-form is a stage-B rung on catalogue row R10, after spread-rest, 
   const { argumentsForm } = await rung();
   assert.equal(argumentsForm.stage, "B");
   assert.deepEqual([...(argumentsForm.catalogue as (number | string)[])], ["R10"]);
-  for (const dep of ["expr-rebuild", "spread-rest"]) assert.ok((argumentsForm.after as string[]).includes(dep), `missing after: ${dep}`);
-  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((argumentsForm.before as string[]).includes(dep), `missing before: ${dep}`);
+  for (const dep of ["expr-rebuild", "spread-rest"]) assert.ok((ladderEntry(argumentsForm.name).after as string[]).includes(dep), `missing after: ${dep}`);
+  for (const dep of ["fn-naming", "reg-split", "var-naming"]) assert.ok((ladderEntry(argumentsForm.name).before as string[]).includes(dep), `missing before: ${dep}`);
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.includes("arguments-form"));

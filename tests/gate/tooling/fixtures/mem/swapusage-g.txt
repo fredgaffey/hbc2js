@@ -1,0 +1,1 @@
+total = 2.00G  used = 0.00M  free = 2048.00M  (encrypted)

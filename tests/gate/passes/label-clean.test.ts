@@ -15,6 +15,7 @@
 // into the one the pathological cascade sits in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
@@ -201,7 +202,7 @@ test("the registered Pass object is match/rewrite/check as tested above", () => 
   assert.deepEqual(labelClean.catalogue, ["R8"]);
   // spec 06 §7 / spec 09 §7: the rung that lands between them extends this
   // list — `if-chain` did (docs/specs/passes/09-if-chain.md §7 "Ordering").
-  assert.deepEqual(labelClean.after, ["loop-cond", "for-header", "if-chain", "switch-raise"]);
+  assert.deepEqual(ladderEntry(labelClean.name).after, ["loop-cond", "for-header", "if-chain", "switch-raise"]);
   const body = seq([block(0), block(1)]);
   const node = labeled(0, body);
   const m = labelClean.match(node, ctx);

@@ -25,8 +25,6 @@ export const argumentsForm: Pass<readonly Stmt[], ArgumentsFormSite> = {
   stage: "B",
   targets: ["49-arguments-object", "42-rest-params"],
   catalogue: ["R10"],
-  after: ["expr-rebuild", "spread-rest"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

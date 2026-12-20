@@ -149,16 +149,3 @@ export function checkCfgInvariants(cfg: FunctionCfg, fn: DecodedFunction): Diagn
 
   return diags;
 }
-
-/** CFG-12 — era vs the *Closure opcodes present in the module. */
-export function checkEraConsistency(mod: { readonly header: { readonly version: number } }, fns: readonly DecodedFunction[]): void {
-  const lowered = mod.header.version >= 97;
-  for (const fn of fns) {
-    for (const insn of fn.instructions) {
-      const isEraOp = insn.name.startsWith("CreateGeneratorClosure") || insn.name.startsWith("CreateAsyncClosure");
-      if (isEraOp && lowered) {
-        fail(ErrorCode.E_INTERNAL, "CFG-12", `${insn.name} appears in a v${mod.header.version} (>=97) module`, fn.index, insn.offset);
-      }
-    }
-  }
-}

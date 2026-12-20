@@ -66,6 +66,34 @@ var __hbc_HermesInternal = {
   // again (25-generator-delegation). The flag is module-scoped because
   // `CallBuiltin generatorSetDelegated` names no generator: it always means
   // "the one currently stepping".
+  // `DeclareGlobalVar` (top-level `var` / function declaration). The VM does
+  // defineOwnProperty(global, name, {enumerable: true, writable: true,
+  // configurable: false}) without a value and swallows the failure when the
+  // property already exists (measured on v94/v96/v99 VMs, constructs/1302): a
+  // new binding is a non-configurable `undefined` data property (`delete`
+  // returns false, constructs/1241 and 1300); an existing configurable one
+  // keeps its value but becomes a non-configurable, enumerable, writable data
+  // property; an existing non-configurable one is unchanged. Every define
+  // carries an explicit `value`: node:vm's global interceptor (the harness
+  // sandbox) mis-applies a value-less data descriptor (it yields a
+  // non-writable property). Its surface form (`var x` in script
+  // global code) is unavailable in every context hbc2js emits into (IIFE, CJS),
+  // so it is a D22 primitive (D22b). `[[DefineOwnProperty]]` never runs an
+  // inherited setter (`__proto__`, constructs/1230), the null-prototype
+  // descriptor ignores `get`/`set` planted on Object.prototype, and the
+  // intrinsics are captured at install time, before any program code.
+  h(
+    "__hbc_declareGlobal",
+    `
+var __hbc_declareGlobal = (function (G, hasOwn, getOwnPropertyDescriptor, defineProperty) {
+  return function __hbc_declareGlobal(name) {
+    var d = getOwnPropertyDescriptor(G, name);
+    if (d === undefined) defineProperty(G, name, { __proto__: null, value: undefined, writable: true, enumerable: true, configurable: false });
+    else if (d.configurable) defineProperty(G, name, { __proto__: null, value: hasOwn(d, "value") ? d.value : undefined, writable: true, enumerable: true, configurable: false });
+  };
+})(globalThis, Function.prototype.call.bind(Object.prototype.hasOwnProperty), Object.getOwnPropertyDescriptor, Object.defineProperty);
+`,
+  ),
   h("__hbc_delegated", `var __hbc_delegated = false;`),
 
   // Spec 03 §6.2 closure environment views: hermesc inlined a call to a known
@@ -656,6 +684,14 @@ function __hbc_b_exportAll(target, source) {
   ),
   // Async functions: the compiler lowers them to a generator plus a driver
   // intrinsic (`spawnAsync` at v84-v98, `makeAsyncIterator` at v99).
+  // `.drive` is the same driver, stepped from inside an `async` shell (async-recovery's
+  // BUGS export-boot L1 shell, fixture 1100): the shell's own `await` waits
+  // on each yielded value and the shell returns or throws the generator's
+  // result itself, so it settles on the source async function's microtask.
+  // `next`/`throw` never throw: a generator exception is kept for
+  // `result()`, so the shell's catch only ever sees an await rejection.
+  // A property of `__hbc_b_spawnAsync` because a pass, not the emitter,
+  // introduces the call: no new helper name, no new free name (scoped-check).
   h(
     "__hbc_b_spawnAsync",
     `
@@ -682,6 +718,31 @@ function __hbc_b_spawnAsync(fn, thisArg, args) {
     step("next", undefined);
   });
 }
+__hbc_b_spawnAsync.drive = function (fn, thisArg, args) {
+  var gen = Reflect.apply(fn, thisArg, args === undefined ? [] : args);
+  var d = { done: false, value: undefined, failed: false };
+  function step(method, value) {
+    var r;
+    try {
+      r = gen[method](value);
+    } catch (e) {
+      d.done = true;
+      d.failed = true;
+      d.value = e;
+      return;
+    }
+    d.done = r.done;
+    d.value = r.value;
+  }
+  d.next = function (v) { step("next", v); };
+  d.throw = function (e) { step("throw", e); };
+  d.result = function () {
+    if (d.failed) throw d.value;
+    return d.value;
+  };
+  step("next", undefined);
+  return d;
+};
 `,
   ),
   h("__hbc_b_makeAsyncIterator", `var __hbc_b_makeAsyncIterator = __hbc_b_spawnAsync;`, ["__hbc_b_spawnAsync"]),

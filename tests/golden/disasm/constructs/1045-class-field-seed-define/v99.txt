@@ -1,0 +1,177 @@
+; hbc2js disassembly of 1045-class-field-seed-define/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=9 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=24 env=0 flags=dbg,overflowed  @0x00000224 size=602
+  0000  CreateFunctionEnvironment r5, 1
+  0003  DeclareGlobalVar     s16 "c"
+  0008  DeclareGlobalVar     s14 "K"
+  000d  DeclareGlobalVar     s23 "r"
+  0012  DeclareGlobalVar     s13 "H"
+  0017  DeclareGlobalVar     s12 "G"
+  001c  DeclareGlobalVar     s24 "r2"
+  0021  DeclareGlobalVar     s19 "d"
+  0026  GetGlobalObject      r3
+  0028  LoadConstUndefined   r1
+  002a  CreateClosure        r4, r1, f1 "K"
+  002f  PutByIdLoose         r3, r4, #c0, s14 "K"
+  0035  CreateClosure        r4, r1, f2 "H"
+  003a  PutByIdLoose         r3, r4, #c1, s13 "H"
+  0040  CreateClosure        r4, r1, f3 "G"
+  0045  PutByIdLoose         r3, r4, #c2, s12 "G"
+  004b  CreateBaseClass      r4, r6, r1, 4
+  0051  Mov                  r8, r6
+  0054  LoadConstString      r7, s10 "a"
+  0058  CreateClosure        r6, r1, f5 "set a"
+  005d  DefineOwnGetterSetterByVal r8, r7, r1, r6, 0
+  0063  LoadConstString      r7, s9 "b"
+  0067  CreateClosure        r6, r1, f6 "get b"
+  006c  DefineOwnGetterSetterByVal r8, r7, r6, r1, 0
+  0072  GetByIdShort         r6, r4, #c0, s22 "prototype"
+  0077  NewObjectWithBufferAndParent r6, r6, sh0(numProps=2), lit@0x0000
+  0082  LoadConstUInt8       r0, 5
+  0085  PutByIdStrict        r6, r0, #c3, s11 "x"
+  008b  PutByIdLoose         r3, r6, #c4, s16 "c"
+  0091  TryGetById           r9, r3, #c1, s21 "print"
+  0097  TryGetById           r8, r3, #c2, s15 "Object"
+  009d  GetByIdShort         r7, r8, #c3, s20 "getPrototypeOf"
+  00a2  GetByIdShort         r6, r3, #c4, s16 "c"
+  00a7  Call2                r11, r7, r8, r6
+  00ac  GetByIdShort         r10, r4, #c0, s22 "prototype"
+  00b1  GetByIdShort         r6, r3, #c4, s16 "c"
+  00b6  GetByIdShort         r14, r6, #c5, s10 "a"
+  00bb  GetByIdShort         r6, r3, #c4, s16 "c"
+  00c0  GetByIdShort         r13, r6, #c6, s9 "b"
+  00c5  GetByIdShort         r6, r3, #c4, s16 "c"
+  00ca  GetByIdShort         r12, r6, #c7, s11 "x"
+  00cf  StrictEq             r15, r11, r10
+  00d3  LoadConstUndefined   r16
+  00d5  Call                 r6, r9, 5
+  00d9  GetByIdShort         r6, r3, #c8, s14 "K"
+  00de  LoadConstUInt8       r0, 7
+  00e1  PutByIdLoose         r6, r0, #c5, s22 "prototype"
+  00e7  TryGetById           r9, r3, #c9, s17 "Reflect"
+  00ed  GetByIdShort         r8, r9, #c10, s18 "construct"
+  00f2  GetByIdShort         r7, r3, #c8, s14 "K"
+  00f7  NewArrayWithBuffer   r6, 1, 1, lit@0x0009
+  00ff  Call4                r6, r8, r9, r4, r6, r7
+  0106  PutByIdLoose         r3, r6, #c6, s23 "r"
+  010c  TryGetById           r9, r3, #c1, s21 "print"
+  0112  TryGetById           r8, r3, #c2, s15 "Object"
+  0118  GetByIdShort         r7, r8, #c3, s20 "getPrototypeOf"
+  011d  GetByIdShort         r6, r3, #c11, s23 "r"
+  0122  Call2                r11, r7, r8, r6
+  0127  TryGetById           r6, r3, #c2, s15 "Object"
+  012d  GetByIdShort         r10, r6, #c0, s22 "prototype"
+  0132  GetByIdShort         r6, r3, #c11, s23 "r"
+  0137  GetByIdShort         r14, r6, #c5, s10 "a"
+  013c  GetByIdShort         r6, r3, #c11, s23 "r"
+  0141  GetByIdShort         r13, r6, #c6, s9 "b"
+  0146  GetByIdShort         r6, r3, #c11, s23 "r"
+  014b  GetByIdShort         r12, r6, #c7, s11 "x"
+  0150  StrictEq             r15, r11, r10
+  0154  LoadConstUndefined   r16
+  0156  Call                 r6, r9, 5
+  015a  GetByIdShort         r7, r3, #c12, s13 "H"
+  015f  LoadConstString      r6, s8 "htag"
+  0163  PutByIdLoose         r7, r6, #c7, s8 "htag"
+  0169  GetByIdShort         r7, r3, #c13, s12 "G"
+  016e  GetByIdShort         r6, r3, #c12, s13 "H"
+  0173  PutByIdLoose         r7, r6, #c5, s22 "prototype"
+  0179  TryGetById           r9, r3, #c9, s17 "Reflect"
+  017f  GetByIdShort         r8, r9, #c10, s18 "construct"
+  0184  GetByIdShort         r7, r3, #c13, s12 "G"
+  0189  NewArrayWithBuffer   r6, 1, 1, lit@0x000e
+  0191  Call4                r6, r8, r9, r4, r6, r7
+  0198  PutByIdLoose         r3, r6, #c8, s24 "r2"
+  019e  TryGetById           r9, r3, #c1, s21 "print"
+  01a4  TryGetById           r8, r3, #c2, s15 "Object"
+  01aa  GetByIdShort         r7, r8, #c3, s20 "getPrototypeOf"
+  01af  GetByIdShort         r6, r3, #c14, s24 "r2"
+  01b4  Call2                r11, r7, r8, r6
+  01b9  GetByIdShort         r10, r3, #c12, s13 "H"
+  01be  GetByIdShort         r6, r3, #c14, s24 "r2"
+  01c3  GetByIdShort         r14, r6, #c15, s8 "htag"
+  01c8  GetByIdShort         r6, r3, #c14, s24 "r2"
+  01cd  GetByIdShort         r13, r6, #c5, s10 "a"
+  01d2  GetByIdShort         r6, r3, #c14, s24 "r2"
+  01d7  GetByIdShort         r12, r6, #c6, s9 "b"
+  01dc  StrictEq             r15, r11, r10
+  01e0  LoadConstUndefined   r16
+  01e2  Call                 r6, r9, 5
+  01e6  CreateDerivedClass   r4, r6, r5, r4, 7
+  01ed  Mov                  r8, r6
+  01f0  LoadConstString      r7, s11 "x"
+  01f4  CreateClosure        r6, r1, f8 "set x"
+  01f9  DefineOwnGetterSetterByVal r8, r7, r1, r6, 0
+  01ff  StoreToEnvironment   r5, 0, r4
+  0203  LoadConstUInt8       r15, 8
+  0206  Construct            r5, r4, 2
+  020a  PutByIdLoose         r3, r5, #c9, s19 "d"
+  0210  TryGetById           r6, r3, #c1, s21 "print"
+  0216  TryGetById           r8, r3, #c2, s15 "Object"
+  021c  GetByIdShort         r7, r8, #c3, s20 "getPrototypeOf"
+  0221  GetByIdShort         r5, r3, #c16, s19 "d"
+  0226  Call2                r8, r7, r8, r5
+  022b  GetByIdShort         r7, r4, #c0, s22 "prototype"
+  0230  GetByIdShort         r4, r3, #c16, s19 "d"
+  0235  GetByIdShort         r14, r4, #c5, s10 "a"
+  023a  GetByIdShort         r4, r3, #c16, s19 "d"
+  023f  GetByIdShort         r13, r4, #c6, s9 "b"
+  0244  GetByIdShort         r3, r3, #c16, s19 "d"
+  0249  GetByIdShort         r12, r3, #c7, s11 "x"
+  024e  StrictEq             r15, r8, r7
+  0252  LoadConstUndefined   r16
+  0254  Call                 r3, r6, 5
+  0258  Ret                  r3
+
+function #1 "K"  params=1 frame=1 env=0 flags=none  @0x0000047e size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #2 "H"  params=1 frame=1 env=0 flags=none  @0x0000047e size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #3 "G"  params=1 frame=1 env=0 flags=none  @0x0000047e size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #4 "C"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x00000482 size=29
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s22 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh0(numProps=2), lit@0x0000
+  0012  LoadParam            r1, 1
+  0015  PutByIdStrict        r0, r1, #c0, s11 "x"
+  001b  Ret                  r0
+
+function #5 "set a"  params=2 frame=14 env=0 flags=strict,dbg,overflowed,nc  @0x0000049f size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s21 "print"
+  0008  LoadConstString      r2, s6 "setter a"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0
+
+function #6 "get b"  params=1 frame=1 env=0 flags=strict,nc  @0x000004b8 size=5
+  0000  LoadConstUInt8       r0, 99
+  0003  Ret                  r0
+
+function #7 "D"  params=1 frame=14 env=0 flags=strict,dbg,overflowed,ctor  @0x000004bd size=29
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  LoadParentNoTraps    r2, r0
+  000a  GetNewTarget         r1
+  000c  CreateThisForSuper   r4, r2, r1, 0
+  0011  Mov                  r5, r2
+  0014  Mov                  r3, r1
+  0017  CallBuiltin          r0, b50 "applyArguments", 4
+  001b  Ret                  r0
+
+function #8 "set x"  params=2 frame=14 env=0 flags=strict,dbg,overflowed,nc  @0x000004da size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s21 "print"
+  0008  LoadConstString      r2, s7 "setter x"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0

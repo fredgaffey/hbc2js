@@ -19,8 +19,21 @@ content has no timestamps. LRU recency is the directory mtime, and the cap is
 `HBC2JS_NO_CACHE=1`. Bundles under `HBC2JS_CACHE_MIN_BYTES` (1 MB) are never
 cached. `hbc2js cache info|clear`.
 
+**find-string's index (findstr-r3).** find-string keeps its own use-kinded
+index (`code`/`array`/`key`/`value` per string id, `src/find-string.ts`) as the
+`find-string` section of this cache; its earlier private store
+(`<cache>/find-string/<sha256>.v1.json`, every bundle size) is gone. Its `--json`
+`cache` field is `hit`, `miss`, or `off` (`--no-cache`, `HBC2JS_NO_CACHE`, or a
+bundle under the size floor). `strings` (privacy-report) and `find-string`
+record the same uses with two literal-buffer readers, so they are not yet one
+section: merging them needs the two readers proven identical first.
+
+This module never writes to a stream: a build or rebuild hands one line to the
+caller's `note` callback, and the CLI prints it.
+
 **Invariant.** Output is byte-identical with, without and while building the
-cache (`tests/gate/cache/bundle-index.test.ts`).
+cache (`tests/gate/cache/bundle-index.test.ts`). The one exception is
+find-string's `--json` `cache` status field.
 
 **Rejected.** Caching decoded instructions (a binary IR dump). It is far larger
 than the derived facts and slower to load than re-decoding the few functions a

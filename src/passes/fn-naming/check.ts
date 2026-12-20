@@ -29,6 +29,8 @@ function findRenames(before: readonly Stmt[], after: readonly Stmt[]): readonly 
     const a = after[i]!;
     if (b.k !== a.k) return null;
     if (b.k === "func" && a.k === "func" && b.name !== a.name) out.push({ from: b.name, to: a.name });
+    // Section 4b: an anonymous name-only binding `var _fnN = (0, ...)`.
+    if (b.k === "init" && a.k === "init" && b.name !== a.name) out.push({ from: b.name, to: a.name });
   }
   // fix-closure-identity-2: function EXPRESSION names (spec 27 section 12's
   // per-site closures), paired in walk order; one `N` may appear at several
@@ -105,7 +107,7 @@ function checkRenames(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   const index = scopeIndex(fnBody);
   for (const { from, to } of renames) {
     if (freeBody.has(to)) return { ok: false, reason: "captures-free-name" };
-    const declaration = fnBody.some((s) => s.k === "func" && s.name === from);
+    const declaration = fnBody.some((s) => (s.k === "func" || s.k === "init") && s.name === from);
     const hygiene = renameHygiene(index, from, to, declaration);
     if (hygiene !== null) return { ok: false, reason: hygiene };
   }

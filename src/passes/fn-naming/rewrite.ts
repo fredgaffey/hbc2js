@@ -33,17 +33,13 @@ export function renameIdents(list: readonly Stmt[], mapping: ReadonlyMap<string,
     return e;
   };
   const renameStmt = (s: Stmt): Stmt => {
-    if (s.k !== "func") return s;
+    // Section 4b: the anonymous name-only declaration `var _fnN = (0, ...)`
+    // renames its binding too.
+    if (s.k !== "func" && s.k !== "init") return s;
     const to = mapping.get(s.name);
     return to === undefined ? s : { ...s, name: to };
   };
   return mapStmts(list, renameStmt, renameExpr);
-}
-
-/** The single-pair form, kept for unit tests and for readers of spec §6's
- *  literal `renameIdent(after, to, from)`. */
-export function renameIdent(list: readonly Stmt[], from: string, to: string): readonly Stmt[] {
-  return renameIdents(list, new Map([[from, to]]));
 }
 
 export function rewrite(m: FnNamingMatch): readonly Stmt[] {

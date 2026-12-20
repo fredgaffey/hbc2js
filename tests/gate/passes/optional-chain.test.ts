@@ -10,6 +10,7 @@
 // shared fixture's whole decompiled text).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -380,8 +381,8 @@ test("optional-chain: check does not refuse a site whose enclosing list also hol
 test("optional-chain: registered with catalogue row 25 and the spec's ordering", () => {
   assert.deepEqual(optionalChain.catalogue, [25]);
   assert.equal(optionalChain.stage, "B");
-  assert.deepEqual([...(optionalChain.after ?? [])].sort(), ["call-shape", "expr-rebuild", "global-access"]);
-  assert.deepEqual(optionalChain.before, ["var-naming"]);
+  assert.deepEqual([...(ladderEntry(optionalChain.name).after ?? [])].sort(), ["call-shape", "expr-rebuild", "global-access"]);
+  assert.deepEqual(ladderEntry(optionalChain.name).before, ["var-naming"]);
 });
 
 // ---------------------------------------------------------------------------

@@ -38,8 +38,7 @@ export const FORMAT_VERSION = 1;
 const DEFAULT_MIN_BYTES = 1_000_000;
 const DEFAULT_MAX_MB = 2048;
 
-export function cacheRoot(): string {
-  const env = process.env;
+export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
   if (env["HBC2JS_CACHE_DIR"]) return env["HBC2JS_CACHE_DIR"];
   const base = env["XDG_CACHE_HOME"] || join(homedir(), ".cache");
   return join(base, "hbc2js", "index");
@@ -84,11 +83,16 @@ interface Header {
 
 const sectionFile = (dir: string, section: string): string => join(dir, `${section}-${VERSION}-f${FORMAT_VERSION}.json`);
 
+/** Where `section` of the bundle `bytes` lives under `root`. */
+export function sectionPath(bytes: Uint8Array, section: string, root: string = cacheRoot()): string {
+  return sectionFile(join(root, bundleKey(bytes)), section);
+}
+
 /** The payload of a valid cache file, or undefined (missing, stale, corrupt).
  *  `corrupt` is set when a file exists but fails its header/checksum. */
-export function readSection(bytes: Uint8Array, section: string): { payload?: unknown; corrupt: boolean } {
+export function readSection(bytes: Uint8Array, section: string, root: string = cacheRoot()): { payload?: unknown; corrupt: boolean } {
   const key = bundleKey(bytes);
-  const dir = join(cacheRoot(), key);
+  const dir = join(root, key);
   let raw: string;
   try {
     raw = readFileSync(sectionFile(dir, section), "utf8");
@@ -117,9 +121,9 @@ export function readSection(bytes: Uint8Array, section: string): { payload?: unk
 
 /** Store a section: temp file in the same directory, then atomic rename.
  *  Never throws (an unwritable cache only costs the speed-up). */
-export function writeSection(bytes: Uint8Array, section: string, payload: unknown): boolean {
+export function writeSection(bytes: Uint8Array, section: string, payload: unknown, root: string = cacheRoot()): boolean {
   const key = bundleKey(bytes);
-  const dir = join(cacheRoot(), key);
+  const dir = join(root, key);
   const body = JSON.stringify(payload);
   const header: Header = { format: FORMAT_VERSION, hbc2js: VERSION, section, bundle: key, sha256: createHash("sha256").update(body).digest("hex"), length: body.length };
   const file = sectionFile(dir, section);
@@ -137,7 +141,7 @@ export function writeSection(bytes: Uint8Array, section: string, payload: unknow
     return false;
   }
   try {
-    evictToCap(key);
+    evictToCap(key, root);
   } catch {
     /* eviction is best-effort */
   }
@@ -151,8 +155,7 @@ export interface CacheEntry {
   readonly lastUsedMs: number;
 }
 
-export function listEntries(): CacheEntry[] {
-  const root = cacheRoot();
+export function listEntries(root: string = cacheRoot()): CacheEntry[] {
   let names: string[];
   try {
     names = readdirSync(root);
@@ -177,15 +180,15 @@ export function listEntries(): CacheEntry[] {
 }
 
 /** Least-recently-used eviction down to the size cap; `keep` is never evicted. */
-export function evictToCap(keep?: string): string[] {
+export function evictToCap(keep?: string, root: string = cacheRoot()): string[] {
   const cap = cacheMaxBytes();
-  const entries = listEntries();
+  const entries = listEntries(root);
   let total = entries.reduce((a, e) => a + e.bytes, 0);
   const evicted: string[] = [];
   for (const e of [...entries].sort((a, b) => a.lastUsedMs - b.lastUsedMs || (a.key < b.key ? -1 : 1))) {
     if (total <= cap) break;
     if (e.key === keep) continue;
-    rmSync(join(cacheRoot(), e.key), { recursive: true, force: true });
+    rmSync(join(root, e.key), { recursive: true, force: true });
     total -= e.bytes;
     evicted.push(e.key);
   }
@@ -198,23 +201,32 @@ export function clearCache(): number {
   return n;
 }
 
-/** Load a section, or build, store and return it. `undefined` when the cache
- *  does not apply to this bundle (the caller then runs its uncached path). */
-function cachedSection<T>(bytes: Uint8Array, section: string, who: string, build: () => T, encode: (v: T) => unknown, decode: (p: unknown) => T): T | undefined {
-  if (!cacheApplies(bytes)) return undefined;
-  const got = readSection(bytes, section);
+/** Load a section, or build, store and return it, telling `note` (one line,
+ *  for the CLI's stderr; this module never writes to a stream) when it builds. Never throws for cache reasons: an unreadable or
+ *  unwritable cache only costs the speed-up. `cached` is true on a hit;
+ *  `path` is null when nothing could be stored. */
+export function loadOrBuildSection<T>(bytes: Uint8Array, section: string, build: () => T, codec: { encode(v: T): unknown; decode(p: unknown): T }, opts: { readonly note?: (msg: string) => void; readonly root?: string } = {}): { value: T; cached: boolean; path: string | null } {
+  const root = opts.root ?? cacheRoot();
+  const got = readSection(bytes, section, root);
   if (got.payload !== undefined) {
     try {
-      return decode(got.payload);
+      return { value: codec.decode(got.payload), cached: true, path: sectionPath(bytes, section, root) };
     } catch {
       got.corrupt = true;
     }
   }
-  const dir = join(cacheRoot(), bundleKey(bytes));
-  process.stderr.write(got.corrupt ? `hbc2js ${who}: the bundle index cache in ${dir} is damaged; rebuilding it\n` : `hbc2js ${who}: building the bundle index cache (first run on this bundle; later runs reuse it): ${dir}\n`);
+  const dir = join(root, bundleKey(bytes));
+  opts.note?.(got.corrupt ? `the bundle index cache in ${dir} is damaged; rebuilding it` : `building the bundle index cache (first run on this bundle; later runs reuse it): ${dir}`);
   const value = build();
-  writeSection(bytes, section, encode(value));
-  return value;
+  const stored = writeSection(bytes, section, codec.encode(value), root);
+  return { value, cached: false, path: stored ? sectionPath(bytes, section, root) : null };
+}
+
+/** `loadOrBuildSection` for a bundle the cache applies to, else `undefined`
+ *  (the caller then runs its uncached path). */
+function cachedSection<T>(bytes: Uint8Array, section: string, note: (msg: string) => void, build: () => T, encode: (v: T) => unknown, decode: (p: unknown) => T): T | undefined {
+  if (!cacheApplies(bytes)) return undefined;
+  return loadOrBuildSection(bytes, section, build, { encode, decode }, { note }).value;
 }
 
 // ---- section "strings": StringUseIndex ------------------------------------
@@ -263,9 +275,9 @@ export function decodeStringUseIndex(p: unknown, mod: HbcModule): StringUseIndex
 }
 
 /** The string-use index of this bundle (cached), or undefined when the cache
- *  is off for it. `who` names the command in the one stderr build line. */
-export function stringUseIndexFor(bytes: Uint8Array, mod: HbcModule, who: string): StringUseIndex | undefined {
-  return cachedSection(bytes, "strings", who, () => buildStringUseIndex(mod), (v) => encodeStringUseIndex(v, mod), (p) => decodeStringUseIndex(p, mod));
+ *  is off for it. `note` gets the one line a build prints. */
+export function stringUseIndexFor(bytes: Uint8Array, mod: HbcModule, note: (msg: string) => void): StringUseIndex | undefined {
+  return cachedSection(bytes, "strings", note, () => buildStringUseIndex(mod), (v) => encodeStringUseIndex(v, mod), (p) => decodeStringUseIndex(p, mod));
 }
 
 // ---- section "scope-scan": the scoped analysis's whole-bundle pass --------
@@ -325,7 +337,7 @@ export function decodeScopeScan(p: unknown, functionCount: number): ScopeScan {
 
 /** An `AnalysisOptions.scanStore` backed by the cache, or undefined when the
  *  cache is off for this bundle. */
-export function scanStoreFor(bytes: Uint8Array, who: string): { load(functionCount: number): ScopeScan | undefined; save(scan: ScopeScan): void } | undefined {
+export function scanStoreFor(bytes: Uint8Array, note: (msg: string) => void): { load(functionCount: number): ScopeScan | undefined; save(scan: ScopeScan): void } | undefined {
   if (!cacheApplies(bytes)) return undefined;
   let corrupt = false;
   return {
@@ -342,7 +354,7 @@ export function scanStoreFor(bytes: Uint8Array, who: string): { load(functionCou
     },
     save(scan: ScopeScan): void {
       const dir = join(cacheRoot(), bundleKey(bytes));
-      process.stderr.write(corrupt ? `hbc2js ${who}: the bundle index cache in ${dir} is damaged; rebuilt it\n` : `hbc2js ${who}: built the bundle index cache (first run on this bundle; later runs reuse it): ${dir}\n`);
+      note(corrupt ? `the bundle index cache in ${dir} is damaged; rebuilt it` : `built the bundle index cache (first run on this bundle; later runs reuse it): ${dir}`);
       writeSection(bytes, "scope-scan", encodeScopeScan(scan));
     },
   };

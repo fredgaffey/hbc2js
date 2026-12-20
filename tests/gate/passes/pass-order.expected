@@ -1,11 +1,11 @@
-# The reviewed pass order. tests/gate/passes/pass-order.test.ts checks it
-# against src/passes/registry.ts (REGISTRY). One line per registered pass, in
-# run order: <stage> <name> [opt-in] [rerun-of=<pass>]
-# Stage A lines come before stage B lines. Adding a pass: add its one line at
-# its run position. Moving a line is the review record for an order change;
-# say why in the commit message. Reader: tests/support/pass-order.ts.
+# GENERATED from src/passes/ladder.ts: do not edit. Regenerate with
+#   UPDATE_PASS_ORDER=1 npm test -- tests/gate/passes/pass-order.test.ts
+# The effective flat ladder, one line per rung in run order:
+#   <stage> <name> [opt-in] [rerun-of=<pass>] [gate=hbc>=N|hbc<=N[/layouts]]
+# A moved line in a diff is an order change: its why is the ladder.ts entry.
+# Reader: tests/support/pass-order.ts.
 A finally-dedup
-A fcall-diamond
+A fcall-diamond gate=hbc>=97
 A loop-cond
 A for-header
 A for-in
@@ -29,19 +29,20 @@ B object-literal
 B array-literal
 B value-join
 B yield-recovery
-B yield-loop
+B yield-loop gate=hbc<=96
 B babel-async
 B async-recovery
 B switch-chain
 B arguments-form
 B literal-forms
 B try-clean
-B class-recover
+B class-recover gate=hbc>=98/E
 B spread-rest-class rerun-of=spread-rest
-B super-call
-B ctor-this
-B inline-new
-B private-fields
+B super-call gate=hbc>=98/E
+B ctor-this gate=hbc>=98/E
+B inline-new gate=hbc>=98/E
+B private-fields gate=hbc>=98/E
+B public-fields gate=hbc>=98/E
 B method-read
 B jsx-recover opt-in
 B object-literal-arg
@@ -54,12 +55,9 @@ B web-dead-store
 B closure-naming
 B var-naming
 
-# Pass directories under src/passes that are deliberately not registered
-# (code kept, planned; see docs/BUGS.md). Shipping one turns its line into a
-# pass line above. Format: unregistered <dir>
-# string-array-decode: decoder core + matcher only (spec 36 §4); registered
-# once catalogue row R20 is confirmed (spec 36 §8, PL-06).
+# Pass directories under src/passes deliberately not in the ladder (code kept,
+# planned; see docs/BUGS.md). Format: unregistered <dir>
+# decoder core + matcher only (spec 36 §4); registered once catalogue row R20 is confirmed (spec 36 §8, PL-06)
 unregistered string-array-decode
-# gen-lowered (spec 37): pure analysis + straight-line rebuild only; becomes a
-# stage-B rung in its landing commit.
+# spec 37: pure analysis + straight-line rebuild only; becomes a stage-B rung in its landing commit
 unregistered gen-lowered

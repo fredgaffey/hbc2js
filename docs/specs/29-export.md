@@ -39,7 +39,7 @@ analysis) and `DepsReport.moduleOwnership`. `--substitute` defaults to
 `safe` (was the only unimplemented CLI option; `none` is still the §5.3
 escape hatch, unconditionally the empty plan). Measured: on rn-template,
 `react-native` is the only package with `own(P)` nonempty and it correctly
-REFUSES (13 boundary modules, `multi-entry-package`) — zero substitutions,
+REFUSES (13 boundary modules, `multi-entry-package`; 11 since embedded-package reattribution, §5.2) — zero substitutions,
 matching the spec's own "a bundle that builds needs no dependency
 substitution at all" framing (§0); on the held-out
 react-navigation-example-0.85.3, 2 packages substitute cleanly
@@ -547,6 +547,36 @@ the score, `not-closed`, or `framework-version-unknown`). `P` still appears in
 dependency is harmless and keeps the dependency list honest about what the app
 was built against.
 
+A `multi-entry-package` row's detail lists the boundary module ids
+(`react-native: 11 boundary module(s) [1, 3, 11, ...]`), not only the count.
+**Known refusal: react-native on `rn-template-0.72`** (measured 2026-12-14,
+reviewed correct). The 13 boundary modules are: the public root (1); three
+small modules the deps report attributes to react-native but that are really
+`@babel/runtime`'s interopRequireDefault (3) and the `react` /
+`react/jsx-runtime` re-export shims (152, 192), which signature-harvest
+contamination folds into react-native's signature; and nine react-native
+internals (StyleSheet, Text, View, Platform, ImageBackground,
+TouchableOpacity, useColorScheme, openURLInBrowser, the AssetRegistry
+re-export) that are entered only from the template's
+`react-native/Libraries/NewAppScreen` modules. NewAppScreen is RN code
+imported through a non-public deep path, and nothing attributes it to
+react-native, so it is vendored as `_anon`/app code. Substituting
+`require("react-native")` here would hand those vendored deep-path modules a
+second, vendored copy of RN's internals next to the installed package. With
+perfect attribution S2 still refuses, because the app enters at `react-native`
+and at `react-native/Libraries/NewAppScreen`, and the sub-path is unknown
+(§5.1). So the refusal is correct. An app that imports only `react-native`
+would still refuse while the contamination rows (3, 152, 192) remain; that is
+a deps-attribution accuracy item, not a substitution-rule bug.
+**Update (embedded-package reattribution, docs/DEPS.md, 2026-12-14):** 152,
+153, 192 and 193 are now attributed to `react`, so react-native refuses with
+11 boundary modules `[1, 3, 11, 155, 195, 232, 264, 358, 413, 429, 431]`, and
+`react` gets its own refusal `react: 2 boundary module(s) [152, 192]` (the
+app enters react at `react` and `react/jsx-runtime`). Module 3 stays with
+react-native: the DB has no `@babel/runtime` signature, so there is no
+evidence to move it to; an app importing only `react-native` still refuses
+on it until one exists.
+
 ### 5.3 Why this is safe to get wrong
 
 Substitution is the only stage that can change behaviour, so it is the only
@@ -777,3 +807,6 @@ build.
 - **Scoped rewrite checks** (`src/passes/scoped-check.ts`). `generator-shape`'s check (section 3.4, obligation 5) printed and compiled the whole function body (`parses`) and walked it twice (`freeNames`) for every generator it recovered; on a module factory holding hundreds of generators that was quadratic (one 15 MB module: about 95 s of a 140 s render). The rewrite replaces exactly one top-level statement `stub` by `got` (the check already rejects anything else), and the check now answers both questions from facts cached per statement object, in time proportional to the replaced statement. *Free names*: `freeNames(list)` is the set of names some statement uses minus the names any statement binds, so per-name statement counts of "uses" and "binds" decide membership; a name free in `after` but not in `before` must be used by `got` or bound by `stub` (a name used only by the other statements and not free in `before` is bound by one of them or by `stub`, and only the second can stop), so only those names are tested. When one is found the whole-list order is recomputed to report the same first name. *Parse*: the body is a FunctionBody wrapped in a sloppy function with no parameters. It parses exactly when (i) every top-level statement parses on its own inside that wrapper behind the same directive prologue (the maximal leading run of directives, comments and literal expression statements, so the strictness is the same), (ii) their concatenation is the sequence of those statements (every printed statement ends in `;`, `}` or a line comment and no statement prints starting with `else`, `catch`, `finally` or `while`, so none extends its predecessor), and (iii) the only static-semantics rules that relate two top-level statements of a FunctionBody hold: no duplicate in LexicallyDeclaredNames (top-level `let`/`const`/`class`) and no name in both those and VarDeclaredNames (`var` at any block depth outside nested functions, top-level function declarations). Labels, `break`/`continue` targets, `super`, `new.target` and the parameter rules are all per statement here (a label's scope is its own statement; the wrapper has no parameters). The scoped check computes (i) per statement, cached, and (iii) from counts over over-approximated name sets; when everything holds it answers "parses", otherwise (a collision, a statement that fails alone, a `raw` statement, a rewrite at the prologue) it runs the original whole-list `parses`. So it can only answer "parses" where the whole check would, and every other answer is the whole check's own. `HBC2JS_SCOPED_CHECK=whole` runs the original check; `both` runs the two and throws on any disagreement (`tests/gate/passes/scoped-check.test.ts`: cross-statement cases, every generator rewrite in rn-template-0.72 and the generator/async constructs; the ig, nav and q7 bench exports agreed on every rewrite and stayed byte-identical).
 - **Segregate's register trace** (`traceStmtMatches`, `src/split/segregate.ts`) finds `TRACE_STMT_RE`'s matches without a global `matchAll`. Every alternative begins with a word (`[A-Za-z_$][\w$]*` or `_e\d+_\d+`), optionally `.word`, then `\s*=`, and the word must end where its run of `[\w$]` characters ends (what follows it is not a word character). So a match can only start inside the region just before some `=`: the word run (or `run.run`) ending at the whitespace before it. Those regions hold no `=`, so they are disjoint and in order; trying a sticky copy of the regex at each position of each region, from the previous match's end, meets the leftmost match first and returns the same match, groups and order (`tests/gate/split/trace-stmt-scan.test.ts`: rn-template's whole decompiled text and 3000 random near-miss texts). About 6x faster than the global search.
 - **Progress lines** end in `[+<phase>s, <total>s]`: the time since the previous line and since the command started.
+- **Module-view facts once per analysis** (export-perf-1215). The pass hooks build a `ModuleView` per module render; its whole-bundle facts (babel-async slots, this-free slots, the closure-slot census) each decode every function, and they were held on the view, so every export module (and every function-level job) paid for them again: on a 72k-function bundle the render phase was modules x functions and ran for hours. They are now kept per analysis (`MODULE_FACTS` in `src/passes/tree.ts`), and `envSlotAccesses` looks slots up in an index instead of scanning the slot list. Guarded by decode counts, not wall time (`tests/gate/export/render-decodes-per-module.test.ts`).
+- **Render checkpoint and resume** (export-perf-1215, `src/export/render-checkpoint.ts`). Each module's rung-1 outcome is written to `<out>.hbc2js-render/<key>/<moduleId>.json` (temp file + rename) the moment it is rendered, on the pool and the serial path. `<key>` hashes the bundle bytes, tier, module name, hbc2js version and the format; opening the checkpoint deletes every other key's directory. A rerun on the same input renders only the modules missing from it; the CLI removes the directory once the tree is written. The outcomes are the same values the render would produce, so a resumed tree is byte-identical to an uninterrupted one. Rejected: writing final module files into `--out` as they finish -- a module's file is finished only by the serial steps after rendering (rewrite, syntax check, fallback ladder), and a half-written `--out` would trip the non-empty check.
+- **Render progress.** The render phase prints `rendering: <done>/<total> modules[, <n>/<m> function-level jobs]` at most every 10 s (`progressTick`, `HBC2JS_PROGRESS_INTERVAL_MS`), from a timer on the pool path so a slow start still shows.

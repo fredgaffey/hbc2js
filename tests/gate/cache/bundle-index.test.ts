@@ -95,7 +95,7 @@ test("decode-cache (a)(b)(e): CLI cold, warm and --no-cache outputs are byte-ide
     const fa = cacheFiles(a);
     const fb = cacheFiles(b);
     assert.deepEqual(fa.map((p) => p.slice(a.length)), fb.map((p) => p.slice(b.length)));
-    assert.equal(fa.length, 2, `expected strings + scope-scan sections, got ${fa.length}`);
+    assert.equal(fa.length, 3, `expected find-string + strings + scope-scan sections, got ${fa.length}`);
     for (let i = 0; i < fa.length; i++) assert.ok(readFileSync(fa[i]!).equals(readFileSync(fb[i]!)), `${fa[i]} differs between builds`);
   } finally {
     rmSync(a, { recursive: true, force: true });
@@ -109,7 +109,7 @@ test("decode-cache (c): a damaged, truncated or foreign cache file is detected a
     const args = ["find-string", PRIVACY, "https?://|POST"];
     const want = run(d, [...args, "--no-cache"]).stdout;
     run(d, args);
-    const [file] = cacheFiles(d).filter((f) => f.includes("strings-"));
+    const [file] = cacheFiles(d).filter((f) => f.includes("find-string-"));
     assert.ok(file !== undefined);
     const good = readFileSync(file);
     const damage = [

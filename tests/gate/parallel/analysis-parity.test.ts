@@ -1,3 +1,4 @@
+// @test-pool heavy (spec-test-speed §3.6.3, L3: fans out CLI/worker children; at most 2 heavy files at once machine-wide)
 // Hard correctness gate for
 // `analyseModuleParallel`: the readability layer's whole-bundle setup, run
 // through the worker pool, must produce the SAME analysis and the SAME raw

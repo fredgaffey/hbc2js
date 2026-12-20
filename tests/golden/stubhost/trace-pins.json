@@ -1,0 +1,80 @@
+{
+ "open,B1": {
+  "trace": "c79185938f2b28bd",
+  "reachedEnd": false,
+  "seen": [
+   "startup.jsi=undefined:undefined",
+   "startup.jsi.call=undefined:undefined",
+   "startup.value=undefined:undefined",
+   "module.core=function:function child() { [bytecode] }",
+   "module.third=function:function child() { [bytecode] }",
+   "module.absent=object:[hoststub nativeModule.NoSuchPinModule]",
+   "module.screaming=undefined:undefined",
+   "sync=string:[{\"languageCode\":\"en\",\"countryCode\":\"US\",\"languageTag\":\"en-US\",\"isRTL\":false}]",
+   "promise=object:[object Object]",
+   "turbo.bridge=string:undefined/[hoststub __reanimatedModuleProxy]",
+   "turbo.turbo=string:undefined/[hoststub __workletsModuleProxy]",
+   "turbo.nodot=string:undefined",
+   "expo.before=string:undefined",
+   "expo=string:undefined/object/[hoststub expo.someJsi]",
+   "nitro=string:undefined/[hoststub NitroModulesProxy]",
+   "install.bridge=boolean:true",
+   "install.globals=string:undefined/undefined/undefined",
+   "install.turbo=boolean:true",
+   "install.jsi=object:[hoststub expo.someJsi.install()]",
+   "install.nitroLike=boolean:true"
+  ]
+ },
+ "planned,B1": {
+  "trace": "6c0a35e5aced8e8f",
+  "reachedEnd": false,
+  "seen": [
+   "startup.jsi=function:[hoststub __reanimatedModuleProxy]",
+   "startup.jsi.call=function:[hoststub __reanimatedModuleProxy()]",
+   "startup.value=string:3.3.0",
+   "module.core=number:34",
+   "module.third=string:1.0.0",
+   "module.absent=undefined:undefined",
+   "module.screaming=undefined:undefined",
+   "sync=string:[{\"languageCode\":\"en\",\"countryCode\":\"US\",\"languageTag\":\"en-US\",\"isRTL\":false}]",
+   "promise=object:[object Object]",
+   "turbo.bridge=string:undefined/[hoststub __reanimatedModuleProxy]",
+   "turbo.turbo=string:undefined/[hoststub __workletsModuleProxy]",
+   "turbo.nodot=string:[hoststub __plainModuleProxy]",
+   "expo.before=string:undefined",
+   "expo=string:undefined/object/[hoststub expo.someJsi]",
+   "nitro=string:undefined/[hoststub NitroModulesProxy]",
+   "install.bridge=boolean:true",
+   "install.globals=string:function/[hoststub __QuickSQLiteProxy]/undefined",
+   "install.turbo=boolean:true",
+   "install.jsi=object:[hoststub expo.someJsi.install()]",
+   "install.nitroLike=boolean:true"
+  ]
+ },
+ "planned,B2": {
+  "trace": "a82205d575c7eb97",
+  "reachedEnd": false,
+  "seen": [
+   "startup.jsi=function:[hoststub __reanimatedModuleProxy]",
+   "startup.jsi.call=function:[hoststub __reanimatedModuleProxy()]",
+   "startup.value=string:3.3.0",
+   "module.core=number:34",
+   "module.third=string:1.0.0",
+   "module.absent=undefined:undefined",
+   "module.screaming=undefined:undefined",
+   "sync=string:[{\"languageCode\":\"en\",\"countryCode\":\"US\",\"languageTag\":\"en-US\",\"isRTL\":false}]",
+   "promise=object:[object Object]",
+   "turbo.bridge=string:undefined/[hoststub __reanimatedModuleProxy]",
+   "turbo.turbo=string:undefined/[hoststub __workletsModuleProxy]",
+   "turbo.nodot=string:[hoststub __plainModuleProxy]",
+   "expo.before=string:undefined",
+   "expo=string:undefined/object/[hoststub expo.someJsi]",
+   "nitro=string:undefined/[hoststub NitroModulesProxy]",
+   "install.bridge=boolean:true",
+   "install.globals=string:function/[hoststub __QuickSQLiteProxy]/undefined",
+   "install.turbo=boolean:true",
+   "install.jsi=object:[hoststub expo.someJsi.install()]",
+   "install.nitroLike=boolean:true"
+  ]
+ }
+}

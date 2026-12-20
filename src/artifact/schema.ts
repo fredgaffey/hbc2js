@@ -274,13 +274,6 @@ export function hashRenderedFiles(files: ReadonlyMap<string, string>): string {
   return h.digest("hex");
 }
 
-/** §1.2 `index.semanticHash`: sha256 over the semantic-layer files' bytes,
- *  sorted-path order (mirrors `hashRenderedFiles`; `ranges.jsonl` is
- *  presentation-layer and excluded). */
-export function hashSemanticFiles(files: ReadonlyMap<string, string>): string {
-  return hashRenderedFiles(files);
-}
-
 /** Serialise a header + rows as JSONL text (header first, one row per line,
  *  trailing newline) — §1.1's "first line is a header object" rule. */
 export function toJsonl(header: unknown, rows: readonly unknown[]): string {

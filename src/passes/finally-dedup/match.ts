@@ -8,22 +8,6 @@ import { blocksOf, canThrow, registerLiveAfter, writtenRegisters } from "../tree
 
 export type TryNode = Stmt & { readonly k: "try" };
 
-/**
- * Spec 30 section 1 fact 2, as amended by the v96 diagnosis (docs/BUGS.md
- * "finally-dedup v96 copies not opcode-identical"): two instruction ranges are
- * copies of one source statement when their opcodes and every non-register
- * operand agree, and their register operands agree under a bijection that is
- * **rebound at each definition** -- a register's correspondence holds from the
- * instruction that writes it until the next one does. A single bijection over
- * the whole range (what LADDER 5.1's `sameCode` and this spec's own evidence
- * detector used) is too strong: at v96 the handler-side copy reuses the
- * parameter register `r1` as a scratch destination part-way through, so `r1`
- * has to map to itself while it holds the parameter and to `r2` afterwards.
- */
-export function isomorphicModuloRegisters(a: readonly Instruction[], b: readonly Instruction[]): boolean {
-  return registerCorrespondence(a, b) !== null;
-}
-
 /** What `isomorphicModuloRegisters` proves, kept: `liveIn` pairs every
  *  register `a` reads before defining it with the register `b` reads at the
  *  same operand, and `liveOut` is the correspondence in force at the end of the

@@ -1,0 +1,5 @@
+typeof m.prototype: undefined
+prototype in m: false
+new o.m(): throws TypeError
+typeof f.prototype: object
+new o.f(): ok

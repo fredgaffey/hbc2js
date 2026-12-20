@@ -38,7 +38,7 @@
 import type { Expr, Stmt } from "../ast.ts";
 import { deadCallStores, identUses, mapStmts, stmtLists, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
-import { isNewObjectParentOf } from "../ast.ts";
+import { isNewObjectParentOf, seededDefine } from "../ast.ts";
 
 export interface CtorThisGroup {
   /** Display name of every class whose constructor this rung rewrote, in
@@ -81,30 +81,23 @@ function isNewObjectWithParent(e: Expr, reg: string): boolean {
   return isNewObjectParentOf(e.args[0]!, (x) => isIdentNamed(x, reg));
 }
 
-/** `Object.<name>(...)` -- the emitter's own spelling (a non-computed member
- *  on the global `Object` binding). */
-function isObjectCall(e: Expr, name: string, arity: number): e is Extract<Expr, { k: "call" }> {
-  if (e.k !== "call" || e.args.length !== arity) return false;
-  const c = e.callee;
-  return c.k === "member" && !c.computed && c.obj.k === "ident" && c.obj.name === "Object" && c.prop.k === "lit" && c.prop.text === name;
-}
-
 /** The SEEDED allocation (spec 26 section 6, R-CT2 until 2026-09-05):
- *  `Object.assign(Object.create(new.target.prototype), {...})`, which is what
- *  hermesc emits for a base class that has public field initialisers -- the
- *  field buffer is folded into the allocation itself (32-class-basic). Note
- *  the inner argument is the bare `new.target.prototype`, not the
- *  null/primitive-guarded `cond` of `NewObjectWithParent`. Returns the seed
- *  object literal, or null when this is not that shape (a computed or
- *  non-literal second argument keeps the refusal). */
+ *  `{__proto__: new.target.prototype, ...}`, which is how lower prints the
+ *  `NewObjectWithBufferAndParent` hermesc emits for a base class that has
+ *  public field initialisers -- the field buffer is folded into the
+ *  allocation itself (32-class-basic). Was `Object.assign(Object.create(
+ *  new.target.prototype), {...})` until hunt9-1214 (constructs/1045): a
+ *  [[Set]] per key, where the VM defines them. Returns the seed object
+ *  literal (the entries after `__proto__:`), or null when this is not that
+ *  shape (a spread, a computed key or a second, own "__proto__" key keeps
+ *  the refusal). */
 function seededAllocation(e: Expr, protoReg?: string): Expr | null {
-  if (!isObjectCall(e, "assign", 2)) return null;
-  const base = e.args[0]!;
-  if (!isObjectCall(base, "create", 1)) return null;
-  const inner = base.args[0]!;
-  if (!(protoReg === undefined ? isNewTargetPrototype(inner) : isIdentNamed(inner, protoReg))) return null;
-  const seed = e.args[1]!;
-  return seed.k === "object" ? seed : null;
+  if (e.k !== "object" || e.props.length === 0) return null;
+  const [head, ...rest] = e.props;
+  if (!("key" in head!) || head.computed || head.key !== "__proto__") return null;
+  if (!(protoReg === undefined ? isNewTargetPrototype(head.value) : isIdentNamed(head.value, protoReg))) return null;
+  for (const p of rest) if (!("key" in p) || p.computed || p.key === "__proto__" || p.key === '"__proto__"') return null;
+  return { k: "object", props: rest };
 }
 
 /** The class's own `constructor` member, exactly as `class-recover` installs
@@ -160,7 +153,7 @@ export interface CtorRefusal {
 }
 
 /** Rewrites one base-class constructor body, or explains why not. Pure. */
-export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly body: readonly Stmt[] } | CtorRefusal {
+export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[], objectBound = false): { readonly body: readonly Stmt[] } | CtorRefusal {
   if (cls.superClass !== null) return { code: "R-CT1", reason: "derived class: `this` comes from super(), not from an allocation this rung can prove" };
 
   // The stand-in must be the first executable statement (pair): everything
@@ -201,9 +194,12 @@ export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly 
     reg = second.name;
     span = 2;
   } else {
-    if (first.value.k === "call") return { code: "R-CT2", reason: "constructor allocates its receiver in a seeded form (Object.assign over Object.create) this rung does not fold yet" };
+    if (first.value.k === "object" && first.value.props[0] !== undefined && "key" in first.value.props[0] && first.value.props[0].key === "__proto__" && isNewTargetPrototype(first.value.props[0].value)) return { code: "R-CT2", reason: "constructor allocates its receiver in a seeded form ({__proto__: new.target.prototype, ...}) this rung does not fold yet" };
     return { code: "R-CT0", reason: "constructor does not open with the new.target.prototype stand-in" };
   }
+  // R-CT6: the seeded fold prints a call through the global `Object`; where
+  // the site binds that name itself the call would reach the local instead.
+  if (seed !== null && objectBound) return { code: "R-CT6", reason: "the site binds the name `Object`, which the seeded fold's `Object.defineProperties` would resolve to" };
   // Both holders must be the constructor's OWN locals. A register name is
   // the usual spelling, but not the guaranteed one: `var-naming` runs on a
   // constructor's own function long before `class-recover` moves its body
@@ -228,11 +224,13 @@ export function foldCtorBody(cls: ClassExpr, body: readonly Stmt[]): { readonly 
   if (returns.length === 0) return { code: "R-CT4", reason: "constructor never returns the stand-in" };
   for (const r of returns) if (r.arg === null || !isIdentNamed(r.arg, reg)) return { code: "R-CT4", reason: "some return does not return the stand-in" };
 
-  // The seeded form keeps its `Object.assign` call: the object it seeds IS
-  // `this`, so the whole statement becomes `Object.assign(this, {...});` --
-  // the same call on the same arguments, one statement in place of one.
-  const seededReplacement: Stmt = { k: "expr", expr: { k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "assign" }, computed: false }, args: [THIS, seed ?? THIS] } };
-  const kept = seed !== null && span === 1 ? body.map((s, i) => (i === at ? seededReplacement : s)) : seed !== null ? body.flatMap((s, i) => (i === at ? [] : i === at + 1 ? [seededReplacement] : [s])) : body.filter((_s, i) => i !== at && i !== at + 1);
+  // The seeded form's entries are DEFINES on the object it seeds, which IS
+  // `this`: `Object.defineProperties(this, Object.getOwnPropertyDescriptors(
+  // {...}))`, one statement in place of one. Never `Object.assign(this, ...)`
+  // -- a [[Set]] per key runs an inherited setter of a field's name and
+  // throws on a getter-only one (hunt9-1214, constructs/1045).
+  const seededReplacement: Stmt | null = seed !== null && seed.k === "object" ? seededDefine(seed) : null;
+  const kept = seededReplacement !== null && span === 1 ? body.map((s, i) => (i === at ? seededReplacement : s)) : seededReplacement !== null ? body.flatMap((s, i) => (i === at ? [] : i === at + 1 ? [seededReplacement] : [s])) : body.filter((_s, i) => i !== at && i !== at + 1);
   // The prototype temporary, when it is a register of its own, must die with
   // the allocation: anything still reading or writing it after the two
   // statements go is a use this rung has not accounted for.
@@ -268,13 +266,44 @@ export function classesIn(before: readonly Stmt[]): readonly ClassExpr[] {
   return found;
 }
 
-export function foldAll(before: readonly Stmt[], onRefusal?: (cls: ClassExpr, r: CtorRefusal) => void): { readonly after: readonly Stmt[]; readonly folded: readonly string[] } {
+/** True when `name` is bound anywhere in `stmts`, nested functions and
+ *  classes included: a declaration, a function or class name, a parameter,
+ *  a catch parameter or an assignment target. Conservative on purpose (an
+ *  inner binding that does not enclose the class still counts). */
+export function bindsName(stmts: readonly Stmt[], name: string): boolean {
+  let found = false;
+  const params = (ps: readonly { readonly name: string }[]): void => { if (ps.some((p) => p.name === name)) found = true; };
+  walk(stmts, {
+    stmt: (t) => {
+      if (t.k === "decl" && t.names.includes(name)) found = true;
+      else if (t.k === "init" && t.name === name) found = true;
+      else if (t.k === "func") { if (t.name === name) found = true; params(t.params); }
+      else if (t.k === "try" && t.param === name) found = true;
+    },
+    expr: (e) => {
+      if (e.k === "assign" && e.target.k === "ident" && e.target.name === name) found = true;
+      else if (e.k === "func") { if (e.name === name) found = true; params(e.params); }
+      else if (e.k === "class" && e.name === name) found = true;
+    },
+  });
+  return found;
+}
+
+export interface CtorScope {
+  /** The whole function the site is in (`ctx.fnBody`), when known. */
+  readonly fnBody?: readonly Stmt[];
+  /** Its parameter names (`ctx.fnParams`). */
+  readonly boundNames?: readonly string[];
+}
+
+export function foldAll(before: readonly Stmt[], onRefusal?: (cls: ClassExpr, r: CtorRefusal) => void, scope?: CtorScope): { readonly after: readonly Stmt[]; readonly folded: readonly string[] } {
+  const objectBound = (scope?.boundNames ?? []).includes("Object") || bindsName(before, "Object") || (scope?.fnBody !== undefined && bindsName(scope.fnBody, "Object"));
   const replacements = new Map<Expr, Expr>();
   const folded: string[] = [];
   for (const cls of classesIn(before)) {
     const ctor = ctorMember(cls);
     if (ctor === null) continue;
-    const outcome = foldCtorBody(cls, ctor.body);
+    const outcome = foldCtorBody(cls, ctor.body, objectBound);
     if ("code" in outcome) {
       if (outcome.code !== "R-CT0") onRefusal?.(cls, outcome);
       continue;
@@ -287,8 +316,12 @@ export function foldAll(before: readonly Stmt[], onRefusal?: (cls: ClassExpr, r:
   return { after: mapStmts(before, (s) => s, (e) => replacements.get(e) ?? e), folded };
 }
 
+export function scopeOf(ctx: PassContext): CtorScope {
+  return { ...(ctx.fnBody !== undefined ? { fnBody: ctx.fnBody } : {}), ...(ctx.fnParams !== undefined ? { boundNames: ctx.fnParams.names } : {}) };
+}
+
 export function match(before: readonly Stmt[], ctx: PassContext): Match<readonly Stmt[], CtorThisGroup> | null {
-  const { folded } = foldAll(before, (_cls, r) => ctx.refuse?.(before, `${r.code}: ${r.reason}`));
+  const { folded } = foldAll(before, (_cls, r) => ctx.refuse?.(before, `${r.code}: ${r.reason}`), scopeOf(ctx));
   if (folded.length === 0) return null;
   return { root: before, nodes: [before], data: { folded }, at: { functionIndex: ctx.functionIndex, offset: 0 } };
 }

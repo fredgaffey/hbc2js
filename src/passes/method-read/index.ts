@@ -19,8 +19,6 @@ export const methodRead: Pass<readonly Stmt[], MethodReadSite> = {
   stage: "B",
   targets: ["250-method-read-before-getter-arg"],
   catalogue: ["R3"],
-  after: ["object-literal", "array-literal", "private-fields"],
-  before: ["jsx-recover", "object-literal-arg", "fn-naming", "reg-split", "var-naming"],
   match,
   rewrite,
   check,

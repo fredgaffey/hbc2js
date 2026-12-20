@@ -4,22 +4,8 @@
 // against a null sentinel per `?.` link, the compare/reset order differing
 // only by version (§2.4) — never a version test in this file.
 import type { Expr, Stmt } from "../ast.ts";
-import { exceptionLiveRegisters, identUses, isRegisterName, walk } from "../ast.ts";
+import { identUses, isRegisterName, regThrowLive, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
-
-export type RefuseReason =
-  | "not-null-guard"
-  | "label-shared"
-  | "result-read-early"
-  | "state-escapes"
-  | "chain-broken"
-  | "optcall-this-mismatch"
-  | "mixed-guards"
-  | "interleaved-effect"
-  | "not-suffix"
-  | "unlowerable-fallback"
-  | "fallback-reads-body-state"
-  | "pc-tracked-region";
 
 export interface ChainLink {
   readonly kind: "member" | "call";
@@ -633,7 +619,8 @@ export function tempDeadAfter(fnBody: readonly Stmt[], list: readonly Stmt[], en
   if (path === null) return false;
   // liveaudit-1130: a handler/finalizer may read `t` on an exception edge
   // that skips the redefinition scanTemp finds.
-  if (exceptionLiveRegisters(fnBody, list).has(t)) return false;
+  // Exception edge only; the normal path is scanTemp and the path walk below.
+  if (regThrowLive(fnBody, list, t)) return false;
   let r = scanTemp(list, end, t);
   for (let lvl = path.length - 1; r === "end" && lvl >= 0; lvl--) {
     const [pl, pi] = path[lvl]!;

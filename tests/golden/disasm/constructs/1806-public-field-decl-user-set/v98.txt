@@ -1,0 +1,63 @@
+; hbc2js disassembly of 1806-public-field-decl-user-set/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=5 strings=12 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg,overflowed  @0x00000154 size=147
+  0000  DeclareGlobalVar     s8 "c"
+  0005  LoadConstUndefined   r1
+  0007  CreateBaseClass      r3, r2, r1, 1
+  000d  Mov                  r3, r2
+  0010  LoadConstString      r5, s6 "b"
+  0014  CreateClosure        r2, r1, f2 "b"
+  0019  DefineOwnGetterSetterByVal r3, r5, r1, r2, 0
+  001f  CreateBaseClass      r2, r3, r1, 3
+  0025  Mov                  r4, r3
+  0028  CreateClosure        r3, r1, f4 "b"
+  002d  DefineOwnGetterSetterByVal r4, r5, r1, r3, 0
+  0033  GetByIdShort         r2, r2, #c0, s11 "prototype"
+  0038  NewObjectWithBufferAndParent r3, r2, sh0(numProps=1), lit@0x0000
+  0043  LoadConstUInt8       r0, 2
+  0046  PutByIdStrict        r3, r0, #c0, s4 "a"
+  004c  LoadConstUInt8       r0, 3
+  004f  PutByIdStrict        r3, r0, #c1, s6 "b"
+  0055  GetGlobalObject      r2
+  0057  PutByIdLoose         r2, r3, #c2, s8 "c"
+  005d  TryGetById           r4, r2, #c1, s10 "print"
+  0063  GetByIdShort         r3, r2, #c2, s8 "c"
+  0068  GetByIdShort         r3, r3, #c3, s4 "a"
+  006d  TryGetById           r6, r2, #c4, s7 "Object"
+  0073  GetByIdShort         r5, r6, #c5, s5 "keys"
+  0078  GetByIdShort         r2, r2, #c2, s8 "c"
+  007d  Call2                r5, r5, r6, r2
+  0082  GetByIdShort         r2, r5, #c6, s9 "join"
+  0087  Call1                r2, r2, r5
+  008b  Call3                r2, r4, r1, r3, r2
+  0091  Ret                  r2
+
+function #1 "B"  params=1 frame=0 env=0 flags=strict,ctor  @0x000001e7 size=0
+
+function #2 "b"  params=2 frame=14 env=0 flags=strict,dbg,overflowed,nc  @0x000001e7 size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s10 "print"
+  0008  LoadConstString      r2, s3 "setter b"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0
+
+function #3 "C"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x00000200 size=38
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s11 "prototype"
+  0007  NewObjectWithBufferAndParent r1, r1, sh0(numProps=1), lit@0x0000
+  0012  LoadConstUInt8       r0, 2
+  0015  PutByIdStrict        r1, r0, #c0, s4 "a"
+  001b  LoadConstUInt8       r0, 3
+  001e  PutByIdStrict        r1, r0, #c1, s6 "b"
+  0024  Ret                  r1
+
+function #4 "b"  params=2 frame=14 env=0 flags=strict,dbg,overflowed,nc  @0x000001e7 size=25
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r3, r1, #c0, s10 "print"
+  0008  LoadConstString      r2, s3 "setter b"
+  000c  LoadConstUndefined   r0
+  000e  LoadParam            r1, 1
+  0011  Call3                r1, r3, r0, r2, r1
+  0017  Ret                  r0

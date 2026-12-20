@@ -107,6 +107,7 @@ direct JS form beyond the generator protocol, `arguments` reification and
 | `__hbc_iterBegin` / `__hbc_iterNext` / `__hbc_iterClose` | `IteratorBegin`/`IteratorNext`/`IteratorClose`, each of which writes two registers |
 | `__hbc_pnames` / `__hbc_nextPName` | `GetPNameList`/`GetNextPName` |
 | `__hbc_HermesInternal` | the Hermes *host* object; `hermesc` lowers template literals to unconditional `HermesInternal.concat(...)` with no fallback, so output that reads it off `globalThis` runs nowhere but Hermes |
+| `__hbc_declareGlobal` | `DeclareGlobalVar` — a non-configurable global binding (D22b) |
 | `__hbc_b_*` (18) | the **internal** entries of the `CallBuiltin` table — `arraySpread`, `copyDataProperties`, `copyRestArgs`, `spawnAsync`, `getTemplateObject`, … — which are runtime intrinsics, not JS globals |
 
 Builtins that *are* real globals (`Math.floor`, `JSON.stringify`, `Object.keys`,
@@ -119,6 +120,31 @@ and cannot be reproduced without one) and `__hbc_delegated` (`CallBuiltin
 generatorSetDelegated` names no generator — it always means "the one currently
 stepping").
 
+
+## D22b — `DeclareGlobalVar` is a D22 primitive (`__hbc_declareGlobal`)
+`DeclareGlobalVar "x"` has a surface form, `var x` in script global code, but
+hbc2js never emits into script global code: single-file output wraps the global
+function in an IIFE and `--split`/export put it in CJS files, where `var x` is a
+local. In every context hbc2js emits into, the primitive therefore has no JS
+surface form, which meets D22's criterion. Its previous lowering,
+`if (!hasOwn(globalThis, "x")) globalThis.x = undefined`, was a `[[Set]]`: the
+binding came out configurable (`delete` returned true, fixture 1241) and an
+inherited setter ran instead of defining it (`__proto__`, fixture 1230, which
+had its own `defineProperty` special case, now folded in). The helper does what
+the VM's `declareGlobalVarImpl` does (measured on the v94/v96/v99 VMs, fixtures
+1300-1302): a new name gets `{value: undefined, writable: true, enumerable:
+true, configurable: false}`; an existing configurable property keeps its value
+and becomes writable, enumerable and non-configurable; an existing
+non-configurable one is untouched. It captures `globalThis`,
+`Object.getOwnPropertyDescriptor`, `Object.defineProperty` and
+`hasOwnProperty` at install time and uses null-prototype descriptors, so
+program code that patches them or plants `get`/`set`/`value` on
+`Object.prototype` cannot change it. Every define carries an explicit `value`
+because node:vm's global interceptor (the harness sandbox) turns a value-less
+data descriptor into a non-writable property. Every version, unconditional
+(q5-declglobal-1214).
+
+Exported or `--split` output run under Node's real global therefore reconfigures Node's own configurable globals that the program declares with a top-level `var` (e.g. Metro's `var process = this.process || {}` makes `globalThis.process` non-configurable), matching the Hermes VM.
 
 ## D16a — On-device round-trip tier (C6)
 For apps whose source and build we control (RN template, react-navigation example), the ultimate test: decompile → recompile with `hermesc` → repackage the APK → install on an attached Android device via adb → launch → compare screenshots and logcat with the original build. Runs as a sweep-tier test when a device is present, INCONCLUSIVE otherwise. Never applied to proprietary APKs. **Tiering:** too slow for the per-commit gate, but it is the control for the M5 ladder — it runs as part of every pass review (after each pass lands), because it exercises the real RN runtime loading real decompiled bundles, which the fixture harness cannot. Later: nightly on the remote build node with a headless emulator.

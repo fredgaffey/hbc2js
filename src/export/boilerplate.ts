@@ -478,7 +478,7 @@ export function buildIndexJs(
     lines.push(`// substituted away); only the registry boots below. See EXPORT.json's`);
     lines.push(`// "unresolved" (entry-module-path-unknown).`);
   }
-  lines.push(`require("./src/_hbc/helpers.js");`); // installs __hbc_b_* on globalThis
+  lines.push(`require("./src/_hbc/helpers.js");`); // installs every __hbc_* helper on globalThis
   lines.push(`var __hbc = require("./src/_hbc/registry.js");`); // installs the module registry
   // Requiring a module FILE only registers it (`__hbc.define`, §4.4); the
   // factories run through `__hbc.r(id)`, in the original bundle's own

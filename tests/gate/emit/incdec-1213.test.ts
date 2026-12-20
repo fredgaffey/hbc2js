@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { lowerAsm } from "../../support/lower-asm.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { decompile } from "../../../src/decompile.ts";
 import { printProgram } from "../../../src/emit/print.ts";
@@ -79,4 +80,14 @@ test("land2-1213: an env-slot or global target of a copy keeps the expansion, ne
   assert.match(print([exprStmt(asg(glob, incdec("x", "--")))]), /^g = typeof x === "bigint"/);
   assert.match(print([exprStmt({ k: "call", callee: id("f"), args: [asg(env, incdec("x", "++"))] })]), /^f\(_e1_1 = typeof x/);
   assert.equal(print([exprStmt(asg(env, incdec("_e1_1", "++")))]), "++_e1_1;");
+});
+
+// LS3 (tests/support/lower-asm.ts): the same lowering through the seam, one
+// opcode, no fixture. The fixture-920 test above stays as the whole-module
+// witness (it also covers the v98 fold that keeps the expansion).
+test("incdec-1213 (lowerAsm): Inc/Dec lower to the marked conditional that prints as `++`/`--`", () => {
+  assert.equal(lowerAsm({ asm: ["Inc r0, r0"] }).js, "++r0;");
+  assert.equal(lowerAsm({ asm: ["Dec r0, r0"] }).js, "--r0;");
+  assert.equal(lowerAsm({ asm: ["Inc r1, r0"] }).js, "r1 = r0; ++r1;");
+  assert.equal(lowerAsm({ version: 94, asm: ["Dec r1, r0"] }).js, "r1 = r0; --r1;");
 });

@@ -58,8 +58,6 @@ export const literalForms: Pass<readonly Stmt[], Site> = {
   stage: "B",
   targets: ["45-regex-literals", "55-typeof-is-masks"],
   catalogue: [29, 30],
-  after: ["expr-rebuild"],
-  before: ["fn-naming", "reg-split", "var-naming"],
   match: listMatch,
   rewrite: listRewrite,
   check: listCheck,

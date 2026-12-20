@@ -1,0 +1,60 @@
+; hbc2js disassembly of 1807-public-field-decl-empty-ctor/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=3 strings=15 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=dbg,overflowed  @0x00000164 size=190
+  0000  DeclareGlobalVar     s11 "parts"
+  0005  DeclareGlobalVar     s10 "i"
+  000a  LoadConstUndefined   r1
+  000c  CreateBaseClass      r4, r2, r1, 1
+  0012  CreateBaseClass      r3, r2, r1, 2
+  0018  GetGlobalObject      r2
+  001a  NewArray             r5, 0
+  001e  PutByIdLoose         r2, r5, #c0, s11 "parts"
+  0024  LoadConstZero        r0
+  0026  PutByIdLoose         r2, r0, #c1, s10 "i"
+  002c  GetByIdShort         r5, r2, #c0, s10 "i"
+  0031  LoadConstUInt8       r0, 2
+  0034  LoadConstString      r7, s1 ":"
+  0038  LoadConstString      r6, s0 ""
+  003c  JNotLess             L2, r5, r0
+L1:
+  0040  GetByIdShort         r9, r2, #c1, s11 "parts"
+  0045  GetByIdShort         r8, r9, #c2, s14 "push"
+  004a  GetByIdShort         r11, r2, #c0, s10 "i"
+  004f  GetByIdShort         r5, r2, #c1, s11 "parts"
+  0054  TryGetById           r10, r2, #c3, s7 "HermesInternal"
+  005a  GetByIdShort         r10, r10, #c4, s8 "concat"
+  005f  TypeOf               r5, r5
+  0062  Call4                r5, r10, r6, r11, r7, r5
+  0069  Call2                r5, r8, r9, r5
+  006e  GetByIdShort         r5, r2, #c0, s10 "i"
+  0073  Inc                  r5, r5
+  0076  PutByIdLoose         r2, r5, #c1, s10 "i"
+  007c  GetByIdShort         r5, r2, #c0, s10 "i"
+  0081  JLess                L1, r5, r0
+L2:
+  0085  TryGetById           r5, r2, #c5, s12 "print"
+  008b  GetByIdShort         r6, r4, #c6, s13 "prototype"
+  0090  GetByIdShort         r15, r4, #c7, s6 "length"
+  0095  GetByIdShort         r6, r3, #c6, s13 "prototype"
+  009a  GetByIdShort         r13, r3, #c7, s6 "length"
+  009f  GetByIdShort         r6, r2, #c1, s11 "parts"
+  00a4  GetByIdShort         r2, r6, #c8, s9 "join"
+  00a9  Call1                r12, r2, r6
+  00ad  LoadConstUInt8       r0, 1
+  00b0  LoadConstUndefined   r17
+  00b2  Mov                  r16, r0
+  00b5  Mov                  r14, r0
+  00b8  Call                 r2, r5, 6
+  00bc  Ret                  r2
+
+function #1 "A"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x00000222 size=20
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s13 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh0(numProps=1), lit@0x0000
+  0012  Ret                  r0
+
+function #2 "B"  params=2 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x00000222 size=20
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s13 "prototype"
+  0007  NewObjectWithBufferAndParent r0, r0, sh0(numProps=1), lit@0x0000
+  0012  Ret                  r0

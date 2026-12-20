@@ -3,6 +3,7 @@
 // fixture (CLAUDE.md testing rules / CONSOLIDATION section B item 7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ladderEntry } from "../../support/ladder.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
@@ -205,8 +206,8 @@ test("yield-recovery is a stage-B rung on catalogue row 17, in the structure blo
   const { yieldRecovery } = await rung();
   assert.equal(yieldRecovery.stage, "B");
   assert.deepEqual([...(yieldRecovery.catalogue as (number | string)[])], [17]);
-  assert.ok((yieldRecovery.before as string[]).includes("fn-naming"));
-  assert.ok((yieldRecovery.before as string[]).includes("var-naming"));
+  assert.ok((ladderEntry(yieldRecovery.name).before as string[]).includes("fn-naming"));
+  assert.ok((ladderEntry(yieldRecovery.name).before as string[]).includes("var-naming"));
   const { REGISTRY, enabledPasses } = (await import(["..", "..", "..", "src", "passes", "registry.ts"].join("/"))) as Any;
   const names = (REGISTRY as { name: string }[]).map((p) => p.name);
   assert.ok(names.includes("yield-recovery"));
@@ -219,7 +220,7 @@ test("yield-recovery runs at every version (v>=97: the lowered shell, BUGS expor
   // No versions predicate: at v>=97 the rung only marks the stub `function*`
   // around `yield* __hbc_makeGeneratorLowered(...)`; the v<=96 shim shape and
   // the v>=97 shell shape never occur at the other era.
-  assert.equal(yieldRecovery.versions, undefined);
+  assert.equal(ladderEntry(yieldRecovery.name).gate, undefined);
 });
 
 // docs/BUGS.md export-boot L1 (spec 33 acceptance test 1, rn-template B1): a
@@ -245,7 +246,7 @@ test("export-boot L1: a zero-yield generator and an await-less async function st
       assert.match(out, /async function strictAsync\(\)/);
     } else {
       assert.equal(count(out, /return yield\* __hbc_makeGeneratorLowered\(/g), count(out, LOWERED) - 1, `${version}: every lowered generator (all but the prelude helper declaration) is behind a yield* shell`);
-      assert.equal(count(out, /return await /g), 4, `${version}: the async shells return await <driver>`);
+      assert.equal(count(out, /= __hbc_b_spawnAsync\.drive\(/g), 4, `${version}: the await-less async functions keep the driver shell, stepped by the stub (fixture 1100; asyncrec-1214: no await to recover)`);
     }
   }
   const report = await runTier({ tier: "gate", decompiler: hbc2jsDecompiler, versions: [84, 94, 96, 98, 99], only: ["395-generator-no-yield"] });

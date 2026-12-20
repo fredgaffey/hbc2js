@@ -8,6 +8,7 @@ import type { LoadedSig } from "./db.ts";
 import type { ModuleInventory } from "./inventory.ts";
 import type { SigDbFile } from "./sigdb-types.ts";
 import { DEFAULT_MIN_COVERAGE } from "./hash-index.ts";
+import { reattributeEmbedded } from "./embedded-owner.ts";
 import { foreignFunctionPackages, foreignSets, isOwnModulePath, viaDependencyCounts, type ForeignSets } from "./module-paths.ts";
 
 export type ConfidenceTier = "high" | "medium" | "low" | "none";
@@ -95,6 +96,10 @@ export interface ModuleAttribution {
    *  vendoring one package's file as another's `require("P")` boundary):
    *  own(P) excludes a flagged module, it never sinks the rest of P. */
   readonly ambiguousOwnerHash: boolean;
+  /** Set when `owners[0]` was moved off this package by embedded-package
+   *  reattribution (`src/deps/embedded-owner.ts`): the whole-bundle
+   *  signature that also claims the module embeds `owners[0]`'s code. */
+  readonly embeddedIn?: string;
 }
 
 /** §6.7 (`docs/PACKAGE-SIGNATURES.md`): a hash claimed by this many or more
@@ -1354,6 +1359,48 @@ export function matchInventory(inventory: ModuleInventory, dbs: readonly LoadedS
       ambiguousOwnerHash,
     };
   });
+  // Embedded-package reattribution (docs/DEPS.md "Embedded packages").
+  const keysByPkg = new Map<string, Set<string>>();
+  const packageKeys = (pkg: string): ReadonlySet<string> => {
+    let s = keysByPkg.get(pkg);
+    if (s !== undefined) return s;
+    s = new Set();
+    for (const entry of eligibleDbs) {
+      if (entry.file.package !== pkg || entry.file.toolchainBaseline) continue;
+      const view = viewOf(entry.file);
+      for (const fn of entry.file.functions) {
+        if (view.foreign.functions.has(fn.index) || view.copies.functions.has(fn.index)) continue;
+        // Only code the target holds: a slim (target-prefiltered) load and a
+        // full load must judge embedding identically (deps-slim-sigs).
+        const key = schemeKey(entry.file, fn.exactHash);
+        if (targetExact.has(key)) s.add(key);
+      }
+    }
+    keysByPkg.set(pkg, s);
+    return s;
+  };
+  const fnKeys = (i: number): string[] => {
+    const f = inventory.functions[i];
+    if (f === undefined) return [];
+    return [f.exactHash, LEGACY_PREFIX + (legacyExact[i] ?? f.exactHash)];
+  };
+  const moved = reattributeEmbedded({
+    modules: inventory.modules.map((m, i) => ({
+      localModuleId: m.localModuleId,
+      depIds: m.depIds ?? [],
+      factoryKeys: m.exactHash === null ? [] : [m.exactHash, LEGACY_PREFIX + (m.legacyExactHash ?? m.exactHash)],
+      sizeableFunctionKeys: (m.functionIndices ?? [m.factoryFunctionIndex, ...m.nestedFunctionIndices]).filter((f) => (inventory.functions[f]?.instrCount ?? 0) >= minInstr).map(fnKeys),
+      owners: moduleAttributions[i]!.owners,
+    })),
+    claimants: (k) => [...(hashOwnerNames.get(k) ?? [])],
+    packageKeys,
+    isBaseline: (p) => BASELINE_NAME.test(p),
+    ownerLabel: (p) => {
+      const e = eligibleDbs.find((d) => d.file.package === p && !d.file.toolchainBaseline);
+      return `${p}@${e?.file.version ?? ""}`;
+    },
+  });
+  for (const [i, r] of moved) moduleAttributions[i] = { ...moduleAttributions[i]!, owners: r.owners, embeddedIn: r.embeddedIn };
   const unattributedModules = moduleAttributions.filter((m) => m.owners.length === 0).sort((a, b) => b.instrCount - a.instrCount);
 
   return {

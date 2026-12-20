@@ -20,6 +20,7 @@ import type { PassContext } from "../../../src/passes/types.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
+import { runRung, snapshotBefore } from "../../support/rung.ts";
 
 // ---------------------------------------------------------------------------
 // Hand-built-AST helpers — the real idiom (spec §2).
@@ -463,13 +464,16 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
   // protocol stays, and nothing else in the function changes.
   test(`destructure: 70-destructure-nested-default (${version}) — the outer array pattern is refused; only the inner object default is recovered`, () => {
     const withPass = decompileFixture("70-destructure-nested-default", version);
-    const hbc = join(repoRoot(), "tests/fixtures/constructs/70-destructure-nested-default", `${version}.hbc`);
-    const withoutPass = decompile(readFileSync(hbc), { passes: { skip: ["destructure"] } }).code;
+    // Single rung: the exact tree the ladder hands destructure vs what destructure alone makes of it
+    // (replaces the decompile-with-`skip` comparison, which also changed every later rung's input).
+    const point = snapshotBefore("destructure", { construct: "70-destructure-nested-default", v: Number(version.slice(1)) });
+    const rung = runRung(point);
     assert.doesNotMatch(withPass, /^\s*\[[^\]\n]*\] = /m, "no array pattern may be rewritten");
     assert.match(withPass, /__hbc_iterBegin\(/, "the outer array protocol stays raw");
     const objPatterns = withPass.match(/\(\{\s*\w+:\s*\w+\s*=\s*[^}]+\}\s*=\s*\w+\)/g) ?? [];
     assert.ok(objPatterns.length <= 1, `at most the one inner object default is recovered, got ${objPatterns.length}`);
-    if (objPatterns.length === 0) assert.equal(withPass, withoutPass);
+    if (objPatterns.length === 0) assert.equal(rung.text, point.text, "no inner default recovered: the rung must leave every function untouched");
+    if (objPatterns.length === 0) assert.equal(rung.fired, false);
   });
 }
 
@@ -809,4 +813,32 @@ test("destructure: a nested-object default reusing the source register is not fl
   const m = match(body, { ...ctx, fnBody: body });
   if (m === null) return;
   assert.ok(m.data.kind === "object" && (m.data.endIndex <= 2 || m.data.startIndex >= 2), `run spans the source reuse: ${JSON.stringify(m.data)}`);
+});
+
+// H3 (explicit ladder §5): a mutated rewrite on a real fixture. The mutated rewrite swaps the first two
+// elements of every destructuring pattern; `check` must refuse every such site, record the reason, and leave
+// that function's tree exactly as the ladder handed it over.
+test("destructure: a mutated rewrite on fixture 37 is refused by the rung's own check and the function is left untouched (single rung)", () => {
+  const p = snapshotBefore("destructure", { construct: "37-destructuring-array", v: 94 });
+  const real = destructure as unknown as import("../../../src/passes/types.ts").Pass;
+  const good = runRung(p);
+  assert.ok(good.fired, "control: the unmutated rung fires on fixture 37");
+  const mutatedPass = {
+    ...real,
+    rewrite: (m: never, c: never) => {
+      const out = (real.rewrite as (m: never, c: never) => readonly Stmt[])(m, c);
+      return out.map((st) => {
+        if (st.k !== "expr" || st.expr.k !== "destructure" || st.expr.pattern.k !== "parr") return st;
+        const els = [...st.expr.pattern.elements];
+        if (els.length < 2) return st;
+        [els[0], els[1]] = [els[1]!, els[0]!];
+        return { ...st, expr: { ...st.expr, pattern: { ...st.expr.pattern, elements: els } } };
+      });
+    },
+  } as unknown as import("../../../src/passes/types.ts").Pass;
+  const r = runRung(p, { pass: mutatedPass });
+  const abandoned = [...r.perFunction.values()].flatMap((f) => f.abandoned);
+  assert.equal(r.fired, false, "every mutated site must be refused");
+  assert.ok(abandoned.length > 0, "the refusal is recorded");
+  assert.equal(r.text, p.text, "refused functions are left exactly as handed over");
 });

@@ -18,6 +18,7 @@ import { match } from "../../../src/passes/object-literal/match.ts";
 import { rewrite } from "../../../src/passes/object-literal/rewrite.ts";
 import type { PassContext } from "../../../src/passes/types.ts";
 import type { FunctionCfg } from "../../../src/cfg/types.ts";
+import { REGISTRY } from "../../../src/passes/registry.ts";
 import { repoRoot } from "../../support/paths.ts";
 
 const id = (name: string): Expr => ({ k: "ident", name });
@@ -376,8 +377,9 @@ function js(version: string, skip: readonly string[] = []): string {
 
 test("object-literal registers in the ladder between optional-chain and jsx-recover", () => {
   assert.equal(objectLiteral.stage, "B");
-  assert.deepEqual([...objectLiteral.before!], ["jsx-recover", "var-naming"]);
-  assert.ok(objectLiteral.after!.includes("expr-rebuild"));
+  const rung = REGISTRY.find((p) => p.name === objectLiteral.name)!;
+  assert.deepEqual([...rung.before!], ["jsx-recover", "var-naming"]);
+  assert.ok(rung.after!.includes("expr-rebuild"));
 });
 
 for (const version of ["v84", "v94", "v96", "v98", "v99"]) {

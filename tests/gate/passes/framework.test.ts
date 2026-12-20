@@ -65,7 +65,7 @@ test("PL-04: a pass that throws is E_PASS_CRASH, not a silent skip", () => {
 });
 
 test("PL-07: registry order must satisfy after/before; skip/only/stage select", () => {
-  assert.throws(() => enabledPasses({}, [forHeader as Pass, loopCond as Pass]), (e: unknown) => e instanceof Hbc2jsError && e.code === ErrorCode.E_PASS_ORDER);
+  assert.throws(() => enabledPasses({}, ["for-header", "loop-cond"].map((n) => REGISTRY.find((p) => p.name === n)!)), (e: unknown) => e instanceof Hbc2jsError && e.code === ErrorCode.E_PASS_ORDER);
   assert.deepEqual(enabledPasses({ only: ["loop-cond"] }).map((p) => p.name), ["loop-cond"]);
   // Expected lists computed from the reviewed order, not pasted (passorder review).
   const exp = expectedOrder();

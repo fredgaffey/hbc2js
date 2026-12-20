@@ -19,6 +19,8 @@ import { allNativeModuleStrings, identifierSignature } from "./signatures.ts";
 export interface PrivacyRunOptions {
   readonly deps?: boolean;
   readonly onProgress?: (msg: string) => void;
+  /** One line when the bundle index cache is built or rebuilt (always shown by the CLI). */
+  readonly onCacheNote?: (msg: string) => void;
 }
 
 /** The manifest decoded with the in-repo binary-XML parser, or null. */
@@ -59,7 +61,7 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
   progress("decoding the bytecode");
   const mod = parseHbc(bytes);
   const nativeNames = allNativeModuleStrings();
-  const { rows, undecodable, moduleCount, moduleOfFn } = findStringUses(mod, (s) => nativeNames.has(s) || identifierSignature(s) !== undefined || urlsIn(s).length > 0, stringUseIndexFor(bytes, mod, "privacy-report"));
+  const { rows, undecodable, moduleCount, moduleOfFn } = findStringUses(mod, (s) => nativeNames.has(s) || identifierSignature(s) !== undefined || urlsIn(s).length > 0, stringUseIndexFor(bytes, mod, opts.onCacheNote ?? (() => {})));
 
   let ownerOfModule: Map<number, string> | null = null;
   let packages: KnownPackage[] | null = null;

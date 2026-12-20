@@ -9,13 +9,9 @@
 // checkers' `JSON.stringify` of every prefix statement per check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { join } from "node:path";
-import { repoRoot } from "../../support/paths.ts";
-import { timeScale, loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
-import { decompile, decompileTree } from "../../../src/decompile.ts";
+import { timeScale, loadTag, withPerfLock, cpuMs } from "../../support/tiers.ts";
 import type { Stmt } from "../../../src/emit/ast.ts";
+import { resetWorkCounters, snapshotWorkCounters } from "../../../src/util/work-counters.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
 import { applyAstPasses } from "../../../src/passes/ast.ts";
 import { fnNaming } from "../../../src/passes/fn-naming/index.ts";
@@ -162,137 +158,49 @@ test("expr-rebuild on a module-root-shaped list of 5,000 fold candidates finishe
   assert.ok(on < budget, `expr-rebuild on 5,000 fold candidates took ${on.toFixed(0)} CPU ms (budget ${budget} ms, ${loadTag()})`);
 });
 
-// ---------------------------------------------------------------------------
-// The pipeline ratio on the committed bundle.
-// ---------------------------------------------------------------------------
+// The P-1 absolute CPU budget (and the printed passes-on/off ratio) moved to
+// pipeline-work.test.ts, where it reuses that file's counted decompiles.
 
-// Tier-gated AND locked (docs/PERF-TESTS.md "in-run vs ambient contention"):
-// this ratio was believed unconditional (common-mode contention on `on`/
-// `off`, two measurements of the same process moments apart, mostly
-// cancelling) until a coordinator-reported run refuted that at only 1-min
-// load 9.2 running three perf files together (passed 5/5 alone at load
-// 10.55 -- the load number barely moved, the sibling contention did).
-// `withPerfLock` (below) removes contention from this repo's OWN perf-heavy
-// sibling files sharing the box's cores at the same moment, and measurably
-// helps -- but reproducing the same three-file run 5x in a row with the
-// lock in place still failed twice, ratio landing at 12.0-12.8x (budget
-// 12x) at 1-min load 11-14, `off` inflated ~40-60% and `on` ~10-40% versus
-// an uncontended baseline. That is NOT preemption (a per-process CPU-time/
-// wall-clock signal was tried and rejected -- see `withPerfLock`'s doc
-// comment) and it is NOT solely this repo's sibling files either, since the
-// same asymmetric inflation still occurs from ANY concurrently-heavy
-// process on the box (this Mac's ambient load 11-14 that night came from
-// unrelated agent sessions, not from a `node --test` sibling): running two
-// memory/cache-heavy processes on the same physical machine slows both down
-// via shared L3/memory-bandwidth contention with no preemption at all, and
-// because `off` (~600ms) and `on` (~9s) are such different durations, a
-// contention burst is far more likely to land inside the long `on` window
-// than the short `off` window, biasing the ratio up with no code regression.
-// Making the ratio itself reliable under that would need instrumenting the
-// pass pipeline's own operation counts (out of scope -- see the report);
-// the honest fix left is the coordinator's least-preferred option, chosen
-// because the alternative is exactly the "cries wolf" failure mode this
-// file exists to avoid. Gated on the same "1-min load > 8" threshold as
-// `tests/gate/parallel/analysis-timing.test.ts` (reused, not invented) --
-// `withPerfLock` still matters because the 1-min load average is a lagging
-// 60s window that can read low while this repo's own sibling files (a
-// narrower, more frequent case than general ambient load) are mid-burst.
-test("P-1: on rn-template, decompiling with every pass on costs at most 12x passes-off (was >250x)", { skip: tooBusyForTiming() }, (t) => {
-  const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
-  const time = (passesOn: boolean): number =>
-    cpuMs(() => {
-      const r = decompile(bytes, { passes: passesOn ? {} : { none: true }, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
-      assert.equal(r.module.functions.length, 4199);
-    });
-  // off, on, off: the second `off` has the JIT as warm as `on` had it, so
-  // taking the faster `off` never flatters the ratio. Locked (see above)
-  // so this decompile's own timed window is never diluted by a sibling
-  // perf-test file's simultaneous heavy work.
-  const { off1, on, off2 } = withPerfLock(() => {
-    const off1 = time(false);
-    const on = time(true);
-    const off2 = time(false);
-    return { off1, on, off2 };
-  }, t);
-  const off = Math.min(off1, off2);
-  const ratio = on / off;
-  // Measured 2026-08-31 (M2 Mac, alone): off ≈ 560 ms, on ≈ 3.1 s, ratio ≈ 5.5.
-  // Before the fix `on` did not finish inside 180 s (>250x). 12x leaves room
-  // for noise on a shared runner without letting a quadratic term back in.
-  //
-  // CI red-run 2026-09-04 (GitHub Actions macos-latest, node 22.18): ratio
-  // 12.3, off by a hair. Root cause is scheduling noise on a shared vCPU
-  // runner inflating the single `on` sample (only `off` gets a worst-of-two)
-  // — not a real regression (250x is 20x further out than even this widened
-  // bound). HBC2JS_TIME_SCALE (set by ci.yml for exactly this kind of
-  // runner slop) scales the bound too, not just the absolute budget below;
-  // sqrt keeps the widening sub-linear so a real quadratic-term
-  // regression still trips this on CI.
-  const ratioBound = 12 * Math.sqrt(timeScale());
-  assert.ok(
-    ratio <= ratioBound,
-    `passes-on/passes-off CPU ratio ${ratio.toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms) exceeds ${ratioBound.toFixed(1)}x (${loadTag()})`,
-  );
-  // The absolute budget is a different claim ("this decompile finishes in a
-  // sane amount of CPU, not just a sane multiple of an equally-slow
-  // baseline"), but it fails the exact same way under contention, so it is
-  // gated by the same `{ skip: tooBusyForTiming }` above rather than a
-  // second, separate check.
-  const absolute = 30_000 * timeScale();
-  assert.ok(on < absolute, `passes-on decompile took ${on.toFixed(0)} CPU ms (budget ${absolute} ms, ${loadTag()})`);
-});
+// The part-2 output-hash pin (and its pin-move history) moved to
+// pipeline-work.test.ts, where it shares one decompile with the counted gate.
 
-// `tests/fixtures/bundles/**` (not `tests/fixtures/constructs/**`, so this is
-// not the shared-fixture whole-output golden `the consolidation notes` §B
-// item 7 rules out — this is one bundle's own perf regression guard, the
-// same file already decompiles it above for the ratio test) — a hash pins
-// the passes-on rn-template output byte-for-byte so a future change to the
-// `check.ts`/`expressionOnlyCheck` bounded-region math (superlinear-pass
-// row part 2) cannot silently change semantics while still passing the
-// speed budgets above. Verified by hand for this change (`docs/BUGS.md`):
-// stashing the `registerUseDelta` rewrite and re-hashing this same bundle,
-// plus three `tests/fixtures/constructs/**` fixtures (01-if-else-chain,
-// 04-for-loop-basic, 23-generator-basic, all v94, passes on) gave the exact
-// same hash before and after.
-//
-// Pin moved 2026-09-08 at the `finally-dedup` landing (spec 30 design B,
-// agent/finally-dedup-2). Old hash 6c2f2dbe..., new hash 35bb93de.... Reviewed
-// before/after diff: a removed report
-// -- 12 lines at exactly the three folded sites (fn#446, fn#2074, fn#3177):
-// each `try` gains its `finalizer=`/`copies=` annotation, nothing else moves.
-//
-// Pin moved 2026-11-26 at the paramless-catch fix (fix-s6 4b64f11, try-shape
-// keeps the catch binding when the catch register is live after the
-// handler). Old hash 35bb93de..., new hash 0a3f9e23.... Reviewed
-// before/after tree-text diff on this bundle: exactly one line differs --
-// fn#245's provenance lists `try-shape@360` once instead of twice; no
-// emitted code changes.
-//
-// Pin moved 2026-11-30 at the try-tail landing (pcclean-1130). Old hash
-// 0a3f9e23..., new hash 742a15c1.... Expected tree change: try-tail moves the
-// over-reaching tail of each matched try (30 of rn-template's 52 guards go)
-// to directly after it, and those sites gain `try-tail` provenance; the
-// emitted-code effect is measured in spec 22 section 8 (stores 645 -> 301).
-//
-// Pin moved 2026-12-13 at land3-1213 (forin-1213 merge). Old hash
-// 742a15c1..., new hash 11a1975c.... Reviewed tree diff: 162 functions change,
-// and in every one the only provenance change is an added `for-in@N` (for-in
-// now accepts the extra `continue` back edges and Mov header prefix, spec 21),
-// with the loop body regrouped under the recovered for-in.
-//
-// Pin moved 2026-12-14 at land8-1214 (hunt1b-1214 merge, PL-12). Old hash
-// 11a1975c..., new hash 5a94caf0.... The whole move comes from hunt1b alone
-// (the tree at the hunt1b merge commit hashes to 5a94caf0 too). Reviewed tree
-// diff: 7 of 4199 functions change, exactly the 7 with "duplicated" > 0
-// (fn#626, #637, #2015, #2277, #2288, #3251, #3388): the stage-A driver now
-// refuses their if-chain / try-shape / try-tail sites whose blocks the
-// structurer prints more than once, so those sites drop out of provenance
-// (a few label-clean entries are added or removed with them) and the bodies
-// keep the unrecovered structure. The other merges in the batch change only
-// emitted code, which this tree text does not carry.
-test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts register-delta rewrite", () => {
-  const bytes = new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc")));
-  const text = decompileTree(bytes, { passes: {}, analysis: { strictEnv: false }, verify: false, resolveV98Ambiguity: true });
-  const hash = createHash("sha256").update(text).digest("hex");
-  assert.equal(hash, "5a94caf0c04f15687c1f1601da2d084dfcee099b32b806c71036a93f4aaa9c1b");
+// T4: the counters see the O(K^2) class of bug. Doubling K must at most
+// ~double the framework work (linear 2x, quadratic 4x); load-immune.
+interface Work {
+  visits: number;
+  matches: number;
+  rounds: number;
+  coldLen: number;
+}
+function workFor(run: () => void): Work {
+  resetWorkCounters();
+  run();
+  const s = snapshotWorkCounters();
+  return { visits: s.bStmtVisits, matches: s.bMatchCalls, rounds: s.bSiteRounds, coldLen: s.coldRegisterUsesLen };
+}
+
+test("T4: counted work doubles at most ~2.5x when K doubles (fn-naming, expr-rebuild; expr-rebuild visits <= 4.5x)", (t) => {
+  const fnNamingRun = (k: number) => () => {
+    const { body, names } = bundleShapedBody(k);
+    applyAstPasses(body, [fnNaming as Pass<readonly Stmt[]>], baseCtx(fakeModule(names)));
+  };
+  const exprRun = (k: number) => () => {
+    applyAstPasses(foldCandidateRootBody(k), [exprRebuild as unknown as Pass<readonly Stmt[]>], baseCtx(fakeModule(["global"])));
+  };
+  const fn = [workFor(fnNamingRun(200)), workFor(fnNamingRun(400))] as const;
+  const ex = [workFor(exprRun(1000)), workFor(exprRun(2000))] as const;
+  const within = (label: string, what: string, a: number, b: number, x: number): void => assert.ok(b <= a * x, `${label} ${what} ${a} -> ${b} (x${(b / a).toFixed(2)}, max x${x})`);
+  // fn-naming: everything linear.
+  within("fn-naming", "bStmtVisits", fn[0].visits, fn[1].visits, 2.5);
+  within("fn-naming", "bMatchCalls", fn[0].matches, fn[1].matches, 2.5);
+  // expr-rebuild applies one site per round and the budget charges the whole list size per round
+  // (bStmtVisits is the W_PASS_BUDGET unit), so its visits are quadratic in applied sites by
+  // definition: "quadratic, never cubic" (<= 4.5x on a doubling). Site rounds and whole-list
+  // register-use rescans (coldRegisterUsesLen, the historical secondary term) stay linear. Scans inside
+  // the rung (the B in K^2*B) are not counted: the timed synthetic above guards those.
+  within("expr-rebuild", "bMatchCalls", ex[0].matches, ex[1].matches, 2.5);
+  within("expr-rebuild", "bSiteRounds", ex[0].rounds, ex[1].rounds, 2.5);
+  within("expr-rebuild", "coldRegisterUsesLen", ex[0].coldLen, ex[1].coldLen, 2.5);
+  within("expr-rebuild", "bStmtVisits", ex[0].visits, ex[1].visits, 4.5);
+  t.diagnostic(`expr-rebuild x2 K: rounds ${ex[0].rounds}->${ex[1].rounds} coldLen ${ex[0].coldLen}->${ex[1].coldLen} visits ${ex[0].visits}->${ex[1].visits} matches ${ex[0].matches}->${ex[1].matches}`);
 });

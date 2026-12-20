@@ -19,8 +19,6 @@ export const webDeadStore: Pass<readonly Stmt[], Analysis> = {
   stage: "B",
   targets: ["640-template-dead-spill-reused-reg"],
   catalogue: ["R19"],
-  after: ["expr-rebuild", "template-literal", "hermes-internal-dead-store", "reg-split"],
-  before: ["var-naming"],
   match,
   rewrite,
   check,
