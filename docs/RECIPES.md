@@ -160,3 +160,11 @@ definitions (`__hbc_*`) are named in one comment line, not printed; add
 lines as `fn#ID:LINE: text` (exit 1 when nothing matches). `--module M` (text
 mode) renders module M's factory function. `hbc2js --help` is the short
 start-here text; `hbc2js --help-all` is the full command list.
+
+**Who calls fn N** (find-callers): `hbc2js find-callers B N [--json]` scans the
+bytecode (no init, no decompile; seconds) and prints N's creation site, how it is
+bound (env slot / property name), and each reference in scope (N's creators,
+everything they create, and N's Metro module) as `call`, `passed` (a callback
+argument), `ref` or `by-name` (a `.name` read of a property N was stored under).
+Reads of that property name elsewhere in the bundle follow as unverified leads.
+Register tracking is linear, so read each caller with `decompile --fn <id> --grep`.

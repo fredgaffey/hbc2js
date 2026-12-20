@@ -245,6 +245,16 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
   --all       also list string-only URLs, documentation links and unreferenced identifier names
   --no-deps   skip npm package identification (faster; module owners not shown)
 Recipe: docs/RECIPES.md section 1.`,
+  "find-callers": `Usage: hbc2js find-callers <in.hbc> N [--json]
+Who creates, binds and calls function N, from a decode-only bytecode scan (no init, no decompile;
+seconds). Scope: N's creator(s), everything they create, and every function N's Metro module owns.
+Lists: the creation site; bindings (env slot / property name); references in scope, each one of
+  call (N is the callee), passed (an argument to a call: a callback), ref (loaded only),
+  by-name (a .name read of a property N was stored under; the object is not verified);
+and reads of that property name outside the scope as unverified leads (first 50).
+Register tracking is linear (no control flow): treat each line as a lead and read it with
+  hbc2js decompile <in.hbc> --fn <caller> --grep <name>
+Recipe: docs/RECIPES.md (find-callers).`,
   "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N] [--full] [--all] [--no-cache]
 String-table entries matching <regex>, each with the function ids that use it and their Metro module
 ids. Decode-only, no decompile; the decode is cached per bundle hash (~/.cache/hbc2js/find-string,

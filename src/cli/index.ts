@@ -53,6 +53,7 @@ import { runActionsCmd } from "./commands/actions.ts";
 import { runSegregateCmd } from "./commands/segregate.ts";
 import { runSetupVm } from "./commands/setup-vm.ts";
 import { runHelpCmd } from "./commands/help.ts";
+import { runFindCallers } from "./commands/find-callers.ts";
 import { runDevice } from "./commands/device.ts";
 import { parseArgs, runInfo } from "./commands/info.ts";
 import { runDisasm } from "./commands/disasm.ts";
@@ -1392,6 +1393,10 @@ export function main(): void {
   if (argv[0] === "info") argv[0] = "--info";
   if (argv[0] === "setup-vm") {
     process.exitCode = runSetupVm(argv.slice(1));
+    return;
+  }
+  if (argv[0] === "find-callers") {
+    process.exitCode = runFindCallers(argv.slice(1));
     return;
   }
   if (argv[0] === "find-string") {
