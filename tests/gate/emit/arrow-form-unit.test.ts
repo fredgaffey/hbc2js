@@ -3,7 +3,7 @@
 // Hand-built ASTs only: no bytecode, no VM.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrowDemotion, arrowListDemotions } from "../../../src/emit/arrow-form.ts";
+import { arrowDemotion, arrowEligible, arrowListDemotions } from "../../../src/emit/arrow-form.ts";
 import { printProgram } from "../../../src/emit/print.ts";
 import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 
@@ -169,4 +169,46 @@ test("F3: a written name, or a for-in/of head, demotes the const form", () => {
 test("F6: __proto__ is never the keyed name", () => {
   const out = printProgram([{ k: "expr", expr: { k: "call", callee: ident("h"), args: [fnE("__proto__", [ONE])] } as unknown as Expr }], { indent: "  " });
   assert.doesNotMatch(out, /\{__proto__:/);
+});
+
+test("F2: the switch-case flag does not leak into later bodies", () => {
+  const sw = { k: "switch", disc: ident("k"), cases: [{ test: null, body: [] }] } as unknown as Stmt;
+  const init: Stmt = { k: "init", kind: "const", name: "x", value: fnE(null, [fnS("g", [ONE])], { arrow: undefined } as unknown as Partial<FnExpr>) };
+  assert.match(printProgram([sw, init], { indent: "  " }), /const g = /);
+});
+
+// arrowEligible on a hand-built analysis: fn 1 is created by fn 0 (the global).
+function elig(opts: { ops?: string[]; flags?: object; extra?: string[]; untrusted?: boolean; decodeFails?: boolean; target?: number } = {}): boolean {
+  const ins = (name: string, ...ops: number[]) => ({ name, operands: ops.map((value) => ({ value })) });
+  const target = opts.target ?? 1;
+  const fns = [
+    { index: 0, header: { flags: { prohibitInvoke: "construct", kindKnown: false } }, instructions: [ins(opts.ops?.[0] ?? "CreateClosure", 0, 0, target)] },
+    { index: 1, header: { flags: { prohibitInvoke: "construct", kindKnown: false, ...opts.flags } }, instructions: (opts.extra ?? []).map((n) => ins(n)) },
+  ];
+  const analysis = {
+    module: { header: { globalCodeIndex: 0 }, functions: fns, diagnostics: opts.untrusted ? [{ code: "W_UNEXPECTED_INFO_FLAGS", context: { functionIndex: 1 } }] : [] },
+    decoded: (i: number) => {
+      if (opts.decodeFails && i === 0) throw new Error("x");
+      return fns[i]!;
+    },
+  };
+  return arrowEligible(analysis as never, fns[target]! as never);
+}
+
+test("arrowEligible: each criterion on a hand-built module", () => {
+  assert.equal(elig(), true);
+  assert.equal(elig({ flags: { prohibitInvoke: "none" } }), false);
+  assert.equal(elig({ flags: { kindKnown: true, kind: "Generator" } }), false);
+  assert.equal(elig({ flags: { kindKnown: true, kind: "Normal" } }), true);
+  assert.equal(elig({ target: 0, ops: ["CreateClosure"] }), false, "the global function is never an arrow");
+  assert.equal(elig({ untrusted: true }), false);
+  assert.equal(elig({ decodeFails: true }), false);
+  assert.equal(elig({ ops: ["CreateGeneratorClosure"] }), false);
+  assert.equal(elig({ ops: ["CreateClosureLongIndex"] }), true);
+  assert.equal(elig({ extra: ["LoadThisNS"] }), false);
+  assert.equal(elig({ extra: ["ReifyArgumentsLoose"] }), false);
+  assert.equal(elig({ extra: ["GetNewTarget"] }), false);
+  assert.equal(elig({ extra: ["CreateArguments"] }), false);
+  assert.equal(elig({ extra: ["GetArgumentsLength"] }), false);
+  assert.equal(elig({ extra: ["Add"] }), true);
 });
