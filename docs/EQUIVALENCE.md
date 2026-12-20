@@ -166,6 +166,11 @@ first timer in the turn after it. The meta record is v2
 settings compare INCONCLUSIVE ("determinism settings differ"), never DIVERGENT.
 Pinned by `tests/gate/harness/boot-determinism.test.ts` (Hermes v96 against the
 Node-vm engine, byte-identical).
+The probe runs a one-line script under the flag (5 s cap, cached per VM path).
+It is one extra VM spawn, so a stateful stub VM would count it as a run.
+`BootTraceOptions.microtasks` ("engine" or "fifo") fixes the mode and skips the
+probe; the stub-VM tests (`boot-vm-truncation.test.ts`) pass it, and their stubs
+answer any `-X*` invocation with exit 1.
 
 ### 2.4 Async ordering, microtasks, and timers
 

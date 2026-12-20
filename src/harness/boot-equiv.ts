@@ -69,6 +69,9 @@ export interface BootTraceOptions {
   /** The virtual clock's epoch: \`Date.now()\` at virtual time 0; default
    *  2026-01-01T00:00:00Z (clock.ts DEFAULT_DETERMINISM). */
   readonly epochMs?: number;
+  /** Fix the Hermes engine's job-queue mode instead of probing the VM for
+   *  \`-Xmicrotask-queue\` (boot-host/engine.ts); for stub VMs in tests. */
+  readonly microtasks?: "engine" | "fifo";
   readonly firstNative?: number;
   /** Override VM discovery (`--vm <path>`); source mode, so the HBC version
    *  of the VM is irrelevant (spec §1 item 1). */
@@ -1275,7 +1278,7 @@ export function bootTrace(bundleSource: string, opts: BootTraceOptions = {}): Bo
   if (found === null) {
     return { trace: { kind: "full", records: [] }, reachedEnd: false, bootError: null, vm: null, ran: false, why: NO_VM_MESSAGE };
   }
-  return bootWith(hermesEngine(found, { ...(opts.hermesc !== undefined ? { hermesc: opts.hermesc } : {}), memoryLimitMb: bootVmMemoryMb(), supportsPrivate: classSyntaxSupported, excerpt }), bundleSource, opts);
+  return bootWith(hermesEngine(found, { ...(opts.hermesc !== undefined ? { hermesc: opts.hermesc } : {}), memoryLimitMb: bootVmMemoryMb(), supportsPrivate: classSyntaxSupported, excerpt, ...(opts.microtasks !== undefined ? { microtasks: opts.microtasks } : {}) }), bundleSource, opts);
 }
 
 /** The host's side of one boot on a given engine: lower class syntax the

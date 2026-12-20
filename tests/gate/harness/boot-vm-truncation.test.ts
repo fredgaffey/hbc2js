@@ -11,7 +11,7 @@
 // SIGKILLs itself mid-output.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TRACE_VERDICT } from "../../../src/harness/compare.ts";
@@ -23,12 +23,12 @@ const END = `${P}${JSON.stringify({ k: "end" })}`;
 /** The complete run: two records, end, then a post-end (B2 drain) record. */
 const FULL = [OUT("boot"), END, OUT("after-end")];
 
-function withStubs(fn: (dir: string, stub: (name: string, body: string) => string) => void): void {
+function withStubs(fn: (dir: string, stub: (name: string, body: string, raw?: boolean) => string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-bootflake-"));
   try {
-    fn(dir, (name, body) => {
+    fn(dir, (name, body, raw = false) => {
       const p = join(dir, name);
-      writeFileSync(p, `#!/bin/sh\n${body}\n`);
+      writeFileSync(p, `#!/bin/sh\n${raw ? "" : IGNORE_X}${body}\n`);
       chmodSync(p, 0o755);
       return p;
     });
@@ -37,14 +37,18 @@ function withStubs(fn: (dir: string, stub: (name: string, body: string) => strin
   }
 }
 
+/** det-d2: a stub answers a `-X*` capability probe with failure, so a probe
+ *  never counts as one of its runs (the flaky stub keeps state across runs). */
+const IGNORE_X = 'case "$1" in -X*) exit 1;; esac\n';
+
 const printAll = (lines: readonly string[]): string => lines.map((l) => `printf '%s\\n' '${l}'`).join("\n");
 
 test("bootflake-1213: a VM run killed by the timeout after `end` is INCONCLUSIVE (environment), never DIVERGENT", () => {
   withStubs((_dir, stub) => {
     const full = stub("full.sh", printAll(FULL));
     const slow = stub("slow.sh", `${printAll(FULL.slice(0, 2))}\nexec sleep 30`);
-    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
-    const b = bootTrace("", { vm: slow, timeoutMs: 200 });
+    const a = bootTrace("", { vm: full, timeoutMs: 15000, microtasks: "fifo" });
+    const b = bootTrace("", { vm: slow, timeoutMs: 200, microtasks: "fifo" });
     assert.equal(a.reachedEnd, true);
     const cmp = compareBootTraces(a, b);
     assert.notEqual(cmp.verdict, TRACE_VERDICT.DIVERGENT, cmp.why);
@@ -59,8 +63,8 @@ test("bootflake-1213: a VM run killed by a signal mid-output is INCONCLUSIVE (en
   withStubs((_dir, stub) => {
     const full = stub("full.sh", printAll(FULL));
     const killed = stub("killed.sh", `${printAll(FULL.slice(0, 2))}\nkill -9 $$`);
-    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
-    const b = bootTrace("", { vm: killed, timeoutMs: 15000 });
+    const a = bootTrace("", { vm: full, timeoutMs: 15000, microtasks: "fifo" });
+    const b = bootTrace("", { vm: killed, timeoutMs: 15000, microtasks: "fifo" });
     const cmp = compareBootTraces(a, b);
     assert.equal(cmp.verdict, TRACE_VERDICT.INCONCLUSIVE, cmp.why);
     assert.match(cmp.why, /environment/);
@@ -73,8 +77,8 @@ test("bootflake-1213: a run that times out once and completes on the retry is co
     const full = stub("full.sh", printAll(FULL));
     const marker = join(dir, "first-run-done");
     const flaky = stub("flaky.sh", `if [ ! -e '${marker}' ]; then : > '${marker}'; ${printAll(FULL.slice(0, 1))}; exec sleep 30; fi\n${printAll(FULL)}`);
-    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
-    const b = bootTrace("", { vm: flaky, timeoutMs: 3000 });
+    const a = bootTrace("", { vm: full, timeoutMs: 15000, microtasks: "fifo" });
+    const b = bootTrace("", { vm: flaky, timeoutMs: 3000, microtasks: "fifo" });
     assert.ok(existsSync(marker));
     assert.equal(b.retried, true);
     assert.equal(b.incomplete, null);
@@ -90,8 +94,8 @@ test("bootprefix-1213: a killed run whose early records already differ is DIVERG
   withStubs((_dir, stub) => {
     const full = stub("full.sh", printAll(FULL));
     const killed = stub("killed.sh", `${printAll([OUT("DIFFERENT")])}\nkill -9 $$`);
-    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
-    const b = bootTrace("", { vm: killed, timeoutMs: 15000 });
+    const a = bootTrace("", { vm: full, timeoutMs: 15000, microtasks: "fifo" });
+    const b = bootTrace("", { vm: killed, timeoutMs: 15000, microtasks: "fifo" });
     assert.match(b.incomplete ?? "", /SIGKILL/);
     const cmp = compareBootTraces(a, b);
     assert.equal(cmp.verdict, TRACE_VERDICT.DIVERGENT, cmp.why);
@@ -103,10 +107,43 @@ test("bootprefix-1213: a killed run with a matching prefix stays INCONCLUSIVE (e
   withStubs((_dir, stub) => {
     const full = stub("full.sh", printAll(FULL));
     const killed = stub("killed.sh", `${printAll([OUT("boot")])}\nkill -9 $$`);
-    const a = bootTrace("", { vm: full, timeoutMs: 15000 });
-    const b = bootTrace("", { vm: killed, timeoutMs: 15000 });
+    const a = bootTrace("", { vm: full, timeoutMs: 15000, microtasks: "fifo" });
+    const b = bootTrace("", { vm: killed, timeoutMs: 15000, microtasks: "fifo" });
     const cmp = compareBootTraces(a, b);
     assert.equal(cmp.verdict, TRACE_VERDICT.INCONCLUSIVE, cmp.why);
     assert.match(cmp.why, /environment/);
+  });
+});
+
+// det-d2: hermesEngine probes `-Xmicrotask-queue` once per VM path, which
+// would consume a stateful stub's first run (the flaky stub above). A
+// `microtasks` override skips the probe and fixes the engine's job-queue mode
+// (and its VM flags); stubs here also ignore `-X*` invocations.
+test("det-d2: bootTrace({ microtasks }) skips the -Xmicrotask-queue probe and passes the override's flags", () => {
+  withStubs((dir, stub) => {
+    const log = join(dir, "argv.log");
+    const logging = stub("logging.sh", `echo "$@" >> '${log}'\n${printAll(FULL)}`, true);
+    bootTrace("", { vm: logging, timeoutMs: 15000, microtasks: "fifo" });
+    const fifo = readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(fifo.length, 1, `one invocation, no probe: ${JSON.stringify(fifo)}`);
+    assert.doesNotMatch(fifo[0]!, /-Xmicrotask-queue/);
+    rmSync(log);
+    const logging2 = stub("logging2.sh", `echo "$@" >> '${log}'\n${printAll(FULL)}`, true);
+    bootTrace("", { vm: logging2, timeoutMs: 15000, microtasks: "engine" });
+    const eng = readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(eng.length, 1, `one invocation, no probe: ${JSON.stringify(eng)}`);
+    assert.match(eng[0]!, /^-Xmicrotask-queue /);
+  });
+});
+
+test("det-d2: without an override the probe runs once per VM path and a VM that rejects the flag boots in fifo mode", () => {
+  withStubs((dir, stub) => {
+    const log = join(dir, "argv.log");
+    const vm = stub("probed.sh", `echo "$@" >> '${log}'\ncase "$1" in -X*) exit 1;; esac\n${printAll(FULL)}`, true);
+    bootTrace("", { vm, timeoutMs: 15000 });
+    bootTrace("", { vm, timeoutMs: 15000 });
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(calls.filter((c) => c.startsWith("-Xmicrotask-queue")).length, 1, `probe cached: ${JSON.stringify(calls)}`);
+    assert.equal(calls.length, 3);
   });
 });

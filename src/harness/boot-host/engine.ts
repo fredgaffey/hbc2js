@@ -43,6 +43,11 @@ export interface HermesEngineOptions {
   readonly supportsPrivate: (exe: string, kind: "vm" | "hermesc") => boolean;
   /** Short excerpt of compiler output for the refusal reason. */
   readonly excerpt: (s: string) => string;
+  /** Fix the job-queue mode instead of probing the VM for
+   *  \`-Xmicrotask-queue\` ("engine" passes the flag, "fifo" does not). The
+   *  probe spawns the VM once per path, which a stateful test stub would
+   *  count as a run. */
+  readonly microtasks?: "engine" | "fifo";
 }
 
 const microtaskProbe = new Map<string, boolean>();
@@ -56,7 +61,7 @@ export function microtaskQueueSupported(vmPath: string): boolean {
   try {
     const f = join(dir, "p.js");
     writeFileSync(f, `Promise.resolve().then(function () { print("job"); }); print("sync");`);
-    const r = spawnSync(vmPath, [MICROTASK_FLAG, f], { encoding: "utf8", timeout: 20000 });
+    const r = spawnSync(vmPath, [MICROTASK_FLAG, f], { encoding: "utf8", timeout: 5000 });
     ok = r.status === 0 && r.stdout === "sync\njob\n";
   } catch {
     ok = false;
@@ -74,7 +79,7 @@ export function bootEnv(): NodeJS.ProcessEnv {
 
 export function hermesEngine(vm: HermesVm, o: HermesEngineOptions): Engine {
   const parserPath = o.hermesc ?? vm.path;
-  const mtq = (): boolean => microtaskQueueSupported(vm.path);
+  const mtq = (): boolean => (o.microtasks !== undefined ? o.microtasks === "engine" : microtaskQueueSupported(vm.path));
   const flags = (): string[] => (mtq() ? [MICROTASK_FLAG] : []);
   return {
     kind: "hermes",
