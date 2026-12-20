@@ -199,7 +199,7 @@ export const API_TABLE_MIN = 5;
 export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   const table = inp.table ?? SDK_SIGNATURES;
   const B = inp.bundlePath;
-  const ownerLabel = (m: number): string => (inp.ownerOfModule === null ? "not checked (--no-deps)" : (inp.ownerOfModule.get(m) ?? "app code or unidentified package"));
+  const ownerLabel = (m: number): string => (inp.ownerOfModule === null ? "not checked (--no-deps)" : (inp.ownerOfModule.get(m) ?? "unknown"));
   const ownersOf = (mods: readonly number[], fnCount = 1): string[] => (mods.length === 0 && fnCount > 0 ? ["global code (outside Metro modules)"] : [...new Set(mods.map(ownerLabel))]);
 
   // (2) endpoints
@@ -325,7 +325,7 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     const e = s.evidence.find((x) => x.fns !== undefined && x.fns.length > 0);
     look(e?.fns?.[0], `${s.name}: is it initialised, and with which options (enabled flags, PII/IP collection, sample rates)?`);
   }
-  for (const id of identifiers.filter((i) => i.shape === "api" && i.owners.some((o) => o.startsWith("app code")))) look(id.fns[0], `${id.name} called from app code or an unidentified package: where does the value go?`);
+  for (const id of identifiers.filter((i) => i.shape === "api" && i.owners.some((o) => o === "unknown"))) look(id.fns[0], `${id.name} called from app code or a package deps did not identify: where does the value go?`);
 
   const nIdNames = IDENTIFIER_SIGNATURES.length;
   const searched = [

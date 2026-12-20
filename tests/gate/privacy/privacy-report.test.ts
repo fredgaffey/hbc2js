@@ -88,7 +88,9 @@ test("report builder: SDK evidence and confidence, owners, identifier-to-endpoin
   assert.deepEqual(new Set(sentry.evidence.map((e) => e.kind)), new Set(["package", "so-lib", "host"]));
   const shop = r.endpoints.find((h) => h.host === "api.shop.test.com")!;
   assert.equal(shop.counts.code, 1);
-  assert.deepEqual(shop.urls[0]!.owners, ["app code or unidentified package"]);
+  assert.deepEqual(shop.urls[0]!.owners, ["unknown"], "F4: deps ran, no package owns the module");
+  assert.match(formatPrivacyReport(r), /owner: unknown/);
+  assert.doesNotMatch(formatPrivacyReport(r), /unidentified package/);
   assert.deepEqual(r.endpoints.find((h) => h.host === "o1.ingest.sentry.io")!.urls[0]!.owners, ["@sentry/react-native@5.0.0"]);
   assert.equal(r.endpoints.find((h) => h.host === "never.test.com")!.urls[0]!.use, "string-only");
   assert.deepEqual(r.flows.map((f) => [f.scope, f.identifier, f.host, f.where]), [

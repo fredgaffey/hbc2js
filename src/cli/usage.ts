@@ -237,7 +237,7 @@ Refuses to overwrite an existing project.hbcproj.`,
   "privacy-report": `Usage: hbc2js privacy-report <app.apk|bundle.hbc> [--json] [--out report.md] [--all] [--no-deps]
 Privacy / tracking check without a decompile (seconds to a minute on a real app; no network):
 network endpoints grouped by host (with function and Metro module ids, and the npm package that owns
-the module), SDKs (crash reporting, analytics, ads, attribution, A/B, push) with evidence, device
+the module, else "unknown"), SDKs (crash reporting, analytics, ads, attribution, A/B, push) with evidence, device
 identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input), and the exact
 'decompile --fn N' commands that would settle intent. Every item carries its evidence and confidence.
   --json      the full machine-readable report (schema hbc2js.privacy-report/1)
