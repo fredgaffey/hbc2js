@@ -203,7 +203,7 @@ export function runDecompile(argv: readonly string[]): void {
       const target = args.scopedFn;
       const result = decompileFunction(bytes, target, {
         ...opts,
-        emit: { ...opts.emit, omitPrelude: !args.withPrelude },
+        emit: { ...opts.emit, omitPrelude: !args.withPrelude, resolveCaptures: true },
         strictEnv: false,
         analysis: {
           onScope: (s: { readonly family: number; readonly total: number }) =>

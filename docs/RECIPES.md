@@ -168,3 +168,9 @@ everything they create, and N's Metro module) as `call`, `passed` (a callback
 argument), `ref` or `by-name` (a `.name` read of a property N was stored under).
 Reads of that property name elsewhere in the bundle follow as unverified leads.
 Register tracking is linear, so read each caller with `decompile --fn <id> --grep`.
+
+**Captured variables** (`_eN_M`): `decompile --fn` adds a `captured values` header
+line naming what each captured slot holds when its single store says so: a Metro
+import (`module 12`, `module 12 .default`, `(default import)` / `(namespace
+import)`), a closure (`fn#44 "name"`) or a string literal. Slots written in more
+than one place, or holding anything else, are left out rather than guessed.
