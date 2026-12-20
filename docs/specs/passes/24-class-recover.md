@@ -963,6 +963,22 @@ Each is a distinct counted `abandoned` reason.
   prototype registers are aliased (§1.4) while F24-3 has not landed. Until
   then, C4 refuses every such site rather than guess which installs are
   static.
+* **R-C13 `class-name-captures`** (findings row 13, 2026-12-21) — the class
+  name the rung prints (the constructor's NamedEvaluation name, F24-4) is a
+  binding visible in every method/accessor body, field initialiser, computed
+  key and the `extends` expression. Before this rung no such binding exists,
+  so any identifier of that name inside the class resolves *outside* it: a
+  host global global-access folded (`{ print: class { who() { print(1) } } }`
+  names the class `print`), a program global a later read-folding rung
+  folds, or an emitter helper such as `Object`. Naming the class would
+  capture that read. The rung therefore refuses the whole group when the
+  name occurs as an identifier anywhere inside the class (`classMentions`,
+  checked again by the checker). It is placed here rather than in each
+  folding rung because it is complete by construction: stage B runs on a
+  nested function before its parent is emitted, so every member body is
+  final when its class is formed, and this is the one place the binding is
+  introduced. Conservative: a member's own local of the same name also
+  refuses. Fixture 1950.
 
 ---
 

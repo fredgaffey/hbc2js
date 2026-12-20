@@ -358,3 +358,40 @@ test("F24-5: a class method or constructor that captures nothing is declared in 
     }
   }
 });
+
+// Findings row 13 (review-single-use A1): the printed class name is a binding
+// inside the whole class. A member's bare read of a host global the class is
+// named after (`{ print: class { who() { print(...) } } }`, NamedEvaluation
+// names the class `print`) was captured by `class print {}`. Fixture 1950.
+test("R-C13: class-recover never prints a class name that a read inside the class would resolve to (fixture 1950)", {}, () => {
+  for (const version of ["v98", "v99"]) {
+    const out = js("1950-global-read-captured-by-class-name", version);
+    for (const name of ["print", "Math", "JSON", "Reflect"]) {
+      assert.doesNotMatch(out, new RegExp(`class ${name}\\b`), `${version}: class ${name} would capture the host global ${name}`);
+      assert.match(out, new RegExp(`\\{${name}: class \\{`), `${version}: the ${name} class stays the anonymous property value`);
+    }
+    // A class whose name nothing inside it mentions still recovers. (Foo,
+    // Outer and Stat read their program global: recovered while that read
+    // stays `globalThis.X`, refused once a rung folds it to a bare name.)
+    for (const name of ["Inner", "Baz"]) assert.match(out, new RegExp(`class ${name} \\{`), `${version}: class ${name}`);
+    for (const name of ["Foo", "Outer", "Stat"]) if (new RegExp(`class ${name} \\{`).test(out)) assert.doesNotMatch(out, new RegExp(`return ${name};`), `${version}: class ${name} with a bare ${name} read inside`);
+  }
+});
+
+test("R-C13: classMentions finds the name in every class-scoped position and nowhere else", {}, async () => {
+  const { classMentions } = (await import(`${DIR}/match.ts`)) as Any;
+  const id = (name: string): Any => ({ k: "ident", name });
+  const lit = (text: string): Any => ({ k: "lit", text });
+  const fn = (body: Any[]): Any => ({ k: "func", name: null, params: [], body });
+  const ret = (e: Any): Any => ({ k: "return", arg: e });
+  const method = (value: Any, extra: Any = {}): Any => ({ kind: "method", static: false, computed: false, key: id("m"), value, ...extra });
+  assert.equal(classMentions(null, [method(fn([ret(id("print"))]))], "print"), true, "method body");
+  assert.equal(classMentions(null, [method(fn([ret(id("print"))]), { static: true })], "print"), true, "static method body");
+  assert.equal(classMentions(null, [method(fn([{ k: "expr", expr: { k: "class", name: "I", superClass: null, members: [method(fn([ret(id("print"))]))] } }]))], "print"), true, "nested class member");
+  assert.equal(classMentions(id("print"), [], "print"), true, "extends expression");
+  assert.equal(classMentions(null, [method(fn([]), { computed: true, key: id("print") })], "print"), true, "computed key");
+  assert.equal(classMentions(null, [{ kind: "field", static: true, computed: false, key: id("f"), value: id("print") }], "print"), true, "field initialiser");
+  assert.equal(classMentions(null, [method(fn([ret(id("printer"))]))], "print"), false, "another name");
+  assert.equal(classMentions(null, [method(fn([ret(lit('"print"'))]))], "print"), false, "a string is not a read");
+  assert.equal(classMentions(null, [{ ...method(fn([])), key: id("print") }], "print"), false, "a plain (non-computed) key is not a read");
+});
