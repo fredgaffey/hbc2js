@@ -139,11 +139,13 @@ test("det-d2: bootTrace({ microtasks }) skips the -Xmicrotask-queue probe and pa
 test("det-d2: without an override the probe runs once per VM path and a VM that rejects the flag boots in fifo mode", () => {
   withStubs((dir, stub) => {
     const log = join(dir, "argv.log");
-    const vm = stub("probed.sh", `echo "$@" >> '${log}'\ncase "$1" in -X*) exit 1;; esac\n${printAll(FULL)}`, true);
-    bootTrace("", { vm, timeoutMs: 15000 });
-    bootTrace("", { vm, timeoutMs: 15000 });
+    const modes = join(dir, "modes.log");
+    // The boot's prelude must agree with its flags: fifo (no flag) here.
+    const vm = stub("probed.sh", `echo "$@" >> '${log}'\ncase "$1" in -X*) exit 1;; esac\nfor a; do last=$a; done\ngrep -o '__hbcMicrotasks = "[a-z]*"' "$last" >> '${modes}'\n${printAll(FULL)}`, true);
+    for (let i = 0; i < 2; i++) assert.equal(bootTrace("", { vm, timeoutMs: 15000 }).reachedEnd, true, "the boot runs without the rejected flag");
     const calls = readFileSync(log, "utf8").trim().split("\n");
-    assert.equal(calls.filter((c) => c.startsWith("-Xmicrotask-queue")).length, 1, `probe cached: ${JSON.stringify(calls)}`);
+    assert.equal(calls.filter((c) => c.includes("-Xmicrotask-queue")).length, 1, `probe once, boots without the flag: ${JSON.stringify(calls)}`);
     assert.equal(calls.length, 3);
+    assert.deepEqual(readFileSync(modes, "utf8").trim().split("\n"), ['__hbcMicrotasks = "fifo"', '__hbcMicrotasks = "fifo"']);
   });
 });

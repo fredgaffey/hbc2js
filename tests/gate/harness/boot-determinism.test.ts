@@ -11,6 +11,9 @@ import { makeStream, DEFAULT_DETERMINISM, parseEpoch } from "../../../src/harnes
 import { findAllHermesVms } from "../../../src/harness/hermes-vm.ts";
 import { microtaskQueueSupported } from "../../../src/harness/boot-host/engine.ts";
 import { nodeVmEngine } from "../../support/node-vm-engine.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const EPOCH = DEFAULT_DETERMINISM.epochMs;
 const tp = (n: string): string => `globalThis.__turboModuleProxy(${JSON.stringify(n)})`;
@@ -159,4 +162,80 @@ test("determinism: --epoch takes milliseconds or an ISO date, and refuses anythi
   assert.equal(parseEpoch("2026-01-01T00:00:00Z"), EPOCH);
   assert.throws(() => parseEpoch("soon"), /--epoch/);
   assert.throws(() => parseEpoch(undefined), /--epoch/);
+});
+
+// Mutation-check tests (det-d2, 2026-12-21): one per surviving mutation.
+/** A minimal RN bundle: \`top\` runs at bundle evaluation, \`run\` inside runApplication. */
+const app = (run: string, top = ""): string => `
+var __m = {};
+globalThis.__d = function (f, id) { __m[id] = { f: f, e: undefined }; };
+globalThis.__r = function (id) {
+  var m = __m[id];
+  if (m.e === undefined) { var module = { exports: {} }; m.e = module.exports; m.f(globalThis, __r, null, null, module, module.exports, []); m.e = module.exports; }
+  return m.e;
+};
+__d(function (g, r, i, a, module, exports) {
+  exports.registerComponent = function () {};
+  exports.runApplication = function () { ${run} };
+  globalThis.RN$AppRegistry = exports;
+}, 0);
+__d(function (g, r) { r(0).registerComponent("App", function () { return null; }); }, 1);
+__r(1);
+${top}
+`;
+const lines = (r: BootTraceResult): string[] => vals(r).map((l) => l.join(" "));
+
+test("determinism: native base64 pads, ExpoRandom's async source is seeded, every UUID is RFC 4122 v4", async () => {
+  const r = boot(`var ec = ${tp("ExpoCrypto")}; var er = ${tp("ExpoRandom")};
+    console.log(ec.getRandomBase64String(4), ec.getRandomBase64String(5));
+    var us = []; for (var i = 0; i < 16; i++) us.push(ec.randomUUID()); console.log(us.join(" "));
+    er.getRandomBase64StringAsync(3).then(function (s) { console.log("async", s); });`, { engine: nodeVmEngine() });
+  const o = vals(r);
+  const s2 = makeStream(0, 2);
+  const b64 = (n: number): string => Buffer.from(Array.from({ length: n }, () => Math.floor(s2() * 256))).toString("base64");
+  assert.deepEqual(o[0], [b64(4), b64(5)]);
+  assert.match(o[0]![0]!, /==$/);
+  for (const u of o[1]![0]!.split(" ")) assert.match(u, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  const asyncLine = o.find((l) => l[0] === "async");
+  assert.ok(asyncLine !== undefined, JSON.stringify(o));
+  assert.equal(asyncLine[1]!.length, 4);
+  assert.notEqual(asyncLine[1], "undefined");
+});
+
+test("determinism: runApplication runs after the bundle's microtasks; clearTimeout and Timing.deleteTimer cancel; each turn restarts the creep count", () => {
+  const r = boot(app(`
+    console.log("run");
+    var t = setTimeout(function () { console.log("cleared-fired"); }, 10); clearTimeout(t);
+    var T = ${tp("Timing")}; T.createTimer(1, 10, 0, false); T.createTimer(2, 20, 0, false); T.deleteTimer(1);
+    for (var i = 0; i < 6000; i++) Date.now();
+    console.log("t", String(Date.now() - ${EPOCH}));`,
+  `globalThis.__fbBatchedBridge = { callFunctionReturnFlushedQueue: function (m, f, a) { console.log("rn", String(a[0][0])); } };
+   Promise.resolve().then(function () { console.log("boot.p"); });
+   for (var i = 0; i < 6000; i++) Date.now();`), { engine: nodeVmEngine(), run: { horizonMs: 1000 } });
+  assert.deepEqual(lines(r), ["boot.p", "run", "t 0", "rn 2"]);
+  assert.equal(r.trace.records.filter((x) => x.k === "call" && (x as { fn: string }).fn === "host.clockCreep").length, 0);
+});
+
+test("determinism: meta v2 records the engine's job-queue mode (fifo engine)", () => {
+  const fifo = { ...nodeVmEngine(), microtasks: (): "fifo" => "fifo" };
+  assert.equal(meta(boot(app(`console.log("run");`), { engine: fifo, run: { horizonMs: 100 } }))!.microtasks, "fifo");
+});
+
+test("determinism: the probe requires the job to run after the script (a VM that ignores the flag silently is not supported)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-mtq-stub-"));
+  try {
+    const vm = join(dir, "silent.sh");
+    writeFileSync(vm, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    assert.equal(microtaskQueueSupported(vm), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("determinism: in engine mode queueMicrotask uses the engine job queue, not a bundle-replaced Promise (Hermes)", { skip: hermes === null ? "no Hermes VM" : false }, () => {
+  const r = boot(app(`
+    globalThis.Promise = { resolve: function () { return { then: function (f) { setTimeout(f, 50); } }; } };
+    queueMicrotask(function () { console.log("q"); });
+    setTimeout(function () { console.log("T0"); }, 0);`), { vm: hermes!.path, run: { horizonMs: 1000 } });
+  if (meta(r)!.microtasks === "engine") assert.deepEqual(lines(r), ["q", "T0"]);
 });
