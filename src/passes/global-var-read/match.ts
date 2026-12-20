@@ -27,7 +27,7 @@
 // callee `G.p(...)` (its `this` is the global object) and an `incdec` site
 // keep `globalThis.p` (D14: writes keep their form).
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, isRegisterName, isSafeIdentifier, mapExprChildren } from "../ast.ts";
+import { identUses, isRegisterName, isSafeIdentifier, mapExprChildren, walkFrame } from "../ast.ts";
 import { declaredNames, isShadowed } from "../global-access/match.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -167,6 +167,7 @@ function foldExpr(e: Expr, f: (x: Expr) => string | null, names: string[]): Expr
  *  `init` / `return` / `throw`, and an `if` test (evaluated once on entry).
  *  Returns null when nothing folds. */
 export function foldStmt(list: readonly Stmt[], fnBody: readonly Stmt[], i: number, env: GlobalVarEnv): { readonly stmt: Stmt; readonly names: readonly string[] } | null {
+  if (hasDirectEval(fnBody)) return null;
   const s = list[i]!;
   const names: string[] = [];
   const f = (x: Expr): string | null => foldableName(x, fnBody, list, i, env);
@@ -182,7 +183,24 @@ export function foldStmt(list: readonly Stmt[], fnBody: readonly Stmt[], i: numb
   return names.length === 0 ? null : { stmt: out, names };
 }
 
+const evalMemo = new WeakMap<readonly Stmt[], boolean>();
+
+/** A direct `eval(...)` in the function's own frame (nested functions have
+ *  their own var scope). A sloppy direct eval may declare a local `p` in a
+ *  JS engine, which a bare `p` would then read (A2); Hermes does not, but
+ *  the fold is refused for the whole function. */
+export function hasDirectEval(fnBody: readonly Stmt[]): boolean {
+  let r = evalMemo.get(fnBody);
+  if (r === undefined) {
+    let found = false;
+    walkFrame(fnBody, { expr: (e) => { if ((e.k === "call" || e.k === "optcall") && e.callee.k === "ident" && e.callee.name === "eval") found = true; } });
+    evalMemo.set(fnBody, (r = found));
+  }
+  return r;
+}
+
 export function classifyList(list: readonly Stmt[], fnBody: readonly Stmt[], env: GlobalVarEnv): GlobalVarSite | null {
+  if (hasDirectEval(fnBody)) return null;
   for (let i = 0; i < list.length; i++) {
     const r = foldStmt(list, fnBody, i, env);
     if (r !== null) return { index: i, names: r.names };

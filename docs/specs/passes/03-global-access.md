@@ -363,6 +363,9 @@ may capture the bare name: the function's own declared and synthetic names
 that transitively creates it (`ModuleView.enclosingFunctionNames`, the env
 graph's closure creation sites; the emitter may print one as a binding
 name, constructs/1831) refuse; `with` does not exist in Hermes bytecode.
+A function whose own frame contains a direct `eval(...)` (nested functions
+excluded: their eval scopes to them) folds nothing (`hasDirectEval`): in a JS
+engine a sloppy direct eval may declare a local `p` that a bare read would see.
 `rG` must hold the global object at the read (a same-list `rG = globalThis`
 with no write between, or its only write a top-level store that precedes the
 read's statement). Only reads fold: assignment targets, `delete` operands,

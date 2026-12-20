@@ -1519,3 +1519,17 @@ read overwrites `rX` merges into `let rX = V`. The checker re-derives, then
 independently compares effect sequences (callee shapes normalised to
 method/value), runs the liveness oracle, pins the method-call count and that
 no nested statement list changed. Tests: `tests/gate/passes/single-use-inline*.test.ts`.
+
+Review fixes (2026-12-21, constructs 1960-1965). B1: at an overwrite use
+`rX = f(rX)` only the assigned value is substituted, never the target (a plain
+def `rX = E` used to become `E = f(E)`); the checker now also requires, by a
+walk independent of the substitution, that no name gains an identifier
+occurrence or a store (`nameCounts`). B2: a value whose member/call spine has
+an optional link (`a?.b`, `a?.b()`) is refused where the read is a chain base
+(member object, unwrapped call/tag callee, `new` callee). B3: `rX = eval;
+rX(s)` is refused (indirect eval would become direct). B5: a crossed `let z;`
+refuses when `E` reads or writes `z`. B4: both the pure and the impure path
+cross only inert stores (literal / `undefined` / declared local), so a crossed
+`b + 1` can no longer swap its `valueOf` with `E`'s. Residual, the project-wide
+`isPure` model: a `bin` operand that `firstReadOrder` evaluates before the read
+(`(a + 1) + rX`) still converts before a moved `E`'s own `bin`.

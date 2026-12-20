@@ -11,7 +11,7 @@
 // observe or change it, into a read that is the first observable thing its
 // statement evaluates.
 import type { Expr, Stmt } from "../ast.ts";
-import { firstReadOrder, identUses, isPure, isPureStmt, isRegisterName, mapStmts, originOf, regDeadAfter, regThrowLive, walk } from "../ast.ts";
+import { firstReadOrder, identUses, isPure, isRegisterName, mapStmts, originOf, regDeadAfter, regThrowLive, walk } from "../ast.ts";
 import { withOrigin } from "../../emit/origin.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -153,6 +153,35 @@ function readContext(e: Expr, reg: string): ReadContext | null {
 
 const isMemberForm = (e: Expr): boolean => e.k === "member" || e.k === "optmember";
 
+/** `e`'s member / call spine contains an optional link (`a?.b`, `a?.b()`,
+ *  `f?.()`): `e` printed as a chain base would extend the short-circuit. */
+export function hasOptionalSpine(e: Expr): boolean {
+  for (let x: Expr = e; ; ) {
+    if (x.k === "optmember" || x.k === "optcall") return true;
+    if (x.k === "member") x = x.obj;
+    else if (x.k === "call") x = x.callee;
+    else return false;
+  }
+}
+
+/** The read of `reg` in `e` is a chain base once replaced: a member object,
+ *  or a call / tag / `new` callee that is not `(0, E)`-wrapped (`wrapped`:
+ *  the value is a member form, which replaceRead wraps as a call/tag callee). */
+function inChainBase(e: Expr, reg: string, wrapped: boolean): boolean {
+  let found = false;
+  const isReg = (x: Expr): boolean => x.k === "ident" && x.name === reg;
+  walk([{ k: "expr", expr: e }], {
+    expr: (x) => {
+      if (found) return;
+      if ((x.k === "member" || x.k === "optmember") && isReg(x.obj)) found = true;
+      else if ((x.k === "call" || x.k === "optcall") && isReg(x.callee)) found = !wrapped;
+      else if (x.k === "tagged" && isReg(x.tag)) found = !wrapped;
+      else if (x.k === "new" && isReg(x.callee)) found = true;
+    },
+  });
+  return found;
+}
+
 /** Classifies the store at `list[i]` (C1-C5). `fnBody` is the constructor
  *  body (`list` must be identity-reachable from it). Null = not a site at
  *  all (no register store, or a value nothing reads); a refusal names the
@@ -186,6 +215,10 @@ export function classifySite(fnBody: readonly Stmt[], list: readonly Stmt[], i: 
   if (ctxKind === "typeof-delete") return { code: "typeof-delete" };
   if (ctxKind === "method-read-site") return { code: "method-read-site" };
   if (ctxKind === "new-callee" && E.k !== "ident" && E.k !== "member") return { code: "callee-form" };
+  // B3: `rX = eval; rX(s)` is an indirect eval; `eval(s)` would be direct.
+  if (ctxKind === "callee" && E.k === "ident" && E.name === "eval") return { code: "eval-callee" };
+  // B2: `a?.b` moved into `rX.c` would read `a?.b.c` (one longer chain).
+  if (hasOptionalSpine(E) && inChainBase(ue, reg, isMemberForm(E))) return { code: "optional-chain-base" };
   if (ctxKind === "callee" && !(E.k === "ident" || E.k === "call" || E.k === "new" || isMemberForm(E))) return { code: "callee-form" };
   // C2 inside `list[j]`: nothing observable before the read, the read not
   // conditional; nothing `list[j]` writes before the read is read by `E`.
@@ -201,12 +234,13 @@ export function classifySite(fnBody: readonly Stmt[], list: readonly Stmt[], i: 
     const s = crossed[k]!;
     if (s.k === "comment" || s.k === "directive") continue;
     if (s.k === "decl") {
-      if (s.names.some((n) => en.reads.has(n))) return { code: "impure-cross" };
+      if (s.names.some((n) => en.reads.has(n) || en.writes.has(n))) return { code: "impure-cross" };
       continue;
     }
-    if (pure) {
-      if (!isPureStmt(s)) return { code: "impure-cross" };
-    } else if (commutableStore(s, fnBody, list, i + 1 + k) === null) return { code: "impure-cross" };
+    // Both paths cross inert stores only (B4): a pure `E` may still run
+    // user `valueOf` / `toString` (`a + 1`), and so may a merely pure
+    // crossed value, which would swap the two conversions.
+    if (commutableStore(s, fnBody, list, i + 1 + k) === null) return { code: "impure-cross" };
     const t = defOf(s, fnBody);
     if (t === null || t.reg === reg) return { code: "impure-cross" };
     if (en.reads.has(t.reg) || en.writes.has(t.reg)) return { code: "impure-cross" };
@@ -267,7 +301,10 @@ export function applySite(list: readonly Stmt[], site: Site): readonly Stmt[] {
   const def = list[site.i]!;
   const d = defOf(def, list)!;
   const use = list[site.j]!;
-  const ne = replaceRead(useExpr(use)!, site.reg, site.value);
+  // B1: at an overwrite `rX = f(rX)` only the value is substituted; the
+  // target stays `rX` (mapping every `rX` would also rewrite the target).
+  const ue = useExpr(use)!;
+  const ne = site.overwrite && ue.k === "assign" ? { ...ue, value: replaceRead(ue.value, site.reg, site.value) } : replaceRead(ue, site.reg, site.value);
   let newUse = withUse(use, ne);
   let newDef: Stmt | null = null;
   if (d.kind !== null) {

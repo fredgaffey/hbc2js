@@ -109,3 +109,11 @@ test("global-var-read: constructs 1830-1832 at v99", () => {
   assert.match(c, /\(0, globalThis\.note\)\("f"\)/);
   assert.match(c, /return note\("b"\);/);
 });
+
+test("global-var-read A2: no fold in a function whose own frame contains a direct eval", () => {
+  const body = [ex(call(id("eval"), id("r1"))), ret(mem(G(), "note"))];
+  assert.equal(folded(body, 1), null);
+  assert.equal(match(body, ctxOf(body)), null);
+  const nested = [ex({ k: "func", name: null, params: [], body: [ex(call(id("eval"), id("r1")))] }), ret(mem(G(), "note"))];
+  assert.notEqual(folded(nested, 1), null, "an eval inside a nested function scopes to that function");
+});

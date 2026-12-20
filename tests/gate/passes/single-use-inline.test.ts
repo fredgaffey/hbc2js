@@ -159,3 +159,41 @@ test("single-use-inline mutation-check survivors: write at the use, env slot bef
   assert.equal(code([decl("r2"), init("r1", id("r2")), ex(call(g("f"))), ret(id("r1"))], 1), "impure-cross", "M23: a pure E never crosses a call");
   assert.equal(code([decl("r1"), asg(g("r1"), lit("1")), ret(id("r1"))], 1), null, "M03: a global-marked target is no local store");
 });
+
+const THIS: Any = { k: "this" };
+const optm = (obj: Any, p: string): Any => ({ k: "optmember", obj, prop: lit(p), computed: false });
+const bin = (left: Any, op: string, right: Any): Any => ({ k: "bin", op, left, right });
+
+test("single-use-inline B1: an overwrite use substitutes into the value only, never into the assignment target (plain def, hoisted let)", () => {
+  const dead = [decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r1", id("r2")), set("r1", mem(id("r1"), "x")), thisSet("c", id("r2"))];
+  assert.equal(code(dead, 2), "site");
+  assert.equal(text(applySite(dead, classifySite(dead, dead, 2) as Any)), text([decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r1", mem(id("r2"), "x")), thisSet("c", id("r2"))]), "never `r2 = r2.x`");
+  const live = [...dead, thisSet("d", id("r1"))];
+  assert.equal(text(foldBody(live)), text([decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r1", mem(id("r2"), "x")), thisSet("c", id("r2")), thisSet("d", id("r1"))]));
+  const glob = [decl("r1"), set("r1", g("p")), set("r1", mem(id("r1"), "x")), thisSet("d", id("r1"))];
+  assert.equal(text(foldBody(glob)), text([thisSet("d", mem(g("p"), "x"))]), "never the global store `p = p.x`; then the store folds into its read");
+  // The checker refuses the bad rewrite on its own (independent of the re-derivation).
+  const bad = [decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r2", mem(id("r2"), "x")), thisSet("c", id("r2"))];
+  assert.match(checkBody(dead, bad) ?? "", /write/);
+  assert.match(checkBody(glob, [decl("r1"), asg(g("p"), mem(g("p"), "x")), thisSet("d", id("r1"))]) ?? "", /write/);
+  assert.match(checkBody(dead, [decl("r1", "r2"), set("r2", mem(THIS, "a")), set("r1", mem(id("r2"), "x")), thisSet("c", bin(id("r2"), "+", id("r2")))]) ?? "", /read/, "a name read more often after");
+});
+
+test("single-use-inline B2/B3/B5: optional chain into a chain base, eval callee, crossed decl written by E", () => {
+  assert.equal(code([init("r1", optm(g("a"), "b")), thisSet("c", mem(id("r1"), "c"))], 0), "optional-chain-base");
+  assert.equal(code([init("r1", call(optm(g("a"), "b"))), thisSet("c", call(mem(id("r1"), "c")))], 0), "optional-chain-base");
+  assert.equal(code([init("r1", mem(optm(g("a"), "b"), "d")), thisSet("c", call(id("r1")))], 0), "site", "a member callee is wrapped (0, E): the chain ends there");
+  assert.equal(code([init("r1", call(optm(g("a"), "b"))), thisSet("c", call(id("r1")))], 0), "optional-chain-base");
+  assert.equal(code([init("r1", optm(g("a"), "b")), ret(id("r1"))], 0), "site", "a plain read is no chain base");
+  assert.equal(code([init("r1", g("eval")), ret(call(id("r1"), g("s")))], 0), "eval-callee", "indirect eval never becomes direct");
+  assert.equal(code([init("r1", id("eval")), ret(call(id("r1"), g("s")))], 0), "eval-callee");
+  const wz = [init("r1", { k: "assign", target: id("z"), value: lit("1") }), decl("z"), ret(id("r1"))];
+  assert.equal(code(wz, 0), "impure-cross", "B5: E writes the crossed decl's name");
+});
+
+test("single-use-inline B4: the pure path crosses inert stores only (ToPrimitive order of a + 1 / b + 1)", () => {
+  const body = [decl("a", "b", "r1", "r2"), set("r1", bin(id("a"), "+", lit("1"))), set("r2", bin(id("b"), "+", lit("1"))), thisSet("f", id("r1")), thisSet("g", id("r2")), thisSet("h", id("r2"))];
+  assert.equal(code(body, 1), "impure-cross");
+  const inert = [decl("a", "r1", "r2"), set("r1", bin(id("a"), "+", lit("1"))), set("r2", lit("2")), thisSet("f", id("r1")), thisSet("g", id("r2"))];
+  assert.equal(code(inert, 1), "site");
+});

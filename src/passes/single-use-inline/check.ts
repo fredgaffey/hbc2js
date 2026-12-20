@@ -80,9 +80,38 @@ export function nestedShape(stmts: readonly Stmt[]): string {
   }));
 }
 
+/** Per name: identifier occurrences and store targets (assign / init /
+ *  incdec), by a plain walk that shares nothing with the matcher's
+ *  substitution. A fold only deletes a store and moves its value into the
+ *  value's one read, so no name may gain an occurrence or a store (B1: an
+ *  overwrite `rX = f(rX)` rewritten to `E = f(E)` gains a store of `E`). */
+export function nameCounts(stmts: readonly Stmt[]): Map<string, { occ: number; writes: number }> {
+  const m = new Map<string, { occ: number; writes: number }>();
+  const at = (n: string): { occ: number; writes: number } => {
+    let c = m.get(n);
+    if (c === undefined) m.set(n, (c = { occ: 0, writes: 0 }));
+    return c;
+  };
+  walk(stmts, {
+    stmt: (s) => { if (s.k === "init") at(s.name).writes++; },
+    expr: (e) => {
+      if (e.k === "ident") at(e.name).occ++;
+      else if (e.k === "assign" && e.target.k === "ident") at(e.target.name).writes++;
+      else if (e.k === "cond" && e.incdec !== undefined && e.test.k === "ident") at(e.test.name).writes++;
+    },
+  });
+  return m;
+}
+
 /** The independent obligations of one rewritten constructor body. */
 export function checkBody(before0: readonly Stmt[], after0: readonly Stmt[]): string | null {
   if (nestedShape(before0) !== nestedShape(after0)) return "single-use-inline: changed a nested statement list (v1 rewrites the top-level list only)";
+  const cb = nameCounts(before0);
+  for (const [n, a] of nameCounts(after0)) {
+    const b = cb.get(n) ?? { occ: 0, writes: 0 };
+    if (a.writes > b.writes) return `single-use-inline: ${n} gained a write`;
+    if (a.occ > b.occ) return `single-use-inline: ${n} is read more often`;
+  }
   const [before, after] = asRegisters(before0, after0);
   if (methodCalls(after) !== methodCalls(before)) return "single-use-inline: a register callee became a method call (this would be bound)";
   if (JSON.stringify(effectsOf(before)) !== JSON.stringify(effectsOf(after))) return "single-use-inline: the rewrite changed the observable effect sequence";

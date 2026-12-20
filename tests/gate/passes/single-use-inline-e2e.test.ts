@@ -56,3 +56,12 @@ for (const v of [98, 99]) {
     assert.match(n13, /= o\.g;/, "N13: read again on the normal path, never folded");
   });
 }
+
+for (const v of [98, 99]) {
+  test(`single-use-inline review fixes: constructs 1960-1965 keep their guarded shapes (v${v})`, () => {
+    assert.doesNotMatch(js("1962-single-use-ctor-overwrite-global", v), /^\s*note = /m, "B1: the global is never assigned");
+    assert.match(js("1962-single-use-ctor-overwrite-global", v), /note\(1\)\(2\)/);
+    assert.doesNotMatch(js("1963-single-use-ctor-optional-chain-base", v), /\?\.a\.c/, "B2: never one longer optional chain");
+    assert.doesNotMatch(js("1964-single-use-ctor-indirect-eval", v), /[^.\w]eval\(/, "B3: never a direct eval");
+  });
+}
