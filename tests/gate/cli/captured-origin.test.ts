@@ -59,3 +59,57 @@ test("F7: decompile --fn names captured imports and closures (module + export na
   const plain = spawnSync(process.execPath, [CLI, "decompile", path, "--fn", String(inner), "--json"], { encoding: "utf8" });
   assert.doesNotMatch(plain.stdout, /captured values/);
 });
+
+// Decode-level cases on a synthetic analysis (no hermesc): GetByIndex keys,
+// Mov chains (and their depth cap), and the shapes that must stay unresolved.
+import { capturedOrigins } from "../../../src/emit/captured-origin.ts";
+import type { ModuleAnalysis } from "../../../src/cfg/types.ts";
+
+test("F7: capturedOrigins — GetByIndex, Mov chain, depth cap, non-require shapes left out", () => {
+  type Op = [string, number];
+  const R = (v: number): Op => ["reg", v];
+  const I = (v: number): Op => ["imm", v];
+  const factory: [string, ...Op[]][] = [
+    ["LoadParam", R(2), I(2)],
+    ["LoadParam", R(3), I(7)],
+    ["LoadParam", R(9), I(5)],
+    ["GetByIndex", R(4), R(3), I(1)],
+    ["Call2", R(5), R(2), R(0), R(4)],
+    ["StoreToEnvironment", R(1), I(0), R(5)], // 5: slot 0 = require(d[1])
+    ["Mov", R(6), R(5)],
+    ["Mov", R(7), R(6)],
+    ["StoreToEnvironment", R(1), I(1), R(7)], // 8: slot 1 = the same, via two Movs
+    ["Mov", R(10), R(5)],
+    ["Mov", R(11), R(10)],
+    ["Mov", R(12), R(11)],
+    ["Mov", R(13), R(12)],
+    ["Mov", R(14), R(13)],
+    ["Mov", R(15), R(14)],
+    ["StoreToEnvironment", R(1), I(2), R(15)], // 15: six Movs deep: past the cap
+    ["CreateClosure", R(16), R(1), ["function", 2]],
+    ["GetById", R(17), R(16), I(0), ["string", 0]],
+    ["StoreToEnvironment", R(1), I(3), R(17)], // 18: a property of a closure, not of a module
+    ["LoadConstUndefined", R(18)],
+    ["Call2", R(19), R(18), R(0), R(4)],
+    ["StoreToEnvironment", R(1), I(4), R(19)], // 21: callee is not a factory param
+    ["GetByIndex", R(20), R(9), I(0)],
+    ["Call2", R(21), R(2), R(0), R(20)],
+    ["StoreToEnvironment", R(1), I(5), R(21)], // 24: map is param 5, not the dependency map
+    ["GetByVal", R(22), R(3), R(9)],
+    ["Call2", R(23), R(2), R(0), R(22)],
+    ["StoreToEnvironment", R(1), I(6), R(23)], // 27: d[<non-constant>]
+  ];
+  const fns = [[], factory, []].map((insns, index) => ({
+    index,
+    name: ["global", "factory", "inner"][index],
+    instructions: insns.map(([op, ...ops], k) => ({ offset: k, name: op, operands: ops.map(([role, value]) => ({ role, value, type: "Reg8" })) })),
+  }));
+  const storeAt = [5, 8, 15, 18, 21, 24, 27, 0];
+  const analysis = {
+    module: { functions: fns, strings: { get: () => "x" }, header: { globalCodeIndex: 0 } },
+    envGraph: { slots: storeAt.map((offset, slot) => ({ env: 0, slot, accesses: [{ kind: "store", functionIndex: 1, offset, slot, env: 0 }] })) },
+    decoded: (i: number) => fns[i]!,
+  } as unknown as ModuleAnalysis;
+  const r = capturedOrigins(analysis, storeAt.map((_, s) => `_e0_${s}`));
+  assert.deepEqual(Object.fromEntries(r), { _e0_0: "module dependency #1", _e0_1: "module dependency #1" });
+});
