@@ -58,11 +58,3 @@ export function checkGoldenTrace(filePath: string, trace: Trace): GoldenTraceRes
   const expected = readFileSync(filePath, "utf8");
   return { matched: withoutMeta(expected) === withoutMeta(actual), updated: false, expected, actual };
 }
-
-export function readGoldenTrace(filePath: string): readonly TraceRecord[] {
-  const text = readFileSync(filePath, "utf8");
-  return text
-    .split("\n")
-    .filter((l) => l !== "")
-    .map((l) => JSON.parse(l) as TraceRecord);
-}

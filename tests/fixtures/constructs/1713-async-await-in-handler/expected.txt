@@ -1,0 +1,8 @@
+body 2
+sync
+cy 5
+fz 4
+fz3 9
+ac 1
+af 2
+aft bad 3

@@ -24,8 +24,6 @@ export const optionalChain: Pass<readonly Stmt[], OptionalChainSite> = {
   stage: "B",
   targets: ["48-optional-chaining-nullish"],
   catalogue: [25],
-  after: ["expr-rebuild", "global-access", "call-shape"],
-  before: ["var-naming"],
   match,
   rewrite,
   check,

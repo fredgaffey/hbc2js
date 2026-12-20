@@ -276,7 +276,10 @@ export function babelAsyncSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
     let k: HelperKind | null = null;
     // Cheap pre-filter before a reading: a helper factory is tiny.
     if (reg !== undefined && analysis.decoded(reg.factoryFunctionIndex).instructions.length < 40) {
-      const t = readTree(analysis, reg.factoryFunctionIndex, 8);
+      // Scoped analysis (fn-fast-1214): the helper module is outside the
+      // family; read it through its own (tiny) family's analysis.
+      const own = analysis.scope !== undefined && !analysis.scope.has(reg.factoryFunctionIndex) && analysis.rescope !== undefined ? analysis.rescope(reg.factoryFunctionIndex) : analysis;
+      const t = readTree(own, reg.factoryFunctionIndex, 8);
       if (t !== null && treeMatches(t, ASYNC_TO_GENERATOR, ASYNC_TO_GENERATOR_PARAMS)) k = "asyncToGenerator";
       else if (t !== null && treeMatches(t, INTEROP_REQUIRE_DEFAULT, INTEROP_REQUIRE_DEFAULT_PARAMS)) k = "interopRequireDefault";
     }
@@ -299,11 +302,18 @@ export function babelAsyncSlots(analysis: ModuleAnalysis): ReadonlySet<string> {
   // Helpers first: a bundle without Babel's asyncToGenerator pays one cheap
   // reading per tiny dependency-free factory and nothing more.
   const asyncIds = new Set<number>();
-  for (const r of regs) if (r.moduleId !== null && (r.depIds === null || r.depIds.length === 0) && kindOf(r.moduleId) === "asyncToGenerator") asyncIds.add(r.moduleId);
+  // Scoped analysis: only helpers a family factory depends on can matter.
+  let wanted: Set<number> | undefined;
+  if (analysis.scope !== undefined) {
+    wanted = new Set();
+    for (const r of regs) if (analysis.scope.has(r.factoryFunctionIndex)) for (const d of r.depIds ?? []) wanted.add(d);
+  }
+  for (const r of regs) if (r.moduleId !== null && (wanted === undefined || wanted.has(r.moduleId)) && (r.depIds === null || r.depIds.length === 0) && kindOf(r.moduleId) === "asyncToGenerator") asyncIds.add(r.moduleId);
   if (asyncIds.size === 0) return out;
   for (const reg of regs) {
     if (reg.depIds === null || !reg.depIds.some((d) => asyncIds.has(d))) continue;
     const f = reg.factoryFunctionIndex;
+    if (analysis.scope !== undefined && !analysis.scope.has(f)) continue; // scoped analysis: the family only
     const fn = analysis.decoded(f);
     // Candidate stores only: a factory that never stores to its own env, or
     // never reads `_dependencyMap` twice, has nothing to prove.

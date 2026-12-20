@@ -21,7 +21,7 @@
 // candidates re-classified, each with whole-body walks, after every one of
 // K splices.
 import type { Expr, Stmt } from "../ast.ts";
-import { freeNames, isRegisterName, isSafeIdentifier, walk } from "../ast.ts";
+import { EMITTED_INTRINSIC_NAMES, freeNames, isRegisterName, isSafeIdentifier, walk } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { assignedNames, isIdentNamed, readsName, walkFrame } from "./frame.ts";
 
@@ -60,7 +60,7 @@ const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 // function sees. None is ever in `freeNames`, so a `let Infinity = …` would
 // shadow the literal and throw in its TDZ. Always taken; `check.ts` refuses
 // them independently.
-const IMPLICIT_GLOBAL_NAMES: ReadonlySet<string> = new Set(["Infinity", "NaN", "undefined", "globalThis", "arguments", "eval"]);
+const IMPLICIT_GLOBAL_NAMES: ReadonlySet<string> = new Set(["Infinity", "NaN", "arguments", "eval", ...EMITTED_INTRINSIC_NAMES]);
 
 const INDUCTION_POOL = ["i", "j", "k", "l", "m", "n"] as const;
 

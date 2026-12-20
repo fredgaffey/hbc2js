@@ -45,9 +45,6 @@ export const SKILLS_DIR = "skills";
 // ---------------------------------------------------------------------------
 // Backend configuration (spec 28 section 9.1)
 // ---------------------------------------------------------------------------
-
-/** Haiku model id, kept for `--model`/env overrides and old recordings. */
-export const DEFAULT_HAIKU_MODEL = "claude-haiku-4-5-20251001";
 /** SINGLE SOURCE OF TRUTH for the default readability naming model (docs/READABILITY.md
  *  2026-11-09: sonnet 75% vs haiku 53% lenient, cheaper per named register). The
  *  alias is for `claude -p`; the id is the HTTP backend's equivalent. */

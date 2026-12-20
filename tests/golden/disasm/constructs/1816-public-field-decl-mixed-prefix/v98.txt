@@ -1,0 +1,112 @@
+; hbc2js disassembly of 1816-public-field-decl-mixed-prefix/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=21 env=0 flags=dbg,overflowed  @0x00000188 size=258
+  0000  DeclareGlobalVar     s6 "log"
+  0005  DeclareGlobalVar     s13 "note"
+  000a  DeclareGlobalVar     s5 "c"
+  000f  GetGlobalObject      r3
+  0011  LoadConstUndefined   r1
+  0013  CreateClosure        r2, r1, f1 "note"
+  0018  PutByIdLoose         r3, r2, #c0, s13 "note"
+  001e  NewArray             r2, 0
+  0022  PutByIdLoose         r3, r2, #c1, s6 "log"
+  0028  CreateBaseClass      r2, r4, r1, 2
+  002e  Mov                  r6, r4
+  0031  LoadConstString      r5, s8 "all"
+  0035  CreateClosure        r4, r1, f3 "all"
+  003a  DefineOwnGetterSetterByVal r6, r5, r4, r1, 0
+  0040  GetByIdShort         r4, r2, #c0, s16 "prototype"
+  0045  NewObjectWithBufferAndParent r4, r4, sh0(numProps=3), lit@0x0000
+  0050  GetByIdShort         r6, r3, #c1, s13 "note"
+  0055  LoadConstUInt8       r0, 1
+  0058  LoadConstString      r5, s7 "a"
+  005c  Call3                r5, r6, r1, r5, r0
+  0062  PutOwnBySlotIdx      r4, r5, 0
+  0066  GetByIdShort         r6, r3, #c1, s13 "note"
+  006b  LoadConstUInt8       r0, 3
+  006e  LoadConstString      r5, s5 "c"
+  0072  Call3                r5, r6, r1, r5, r0
+  0078  PutOwnBySlotIdx      r4, r5, 2
+  007c  LoadConstUInt8       r0, 9
+  007f  PutByIdStrict        r4, r0, #c2, s10 "b"
+  0085  GetByIdShort         r7, r3, #c2, s6 "log"
+  008a  GetByIdShort         r6, r7, #c3, s17 "push"
+  008f  LoadConstString      r5, s2 "ctor"
+  0093  Call2                r5, r6, r7, r5
+  0098  GetByIdShort         r6, r3, #c1, s13 "note"
+  009d  LoadConstUInt8       r0, 4
+  00a0  LoadConstString      r5, s11 "d"
+  00a4  Call3                r5, r6, r1, r5, r0
+  00aa  PutByIdStrict        r4, r5, #c3, s11 "d"
+  00b0  PutByIdLoose         r3, r4, #c4, s5 "c"
+  00b6  TryGetById           r6, r3, #c4, s15 "print"
+  00bc  GetByIdShort         r5, r3, #c2, s6 "log"
+  00c1  GetByIdShort         r4, r5, #c5, s12 "join"
+  00c6  Call1                r5, r4, r5
+  00ca  TryGetById           r8, r3, #c6, s4 "Object"
+  00d0  GetByIdShort         r7, r8, #c7, s14 "keys"
+  00d5  GetByIdShort         r4, r3, #c8, s5 "c"
+  00da  Call2                r7, r7, r8, r4
+  00df  GetByIdShort         r4, r7, #c5, s12 "join"
+  00e4  Call1                r11, r4, r7
+  00e8  GetByIdShort         r3, r3, #c8, s5 "c"
+  00ed  GetByIdShort         r10, r3, #c9, s8 "all"
+  00f2  GetByIdShort         r9, r2, #c10, s9 "length"
+  00f7  LoadConstUndefined   r13
+  00f9  Mov                  r12, r5
+  00fc  Call                 r2, r6, 5
+  0100  Ret                  r2
+
+function #1 "note"  params=3 frame=12 env=0 flags=dbg,overflowed  @0x0000028a size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r2, r0, #c0, s6 "log"
+  0007  GetByIdShort         r1, r2, #c1, s17 "push"
+  000c  LoadParam            r0, 1
+  000f  Call2                r0, r1, r2, r0
+  0014  LoadParam            r0, 2
+  0017  Ret                  r0
+
+function #2 "C"  params=2 frame=17 env=0 flags=strict,dbg,overflowed,ctor  @0x000002a3 size=120
+  0000  GetNewTarget         r2
+  0002  GetByIdShort         r2, r2, #c0, s16 "prototype"
+  0007  NewObjectWithBufferAndParent r2, r2, sh0(numProps=3), lit@0x0000
+  0012  GetGlobalObject      r3
+  0014  GetByIdShort         r5, r3, #c1, s13 "note"
+  0019  LoadConstUInt8       r0, 1
+  001c  LoadConstString      r4, s7 "a"
+  0020  LoadConstUndefined   r1
+  0022  Call3                r4, r5, r1, r4, r0
+  0028  PutOwnBySlotIdx      r2, r4, 0
+  002c  GetByIdShort         r5, r3, #c1, s13 "note"
+  0031  LoadConstUInt8       r0, 3
+  0034  LoadConstString      r4, s5 "c"
+  0038  Call3                r4, r5, r1, r4, r0
+  003e  PutOwnBySlotIdx      r2, r4, 2
+  0042  LoadParam            r4, 1
+  0045  PutByIdStrict        r2, r4, #c0, s10 "b"
+  004b  GetByIdShort         r6, r3, #c2, s6 "log"
+  0050  GetByIdShort         r5, r6, #c3, s17 "push"
+  0055  LoadConstString      r4, s2 "ctor"
+  0059  Call2                r4, r5, r6, r4
+  005e  GetByIdShort         r4, r3, #c1, s13 "note"
+  0063  LoadConstUInt8       r0, 4
+  0066  LoadConstString      r3, s11 "d"
+  006a  Call3                r3, r4, r1, r3, r0
+  0070  PutByIdStrict        r2, r3, #c1, s11 "d"
+  0076  Ret                  r2
+
+function #3 "all"  params=1 frame=12 env=0 flags=strict,dbg,overflowed,nc  @0x0000031b size=59
+  0000  LoadParam            r0, 0
+  0003  GetByIdShort         r1, r0, #c0, s7 "a"
+  0008  NewArray             r2, 4
+  000c  DefineOwnInDenseArray r2, r1, 0
+  0010  GetByIdShort         r1, r0, #c1, s10 "b"
+  0015  DefineOwnInDenseArray r2, r1, 1
+  0019  GetByIdShort         r1, r0, #c2, s5 "c"
+  001e  DefineOwnInDenseArray r2, r1, 2
+  0022  GetByIdShort         r0, r0, #c3, s11 "d"
+  0027  DefineOwnInDenseArray r2, r0, 3
+  002b  GetByIdShort         r1, r2, #c4, s12 "join"
+  0030  LoadConstString      r0, s0 "-"
+  0034  Call2                r0, r1, r2, r0
+  0039  Ret                  r0

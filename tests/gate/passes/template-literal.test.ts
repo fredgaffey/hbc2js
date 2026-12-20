@@ -28,8 +28,10 @@ import { check } from "../../../src/passes/template-literal/check.ts";
 import { templateLiteral } from "../../../src/passes/template-literal/index.ts";
 import { cook, decodeStringLiteral, deriveSites, escapeForTemplate, match } from "../../../src/passes/template-literal/match.ts";
 import { rewrite } from "../../../src/passes/template-literal/rewrite.ts";
+import type { ModuleView } from "../../../src/passes/tree.ts";
 import type { Pass, PassContext } from "../../../src/passes/types.ts";
 import { measureTemplateLiteral, measureTemplateLiteralBundle } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 // ---------------------------------------------------------------------------
 // Hand-built-AST helpers.
@@ -217,6 +219,19 @@ test("negative: two getTemplateObject calls sharing one id refuse duplicated-sit
   );
 });
 
+test("hunt2-1215 (fixture 1900): an id another function of the module also uses refuses duplicated-site-id", () => {
+  const before = [set("r6", templateObject(lit("0"), lit("true"), str("a"), str("b"))), set("r1", call(id("f"), [id("r6"), id("x")]))];
+  // One site in this frame, but hermesc numbers sites by content, so a second
+  // module-wide site with id 0 shares the frozen object: folding only this one
+  // to a native tagged template would split that identity.
+  const shared: PassContext = { ...ctxFor(before), module: { templateIdSites: (n: number) => (n === 0 ? 2 : 1) } as unknown as ModuleView };
+  assert.equal(match(before, shared), null);
+  assert.deepEqual(deriveSites(before, before, (n) => (n === 0 ? 2 : 1)).refusals, [{ stmtIndex: 0, reason: "duplicated-site-id" }]);
+  // Unique module-wide: still folds.
+  const unique: PassContext = { ...ctxFor(before), module: { templateIdSites: () => 1 } as unknown as ModuleView };
+  assert.notEqual(match(before, unique), null);
+});
+
 test("negative: raw-cooked-mismatch, arity-mismatch, raw-does-not-cook, interleaved-effect, nested-template-object", () => {
   const odd = [set("r6", templateObject(lit("0"), lit("false"), str("a"), str("b"), str("c"))), set("r1", call(id("f"), [id("r6")]))];
   assert.deepEqual(deriveSites(odd, odd).refusals, [{ stmtIndex: 0, reason: "raw-cooked-mismatch" }]);
@@ -344,7 +359,7 @@ test("43-template-literals: concat calls become template literals at all five ve
       const bytes = fixture("43-template-literals", v, variant);
       if (bytes === null) continue;
       const off = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true, passes: { skip: ["template-literal"] } }).code;
-      const on = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
+      const on = cachedDecompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
       if (variant !== ".obf") assert.ok(count(off, INLINE_CONCAT_RE) >= 3, `v${v}${variant}: baseline should carry inline concat sites`); // .obf spills every callee
       assert.equal(count(on, INLINE_CONCAT_RE), 0, `v${v}${variant}: an inline concat site survived`);
       assert.equal(count(off, /`/g), 0, `v${v}${variant}: baseline prints no template`);
@@ -367,7 +382,7 @@ test("44-tagged-templates: getTemplateObject sites become tagged templates at al
       const bytes = fixture("44-tagged-templates", v, variant);
       if (bytes === null) continue;
       const off = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true, passes: { skip: ["template-literal"] } }).code;
-      const on = decompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
+      const on = cachedDecompile(bytes, { moduleName: "x", resolveV98Ambiguity: true }).code;
       assert.equal(count(off, TEMPLATE_OBJECT_CALL_RE), 3, `v${v}${variant}: baseline should carry three template-object sites`);
       // .obf: the hardened build's state machine defines the site ids
       // (`r56 = r32`, `r32` written twice in the frame) outside the site's

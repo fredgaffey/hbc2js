@@ -24,10 +24,10 @@ import { foldAll, foldCtorBody } from "../../../src/passes/ctor-this/match.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-const js = (fixture: string, version: "v98" | "v99", mode: "on" | "none" = "on"): string =>
+const js = (fixture: string, version: "v98" | "v99", mode: "on" | "none" | "no-pf" = "on"): string =>
   decompile(new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", fixture, `${version}.hbc`))), {
     resolveV98Ambiguity: true,
-    passes: mode === "none" ? { none: true } : {},
+    passes: mode === "none" ? { none: true } : mode === "no-pf" ? { skip: ["public-fields"] } : {},
   }).code;
 
 /** The text of the first `constructor(...) { ... }` in a decompiled module,
@@ -44,8 +44,9 @@ const ctorBody = (code: string): string => {
 /** Every fixture whose class-recover output is a BASE class with the
  *  `NewObjectWithParent` stand-in. 32-class-basic and 76-class-fields-private
  *  are deliberately absent: their constructors use the SEEDED
- *  `Object.assign(Object.create(...), {...})` allocation, which folds to
- *  `Object.assign(this, {...})` instead (asserted below). */
+ *  `{__proto__: new.target.prototype, ...}` allocation, which folds to
+ *  `Object.defineProperties(this, Object.getOwnPropertyDescriptors({...}))`
+ *  instead (asserted below). */
 const BASE_FIXTURES = ["34-class-static-members", "35-class-private-fields", "36-class-getters-setters"] as const;
 
 for (const fixture of BASE_FIXTURES) {
@@ -65,31 +66,35 @@ for (const fixture of BASE_FIXTURES) {
   }
 }
 
-// The seeded allocation (`Object.assign(Object.create(new.target.prototype),
-// {...})`, the public-field-initialiser form) was refusal R-CT2 in the rung's
+// The seeded allocation (`{__proto__: new.target.prototype, ...}`, the
+// public-field-initialiser form; `Object.assign(Object.create(...), {...})`
+// until hunt9-1214) was refusal R-CT2 in the rung's
 // first landing -- "foldable in principle; not measured, so not folded", spec
 // 26 section 6. It is measured now (docs/BUGS.md 2026-09-01 "class private
 // fields": 21 of react-navigation's 448 recovered class constructors, 9 of
 // them with a private name in scope), so the rung folds it: the object
 // `Object.assign` seeds IS the object base [[Construct]] bound to `this`, so
-// the statement becomes `Object.assign(this, {...})` -- the same call on the
-// same arguments.
+// the statement becomes `Object.defineProperties(this,
+// Object.getOwnPropertyDescriptors({...}))` -- defines, as the VM's are.
 for (const fixture of ["32-class-basic", "76-class-fields-private"] as const) {
   for (const version of ["v98", "v99"] as const) {
     test(`ctor-this: ${fixture} ${version} -- the seeded allocation folds onto the real \`this\``, () => {
       // Scoped to the constructor: the module body of both fixtures also
       // contains an INLINED `new C(...)` call site, whose own
-      // `Object.assign(Object.create(C.prototype), {...})` is catalogue row
+      // `{__proto__: C.prototype, ...}` is catalogue row
       // 20a's lowering of `new` and no business of this rung's.
-      const on = ctorBody(js(fixture, version));
+      // `skip: ["public-fields"]`: that rung (spec 24 section 13) turns this
+      // statement into field declarations; this test is about ctor-this alone.
+      const on = ctorBody(js(fixture, version, "no-pf"));
       assert.doesNotMatch(on, /new\.target/);
       assert.doesNotMatch(on, /Object\.create\(/);
-      assert.match(on, /Object\.assign\(this, \{/);
+      assert.match(on, /Object\.defineProperties\(this, Object\.getOwnPropertyDescriptors\(\{/);
+      assert.doesNotMatch(on, /Object\.assign\(/);
       // ...and `--passes=none` still shows the untouched seeded lowering
       // (whole output: without `class-recover` there is no `constructor(`
       // to scope to -- the constructor is still a plain function there).
       const none = js(fixture, version, "none");
-      assert.match(none, /Object\.assign\(Object\.create\(/);
+      assert.match(none, /\{__proto__: /);
       assert.match(none, /new\.target/);
     });
   }
@@ -111,23 +116,16 @@ test("ctor-this: 76-class-fields-private keeps the documented private-field resi
 });
 
 test("ctor-this: a seeded allocation whose seed is not an object literal is still refused (R-CT2)", () => {
-  const seeded = (seed: Any): Any => ({
-    k: "call",
-    callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "assign" }, computed: false },
-    args: [{ k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "create" }, computed: false }, args: [NEW_TARGET_PROTO] }, seed],
-  });
-  const cls = classWith([{ k: "init", kind: "let", name: "r1", value: seeded({ k: "ident", name: "src" }) }, { k: "return", arg: { k: "ident", name: "r1" } }]);
+  // A spread (or a second, own "__proto__" key) is not a plain seed.
+  const seeded: Any = { k: "object", props: [{ key: "__proto__", computed: false, value: NEW_TARGET_PROTO }, { k: "spread", arg: { k: "ident", name: "src" } }] };
+  const cls = classWith([{ k: "init", kind: "let", name: "r1", value: seeded }, { k: "return", arg: { k: "ident", name: "r1" } }]);
   const outcome = foldCtorBody(cls, ctorOf(cls)) as Any;
   assert.equal(outcome.code, "R-CT2");
 });
 
-test("ctor-this: folds the seeded allocation into `Object.assign(this, ...)`", () => {
-  const seed: Any = { k: "object", props: [{ key: "x", computed: false, value: { k: "lit", text: "0" } }] };
-  const alloc: Any = {
-    k: "call",
-    callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "assign" }, computed: false },
-    args: [{ k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: "create" }, computed: false }, args: [NEW_TARGET_PROTO] }, seed],
-  };
+test("ctor-this: folds the seeded allocation into `Object.defineProperties(this, Object.getOwnPropertyDescriptors(...))`", () => {
+  const xProp: Any = { key: "x", computed: false, value: { k: "lit", text: "0" } };
+  const alloc: Any = { k: "object", props: [{ key: "__proto__", computed: false, value: NEW_TARGET_PROTO }, xProp] };
   const cls = classWith([{ k: "init", kind: "let", name: "r1", value: alloc }, { k: "expr", expr: { k: "assign", target: { k: "member", obj: { k: "ident", name: "r1" }, prop: { k: "lit", text: "y" }, computed: false }, value: { k: "lit", text: "1" } } }, { k: "return", arg: { k: "ident", name: "r1" } }]);
   const before: Any[] = [{ k: "init", kind: "let", name: "r7", value: cls }];
   const { folded, after } = foldAll(before);
@@ -135,11 +133,32 @@ test("ctor-this: folds the seeded allocation into `Object.assign(this, ...)`", (
   const body = ctorOf((after[0] as Any).value);
   assert.equal(body.length, 2, "the seeding call and the property store survive");
   assert.equal(body[0].k, "expr");
+  assert.equal(body[0].expr.callee.prop.text, "defineProperties");
   assert.equal(body[0].expr.args[0].k, "this");
-  assert.equal(body[0].expr.args[1], seed);
+  assert.equal(body[0].expr.args[1].callee.prop.text, "getOwnPropertyDescriptors");
+  assert.deepEqual(body[0].expr.args[1].args[0], { k: "object", props: [xProp] });
   assert.equal(body[1].expr.target.obj.k, "this");
   // PL-08: a second run is a no-op.
   assert.deepEqual(foldAll(after).folded, []);
+});
+
+// Review of public-fields-1214 (ctor-this follow-up, design 1.10): the seeded
+// fold prints a global `Object.defineProperties(...)`; where the site binds
+// `Object` itself (a declaration, parameter or assignment target anywhere in
+// the function) that call would reach the local instead. Refused (R-CT6), the
+// seeded allocation stays as emitted.
+test("ctor-this R-CT6: no seeded fold where the site binds the name `Object`", () => {
+  const xProp: Any = { key: "x", computed: false, value: { k: "lit", text: "0" } };
+  const alloc: Any = { k: "object", props: [{ key: "__proto__", computed: false, value: NEW_TARGET_PROTO }, xProp] };
+  const cls = classWith([{ k: "init", kind: "let", name: "r1", value: alloc }, { k: "return", arg: { k: "ident", name: "r1" } }]);
+  const shadow: Any = { k: "func", name: "Object", params: [], body: [] };
+  const refusals: string[] = [];
+  const before: Any[] = [shadow, { k: "init", kind: "let", name: "r7", value: cls }];
+  assert.deepEqual(foldAll(before, (_c, r) => refusals.push(r.code)).folded, []);
+  assert.deepEqual(refusals, ["R-CT6"]);
+  const param: Any[] = [{ k: "init", kind: "let", name: "r7", value: cls }];
+  assert.deepEqual(foldAll(param, undefined, { boundNames: ["Object"] }).folded, []);
+  assert.deepEqual(foldAll(param).folded, ["C"]);
 });
 
 test("ctor-this: 33-class-inheritance-super's derived constructor is untouched (refusal R-CT1)", () => {
@@ -243,30 +262,51 @@ test("ctor-this: refuses a stand-in holder that is not declared in the construct
   assert.equal(outcome.code, "R-CT0");
 });
 
-test("ctor-this (fix-jsx-read-order regression): folds the SEEDED-SPLIT allocation `rP = new.target.prototype; rO = Object.assign(Object.create(rP), {...})`", () => {
+test("ctor-this (fix-jsx-read-order regression): folds the SEEDED-SPLIT allocation `rP = new.target.prototype; rO = {__proto__: rP, ...}`", () => {
   // R1a no longer folds the prototype read into the call (it would move it
-  // after the `Object`/`.assign`/`.create` reads), so v98/v99 seeded
+  // after the `Object`/`.assign`/`.create` reads; the seeded form is a
+  // `{__proto__: rP, ...}` literal since hunt9-1214), so v98/v99 seeded
   // constructors reach this rung in two statements; same allocation.
-  const objCall = (name: string, args: Any[]): Any => ({ k: "call", callee: { k: "member", obj: { k: "ident", name: "Object" }, prop: { k: "lit", text: name }, computed: false }, args });
-  const seed: Any = { k: "object", props: [{ key: "x", computed: false, value: { k: "lit", text: "0" } }] };
+  const seeded = (p: string, x: Any): Any => ({ k: "object", props: [{ key: "__proto__", computed: false, value: { k: "ident", name: p } }, { key: "x", computed: false, value: x }] });
   for (const [p, o] of [["r2", "r2"], ["r1", "r2"]] as const) {
     const cls = classWith([
       { k: "init", kind: "let", name: p, value: NEW_TARGET_PROTO },
-      p === o ? { k: "expr", expr: { k: "assign", target: { k: "ident", name: o }, value: objCall("assign", [objCall("create", [{ k: "ident", name: p }]), seed]) } } : { k: "init", kind: "let", name: o, value: objCall("assign", [objCall("create", [{ k: "ident", name: p }]), seed]) },
+      p === o ? { k: "expr", expr: { k: "assign", target: { k: "ident", name: o }, value: seeded(p, { k: "lit", text: "0" }) } } : { k: "init", kind: "let", name: o, value: seeded(p, { k: "lit", text: "0" }) },
       { k: "return", arg: { k: "ident", name: o } },
     ] as Any);
     const outcome = foldCtorBody(cls, ctorOf(cls)) as Any;
     assert.ok(!("code" in outcome), `${p}/${o}: expected a fold, got ${JSON.stringify(outcome)}`);
     const body = outcome.body.filter((s: Any) => s.k !== "comment" && s.k !== "directive");
     assert.equal(body.length, 1);
-    assert.equal(body[0].expr.callee.prop.text, "assign");
+    assert.equal(body[0].expr.callee.prop.text, "defineProperties");
     assert.equal(body[0].expr.args[0].k, "this");
     // A seed that reads the prototype register is refused, as in the one-statement form.
     const bad = classWith([
       { k: "init", kind: "let", name: "r1", value: NEW_TARGET_PROTO },
-      { k: "init", kind: "let", name: "r2", value: objCall("assign", [objCall("create", [{ k: "ident", name: "r1" }]), { k: "object", props: [{ key: "x", computed: false, value: { k: "ident", name: "r1" } }] }]) },
+      { k: "init", kind: "let", name: "r2", value: seeded("r1", { k: "ident", name: "r1" }) },
       { k: "return", arg: { k: "ident", name: "r2" } },
     ] as Any);
     assert.equal((foldCtorBody(bad, ctorOf(bad)) as Any).code, "R-CT2");
   }
 });
+
+// hunt9-1214 (constructs/1045): the seeded allocation DEFINES the field keys
+// on the receiver, as the VM's NewObjectWithBufferAndParent does. The old
+// `Object.assign(this, {...})` fold (and the raw `Object.assign(Object.create(
+// new.target.prototype), {...})` lowering) was a [[Set]] per key: it ran an
+// inherited setter of the same name and threw on a getter-only accessor, and
+// the raw form threw on a primitive `new.target.prototype`.
+for (const version of ["v98", "v99"] as const) {
+  test(`ctor-this (hunt9-1214): 1045-class-field-seed-define ${version} -- seeded fields are defines, output matches the VM`, async () => {
+    const { runInNewContext } = await import("node:vm");
+    const dir = join(repoRoot(), "tests", "fixtures", "constructs", "1045-class-field-seed-define");
+    const expected = readFileSync(join(dir, "expected.txt"), "utf8");
+    for (const mode of ["on", "none"] as const) {
+      const lines: string[] = [];
+      const print = (...a: unknown[]): void => { lines.push(a.map(String).join(" ")); };
+      runInNewContext(js("1045-class-field-seed-define", version, mode), { print });
+      assert.equal(lines.join("\n") + "\n", expected, `--passes=${mode}`);
+    }
+    assert.doesNotMatch(ctorBody(js("1045-class-field-seed-define", version)), /Object\.assign\(/);
+  });
+}

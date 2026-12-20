@@ -17,6 +17,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { lowerAsm } from "../../support/lower-asm.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { parseM4 } from "../../support/m4.ts";
 import { decompile } from "../../../src/decompile.ts";
@@ -135,4 +136,15 @@ test('BUGS "LoadThisNS lowering": CoerceThisNS keeps its explicit coercion in a 
   // coerced it already, so the fix must not reach it.
   const code = emitOne([loadUndefined(1), coerceThisNs(0, 1), ret(0)], false);
   assert.match(code, /=== null \|\| \w+ === undefined \? globalThis : Object\(\w+\)/, "CoerceThisNS still prints the coercion");
+});
+
+// ---------------------------------------------------------------------------
+// The same two halves through the lowering seam (LS2, tests/support/lower-asm.ts):
+// one opcode, no donor module. The donor-module tests above stay as the
+// whole-module witness.
+// ---------------------------------------------------------------------------
+
+test('BUGS "LoadThisNS lowering" (lowerAsm): sloppy prints bare this, strict keeps the coercion', () => {
+  assert.equal(lowerAsm({ asm: ["LoadThisNS r0"] }).js, "r0 = this;");
+  assert.equal(lowerAsm({ asm: ["LoadThisNS r0"], strict: true }).js, "r0 = this === null || this === undefined ? globalThis : Object(this);");
 });

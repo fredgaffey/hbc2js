@@ -6,7 +6,7 @@
 // written literal is compared element by element against that
 // re-derivation.
 import type { Expr, Stmt } from "../ast.ts";
-import { exceptionLiveRegisters, firstReadOrder, identUses, isPure, isRegisterName, mapExpr, registerUses } from "../ast.ts";
+import { firstReadOrder, identUses, isPure, isRegisterName, mapExpr, regThrowLive, registerUses } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { inlineEmptyOf, match } from "./match.ts";
 
@@ -114,8 +114,9 @@ export function check(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
     const bareSingle = temps.length === 1 && st.expr.value.k === "ident" && st.expr.value.name === temps[0];
     if (!handlerFree && !bareSingle) {
       if (ctx.fnBody === undefined) return { ok: false, reason: "array-literal absorbed a chain under an exception region without the function body" };
-      const live = exceptionLiveRegisters(ctx.fnBody, before);
-      if (temps.some((t) => live.has(t))) return { ok: false, reason: "array-literal absorbed a temporary an exception handler reads" };
+      // Exception edge only; the normal path is unreadAfter per temp above.
+      const fnBody = ctx.fnBody;
+      if (temps.some((t) => regThrowLive(fnBody, before, t))) return { ok: false, reason: "array-literal absorbed a temporary an exception handler reads" };
     }
     if (site.elements[m] === undefined || !sameExpr(site.elements[m]!, v)) return { ok: false, reason: "array-literal absorbed value is not the element at its store's index" };
   }

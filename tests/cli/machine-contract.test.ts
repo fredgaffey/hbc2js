@@ -176,7 +176,9 @@ test("machine 6: the four calls create no files and spawn no children", () => {
 });
 
 test("machine 7: a heap limit too small for the input is E_RESOURCE (exit 3) with requiredMb, never an OOM", () => {
-  const r = cli(["decompile", RN, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=64" } });
+  // fn-fast-1214: a scoped --fn run needs far less than the whole-bundle
+  // estimate, so the limit is near the smallest the CLI itself loads in (heap_size_limit ~128 MB).
+  const r = cli(["decompile", RN, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=32" } });
   assert.equal(r.status, 3);
   const j = JSON.parse(r.stdout);
   assert.equal(j.error.code, "E_RESOURCE");

@@ -7,9 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decompile } from "../../../src/decompile.ts";
 import { TRACE_STMT_RE, traceStmtMatches } from "../../../src/split/segregate.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { cachedDecompile } from "../../support/decompiled.ts";
 
 const flat = (it: Iterable<RegExpExecArray | RegExpMatchArray>): string[] => Array.from(it, (m) => JSON.stringify([m.index, m[0], m.groups]));
 const same = (text: string, what: string): number => {
@@ -19,7 +19,7 @@ const same = (text: string, what: string): number => {
 };
 
 void test("traceStmtMatches equals matchAll(TRACE_STMT_RE) on rn-template-0.72's decompiled text", () => {
-  const code = decompile(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc"))).code;
+  const code = cachedDecompile(readFileSync(join(repoRoot(), "tests", "fixtures", "bundles", "rn-template-0.72", "index.android.hbc"))).code;
   assert.ok(same(code, "rn-template") > 1000);
 });
 

@@ -1,0 +1,7 @@
+sync
+refFin-fin
+inner-fin
+outer ReferenceError
+rc caught ReferenceError
+rf rej ReferenceError
+rn done

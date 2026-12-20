@@ -23,8 +23,6 @@ export const closureInline: Pass<readonly Stmt[], ClosureInlineSite> = {
   stage: "B",
   targets: ["230-closure-inline-getter"],
   catalogue: ["R17"],
-  after: ["expr-rebuild", "object-literal", "class-recover", "super-call", "ctor-this", "inline-new", "private-fields", "fn-naming"],
-  before: ["reg-split", "var-naming"],
   match,
   rewrite,
   check,

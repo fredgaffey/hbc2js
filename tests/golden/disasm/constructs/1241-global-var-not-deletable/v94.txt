@@ -1,0 +1,50 @@
+; hbc2js disassembly of 1241-global-var-not-deletable/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=2 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=14 env=0 flags=dbg  @0x00000158 size=117
+  0000  DeclareGlobalVar     s6 "declaredG"
+  0005  DeclareGlobalVar     s3 "viaGlobalObject"
+  000a  CreateEnvironment    r0
+  000c  CreateClosure        r1, r0, f1 "viaGlobalObject"
+  0011  GetGlobalObject      r0
+  0013  PutById              r0, r1, #c1, s3 "viaGlobalObject"
+  0019  LoadConstUInt8       r1, 1
+  001c  PutById              r0, r1, #c2, s6 "declaredG"
+  0022  LoadConstUInt8       r1, 2
+  0025  PutById              r0, r1, #c3, s8 "implicitG"
+  002b  TryGetById           r4, r0, #c1, s10 "print"
+  0031  DelById              r3, r0, s6 "declaredG"
+  0036  DelById              r1, r0, s8 "implicitG"
+  003b  LoadConstUndefined   r2
+  003d  Call3                r1, r4, r2, r3, r1
+  0043  TryGetById           r4, r0, #c1, s10 "print"
+  0049  GetByIdShort         r3, r0, #c2, s6 "declaredG"
+  004e  GetByIdShort         r1, r0, #c3, s8 "implicitG"
+  0053  TypeOf               r3, r3
+  0056  TypeOf               r1, r1
+  0059  Call3                r1, r4, r2, r3, r1
+  005f  TryGetById           r1, r0, #c1, s10 "print"
+  0065  GetByIdShort         r0, r0, #c4, s3 "viaGlobalObject"
+  006a  Call1                r0, r0, r2
+  006e  Call2                r0, r1, r2, r0
+  0073  Ret                  r0
+
+function #1 "viaGlobalObject"  params=1 frame=14 env=0 flags=dbg  @0x000001cd size=85
+  0000  GetGlobalObject      r0
+  0002  TryGetById           r1, r0, #c1, s2 "globalThis"
+  0008  DelById              r1, r1, s6 "declaredG"
+  000d  NewArray             r2, 3
+  0011  PutOwnByIndex        r2, r1, 0
+  0015  GetByIdShort         r1, r0, #c2, s6 "declaredG"
+  001a  TypeOf               r1, r1
+  001d  PutOwnByIndex        r2, r1, 1
+  0021  TryGetById           r4, r0, #c3, s4 "Object"
+  0027  GetByIdShort         r3, r4, #c4, s7 "getOwnPropertyDescriptor"
+  002c  TryGetById           r1, r0, #c1, s2 "globalThis"
+  0032  LoadConstString      r0, s6 "declaredG"
+  0036  Call3                r0, r3, r4, r1, r0
+  003c  GetByIdShort         r0, r0, #c5, s5 "configurable"
+  0041  PutOwnByIndex        r2, r0, 2
+  0045  GetByIdShort         r1, r2, #c6, s9 "join"
+  004a  LoadConstString      r0, s0 ","
+  004e  Call2                r0, r1, r2, r0
+  0053  Ret                  r0

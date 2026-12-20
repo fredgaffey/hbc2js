@@ -107,6 +107,7 @@ direct JS form beyond the generator protocol, `arguments` reification and
 | `__hbc_iterBegin` / `__hbc_iterNext` / `__hbc_iterClose` | `IteratorBegin`/`IteratorNext`/`IteratorClose`, each of which writes two registers |
 | `__hbc_pnames` / `__hbc_nextPName` | `GetPNameList`/`GetNextPName` |
 | `__hbc_HermesInternal` | the Hermes *host* object; `hermesc` lowers template literals to unconditional `HermesInternal.concat(...)` with no fallback, so output that reads it off `globalThis` runs nowhere but Hermes |
+| `__hbc_declareGlobal` | `DeclareGlobalVar` — a non-configurable global binding (D22b) |
 | `__hbc_b_*` (18) | the **internal** entries of the `CallBuiltin` table — `arraySpread`, `copyDataProperties`, `copyRestArgs`, `spawnAsync`, `getTemplateObject`, … — which are runtime intrinsics, not JS globals |
 
 Builtins that *are* real globals (`Math.floor`, `JSON.stringify`, `Object.keys`,
@@ -119,6 +120,31 @@ and cannot be reproduced without one) and `__hbc_delegated` (`CallBuiltin
 generatorSetDelegated` names no generator — it always means "the one currently
 stepping").
 
+
+## D22b — `DeclareGlobalVar` is a D22 primitive (`__hbc_declareGlobal`)
+`DeclareGlobalVar "x"` has a surface form, `var x` in script global code, but
+hbc2js never emits into script global code: single-file output wraps the global
+function in an IIFE and `--split`/export put it in CJS files, where `var x` is a
+local. In every context hbc2js emits into, the primitive therefore has no JS
+surface form, which meets D22's criterion. Its previous lowering,
+`if (!hasOwn(globalThis, "x")) globalThis.x = undefined`, was a `[[Set]]`: the
+binding came out configurable (`delete` returned true, fixture 1241) and an
+inherited setter ran instead of defining it (`__proto__`, fixture 1230, which
+had its own `defineProperty` special case, now folded in). The helper does what
+the VM's `declareGlobalVarImpl` does (measured on the v94/v96/v99 VMs, fixtures
+1300-1302): a new name gets `{value: undefined, writable: true, enumerable:
+true, configurable: false}`; an existing configurable property keeps its value
+and becomes writable, enumerable and non-configurable; an existing
+non-configurable one is untouched. It captures `globalThis`,
+`Object.getOwnPropertyDescriptor`, `Object.defineProperty` and
+`hasOwnProperty` at install time and uses null-prototype descriptors, so
+program code that patches them or plants `get`/`set`/`value` on
+`Object.prototype` cannot change it. Every define carries an explicit `value`
+because node:vm's global interceptor (the harness sandbox) turns a value-less
+data descriptor into a non-writable property. Every version, unconditional
+(q5-declglobal-1214).
+
+Exported or `--split` output run under Node's real global therefore reconfigures Node's own configurable globals that the program declares with a top-level `var` (e.g. Metro's `var process = this.process || {}` makes `globalThis.process` non-configurable), matching the Hermes VM.
 
 ## D16a — On-device round-trip tier (C6)
 For apps whose source and build we control (RN template, react-navigation example), the ultimate test: decompile → recompile with `hermesc` → repackage the APK → install on an attached Android device via adb → launch → compare screenshots and logcat with the original build. Runs as a sweep-tier test when a device is present, INCONCLUSIVE otherwise. Never applied to proprietary APKs. **Tiering:** too slow for the per-commit gate, but it is the control for the M5 ladder — it runs as part of every pass review (after each pass lands), because it exercises the real RN runtime loading real decompiled bundles, which the fixture harness cannot. Later: nightly on the remote build node with a headless emulator.
@@ -198,6 +224,8 @@ Consequence for tests: assertions about this behaviour must be stack-size indepe
 **What is inherently global, and is therefore computed once regardless of scope.** Closure environment ownership spans functions, so the env graph (`src/cfg/env-graph.ts`) is a whole-module fixed point (it decodes every function and iterates creation sites to resolve which environment each closure captures and where each slot is declared). Placement (`parentOf`/`childrenOf`, the joined-rehost and orphan-hosting rules in `emitModule`, `src/emit/placement.ts`) and the copy/recursion-group/loop-local tables are functions of the *whole* env graph — an orphan's host is chosen from all functions, a joined closure's home is the lowest common ancestor of ALL its creation sites — so scoping them to N's subgraph could change a placement decision. We do not attempt it: the scoped path runs the full global analysis and setup and only skips the per-function structure+emit of everything outside N's subtree.
 
 **The guarantee, and the truth rule.** Every function's PRIMARY (copy-0) emission in the whole render is reached through the `childrenOf` tree with a context of `{path:"", remap:undefined}` — the only thing that varies down that tree is the `hosted` set of extra-copy names an ancestor already emitted. The scoped path reconstructs that exact `hosted` set by walking N's ancestor chain and simulating the extra-copy accumulation (O(chain depth), emitting no sibling), and keeps the ancestors marked `active`, so `emitOne(N)` reproduces N's slice **byte-for-byte** — same children, same inline/hoist decisions, same names — modulo only the top-level indentation of a fragment vs a nested body. This is asserted programmatically in `tests/gate/emit/scoped-decompile.test.ts` (scoped node deep-equals the whole-render node for a sample of functions incl. nested closures + captured variables, across versions). Because the fragment does not emit N's parents, identifiers N captures from enclosing scopes (`_e<env>_<slot>`, outer `_fn<n>`) legitimately appear free; a header comment marks the output as a scoped render and names exactly those captured identifiers (the line is omitted when there are none -- e.g. a module factory in the export tree, where an unconditional "appear free" line once misled a reader into reporting declared `_eN_M` parameters as undeclared), and the module scope-check (`collectUnbound`/`checkBindings`) is intentionally not run on the fragment. Nothing is printed differently from the full render without that header saying so.
+
+**Amendment (fn-fast-1214): the global analysis is now scoped too.** Paying the whole env graph per `--fn` call cost minutes and > 4 GB on 15-30 MB bundles, so `decompileFunction` passes `AnalysisOptions.scopeTo: N`: one transient pass decodes every function (keeping none) to find the "creates / names function" relation (any `function`-role operand, plus the class ops' constructor immediate), and only the connected component holding N -- with the GLOBAL function's own edges left out, so each Metro module factory is its own component -- plus the global function is decoded, CFG'd and walked by the env-graph fixed point. Env node ids stay the whole-module ids (functions outside the family contribute inert placeholder nodes from the scan), so `_e<env>_<slot>` names match. The emit layout, orphan placement, return-annotation call sites and the this-free / closure-slot / babel-async censuses iterate `analysis.scope` only. Scoped `--fn` runs are always lenient about environments and size their heap preflight from the scoped run (`scopedHeapBytes`). **Known difference:** when the global function owns an environment, closures it creates OUTSIDE the family can share that environment's slots (and be global-property call sites for a return annotation); the scoped run does not see them, so its text can differ from the whole-analysis slice -- on the construct corpus 7 of ~4200 functions (all in 3 fixtures: 430, 667, 87), each more conservative (e.g. `Reflect.apply(f, this, args)` kept instead of `f(args)`, fewer call sites in a return annotation). `wholeAnalysis: true` restores the old behaviour; `tests/gate/decompile/fn-fast-scoped-analysis.test.ts` pins identity everywhere else and the cost bound.
 
 ## D26 — Points-to edges are a SEPARATE index, and environment identity comes from the env graph
 The `require(N)` dynamic-dispatch points-to pass (`src/artifact/points-to.ts`, spec 17 §14.4, spec 10 §2.2a) writes `index/calls-resolved.jsonl` instead of adding rows to `calls.jsonl`, and takes environment identity from the module's already-built `EnvGraph` instead of a decode-only `GetEnvironment`-level walk of its own.
@@ -490,3 +518,21 @@ even as an optional rung. No gate node has a device, and a second definition of
 spec 33.
 
 - **Default readability naming model is Sonnet (2026-11-09).** `DEFAULT_MODEL_ALIAS` in `src/readability/types.ts` is the one source of truth (claude-cli alias, agent driver; HTTP backend uses the matching id). Measured on the held-out app: sonnet 75% vs haiku 53% lenient accuracy and fewer tokens per named binding. Override: `--model`/`HBC2JS_LLM_MODEL=haiku`. See docs/READABILITY.md.
+
+## D37 — Accepted difference: inline-emitted code calls built-ins that the program can replace
+Some emitted code calls built-ins by their global name at the point of use: `Reflect.apply` for calls, `Object.defineProperty` for object-literal getters and computed keys, `Object.setPrototypeOf` for a `__proto__:` literal, and `Object.create` in the class-constructor fallback body. The VM performs these operations internally. So a program that *replaces* one of these globals before the decompiled code runs sees its replacement called by the output, where the original never calls it. The runtime helpers already capture their built-ins at load (fixture 220); inline code does not.
+Decision (12-14, a JS-semantics call delegated by the owner): **accept and document; do not change the output.** Printing captured aliases everywhere (`const $defineProperty = Object.defineProperty` and so on) would change most output and hurt readability, to protect against something real apps rarely do before startup. It is the same class as the accepted async difference: a program that monkeypatches `Promise.prototype.then` sees the async driver call it where native `await` does not (docs/design-async-recovery.md).
+Revisit if a real target's startup code replaces one of these globals (check with `find-string` for `Object.defineProperty =` and similar assignments before trusting an equivalence result on such an app).
+Repro (from the 12-14 miscompile hunt; run the original and the decompiled program under the equivalence harness and compare the traces; the decompiled trace gains `user ...` lines):
+```js
+var oc = Object.create, odp = Object.defineProperty, osp = Object.setPrototypeOf, ra = Reflect.apply;
+Object.create = function(){ print('user Object.create'); return oc.apply(null, arguments); };
+Object.defineProperty = function(o,k,d){ print('user defineProperty', String(k)); return odp(o,k,d); };
+Object.setPrototypeOf = function(o,p){ print('user setPrototypeOf'); return osp(o,p); };
+Reflect.apply = function(f,t,a){ print('user Reflect.apply'); return ra(f,t,a); };
+class A { constructor(){ this.a = 1; } m(){ return 'm'; } get g(){ return 'g'; } }
+class B extends A { constructor(){ super(); this.b = 2; } m(){ return 'B' + super.m(); } }
+var b = new B(); print(b.a, b.b, b.m(), b.g);
+var o = { get x(){ return 1; }, __proto__: { y: 2 }, ['k'+1]: 3 }; print(o.x, o.y, o.k1);
+function f(){ return arguments.length; } print(f.apply(null, [1,2]), f(...[1,2,3]));
+```

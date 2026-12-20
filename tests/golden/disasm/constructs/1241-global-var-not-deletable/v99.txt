@@ -1,0 +1,51 @@
+; hbc2js disassembly of 1241-global-var-not-deletable/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=2 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x0000014c size=123
+  0000  DeclareGlobalVar     s6 "declaredG"
+  0005  DeclareGlobalVar     s3 "viaGlobalObject"
+  000a  GetGlobalObject      r4
+  000c  LoadConstUndefined   r1
+  000e  CreateClosure        r5, r1, f1 "viaGlobalObject"
+  0013  PutByIdLoose         r4, r5, #c0, s3 "viaGlobalObject"
+  0019  LoadConstUInt8       r0, 1
+  001c  PutByIdLoose         r4, r0, #c1, s6 "declaredG"
+  0022  LoadConstUInt8       r0, 2
+  0025  PutByIdLoose         r4, r0, #c2, s8 "implicitG"
+  002b  TryGetById           r5, r4, #c0, s10 "print"
+  0031  LoadConstString      r6, s6 "declaredG"
+  0035  DelByVal             r2, r4, r6, 0
+  003a  LoadConstString      r6, s8 "implicitG"
+  003e  DelByVal             r3, r4, r6, 0
+  0043  Call3                r5, r5, r1, r2, r3
+  0049  TryGetById           r7, r4, #c0, s10 "print"
+  004f  GetByIdShort         r5, r4, #c1, s6 "declaredG"
+  0054  GetByIdShort         r6, r4, #c2, s8 "implicitG"
+  0059  TypeOf               r6, r6
+  005c  TypeOf               r5, r5
+  005f  Call3                r5, r7, r1, r5, r6
+  0065  TryGetById           r5, r4, #c0, s10 "print"
+  006b  GetByIdShort         r4, r4, #c3, s3 "viaGlobalObject"
+  0070  Call1                r4, r4, r1
+  0074  Call2                r4, r5, r1, r4
+  0079  Ret                  r4
+
+function #1 "viaGlobalObject"  params=1 frame=16 env=0 flags=dbg,overflowed  @0x000001c7 size=85
+  0000  GetGlobalObject      r1
+  0002  TryGetById           r2, r1, #c0, s2 "globalThis"
+  0008  LoadConstString      r5, s6 "declaredG"
+  000c  DelByVal             r0, r2, r5, 0
+  0011  NewArray             r3, 3
+  0015  DefineOwnInDenseArray r3, r0, 0
+  0019  GetByIdShort         r2, r1, #c1, s6 "declaredG"
+  001e  TypeOf               r2, r2
+  0021  DefineOwnInDenseArray r3, r2, 1
+  0025  TryGetById           r4, r1, #c2, s4 "Object"
+  002b  GetByIdShort         r2, r4, #c3, s7 "getOwnPropertyDescriptor"
+  0030  TryGetById           r1, r1, #c0, s2 "globalThis"
+  0036  Call3                r1, r2, r4, r1, r5
+  003c  GetByIdShort         r1, r1, #c4, s5 "configurable"
+  0041  DefineOwnInDenseArray r3, r1, 2
+  0045  GetByIdShort         r2, r3, #c5, s9 "join"
+  004a  LoadConstString      r1, s0 ","
+  004e  Call2                r1, r2, r3, r1
+  0053  Ret                  r1

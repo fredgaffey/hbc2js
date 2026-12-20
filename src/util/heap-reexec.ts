@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { constants, totalmem } from "node:os";
 import { getHeapStatistics } from "node:v8";
+import { currentInvocation, rerunCommand } from "./cli-rerun.ts";
 
 const HEAP_BYTES_PER_BUNDLE_BYTE = 250;
 /** `equiv --boot <original> <export-dir>` holds the original's whole-bundle
@@ -20,12 +21,25 @@ const HEAP_BYTES_PER_BUNDLE_BYTE = 250;
  *  0.1.2 corpus a02 (10.4 MB, 48.7k functions) OOMed at Node's default ~4 GB
  *  heap 180 s in, so the boot harness plans for about 3x export's share. */
 export const BOOT_HEAP_BYTES_PER_BUNDLE_BYTE = 800;
+/** Whole-bundle `decompile`/`init`: the render holds the whole program text on
+ *  top of the analysis, about 300 bytes of heap per bundle byte. */
+export const DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE = 300;
+/** Scoped `decompile --fn N` / `--json --fn|--module` (fn-fast-1214): the
+ *  parsed module plus one transient decode at a time for the family scan,
+ *  plus the family's own analysis -- a fixed base and about 30 bytes of heap
+ *  per bundle byte (a 30 MB bundle peaked at ~520 MB RSS / ~120 MB live heap;
+ *  a 1.2 MB one runs in a 160 MB heap limit). Deliberately conservative. */
+export const SCOPED_HEAP_BASE_BYTES = 96 * 2 ** 20;
+export const SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE = 30;
+export function scopedHeapBytes(bundleBytes: number): number {
+  return SCOPED_HEAP_BASE_BYTES + bundleBytes * SCOPED_HEAP_BYTES_PER_BUNDLE_BYTE;
+}
 const MEMORY_SHARE = 0.75;
 const MARKER = "HBC2JS_HEAP_REEXEC";
 
 /** The heap limit (MB) to re-run with, or null to run in this process. */
-export function heapLimitFor(bundleBytes: number, currentLimitMb: number, totalMemBytes: number, bytesPerBundleByte: number = HEAP_BYTES_PER_BUNDLE_BYTE): number | null {
-  const wanted = Math.ceil((bundleBytes * bytesPerBundleByte) / 2 ** 20);
+export function heapLimitFor(bundleBytes: number, currentLimitMb: number, totalMemBytes: number, bytesPerBundleByte: number = HEAP_BYTES_PER_BUNDLE_BYTE, baseBytes = 0): number | null {
+  const wanted = Math.ceil((baseBytes + bundleBytes * bytesPerBundleByte) / 2 ** 20);
   const cap = Math.floor((totalMemBytes * MEMORY_SHARE) / 2 ** 20);
   const target = Math.min(wanted, cap);
   return target > currentLimitMb + 512 ? target : null;
@@ -34,7 +48,7 @@ export function heapLimitFor(bundleBytes: number, currentLimitMb: number, totalM
 /** Re-runs this CLI invocation in a child Node with a bigger heap when
  *  `inputPath` needs one; resolves to the child's exit code. Returns null
  *  (run in-process) otherwise. */
-export function maybeReexecForHeap(inputPath: string | undefined, bytesPerBundleByte: number = HEAP_BYTES_PER_BUNDLE_BYTE): Promise<number> | null {
+export function maybeReexecForHeap(inputPath: string | undefined, bytesPerBundleByte: number = HEAP_BYTES_PER_BUNDLE_BYTE, baseBytes = 0): Promise<number> | null {
   if (inputPath === undefined || process.env[MARKER] !== undefined) return null;
   const userSet = [...process.execArgv, process.env.NODE_OPTIONS ?? ""].some((a) => /--max-old-space-size/.test(a));
   if (userSet) return null;
@@ -44,8 +58,14 @@ export function maybeReexecForHeap(inputPath: string | undefined, bytesPerBundle
   } catch {
     return null; // the command itself reports the missing input
   }
-  const limit = heapLimitFor(bytes, getHeapStatistics().heap_size_limit / 2 ** 20, totalmem(), bytesPerBundleByte);
+  const limit = heapLimitFor(bytes, getHeapStatistics().heap_size_limit / 2 ** 20, totalmem(), bytesPerBundleByte, baseBytes);
   if (limit === null) return null;
+  const wanted = Math.ceil((baseBytes + bytes * bytesPerBundleByte) / 2 ** 20);
+  process.stderr.write(
+    `hbc2js: ${inputPath} (${(bytes / 2 ** 20).toFixed(1)} MB) needs about ${wanted} MB of heap; re-running with --max-old-space-size=${limit}` +
+      `${limit < wanted ? " (capped at 75% of physical memory; it may still run out)" : ""}. Equivalent command: ` +
+      `${rerunCommand(currentInvocation(), { nodeFlags: [`--max-old-space-size=${limit}`] })}\n`,
+  );
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [...process.execArgv, `--max-old-space-size=${limit}`, ...process.argv.slice(1)], {
       stdio: "inherit",

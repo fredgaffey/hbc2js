@@ -84,18 +84,31 @@ Not rungs: `29-promise-chaining`, `31-microtask-ordering`, `50-this-binding`
 (no idiom); `30-async-generator` (uncompilable); `21-iife-closures` (module
 wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 
-**Count (2026-12-13): 49 registered passes** (11 stage A, 38 stage B; `jsx-recover` opt-in), per `src/passes/registry.ts`. The 31-rung table above is the original inventory; passes added since that have no row above: `fcall-diamond` (spec 04 §10), `globalthis-dead-store`, `array-literal` (spec 31), `inline-new` (spec 24 §9), `object-literal-arg` (spec 20 §9), `hermes-internal-dead-store` (spec 14 §9, R18), `value-join` (spec 33), `closure-inline` (spec 32, R17), `switch-chain` (spec 10 §4a), `label-clean-late` (spec 06 §9), `web-dead-store` (spec 35, R19), `call-shape-late` (spec 04 §4 R3k), `spread-rest-class` (spec 17 §10, the class-method run of `spread-rest`). `closure-naming` (spec 38: v1, v2, v3 and the section 7 slot-order rule) landed 2026-12-13; R-CN7 2026-12-14. Still unshipped: `gen-lowered`, `string-array-decode` (§5 hard rows); the ordering diagram below names them as planned positions only.
+**Registered passes.** The registered set, its run order and each rung's reason are `src/passes/ladder.ts` (one entry per rung: `why`, `spec`, `after`/`before`, version `gate`, `optIn`); `tests/gate/passes/pass-order.expected` is its generated flat rendering (`UPDATE_PASS_ORDER=1`, checked by `tests/gate/passes/pass-order.test.ts`, which also checks every declared constraint, every name, every gate against its rung's fixtures, and reports the adjacent pairs no constraint pins, `tests/gate/passes/ladder-free-pairs.json`); `hbc2js --list-passes` prints the live list. No count or order is restated here. The 31-rung table above is the original inventory; passes added since that have no row above (alphabetical, one per line, so concurrent adds merge; `pass-order.test.ts` fails if a registered pass is named nowhere in this doc):
 
-### Registered order (authoritative: `src/passes/registry.ts`)
+- `array-literal` (spec 31)
+- `call-shape-late` (spec 04 §4 R3k)
+- `closure-inline` (spec 32, R17)
+- `closure-naming` (spec 38, v1 and v2, 2026-12-13)
+- `fcall-diamond` (spec 04 §10)
+- `globalthis-dead-store`
+- `hermes-internal-dead-store` (spec 14 §9, R18)
+- `inline-new` (spec 24 §9)
+- `label-clean-late` (spec 06 §9)
+- `method-read` (spec 05 §7.4)
+- `object-literal-arg` (spec 20 §9)
+- `public-fields` (spec 24 §13)
+- `spread-rest-class` (spec 17 §10, the class-method run of `spread-rest`)
+- `switch-chain` (spec 10 §4a)
+- `try-tail` (spec 22 §8)
+- `value-join` (spec 33)
+- `web-dead-store` (spec 35, R19)
 
-Checked mechanically by `tests/gate/docs/pass-order.test.ts`; update both when a pass is added.
+Still unshipped: `gen-lowered`, `string-array-decode` (§5 hard rows; the `unregistered` lines of the expected file); the ordering diagram below names them as planned positions only.
 
-<!-- registry-order:start -->
-```
-finally-dedup fcall-diamond loop-cond for-header for-in for-of switch-raise if-chain try-tail try-shape label-clean
-expr-rebuild global-access globalthis-dead-store call-shape default-params destructure spread-rest template-literal hermes-internal-dead-store optional-chain object-literal array-literal value-join yield-recovery yield-loop babel-async async-recovery switch-chain arguments-form literal-forms try-clean class-recover spread-rest-class super-call ctor-this inline-new private-fields method-read jsx-recover object-literal-arg label-clean-late fn-naming closure-inline reg-split call-shape-late web-dead-store closure-naming var-naming
-```
-<!-- registry-order:end -->
+### Registered order (source: `src/passes/ladder.ts`; generated flat view: `tests/gate/passes/pass-order.expected`)
+
+The order is `tests/gate/passes/pass-order.expected` (see above); not restated here. Adding a pass: its directory, one `src/passes/ladder.ts` entry, then regenerate that file with `UPDATE_PASS_ORDER=1`.
 
 Note the diagram below predates this order: `fn-naming` is registered after `jsx-recover`/`object-literal-arg` (not directly after `class-recover`), and `try-shape` is stage A, not a child of `finally-dedup` only.
 
@@ -130,7 +143,7 @@ Rationale, one line each (a spec must repeat the ones that bind its rung):
   annotate or nest inside a *formed* loop; a compare-chain switch inside an
   unformed loop looks like a dispatcher.
 * **`label-clean` last in stage A**: every other rung removes label uses.
-* **`expr-rebuild` first in stage B** (enforced by `registry.ts` injection,
+* **`expr-rebuild` first in stage B** (enforced by `enabledPasses` injection,
   PL-11): no syntactic matcher can see through one-instruction-per-statement.
 * **`string-array-decode` immediately after `expr-rebuild`**: decoded keys turn
   `o["m"]` into `o.m` so `call-shape` and `fn-naming` see real names.
@@ -479,3 +492,12 @@ regresses, `--passes=none` byte-identical, gate ≤ 90 s.
    matching every node to return `null`.
 7. **Hoist `items`/`isBreakTo`** from the two shipped rungs into `tree.ts`
    (§4.1) so batch 1 does not copy them a third time.
+
+### 7.x Testing a rung alone (explicit-ladder H2/H3)
+
+New rung tests use the single-rung harness `tests/support/rung.ts` (`snapshotBefore` -> `runRung` / `runRungAcross`):
+it replays the production ladder once, records each rung's real input, and runs that one rung on it, so a test sees
+the exact tree the ladder hands over instead of a `skip`/`only` decompile that also changes every later rung's input.
+Stage-B assertions go on one function's before/after, never the whole printed text. Worked migrations:
+call-shape-late (rerun), for-of (stage A, annotation walk), destructure (stage B, refusal fixture and mutated rewrite).
+See `src/passes/README.md` "Testing one rung on one fixture".

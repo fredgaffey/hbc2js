@@ -154,6 +154,8 @@ function expr(n: N): Expr {
       };
     case "SpreadElement":
       return { k: "spread", arg: expr(n.argument) };
+    case "AwaitExpression":
+      return { k: "await", arg: expr(n.argument) };
     case "YieldExpression":
       return { k: "yield", arg: n.argument ? expr(n.argument) : null, delegate: n.delegate };
     case "FunctionExpression":

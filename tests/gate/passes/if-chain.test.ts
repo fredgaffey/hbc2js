@@ -22,6 +22,7 @@ import { loopCond } from "../../../src/passes/loop-cond/index.ts";
 import { items, sameShape } from "../../../src/passes/tree.ts";
 import type { Pass, PassContext } from "../../../src/passes/types.ts";
 import { measureIfChain } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
 import { addr, countingLoop, insn, reg, synthCfg } from "./synth.ts";
 
 type Base = Omit<PassContext, "applied" | "structured" | "parentOf">;
@@ -210,7 +211,7 @@ test("01-if-else-chain: the staircase flattens at every version (fewer elses, ch
   for (const v of VERSIONS) {
     const bytes = fixture("01-if-else-chain", `v${v}.hbc`);
     const off = decompile(bytes, { resolveV98Ambiguity: true, moduleName: "01", passes: { skip: ["if-chain"] } }).code;
-    const on = decompile(bytes, { resolveV98Ambiguity: true, moduleName: "01" }).code;
+    const on = cachedDecompile(bytes, { resolveV98Ambiguity: true, moduleName: "01" }).code;
     assert.ok(elseCount(on) < elseCount(off), `v${v}: else count did not fall (${elseCount(off)} -> ${elseCount(on)})`);
     // Rung-owned guard on `check`'s chain: the `zero`/`small`/`medium`/`large`
     // arms are guards in a flat run, not a staircase — no `} else {` directly
@@ -224,7 +225,7 @@ test("09/10 switch fixtures: `} else {` never increases and all versions still d
     for (const v of VERSIONS) {
       const bytes = fixture(name, `v${v}.hbc`);
       const off = decompile(bytes, { resolveV98Ambiguity: true, moduleName: name, passes: { skip: ["if-chain"] } }).code;
-      const on = decompile(bytes, { resolveV98Ambiguity: true, moduleName: name }).code;
+      const on = cachedDecompile(bytes, { resolveV98Ambiguity: true, moduleName: name }).code;
       assert.ok(elseCount(on) <= elseCount(off), `${name} v${v}: else count rose`);
     }
   }

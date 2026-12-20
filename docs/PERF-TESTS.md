@@ -99,9 +99,57 @@ biases a duration-asymmetric ratio. The backstop for that is the same
 `tooBusyForTiming()` skip used everywhere else in this file — reused, not
 reinvented. Making the ratio itself fully immune to this would mean
 instrumenting the pass pipeline's own operation/allocation counts so the
-"12x" claim is counted rather than timed at all; that is real future work,
-out of scope for a test-robustness pass that does not touch `src/passes/**`
-to make its own tests pass.
+"12x" claim is counted rather than timed at all. That work is now done: see
+"Counted-work gate" below.
+
+## Counted-work gate (2026-12-14)
+
+`tests/gate/passes/pipeline-work.test.ts` decompiles rn-template (full
+pipeline, stage A + B) once and compares deterministic framework work counters
+(`src/util/work-counters.ts`: driver rounds and match calls per stage, per-pass
+rounds/matches, whole-function memo misses, parse-guard calls/bytes, printer
+statement misses) with `tests/golden/pass-work-baseline.json`. The counted tests (T1-T6)
+use no clock, no tier skip, no `timeScale()`: the verdict is the same on a busy Mac,
+deb and CI. A counter may fall freely, may rise up to 10% (tolerance), and
+fails beyond that; a counter present in the run but not in the pin also fails
+("unpinned: run the regen"). A failure names each offending key as
+`old -> new (xratio)` and the top per-pass movers.
+
+Regen: `HBC2JS_UPDATE_WORK_BASELINE=1 node --test tests/gate/passes/pipeline-work.test.ts`
+(separate from `HBC2JS_UPDATE_GOLDENS`). Falls and new keys are written
+freely; any rise needs `HBC2JS_WORK_REPIN_REASON="<pass and cause>"` and is
+recorded in the file's `history`, except a total's rise covered by newly added
+passes' own work x 1.10. Each per-pass entry records its stage (`A` tree
+driver, `B` AST driver); a total is explained only by new passes of the same
+stage, on its own field and its own budget (`aMatchCalls`/`aSiteRounds` by
+stage-A matches/rounds, `bMatchCalls`/`bSiteRounds`/`bStmtVisits` by stage-B
+matches/rounds/visits), so a pass's work never covers two totals. A pinned key
+the run no longer produces fails ("vanished") unless its pass is in
+`EXPECTED_ABSENT_ON_HBC94` (version-gated rungs); a regen that drops a key
+needs the reason too and writes a `drop` history row. The 10% tolerance is the
+constant `TOLERANCE` in `tests/support/work-baseline.ts`; the test asserts the
+pinned copy equals it. Review policy is the golden policy: additions/falls ride
+along, a rise re-pin is reviewed (the reason must name the pass and cause).
+
+The counters are module state, test-read only, never consulted by a decision
+(precedent: `timing.ts`). Rung-internal scans are deliberately not counted
+(no rung imports the counter module, D12a). `bStmtVisits` is the
+`W_PASS_BUDGET` charge (list size per round), so it is quadratic in applied
+sites by definition; each pass's share is `byPass.<name>.visits`.
+The T4 synthetic test (`pipeline-speed.test.ts`) doubles K and asserts, for
+fn-naming, `bStmtVisits` and `bMatchCalls` <= 2.5x; for expr-rebuild
+`bMatchCalls`, `bSiteRounds` and `coldRegisterUsesLen` <= 2.5x and
+`bStmtVisits` <= 4.5x ("quadratic, never cubic"; measured 4.0x). Scans inside
+a rung (the B in the historical O(K^2*B) bug) are not counted; only the timed
+synthetic in `pipeline-speed.test.ts` guards them.
+`coldRegisterUses`/`coldRegisterUsesLen` count `registerUsesMemo` misses per
+statement LIST (not per function) and the summed length of those lists.
+`printStmtMisses` counts misses inside a memoised print only: statements
+printed solely through `printProgram` (which clears its memo) are not counted,
+and a parent miss also counts each nested child miss. Both are fine for a
+ratchet.
+`decompileTree` is stage A only, so the counters come from `decompile`; the
+part-2 output-hash pin moved into the same file.
 
 ## Per-test table
 
@@ -109,7 +157,7 @@ to make its own tests pass.
 |---|---|---|---|
 | `tests/ui-server/search-perf.test.ts` "keeps answering other routes while a search is in flight" | The ui-server's single thread doesn't block for the whole duration of a bundle-wide search. | **Counted.** A `setInterval(5ms)` ticks while the probe request is awaited; `ticks > 0` can only hold if the search yielded the event loop, regardless of how loaded the box is. Replaced a hard `ms < 200` bound (failed at 261ms under machine load 280). The `ms` value is now a diagnostic only. |  |
 | same file, "GET /api/template-injections answers off the critical path" | Same claim, for the injection-scan route. | **Counted**, same tick mechanism, only enforced when the scan is still in flight (`!done`) — otherwise there's nothing to prove blocking against. | |
-| `tests/gate/passes/pipeline-speed.test.ts` "P-1: ... at most 12x passes-off" | (a) passes-on is never a wild multiple of passes-off (catches the O(K^2) regression); (b) passes-on finishes in a sane absolute amount of CPU. | **Locked AND tier-gated.** Whole test skipped via `{ skip: tooBusyForTiming() }`; the off/on/off cycle inside also runs under `withPerfLock()`. Originally shipped with (a) unconditional and (b) tier-gated, on the theory that a same-process back-to-back ratio cancels common-mode contention; a reported run refuted that ((a) failed at 1-min load 9.2 running three perf files together). See "in-run vs ambient contention" above for the full history, including the rejected per-process CPU/wall signal. | Expect this whole test to skip whenever 1-min load > 8 — on a build node inside a full parallel gate that is common. The lock is still worth keeping: it measurably reduces the overshoot when load happens to read just under 8 while a sibling perf file is mid-burst (a case the load gate alone cannot see). Runs and passes on every quiet/solo run; verified directly at 1-min load 7.28-7.61. |
+| `tests/gate/passes/pipeline-work.test.ts` "P-1: passes-on ... absolute CPU budget (ratio printed...)" | passes-on finishes in a sane absolute amount of CPU. | **Locked AND tier-gated.** Since 2026-12-14 the 12x ratio is only printed (`t.diagnostic`, min-of-2 per arm) and the superlinear-term claim is the counted gate above; only the absolute budget is asserted. Whole test skipped via `{ skip: tooBusyForTiming() }`. Its two passes-on samples are the counted gate's own decompiles (the pinned run in T1 and T2's fresh run, each taken under `withPerfLock()`; min of the two), plus two passes-off samples under the lock (~1.3 s) for the printed ratio, so P-1 adds ~1.3 s instead of the former off,on,off,on cycle (~20 s). Originally shipped with (a) unconditional and (b) tier-gated, on the theory that a same-process back-to-back ratio cancels common-mode contention; a reported run refuted that ((a) failed at 1-min load 9.2 running three perf files together). See "in-run vs ambient contention" above for the full history, including the rejected per-process CPU/wall signal. | Expect this whole test to skip whenever 1-min load > 8 — on a build node inside a full parallel gate that is common. The lock is still worth keeping: it measurably reduces the overshoot when load happens to read just under 8 while a sibling perf file is mid-burst (a case the load gate alone cannot see). Runs and passes on every quiet/solo run; verified directly at 1-min load 7.28-7.61. |
 | `tests/sweep/passes/pipeline-speed.test.ts` (4 bundle variants) | Same claim, sweep-tier companion (`HBC2JS_TIER=sweep`). | Same locked-and-tier-gated shape, checked once via `t.skip()` (node:test's static `skip` option can't see `requireSweep`'s own tier check first) rather than per-assertion. | Verified passing on a quiet build node (load 0.75, all 4 variants, ~76s) and skipping cleanly on a loaded box. |
 | `tests/gate/passes/pipeline-speed.test.ts` "600 module factories... finishes in linear time" | Absolute CPU-ms budget pinning a specific historical O(K^2) fix. | **Unchanged, timing** — cheap (tens of ms), not reported failing. Load printed in the message. | If it starts flaking, it's a much smaller ask to lock/tier-gate than P-1 was. |
 | same file, "5,000 fold candidates... fixed CPU budget" | Absolute CPU-ms budget, same history. | **Locked** (multi-second, a genuine sibling to P-1) but NOT tier-gated — its own comment already documents a measured 15s budget with headroom over an observed 9.3s-under-contention reading, so the existing slack absorbs what the lock doesn't. | |
@@ -258,6 +306,68 @@ to `vm.Script` is byte-identical, so every verdict is unchanged
 statement was rejected: `let` redeclarations, label targets and directive
 strictness are not local to one statement, and an exact-text verdict cache
 was not pursued because a fired pass changes the text.
+
+## Nested-list `registerUses` carry and `HBC2JS_PERF_SHADOW=1` (P-1 F1, 2026-12-14)
+
+`expr-rebuild/check.ts` already carried the whole-function `registerUses` map
+across a fold that edits `fnBody` itself (`noteRegisterUsesSplice`). A fold
+inside an `if`/loop/`try`/`switch`/`labeled` body made `spliceList` build a new
+`fnBody` that no memo knew, so the next driver iteration paid a cold
+whole-function walk: one per nested fold. `noteRegisterUsesSplice` now also
+records the proven window on the rewritten list, and `applyAstPasses` calls
+`carryFnBodyFacts` right after `spliceList`, applying the same `- beforeMid +
+afterMid` delta to the old `fnBody`'s map. It does this only when `spliceList`
+replaced exactly one occurrence of the edited list. Every other case stays
+cold. The pin is `tests/gate/passes/register-uses-nested-carry.test.ts`. It is
+counted and load-immune: 400 nested folds must cost at most 2 cold
+whole-function walks (400 before the fix), and every carried map must
+deep-equal a cold recomputation over if/else/while/try/finally/switch/labeled
+sites. Set `HBC2JS_PERF_SHADOW=1` (off by default) to re-walk every carried
+map once with a cold `countUses` and throw `E_PASS_CRASH` on any difference
+(entries are compared, not key order). The per-list stmt-index needs no
+nested carry because it holds positions within one list. The
+`exceptionLiveRegisters` half of F1 is not carried yet.
+
+The window is held in a single module slot that `carryFnBodyFacts` reads and
+clears on every splice, root or nested, and only applies when the slot's
+`before`/`after` are exactly the driver's `list`/`after`. The first version
+used a `WeakMap` keyed on `after` whose values held `before` strongly. Each
+`before` was the previous generation's `after` key, so the newest list kept
+every earlier generation alive (unbounded memory over a long fold run). A
+GC-based test (`--expose-gc` set at runtime, `WeakRef` to generation 0) and a
+structural test (no window held after a fold run) pin this. The shadow check
+also runs for carried maps read through `registerUsesIfMemoised`, which is the
+path `isDeadAfter` uses. `HBC2JS_PERF_SHADOW` is read at call time.
+
+## Null certificates for unchanged statement lists (P-1 F2, 2026-12-14)
+
+`applyAstPasses` re-matched every statement list after each accepted fold,
+although `spliceList` keeps the identity of every list off the edited spine and
+stage-B lists are immutable. A stage-B pass may now define the optional
+`Pass.nullCertificate(list, ctx)`. The driver calls it right after `match`
+returned `null` and stores the certificate per list, for one pass on one
+function only. While the list keeps its identity and `holds(ctx)` is true, the
+driver skips the re-match and replays the `ctx.refuse` calls the null match
+made. The driver records those calls itself. `work` is still charged in full
+per round, so `W_PASS_BUDGET` is unchanged. Only `expr-rebuild` adopts it. Its
+certificate is the list of whole-function facts the null match actually
+consulted, each with its yes/no answer: DB (`registerUses` equals
+`{r, 1, 0}`), EX (`exceptionLiveRegisters(fnBody, list)` has the register) and
+RJ (`rejectedCandidates` still maps the store to the same array). RJ is always
+re-checked. DB and EX are skipped when `fnBody` is the one the facts came from.
+The pin is `tests/gate/passes/expr-rebuild-null-cert.test.ts`. It is counted
+and load-immune: 300 refused inner lists plus 300 root folds must cost at most
+`3*(M+K)` `classifySite` calls. Without certificates this is 90,900; with them
+it is 900. The test also covers on/off differentials, DB, EX and RJ flips,
+refusal replay, the budget, and a deliberately optimistic certificate. With
+`HBC2JS_PERF_SHADOW=1`, every certificate hit also runs the real `match` and
+throws `E_PASS_CRASH` `null-certificate mismatch` if it returns a site or makes
+a different refusal sequence.
+## Parse-guard body stubs (P-1 F3, 2026-12-14)
+
+The stage-B parse guard (`parses`, `src/passes/ast.ts`) used to print every nested function body on every memo miss, so a module factory's megabytes were re-printed and re-parsed per accepted rewrite. `src/passes/parse-stub.ts` now replaces a nested body whose verdict the guard already holds by its directive prologue, keyed by exact verdict context: body and params list identity, the inherited strictness (an unreadable prologue disables the walk), and the function's own generator/async flags and func/iife kind. Nothing under a class is stubbed or recorded, and a tree holding `raw` text or an unsafe comment is left whole. The saving is counted, not timed: `tests/gate/passes/parse-guard-stubs.test.ts` pins it through `_parseBytesForTests()` (bytes handed to `vm.Script`), alongside one test per key field, each red against a naive variant. On rn-template-0.72 (`HBC2JS_WORKERS=1`) the guard's parse bytes drop from 99,359,661 to 29,895,757 over the same 20,068 memo misses, with 35,912 stub substitutions, and the decompiled output is byte-identical. `HBC2JS_PARSE_STUBS=0` turns stubbing off. `HBC2JS_PARSE_STUB_SHADOW=1` also parses the full text whenever a stub was used, and throws `E_PASS_CRASH` on any verdict difference. That covers the one residual risk the spec-level proof leaves open: V8's lazy preparser propagating context differently. The rn-template shadow run had 0 mismatches.
+
+Review follow-ups (review-p1f3, 2026-12-14). The lexical precondition now covers every verbatim text field, not only comments. A template quasi with an unescaped backtick or `${`, a quoted `lit` that is not one string-literal token, a regex pattern with a line terminator, or a `directive` outside the string-token rule leaves the whole tree unstubbed. Without that check, a quasi of a single backtick, paired with a comment holding one, could close a template across a stubbed body: the stubbed text parsed while the full text did not. That worked example is a test in `parse-guard-stubs.test.ts`. `mapStmtShallow` is exhaustive over `Stmt` (a `never` check), so a new statement kind cannot slip past the safety walk. Reduced nodes are reused when their children come out identical (per node and strictness), so a statement that holds a stubbed function expression keeps its identity and stays a `plainLineMemo` hit. The test counts print misses through `_plainLineMissesForTests()` (`src/emit/print.ts`). `HBC2JS_PARSE_STUBS=0` also skips `recordVerified`, so it gives a clean A/B. The shadow mismatch message names the stub count and the first five stubbed functions.
 
 ## Running a subset: `npm test -- <paths>`
 

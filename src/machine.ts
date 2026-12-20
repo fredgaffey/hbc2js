@@ -2,16 +2,19 @@
 // Read-only: nothing here writes a file, spawns a process or touches the
 // network. Every reply is one JSON object on stdout; callers set the exit code.
 
+import v8 from "node:v8";
+import { scopedHeapBytes } from "./util/heap-reexec.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import v8 from "node:v8";
 import { Script } from "node:vm";
 import { decompileFunction } from "./decompile.ts";
 import { closureOwnership, directClosures } from "./deps/closure-owner.ts";
 import { scanBundleRegistrations } from "./deps/dscan.ts";
 import { decodeFunction } from "./disasm/decode.ts";
+import { buildStringUses, findRows, formatRow, HUGE_CHARS, loadOrBuildIndex } from "./find-string.ts";
 import { ErrorCode, Hbc2jsError } from "./errors.ts";
 import type { Diagnostic } from "./errors.ts";
+import { readLiterals } from "./parse/buffers.ts";
 import { parseHbc } from "./parse/module.ts";
 import type { HbcModule, OpcodeTableId } from "./parse/types.ts";
 import { listOpcodeTableIds } from "./tables/registry.ts";
@@ -22,8 +25,6 @@ import type { EvidenceLabel, EvidenceUnknown } from "./agent/evidence.ts";
 export const MACHINE_SCHEMA = "hbc2js-machine/1";
 export const MACHINE_CONTRACT = 1;
 
-/** Heap bytes needed per input byte to decompile (same estimate the text mode warns with). */
-const HEAP_PER_INPUT_BYTE = 300;
 
 /** Sorted bytecode versions the opcode-table registry accepts; derived, never hand-written. */
 export function supportedHbcVersions(): number[] {
@@ -166,13 +167,15 @@ export function syntaxCheckInProcess(code: string): { readonly ok: true } | { re
   }
 }
 
-/** Fail fast, with the figure, when the heap cannot hold a decompile. */
+/** Fail fast, with the figure, when the heap cannot hold a scoped decompile
+ *  (spec 34: E_RESOURCE, never an OOM). Sized for the scoped run
+ *  (src/util/heap-reexec.ts `scopedHeapBytes`), not the whole bundle. */
 function checkHeap(inputBytes: number): void {
-  const need = inputBytes * HEAP_PER_INPUT_BYTE;
+  const need = scopedHeapBytes(inputBytes);
   const limit = v8.getHeapStatistics().heap_size_limit;
   if (need > limit) {
     const requiredMb = Math.ceil(need / 1024 ** 2);
-    throw new Hbc2jsError(ErrorCode.E_RESOURCE, `decompiling this ${inputBytes}-byte input needs roughly ${requiredMb} MB of heap; the limit is ${Math.floor(limit / 1024 ** 2)} MB (NODE_OPTIONS=--max-old-space-size)`, {
+    throw new Hbc2jsError(ErrorCode.E_RESOURCE, `decompiling one function of this ${inputBytes}-byte input needs roughly ${requiredMb} MB of heap; the limit is ${Math.floor(limit / 1024 ** 2)} MB (NODE_OPTIONS=--max-old-space-size)`, {
       hint: `raise --max-old-space-size to at least ${requiredMb}`,
       requiredMb,
       limitMb: Math.floor(limit / 1024 ** 2),
@@ -293,13 +296,16 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
       }
       factoryOf = rows.find((r) => r.factoryFn === fn)?.id ?? null;
     }
+    // fn-fast-1214: the heap preflight is sized for the scoped run --
+    // decompileFunction analyses only `fn`'s family (src/cfg/index.ts
+    // `scopeTo`). Scoped runs are lenient about environments, as text mode is.
     checkHeap(bytes.length);
     // Same options as the text-mode path, so `source` is byte-equal to it.
     const result = decompileFunction(bytes, fn, {
       moduleName: a.input === undefined ? "input.hbc" : (a.input.split(/[\\/]/).pop() as string),
       verify: a.verify,
       strictLayout: a.strictLayout,
-      strictEnv: !a.lenientEnv,
+      strictEnv: false,
       passes: a.passes,
       ...(a.opcodeTable !== undefined ? { opcodeTable: a.opcodeTable } : {}),
     });
@@ -338,3 +344,188 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
     return writeError(e);
   }
 }
+
+export interface StringUseRow {
+  readonly sid: number;
+  readonly string: string;
+  /** Functions whose bytecode loads this string (sorted). */
+  readonly fns: readonly number[];
+  /** Metro module ids owning those functions (sorted). */
+  readonly modules: readonly number[];
+  /** Functions that build an object/array literal from a buffer holding this
+   *  string (`NewObjectWithBuffer`/`NewArrayWithBuffer`), e.g. `{dsn: "https://..."}`.
+   *  Their modules are included in `modules`. */
+  readonly bufferFns: readonly number[];
+}
+
+/** String ids an object/array-literal-from-buffer instruction materialises
+ *  (keys and values), or [] when the operands can't be read. */
+function literalBufferStringIds(mod: HbcModule, insn: { readonly name: string; readonly operands: readonly { readonly role: string; readonly value: number }[] }): number[] {
+  const ops = insn.operands;
+  const lit = ops.find((o) => o.role === "literalOffset");
+  if (lit === undefined) return [];
+  const v = mod.header.version;
+  const ids: number[] = [];
+  const take = (buf: Uint8Array, off: number, n: number) => {
+    for (const x of readLiterals(buf, off, n, v).values) if (x.kind === "string") ids.push(x.stringId);
+  };
+  try {
+    if (insn.name.startsWith("NewArrayWithBuffer")) take(mod.literalValueBuffer, ops[ops.length - 1]!.value, ops[2]?.value ?? 0);
+    else if (insn.name.startsWith("NewObjectWithBuffer")) {
+      const shapeOp = ops.find((o) => o.role === "shape");
+      if (shapeOp !== undefined) {
+        const shape = mod.shapes[shapeOp.value];
+        if (shape === undefined) return [];
+        take(mod.objKeyBuffer, shape.keyBufferOffset, shape.numProps);
+        take(mod.literalValueBuffer, lit.value, shape.numProps);
+      } else if (ops.length === 5) {
+        take(mod.objKeyBuffer, ops[3]!.value, ops[2]!.value);
+        take(mod.objValueBuffer, ops[4]!.value, ops[2]!.value);
+      }
+    }
+  } catch {
+    return ids;
+  }
+  return ids;
+}
+
+/** The decode-only core of `find-string` (also used by `privacy-report`):
+ *  every string-table entry for which `test` is true, with the functions that
+ *  load it and their Metro modules. One decode pass over every function; no
+ *  decompile. Strings used only from literal buffers get `fns: []`. */
+export function findStringUses(mod: HbcModule, test: (s: string) => boolean): { rows: StringUseRow[]; undecodable: number; moduleOfFn: Map<number, number>; moduleCount: number } {
+  const matched = new Map<number, string>();
+  for (let sid = 0; sid < mod.strings.count; sid++) {
+    const s = mod.strings.get(sid);
+    if (test(s)) matched.set(sid, s);
+  }
+  const uses = new Map<number, Set<number>>();
+  const bufUses = new Map<number, Set<number>>();
+  let undecodable = 0;
+  if (matched.size > 0) {
+    for (let f = 0; f < mod.functions.length; f++) {
+      let fn;
+      try {
+        fn = decodeFunction(mod, f);
+      } catch {
+        undecodable++;
+        continue;
+      }
+      for (const insn of fn.instructions) {
+        for (const op of insn.operands) {
+          if (op.role === "literalOffset") {
+            for (const sid of literalBufferStringIds(mod, insn)) {
+              if (!matched.has(sid)) continue;
+              let set = bufUses.get(sid);
+              if (set === undefined) bufUses.set(sid, (set = new Set()));
+              set.add(f);
+            }
+            continue;
+          }
+          if (op.role !== "string" || !matched.has(op.value)) continue;
+          let set = uses.get(op.value);
+          if (set === undefined) uses.set(op.value, (set = new Set()));
+          set.add(f);
+        }
+      }
+    }
+  }
+  // Function -> Metro module id, from the global function's registrations.
+  const moduleOfFn = new Map<number, number>();
+  let moduleCount = 0;
+  if (matched.size > 0) {
+    const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+    moduleCount = regs.length;
+    const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+    const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+    for (const [fn, root] of owner) {
+      const id = idOfFactory.get(root);
+      if (id !== undefined) moduleOfFn.set(fn, id);
+    }
+  }
+  const rows = [...matched].map(([sid, string]) => {
+    const fns = [...(uses.get(sid) ?? [])].sort((a, b) => a - b);
+    const bufferFns = [...(bufUses.get(sid) ?? [])].sort((a, b) => a - b);
+    const modules = [...new Set([...fns, ...bufferFns].map((f) => moduleOfFn.get(f)).filter((m): m is number => m !== undefined))].sort((a, b) => a - b);
+    return { sid, string, fns, modules, bufferFns };
+  });
+  return { rows, undecodable, moduleOfFn, moduleCount };
+}
+
+export const FIND_STRING_USAGE = "usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N] [--full] [--all] [--no-cache]";
+
+/** `hbc2js find-string <in.hbc> <regex> ...` (haiku-exp round 1 F10, round 2
+ *  R2-R4/R8/R11): string-table entries matching <regex>, each with the
+ *  functions that use it (an instruction operand, or a literal buffer the
+ *  function materialises; src/find-string.ts), those functions' Metro
+ *  modules, a preview window and a triage tag. Decode-only (no decompile);
+ *  the decode is cached per bundle hash. */
+export function runFindString(argv: readonly string[]): number {
+  const json = argv.includes("--json");
+  try {
+    const positional: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i]!;
+      if (a === "--limit") i++;
+      else if (["-i", "--json", "--ignore-case", "--evidence", "--full", "--all", "--no-cache"].includes(a)) continue;
+      else positional.push(a);
+    }
+    const [input, pattern] = positional;
+    if (input === undefined || pattern === undefined) throw new Hbc2jsError(ErrorCode.E_USAGE, FIND_STRING_USAGE);
+    let re: RegExp;
+    try {
+      re = new RegExp(pattern, argv.includes("-i") || argv.includes("--ignore-case") ? "i" : "");
+    } catch (e) {
+      throw new Hbc2jsError(ErrorCode.E_USAGE, `find-string: bad regex (JavaScript RegExp syntax): ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const limit = intFlag(argv, "--limit", 500);
+    const full = argv.includes("--full");
+    const bytes = readInput(input);
+    const mod = parseHbc(bytes);
+    const useCache = !argv.includes("--no-cache");
+    const { index, cached } = loadOrBuildIndex(
+      bytes,
+      () => {
+        const { uses, undecodable } = buildStringUses(mod, decodeFunction);
+        // Function -> Metro module id, from the global function's registrations.
+        const moduleOfFn = new Map<number, number>();
+        const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+        const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+        const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+        for (const [fn, root] of owner) {
+          const id = idOfFactory.get(root);
+          if (id !== undefined) moduleOfFn.set(fn, id);
+        }
+        return { uses, moduleOfFn, undecodable };
+      },
+      { useCache },
+    );
+    const { rows: all, hidden } = findRows(mod.strings.count, (sid) => mod.strings.get(sid), re, index, { all: argv.includes("--all") });
+    const rows = all.slice(0, limit);
+    const nextFor = (fns: readonly number[]): string | undefined => (fns.length > 0 ? `hbc2js decompile ${input} --fn ${fns[0]}` : undefined);
+    const firstUsed = rows.find((r) => r.tag === "code-used") ?? rows.find((r) => r.fns.length > 0);
+    if (!json) {
+      for (const r of rows) process.stdout.write(`${formatRow(r, full)}\n`);
+      const say = (m: string): boolean => process.stderr.write(`hbc2js find-string: ${m}\n`);
+      if (all.length > rows.length) say(`${all.length} matches, showing ${rows.length} (--limit N)`);
+      if (hidden.length > 0) {
+        const eg = hidden.slice(0, 5).map((h) => `s${h.sid} (${h.length} chars, fns=${h.fns.join(",") || "-"})`).join(", ");
+        say(`${hidden.length} match(es) inside huge literals (> ${HUGE_CHARS} chars: embedded scripts/libraries) hidden: ${eg}${hidden.length > 5 ? ", ..." : ""}; --all lists them`);
+      }
+      if (index.undecodable > 0) say(`${index.undecodable} function(s) could not be decoded and were skipped`);
+      if (rows.length > 0) say(`${FIND_STRING_NOTE}${firstUsed !== undefined ? `; next: ${nextFor(firstUsed.fns)}` : ""}`);
+      return 0;
+    }
+    const out = rows.map((r) => {
+      const next = nextFor(r.fns);
+      return { ...r, ...(next !== undefined ? { next } : {}) };
+    });
+    write({ schema: MACHINE_SCHEMA, kind: "strings", ok: true, hbc2js: VERSION, input: inputDigest(bytes), warnings: warningsOf(mod.diagnostics), pattern, note: FIND_STRING_NOTE, cache: useCache ? (cached ? "hit" : "miss") : "off", total: all.length, undecodable: index.undecodable, hiddenHuge: hidden, rows: out });
+    return 0;
+  } catch (e) {
+    return json ? writeError(e) : writeTextError(e);
+  }
+}
+
+/** R11: what a hit is, and is not. */
+export const FIND_STRING_NOTE = "string-table hits, not proof of a call: read the function before concluding";

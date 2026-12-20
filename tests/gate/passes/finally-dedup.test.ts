@@ -49,7 +49,7 @@ const refusals = (d: readonly { code: string; message: string }[]): string[] => 
 test("finally-dedup is a stage-A rung on catalogue row 12, ordered before loop-cond, and try-shape now follows it", () => {
   assert.equal(finallyDedup.stage, "A");
   assert.deepEqual([...finallyDedup.catalogue], [12]);
-  assert.ok((finallyDedup.before ?? []).includes("loop-cond"));
+  assert.ok((REGISTRY.find((p) => p.name === finallyDedup.name)!.before ?? []).includes("loop-cond"));
   const names = REGISTRY.map((p) => p.name);
   assert.ok(names.indexOf("finally-dedup") < names.indexOf("loop-cond"));
   assert.ok(names.indexOf("finally-dedup") < names.indexOf("try-shape"));

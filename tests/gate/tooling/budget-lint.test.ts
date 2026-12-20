@@ -1,0 +1,46 @@
+// spec-test-speed §3.6.2 T-budget-6 (lint): no new timeScale() / HBC2JS_TIME_SCALE use under
+// tests/gate (time bounds use startBudget, tests/support/budget.ts); the allow-list may only shrink.
+// Every startBudget/budgetRatio id exists in tests/perf/budgets.json and every budget is used.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { repoRoot } from "../../support/paths.ts";
+
+const ALLOWED_TIMESCALE = new Set([
+  "tests/gate/harness/tiers.test.ts",
+  "tests/gate/passes/expr-rebuild-perf.test.ts",
+  "tests/gate/passes/pipeline-speed.test.ts",
+]);
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== "node_modules" && e.name !== "fixtures") walk(p, out); }
+    else if (/\.(ts|mts|mjs|js)$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+const root = repoRoot();
+const rel = (p: string) => relative(root, p).split("\\").join("/");
+
+test("T-budget-6: no new timeScale() / HBC2JS_TIME_SCALE users under tests/gate (allow-list only shrinks)", () => {
+  const self = rel(import.meta.filename);
+  const users = walk(join(root, "tests", "gate")).map(rel).filter((f) => f !== self && /timeScale\(|HBC2JS_TIME_SCALE/.test(readFileSync(join(root, f), "utf8")));
+  const fresh = users.filter((f) => !ALLOWED_TIMESCALE.has(f));
+  assert.deepEqual(fresh, [], `use startBudget (tests/support/budget.ts) instead of timeScale(): ${fresh.join(", ")}`);
+  const stale = [...ALLOWED_TIMESCALE].filter((f) => !users.includes(f));
+  assert.deepEqual(stale, [], `no longer uses timeScale(): remove from ALLOWED_TIMESCALE: ${stale.join(", ")}`);
+});
+
+test("T-budget-6: startBudget / budgetRatio ids and tests/perf/budgets.json match both ways", () => {
+  const budgets = JSON.parse(readFileSync(join(root, "tests", "perf", "budgets.json"), "utf8")) as Record<string, { units: number; why: string }>;
+  for (const [id, b] of Object.entries(budgets)) assert.ok(b.units > 0 && b.why.length > 20, `${id}: units > 0 and a reason`);
+  const used = new Set<string>();
+  for (const f of walk(join(root, "tests"))) {
+    if (rel(f) === "tests/gate/tooling/budgets.test.ts") continue; // unit tests use injected budgets
+    for (const m of readFileSync(f, "utf8").matchAll(/\b(?:startBudget|budgetRatio)\(\s*"([^"]+)"/g)) used.add(m[1]!);
+  }
+  assert.deepEqual([...used].filter((id) => !(id in budgets)), [], "ids used but not committed");
+  assert.deepEqual(Object.keys(budgets).filter((id) => !used.has(id)), [], "committed budgets nobody uses");
+});

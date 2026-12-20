@@ -8,7 +8,7 @@
 // the work log and the status notes, mirroring expr-rebuild/global-access/
 // call-shape's own precedent of measuring reality rather than restating an
 // unreached target): measured **61.3%** (98/160) at v94, not >=80%. This is
-// a real ceiling, not a bug — `functionName`/R4b are the *only* evidence
+// a real ceiling, not a bug — `functionName` is the *only* evidence
 // sources this rung is licensed to use (spec §4), and a large share of the
 // corpus's non-global functions are genuinely anonymous at the source level
 // with no recoverable name anywhere: `17-closure-loop-var`/
@@ -20,9 +20,17 @@
 // (`.next`-driven iterator machinery), and `45-regex-literals` (0/1) all sit
 // well under 50%. The floor below sits comfortably under the measured
 // number, as a regression guard on what this rung actually achieves.
+//
+// 2026-12-14 (q3-r4b-1214, R4b withdrawn): the corpus has since grown; the
+// measured value went from 76.6% to 74.3% (1,479 functions; 34 lost a name
+// that R4b took from a member key, wrongly, since `.name` is "" there). The
+// floor stays at 58.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { measureFnNaming } from "../../../tools/passes-metrics.mjs";
+import { measureFnNaming, useSharedDecompile } from "../../../tools/passes-metrics.mjs";
+import { cachedDecompile } from "../../support/decompiled.ts";
+
+useSharedDecompile(cachedDecompile);
 
 const NAMED_PCT_FLOOR = 58;
 

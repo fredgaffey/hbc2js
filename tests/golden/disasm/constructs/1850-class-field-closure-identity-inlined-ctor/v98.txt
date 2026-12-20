@@ -1,0 +1,70 @@
+; hbc2js disassembly of 1850-class-field-closure-identity-inlined-ctor/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=9 globalCodeIndex=0
+function #0 "global"  params=1 frame=25 env=0 flags=dbg,overflowed  @0x00000128 size=222
+  0000  DeclareGlobalVar     s2 "a"
+  0005  DeclareGlobalVar     s3 "b"
+  000a  LoadConstUndefined   r0
+  000c  CreateBaseClass      r4, r3, r0, 1
+  0012  GetByIdShort         r3, r4, #c0, s8 "prototype"
+  0017  NewObjectWithBufferAndParent r5, r3, sh0(numProps=2), lit@0x0000
+  0022  CreateClosure        r3, r0, f2 "f"
+  0027  PutOwnBySlotIdx      r5, r3, 0
+  002b  CreateBaseClass      r3, r3, r0, 3
+  0031  PutOwnBySlotIdx      r5, r3, 1
+  0035  GetGlobalObject      r3
+  0037  PutByIdLoose         r3, r5, #c0, s2 "a"
+  003d  GetByIdShort         r4, r4, #c0, s8 "prototype"
+  0042  NewObjectWithBufferAndParent r4, r4, sh0(numProps=2), lit@0x0000
+  004d  CreateClosure        r5, r0, f2 "f"
+  0052  PutOwnBySlotIdx      r4, r5, 0
+  0056  CreateBaseClass      r5, r5, r0, 3
+  005c  PutOwnBySlotIdx      r4, r5, 1
+  0060  PutByIdLoose         r3, r4, #c1, s3 "b"
+  0066  TryGetById           r6, r3, #c1, s7 "print"
+  006c  GetByIdShort         r4, r3, #c2, s2 "a"
+  0071  GetByIdShort         r8, r4, #c3, s4 "f"
+  0076  GetByIdShort         r4, r3, #c4, s3 "b"
+  007b  GetByIdShort         r7, r4, #c3, s4 "f"
+  0080  GetByIdShort         r4, r3, #c2, s2 "a"
+  0085  GetByIdShort         r10, r4, #c5, s5 "k"
+  008a  GetByIdShort         r4, r3, #c4, s3 "b"
+  008f  GetByIdShort         r9, r4, #c5, s5 "k"
+  0094  GetByIdShort         r4, r3, #c2, s2 "a"
+  0099  GetByIdShort         r4, r4, #c3, s4 "f"
+  009e  GetByIdShort         r14, r4, #c6, s6 "name"
+  00a3  GetByIdShort         r4, r3, #c2, s2 "a"
+  00a8  GetByIdShort         r4, r4, #c5, s5 "k"
+  00ad  GetByIdShort         r13, r4, #c6, s6 "name"
+  00b2  GetByIdShort         r3, r3, #c2, s2 "a"
+  00b7  GetByIdShort         r3, r3, #c5, s5 "k"
+  00bc  CreateThisForNew     r11, r3, 0
+  00c0  Mov                  r17, r11
+  00c3  Construct            r3, r3, 1
+  00c7  SelectObject         r3, r11, r3
+  00cb  TypeOf               r12, r3
+  00ce  StrictEq             r15, r10, r9
+  00d2  StrictEq             r16, r8, r7
+  00d6  LoadConstUndefined   r17
+  00d8  Call                 r3, r6, 6
+  00dc  Ret                  r3
+
+function #1 "C"  params=1 frame=3 env=0 flags=strict,dbg,overflowed,ctor  @0x00000206 size=41
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s8 "prototype"
+  0007  NewObjectWithBufferAndParent r1, r1, sh0(numProps=2), lit@0x0000
+  0012  LoadConstUndefined   r0
+  0014  CreateClosure        r2, r0, f2 "f"
+  0019  PutOwnBySlotIdx      r1, r2, 0
+  001d  CreateBaseClass      r2, r2, r0, 3
+  0023  PutOwnBySlotIdx      r1, r2, 1
+  0027  Ret                  r1
+
+function #2 "f"  params=1 frame=1 env=0 flags=strict  @0x0000022f size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0
+
+function #3 "k"  params=1 frame=1 env=0 flags=strict,dbg,overflowed,ctor  @0x00000233 size=12
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s8 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  Ret                  r0

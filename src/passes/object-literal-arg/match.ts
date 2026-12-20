@@ -54,7 +54,7 @@
 //    (the slot is in the top-level list, so no block binding intervenes);
 //    and its `name` stays `k` — an anonymous function expression as the
 //    value of property `k` is named `k` (SetFunctionName).
-import { exceptionLiveRegisters, identUses, identUsesMany, isRegisterName, isSafeIdentifier, mapExpr, mapStmts, opcodeAt, originOf, registerUses, walk } from "../ast.ts";
+import { identUses, identUsesMany, isRegisterName, isSafeIdentifier, mapExpr, mapStmts, opcodeAt, originOf, regThrowLive, registerUses, walk } from "../ast.ts";
 import type { Expr, Stmt } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
@@ -175,7 +175,8 @@ function rewrittenLater(list: readonly Stmt[], j: number, reg: string): boolean 
 export function deadAfterUse(list: readonly Stmt[], fnBody: readonly Stmt[], i: number, reg: string): boolean {
   // liveaudit-1130: D-a's later overwrite is no kill for a handler/finalizer
   // read when it sits in a `try` block (a statement before it may throw).
-  return singleUse(fnBody, reg) || ((registerUses(fnBody).get(reg)?.nested ?? 0) === 0 && !exceptionLiveRegisters(fnBody, list).has(reg) && rewrittenLater(list, i + 1, reg));
+  // `!regThrowLive` is exception-edge-only "dead"; the normal-path proof is rewrittenLater (D-a).
+  return singleUse(fnBody, reg) || ((registerUses(fnBody).get(reg)?.nested ?? 0) === 0 && !regThrowLive(fnBody, list, reg) && rewrittenLater(list, i + 1, reg));
 }
 
 const asStmt = (e: Expr): Stmt => ({ k: "expr", expr: e });
@@ -372,7 +373,7 @@ function closureSlot(list: readonly Stmt[], fnBody: readonly Stmt[], ctx: PassCo
       const name = prop.value.name;
       const fn = list[decls.get(name)!] as Extract<Stmt, { k: "func" }>;
       hit = name;
-      const value: Expr = { k: "func", name: null, params: fn.params, body: fn.body, ...(fn.generator === true ? { generator: true as const } : {}), ...(fn.async === true ? { async: true as const } : {}) };
+      const value: Expr = { k: "func", name: null, params: fn.params, body: fn.body, ...(fn.generator === true ? { generator: true as const } : {}), ...(fn.async === true ? { async: true as const } : {}), ...(fn.classCtor === true ? { classCtor: true as const } : {}) };
       return { ...e, props: e.props.map((p, j) => (j === at ? { key: prop.key, computed: false, value } : p)) };
     };
     // Only a literal evaluated in a value-context branch or sequence: that is

@@ -354,6 +354,12 @@ whose `yield`s are the `await`s. Once this rung yields a `function*`,
 `async-recovery`'s R-A4 no longer fires and it needs no v>=97 code of its own;
 27/28 at v98/v99 are its acceptance cases, not this spec's.
 
+Prototype 2026-12-14 (hub-asyncrec-1214, `docs/design-async-recovery.md`):
+before this rung registers, `async-recovery` calls `analyseLowered` +
+`rebuildLowered` itself on the floor-shell factory of an async group
+(`src/passes/async-recovery/lowered.ts`), since the async driver never calls
+`.return()`; every refusal keeps the shell.
+
 ## 8. Evidence plan
 
 * **Shapes:** 23/24/25 and 900-903 decompiled at v98 and v99 (done for §2;

@@ -396,13 +396,6 @@ function matchObject(list: readonly Stmt[], seedIndex: number): SpreadRestSite |
 
 export type FuncLike = { readonly name: string | null; readonly params: readonly Param[]; readonly body: readonly Stmt[] };
 
-export function extractFunc(s: Stmt): FuncLike | null {
-  if (s.k === "func") return s;
-  if (s.k === "init" && s.value.k === "func") return s.value;
-  if (s.k === "expr" && s.expr.k === "assign" && s.expr.value.k === "func") return s.expr.value;
-  return null;
-}
-
 function findCopyRestArgsCalls(body: readonly Stmt[]): (Expr & { readonly k: "call" })[] {
   const out: (Expr & { readonly k: "call" })[] = [];
   const visitExpr = (e: Expr): void => {

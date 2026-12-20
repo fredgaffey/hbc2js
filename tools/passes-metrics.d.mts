@@ -19,6 +19,7 @@ export interface PassesMetricsResult {
   readonly perFixture: readonly PerFixtureMetric[];
 }
 
+export function useSharedDecompile(fn: typeof import("../src/decompile.ts").decompile): void;
 export function measure(): PassesMetricsResult;
 
 // docs/specs/passes/03-global-access.md §7's corpus metric.

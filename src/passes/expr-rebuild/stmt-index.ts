@@ -254,13 +254,3 @@ export function noteStmtIndexSplice(before: readonly Stmt[], after: readonly Stm
   for (const [reg, ins] of insByReg) idx.byReg.set(reg, ins.slice());
   indexMemo.set(after, idx);
 }
-
-/** Test-only: the positions the index holds for one register (or `null` when
- *  this list is below `INDEX_MIN_LENGTH` and has none). Used by
- *  `tests/gate/passes/stmt-index.test.ts` to compare the index against a
- *  brute-force scan after a chain of splices. */
-export function stmtIndexPositions(list: readonly Stmt[], reg: string): readonly number[] | null {
-  const idx = indexFor(list);
-  if (idx === null) return null;
-  return idx.byReg.get(reg) ?? [];
-}

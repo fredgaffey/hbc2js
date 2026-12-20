@@ -1,0 +1,24 @@
+; hbc2js disassembly of 1302-global-var-redeclare-host/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=1 strings=10 globalCodeIndex=0
+function #0 "global"  params=1 frame=17 env=0 flags=dbg  @0x00000138 size=97
+  0000  DeclareGlobalVar     s2 "setTimeout"
+  0005  DeclareGlobalVar     s6 "d"
+  000a  GetGlobalObject      r1
+  000c  TryGetById           r4, r1, #c1, s3 "Object"
+  0012  GetByIdShort         r3, r4, #c2, s7 "getOwnPropertyDescriptor"
+  0017  TryGetById           r2, r1, #c3, s1 "globalThis"
+  001d  LoadConstString      r0, s2 "setTimeout"
+  0021  Call3                r0, r3, r4, r2, r0
+  0027  PutById              r1, r0, #c1, s6 "d"
+  002d  TryGetById           r5, r1, #c4, s8 "print"
+  0033  GetByIdShort         r0, r1, #c5, s2 "setTimeout"
+  0038  GetByIdShort         r2, r1, #c6, s6 "d"
+  003d  GetByIdShort         r8, r2, #c7, s4 "configurable"
+  0042  GetByIdShort         r2, r1, #c6, s6 "d"
+  0047  GetByIdShort         r7, r2, #c8, s5 "enumerable"
+  004c  GetByIdShort         r1, r1, #c6, s6 "d"
+  0051  GetByIdShort         r6, r1, #c9, s9 "writable"
+  0056  LoadConstUndefined   r10
+  0058  TypeOf               r9, r0
+  005b  Call                 r0, r5, 5
+  005f  Ret                  r0

@@ -20,8 +20,6 @@ export const destructure: Pass<readonly Stmt[], DestructureSite> = {
   stage: "B",
   targets: ["37-destructuring-array", "38-destructuring-object", "39-destructuring-params"],
   catalogue: [22],
-  after: ["expr-rebuild", "global-access", "call-shape", "default-params"],
-  before: ["var-naming"],
   match,
   rewrite,
   check,

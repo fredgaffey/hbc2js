@@ -116,5 +116,6 @@ test("T10: overflowed strings, overflowed function headers, and shared bytecode 
   const sharedFns = m.functions.filter((f) => f.bodyShared).length;
   assert.ok(sharedFns > 0, "expected at least one shared (deduped) function body");
 
-  assert.ok(m.header.bigIntCount >= 0 && m.regExps.length >= 0);
+  assert.equal(m.bigInts.length, m.header.bigIntCount ?? 0, "bigint table length must equal the header count");
+  assert.equal(m.regExps.length, m.header.regExpCount, "regexp table length must equal the header count");
 });

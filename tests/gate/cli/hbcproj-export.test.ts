@@ -66,3 +66,14 @@ test("hbcproj with an unknown verb exits 2 with a clear message", () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /unknown or unimplemented verb/);
 });
+
+test("hbcproj <sub> --help reaches the subcommand's own help; bare hbcproj --help keeps the overview", () => {
+  for (const sub of ["rebuild", "verify", "install-hooks"]) {
+    const r = runCli(["hbcproj", sub, "--help"]);
+    assert.equal(r.status, 0, sub);
+    assert.match(r.stdout, new RegExp(`hbcproj ${sub} <project\\.hbcproj>`), sub);
+  }
+  const overview = runCli(["hbcproj", "--help"]);
+  assert.equal(overview.status, 0);
+  assert.match(overview.stdout, /hbcproj <export\|rebuild/);
+});
