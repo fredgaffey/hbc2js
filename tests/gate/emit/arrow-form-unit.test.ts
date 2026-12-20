@@ -211,4 +211,5 @@ test("arrowEligible: each criterion on a hand-built module", () => {
   assert.equal(elig({ extra: ["CreateArguments"] }), false);
   assert.equal(elig({ extra: ["GetArgumentsLength"] }), false);
   assert.equal(elig({ extra: ["Add"] }), true);
+  assert.equal(elig({ ops: ["Add"] }), false, "no creation site");
 });
