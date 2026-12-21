@@ -141,3 +141,16 @@ test("node-sandbox artifact: 1230-global-var-named-proto is excused at every ver
   }
   assert.ok(!Object.hasOwn(KNOWN_DIVERGENT_FIXTURES, fixture.name), "not a Hermes-vs-Node divergence: Hermes and Node agree");
 });
+
+// q5-harness-1221: fixture 1302 redeclares a configurable host global with
+// `var`. ES (CreateGlobalVarBinding) leaves an existing own property alone, so
+// V8 keeps setTimeout configurable; the Hermes VM's DeclareGlobalVar makes it
+// non-configurable (measured: v94/v96/v98/v99 all print "function false true
+// true"). A genuine Node-vs-Hermes divergence, so the identity decompiler
+// (source.js run under Node) cannot match the VM; D14 keeps the VM as reference.
+test("known divergence: 1302-global-var-redeclare-host diverges at every VM version", () => {
+  const row = KNOWN_DIVERGENT_FIXTURES["1302-global-var-redeclare-host"];
+  assert.ok(row !== undefined);
+  for (const v of [94, 96, 98, 99]) assert.equal(row[v], "diverges", `v${v}`);
+  assert.deepEqual(chooseReference({ name: "1302-global-var-redeclare-host" }, 94).knownDivergences, ["1302-global-var-redeclare-host"]);
+});

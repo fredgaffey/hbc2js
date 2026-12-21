@@ -173,6 +173,11 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // tests/gate/decompile/huntr-1214-helper-vm-semantics.test.ts runs it on the
   // Hermes VM. v84 has no VM and is left unmeasured.
   "1293-array-destructure-fast-path": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
+  // q5-harness-1221: `var setTimeout` over a configurable host global. ES
+  // CreateGlobalVarBinding leaves the existing property as is (V8: still
+  // configurable); Hermes's DeclareGlobalVar redefines it non-configurable.
+  // Measured with tools/hermes-vm v94/v96/v98/v99; no v84 VM.
+  "1302-global-var-redeclare-host": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
   "1900-tagged-template-shared-site-id": { 84: "diverges", 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
 };
 
