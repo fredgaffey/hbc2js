@@ -334,6 +334,28 @@ Fixture `controls` (Switch, long-press button, list ScrollView with
 and its mini-rn support; `tests/gate/crawl/events.test.ts` (T19 tests, Hermes
 pin on v96).
 
+**Function coverage and the self-check (crawler T20).** The crawl original is
+spliced by `src/crawl/coverage/splice.ts` (`__hbcCov(N);` per function). With
+`plan.crawl.coverage = {functions: n}` the coverage fragment
+(`boot-host/prelude/coverage.ts`, fixed text, embeds `shared/rle.js`) defines
+a non-enumerable global `__hbcCov` over an n-bit bitmap and wraps the run's
+`finish`, so every episode ends with one `crawl.cov {covered}` record (the
+canonical RLE) right before `__hbcRunEnd`; without it nothing changes and a
+spliced bundle throws at its first function. `src/crawl/coverage/report.ts`
+reads the record (`covFromTrace`), ORs episodes (`unionCovered`) into
+coverage/1 (`buildCoverageReport`, `coverageCounts`), and for a decompiled
+`.hbc` original maps each spliced function to its HBC index from the
+`// fn#K` line that opens its body (`hbcFunctionIds`; decompiler helpers get
+null). `src/crawl/self-check.ts` compares the instrumented run (minus
+`crawl.cov`) with the uninstrumented one through T07's diff: any difference
+is `instrumentation-leak`, INCONCLUSIVE (`withSelfCheck` sets the reason).
+The leak is a source-mode effect: on Hermes the source is compiled to
+bytecode and `Function.prototype.toString` shows `[bytecode]`, so the
+`two-screen` `fn-length` mutant leaks on the Node-vm engine only (pinned
+both ways). Tests: `tests/gate/crawl/coverage-vm.test.ts` (three-deep hand
+counts, mutants change the bitmap, `neverCalled` stays 0, Hermes pin on v96:
+bitmaps equal the Node-vm ones) and `coverage-report.test.ts` (pure).
+
 **Engine port (BH4).** `bootTrace` assembles the boot source and keeps the
 host's run policy (one retry at 3x the clock on a kill, the trace parse); the
 engine only loads and runs it (`boot-host/engine.ts`, `Engine`). The Hermes VM

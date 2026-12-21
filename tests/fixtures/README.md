@@ -507,4 +507,6 @@ is a `__d`/`__r` runtime plus a ~60-line renderer that emits Paper UIManager ops
 A bundle is composed by `tests/support/crawl-fixtures.ts` as lib + `<name>.<paper|fabric>.js` (arch setter) +
 optional `<name>.mutant-<m>.js` (one flag) + `<name>.app.js`. Scripted taps run on the virtual clock
 (`__MINI_DRIVE`). Mutants: `two-screen` `extra-view` (screen 2 gains an RCTScrollView) and `no-echo` (typing does
-not re-render); `three-deep` `dead-end` (screen 2's button is dead). Gate test: `tests/gate/crawl/fixtures-boot.test.ts`.
+not re-render), `fn-length` (the home title shows `String(neverCalled).length`, so coverage splicing is
+observable in source mode: the T20 self-check's teeth, AT-14); `three-deep` `dead-end` (screen 2's button is
+dead). `three-deep` names `screen3Render` (screen 3 only) and `neverCalled` (never) for coverage tests. Gate test: `tests/gate/crawl/fixtures-boot.test.ts`.
