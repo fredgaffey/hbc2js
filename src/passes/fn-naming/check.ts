@@ -11,7 +11,7 @@
 // several walks *per rename*, on the whole function body, per driver
 // iteration).
 import type { Stmt } from "../ast.ts";
-import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, LITERAL_GLOBAL_NAMES, nameOnlySites, renameHygiene, scopeIndex } from "./match.ts";
+import { EMITTER_NAME_CLASS_RE, FN_RE, IDENT_RE, LITERAL_GLOBAL_NAMES, nameOnlySites, renameHygiene, scopeIndex, wrappedDecls } from "./match.ts";
 import { freeNames, identUsesMany, isSafeIdentifier, printProgram, walk } from "../ast.ts";
 import type { CheckResult, PassContext } from "../types.ts";
 import { renameIdents } from "./rewrite.ts";
@@ -32,6 +32,11 @@ function findRenames(before: readonly Stmt[], after: readonly Stmt[]): readonly 
     // Section 4b: an anonymous name-only binding `var _fnN = (0, ...)`.
     if (b.k === "init" && a.k === "init" && b.name !== a.name) out.push({ from: b.name, to: a.name });
   }
+  // integrate-1218: declarations inside emitter `iife` bodies, paired in tree order.
+  const wb = wrappedDecls(before);
+  const wa = wrappedDecls(after);
+  if (wb.length !== wa.length) return null;
+  for (let i = 0; i < wb.length; i++) if (wb[i]!.name !== wa[i]!.name) out.push({ from: wb[i]!.name, to: wa[i]!.name });
   // fix-closure-identity-2: function EXPRESSION names (spec 27 section 12's
   // per-site closures), paired in walk order; one `N` may appear at several
   // sites, all renamed alike, so identical pairs collapse to one.
@@ -105,9 +110,10 @@ function checkRenames(before: readonly Stmt[], after: readonly Stmt[], ctx: Pass
   // Conditions 4-5, scope-exact (fix-closure-identity-2): the same
   // `renameHygiene` the matcher uses, re-run on `before`.
   const index = scopeIndex(fnBody);
+  const wrappedNames = new Set(wrappedDecls(fnBody).map((s) => s.name));
   for (const { from, to } of renames) {
     if (freeBody.has(to)) return { ok: false, reason: "captures-free-name" };
-    const declaration = fnBody.some((s) => (s.k === "func" || s.k === "init") && s.name === from);
+    const declaration = fnBody.some((s) => (s.k === "func" || s.k === "init") && s.name === from) ? true : wrappedNames.has(from) ? "wrapped" as const : false;
     const hygiene = renameHygiene(index, from, to, declaration);
     if (hygiene !== null) return { ok: false, reason: hygiene };
   }

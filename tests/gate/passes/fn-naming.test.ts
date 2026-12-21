@@ -336,3 +336,79 @@ test("safety: 17-closure-loop-var v94 has no name evidence anywhere: every closu
   assert.doesNotMatch(withRung, /function _fn[1-9]\d*\b/, "an anonymous function must not be printed with a `_fnN` name");
   assert.match(withRung, /\(0, function \(/, "the closure created per iteration and assigned to a register keeps the comma wrapper");
 });
+
+// ---------------------------------------------------------------------------
+// integrate-1218 (fixture 1852): a declaration inside an emitter `iife`
+// statement is renamed (binding rename only), its binder the iife's scope.
+// ---------------------------------------------------------------------------
+
+const iife = (body: readonly Stmt[]): Stmt => ({ k: "iife", body });
+const wrappedBody = (extra: readonly Stmt[] = []): readonly Stmt[] => [declStmt(["r5"]), iife([...extra, funcStmt("_fn3", []), exprStmt(assignExpr(id("r5"), id("_fn3")))]), exprStmt(assignExpr(member(id("globalThis"), "a"), id("r5")))];
+
+test("iife-wrapped: a declaration in an emitter iife body gets its bytecode name, and check accepts it", () => {
+  const before = wrappedBody();
+  const ctx = ctxFor(before, fakeModule({ 3: "C" }));
+  const m = match(before, ctx);
+  assert.ok(m !== null);
+  assert.deepEqual(m.data, { renames: [{ stmtIndex: 1, n: 3, from: "_fn3", to: "C" }], nameOnly: [] });
+  const after = rewrite(m);
+  assert.deepEqual(after, [declStmt(["r5"]), iife([funcStmt("C", []), exprStmt(assignExpr(id("r5"), id("C")))]), before[2]]);
+  assert.deepEqual(check(before, after, ctx), { ok: true });
+});
+
+test("iife-wrapped: refused when the iife body already declares the name", () => {
+  const before = wrappedBody([declStmt(["C"])]);
+  assert.equal(match(before, ctxFor(before, fakeModule({ 3: "C" }))), null);
+});
+
+test("iife-wrapped: refused when the iife body reads an outer binding of the name", () => {
+  const before: readonly Stmt[] = [initStmt("C", lit("1")), ...wrappedBody([exprStmt(assignExpr(id("r5"), id("C")))])];
+  assert.equal(match(before, ctxFor(before, fakeModule({ 3: "C" }))), null);
+});
+
+test("iife-wrapped: two wrapped declarations wanting the same name are both refused, and neither goes name-only", () => {
+  const before: readonly Stmt[] = [...wrappedBody(), iife([funcStmt("_fn4", []), exprStmt(assignExpr(id("r5"), id("_fn4")))])];
+  assert.equal(match(before, ctxFor(before, fakeModule({ 3: "C", 4: "C" }))), null);
+});
+
+test("iife-wrapped: a wrapped declaration the binding rename refuses is never routed to the name-only class", () => {
+  const before = wrappedBody([declStmt(["C"])]);
+  const m = match(before, ctxFor(before, fakeModule({ 3: "" })));
+  assert.equal(m, null);
+});
+
+test("iife-wrapped: a declaration nested in a plain function body (not an iife) is not a candidate of this list", () => {
+  const before: readonly Stmt[] = [funcStmt("_fn1", [funcStmt("_fn2", []), { k: "return", arg: id("_fn2") }]), exprStmt(assignExpr(member(id("globalThis"), "a"), id("_fn1")))];
+  const m = match(before, ctxFor(before, fakeModule({ 1: "outer", 2: "inner" })));
+  assert.ok(m !== null);
+  assert.deepEqual(m.data.renames.map((r) => r.to), ["outer"]);
+});
+
+test("iife-wrapped: check refuses a wrapped rename whose new name an inner read already resolves elsewhere", () => {
+  const before: readonly Stmt[] = [initStmt("C", lit("1")), ...wrappedBody([exprStmt(assignExpr(id("r5"), id("C")))])];
+  const after: readonly Stmt[] = [before[0]!, before[1]!, iife([exprStmt(assignExpr(id("r5"), id("C"))), funcStmt("C", []), exprStmt(assignExpr(id("r5"), id("C")))]), before[3]!];
+  assert.equal(check(before, after, ctxFor(before, fakeModule({ 3: "C" }))).ok, false);
+});
+
+test("iife-wrapped: an iife nested in an iife is followed (the declaration's binder is the inner iife)", () => {
+  const before: readonly Stmt[] = [declStmt(["r5"]), iife([iife([funcStmt("_fn3", []), exprStmt(assignExpr(id("r5"), id("_fn3")))])]), exprStmt(assignExpr(member(id("globalThis"), "a"), id("r5")))];
+  const ctx = ctxFor(before, fakeModule({ 3: "C" }));
+  const m = match(before, ctx);
+  assert.ok(m !== null);
+  assert.deepEqual(m.data.renames.map((r) => r.to), ["C"]);
+  assert.deepEqual(check(before, rewrite(m), ctx), { ok: true });
+});
+
+test("iife-wrapped: an outer binding of the name the iife never reads does not block it (the iife's scope is the binder, not the root)", () => {
+  const before: readonly Stmt[] = [declStmt(["C"]), exprStmt(assignExpr(id("C"), lit("1"))), ...wrappedBody()];
+  const ctx = ctxFor(before, fakeModule({ 3: "C" }));
+  const m = match(before, ctx);
+  assert.ok(m !== null);
+  assert.deepEqual(m.data.renames.map((r) => r.to), ["C"]);
+  assert.deepEqual(check(before, rewrite(m), ctx), { ok: true });
+});
+
+test("iife-wrapped: an anonymous wrapped declaration is left alone (no name-only rewrite outside the root list)", () => {
+  const before = wrappedBody();
+  assert.equal(match(before, ctxFor(before, fakeModule({ 3: "" }))), null);
+});

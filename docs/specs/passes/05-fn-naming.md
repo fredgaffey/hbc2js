@@ -227,6 +227,19 @@ of them. The rename travels in `renames`; the writer and checker treat the
 name-only rebuild). A binding with no such write (a `.map(_fnN)` argument)
 keeps `_fnN`. Tests: `tests/gate/passes/anon-binding-name.test.ts`.
 
+**Declarations inside an emitter `iife` (integrate-1218, fixture 1852).** The
+env wrapper `(function () { ... })()` is an `iife` statement of the root list,
+not a function body of its own, so a `function _fnN` declared in it (through
+nested `iife`s only) was never a candidate and kept `.name` `_fnN` (1852's
+class `C` printed `var _fn3 = class {...}`). Such a declaration is now a
+candidate of the root list (`wrappedDecls`); its binder for conditions 4-5 is
+the declaring `iife`'s scope (`ScopeIndex.declScopes`), so an outer binding of
+the name the wrapper never reads does not block it. Only the binding rename is
+taken: a wrapped candidate is never routed to the name-only class, whose
+declaration form moves statements within the root list. The checker pairs
+wrapped declarations of `before`/`after` in tree order and re-runs
+`renameHygiene` with the same binder.
+
 ## 5. Writer
 
 Rebuild the root list with `mapStmts`/`mapExpr`, once for the whole batch

@@ -168,6 +168,9 @@ export interface ScopeIndex {
   readonly uses: ReadonlyMap<string, readonly number[]>;
   /** Scope ids of the function expressions carrying each name. */
   readonly exprScopes: ReadonlyMap<string, readonly number[]>;
+  /** Scope ids declaring a `func` statement of each name (integrate-1218:
+   *  the binder of a declaration nested in an emitter `iife`). */
+  readonly declScopes: ReadonlyMap<string, readonly number[]>;
 }
 
 const scopeIndexMemo = new WeakMap<readonly Stmt[], ScopeIndex>();
@@ -187,6 +190,7 @@ export function scopeIndex(fnBody: readonly Stmt[]): ScopeIndex {
   const scopes: Scope[] = [{ parent: -1, top: rootTop, all: new Set(rootTop) }];
   const uses = new Map<string, number[]>();
   const exprScopes = new Map<string, number[]>();
+  const declScopes = new Map<string, number[]>();
   const stack: number[] = [0];
   const cur = (): number => stack[stack.length - 1]!;
   const open = (params: readonly { readonly name: string; readonly init?: unknown }[], ownName: string | null, body: readonly Stmt[]): number => {
@@ -226,6 +230,9 @@ export function scopeIndex(fnBody: readonly Stmt[]): ScopeIndex {
       else if ((s.k === "for-in" || s.k === "for-of") && s.left.k === "ident") all.add(s.left.name);
       else if (s.k === "func") {
         all.add(s.name);
+        const at = declScopes.get(s.name);
+        if (at === undefined) declScopes.set(s.name, [cur()]);
+        else at.push(cur());
         open(s.params, null, s.body);
       } else if (s.k === "iife") open([], null, s.body);
     },
@@ -233,7 +240,7 @@ export function scopeIndex(fnBody: readonly Stmt[]): ScopeIndex {
       stack.pop();
     },
   });
-  const index: ScopeIndex = { scopes, uses, exprScopes };
+  const index: ScopeIndex = { scopes, uses, exprScopes, declScopes };
   scopeIndexMemo.set(fnBody, index);
   return index;
 }
@@ -250,8 +257,8 @@ export function scopeIndex(fnBody: readonly Stmt[]): ScopeIndex {
  *    `to` at all, so no renamed reference is captured by an inner binding
  *    (`already-declared`). An occurrence of `from` outside every binding
  *    scope would be renamed without being bound: refused too. */
-export function renameHygiene(index: ScopeIndex, from: string, to: string, declaration: boolean): "captures-free-name" | "already-declared" | null {
-  const binders = new Set(declaration ? [0] : index.exprScopes.get(from) ?? []);
+export function renameHygiene(index: ScopeIndex, from: string, to: string, declaration: boolean | "wrapped"): "captures-free-name" | "already-declared" | null {
+  const binders = new Set(declaration === "wrapped" ? index.declScopes.get(from) ?? [] : declaration ? [0] : index.exprScopes.get(from) ?? []);
   if (binders.size === 0) return "already-declared";
   for (const b of binders) if (index.scopes[b]!.all.has(to)) return "already-declared";
   for (const s of index.uses.get(to) ?? []) {
@@ -343,7 +350,7 @@ function evidenceName(module: ModuleView, n: number): string {
 
 /** §4 conditions 2 (minus condition 6, which is cross-candidate) for one
  *  `_fnN` candidate. */
-function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaration: boolean): { readonly raw: string | null; readonly reason: RefuseReason | null } {
+function classifyOne(facts: BodyFacts, module: ModuleView, n: number, declaration: boolean | "wrapped"): { readonly raw: string | null; readonly reason: RefuseReason | null } {
   if (module.isGlobalFunction(n)) return { raw: null, reason: "global-function" };
   const raw = evidenceName(module, n);
   if (raw === "") return { raw, reason: "anonymous" };
@@ -377,12 +384,40 @@ interface CandidateResult {
 /** Every `_fnN`-named `func` statement directly in `list`, classified —
  *  condition 6 (duplicate `raw` across candidates) applied last, since it can
  *  only be decided once every other candidate's verdict is known. */
+/** The `func` statements declared directly in the body of an emitter `iife`
+ *  statement of `list` (through nested `iife`s only), in tree order. */
+export function wrappedDecls(list: readonly Stmt[]): Extract<Stmt, { k: "func" }>[] {
+  const out: Extract<Stmt, { k: "func" }>[] = [];
+  const visit = (stmts: readonly Stmt[], inside: boolean): void => {
+    for (const s of stmts) {
+      if (s.k === "iife") visit(s.body, true);
+      else if (inside && s.k === "func") out.push(s);
+    }
+  };
+  visit(list, false);
+  return out;
+}
+
 function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: ModuleView): readonly CandidateResult[] {
   const candidates: { stmtIndex: number; n: number; declaration: boolean }[] = [];
   list.forEach((s, stmtIndex) => {
     if (s.k !== "func") return;
     const m = FN_RE.exec(s.name);
     if (m !== null) candidates.push({ stmtIndex, n: Number(m[1]), declaration: true });
+  });
+  // integrate-1218 (fixture 1852): a declaration inside an emitter `iife`
+  // statement (the env wrapper `(function () {...})()`, nested any depth of
+  // `iife`s deep in this list) is scoped to that wrapper's body, which is part
+  // of `fnBody` -- so the binding rename is sound under the same conditions
+  // 4-5 (computed over the whole `fnBody`) as a function expression's. Only
+  // the binding rename is taken: the name-only class's declaration form moves
+  // the statement within the ROOT list (section 4a) and is not routed here.
+  const wrapped = new Set<number>();
+  list.forEach((s, stmtIndex) => {
+    for (const d of wrappedDecls([s])) {
+      const m = FN_RE.exec(d.name);
+      if (m !== null && !wrapped.has(Number(m[1]))) { wrapped.add(Number(m[1])); candidates.push({ stmtIndex, n: Number(m[1]), declaration: false }); }
+    }
   });
   // fix-closure-identity-2 (spec 27 section 12): a closure that can be created
   // twice per activation is emitted as a named function EXPRESSION
@@ -409,7 +444,7 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
   });
   const facts = new BodyFacts(fnBody);
   const raw = candidates.map((c) => {
-    const r = classifyOne(facts, module, c.n, c.declaration);
+    const r = classifyOne(facts, module, c.n, wrapped.has(c.n) ? "wrapped" : c.declaration);
     return { stmtIndex: c.stmtIndex, n: c.n, raw: r.raw, reason: r.reason, declaration: c.declaration };
   });
   const counts = new Map<string, number>();
@@ -417,6 +452,11 @@ function classifyAll(list: readonly Stmt[], fnBody: readonly Stmt[], module: Mod
     if (c.reason === null && c.raw !== null) counts.set(c.raw, (counts.get(c.raw) ?? 0) + 1);
   }
   const results = raw.map((c): CandidateResult => {
+    if (wrapped.has(c.n)) {
+      // Binding rename only (see `collectWrapped` above).
+      if (c.reason === null && c.raw !== null && (counts.get(c.raw) ?? 0) === 1) return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: true, site: { stmtIndex: c.stmtIndex, n: c.n, from: `_fn${c.n}`, to: c.raw } } };
+      return { stmtIndex: c.stmtIndex, n: c.n, result: { ok: false, reason: c.reason ?? "duplicate-name" } };
+    }
     if (c.reason === null && c.raw !== null && (counts.get(c.raw) ?? 0) > 1) {
       // Section 4a also takes `duplicate-name`: two functions may share a
       // `.name` when neither binds it (fixture 931: two `probe` members).

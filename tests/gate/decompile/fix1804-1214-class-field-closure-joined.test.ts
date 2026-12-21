@@ -37,3 +37,10 @@ for (const v of [98, 99]) {
     assert.match(run(code), /^false false /);
   });
 }
+for (const v of [98, 99]) {
+  test(`fix1804-1214: 1852 v${v} -- class C keeps .name "C" (its declaration sits in the env IIFE; the source trace compares globals' constructor names)`, () => {
+    const dir = join(repoRoot(), "tests", "fixtures", "constructs", "1852-field-class-extends-inlined-ctor");
+    const code = decompile(new Uint8Array(readFileSync(join(dir, `v${v}.hbc`))), { resolveV98Ambiguity: true }).code;
+    assert.equal(run(`${code}\nprint(Object.getPrototypeOf(a).constructor.name, Object.getPrototypeOf(b).constructor.name);`).split("\n").at(-2), "C C");
+  });
+}
