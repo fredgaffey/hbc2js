@@ -9,15 +9,19 @@
 // runner, or on a host without a seeded calibQuiet, one calibration sample is taken at start and one at
 // end; unseeded, calibQuiet := the smaller of the two and ŝ := 1, so the budget still scales with the
 // machine. Explicit budgets carry no 3× slack: their units already include it.
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { refKernel } from "../../tools/test/ref-kernel.mjs";
 import { calibQuietFromEnv, calibSample, capFromEnv, maxSlowdownBetween, readSamples, slowdown } from "../../tools/test/calib.mjs";
 import { repoRoot } from "./paths.ts";
 import { tooBusyForTiming } from "./tiers.ts";
 
 export const BUDGET_CODE = "ERR_HBC2JS_BUDGET";
 type Env = Record<string, string | undefined>;
-export type Budgets = Record<string, { units: number; why: string }>;
+/** `units`: absolute budget (× calibQuiet × ŝ, startBudget). `ratio` + `ref`: same-process reference-ratio
+ *  budget (checkRefRatio): measured ≤ ratio × the reference workload's time on the same host and cores. */
+export type Budgets = Record<string, { units?: number; ratio?: number; ref?: "serial" | "pool"; why: string }>;
 
 export class BudgetError extends Error {
   readonly code = BUDGET_CODE;
@@ -48,6 +52,7 @@ export function loadBudgets(): Budgets {
 function unitsOf(id: string, budgets: Budgets): number {
   const b = budgets[id];
   if (!b) throw new Error(`perf budget id "${id}" is not in tests/perf/budgets.json`);
+  if (!(typeof b.units === "number" && b.units > 0)) throw new Error(`perf budget id "${id}" has no absolute units (a ref-ratio budget: use checkRefRatio)`);
   return b.units;
 }
 
@@ -111,3 +116,74 @@ export function budgetRatio(id: string, a: number, b: number, opts: Pick<BudgetO
   if (!(ratio <= units)) throw new BudgetError(id, ratio, units, 1, null, "ratio");
   return ratio;
 }
+
+// ---- Same-process reference ratio (spec-test-speed §3.6.2, docs/TESTING.md "Reference-ratio budgets").
+// The budget is a ratio to a fixed reference workload (tools/test/ref-kernel.mjs) timed in the same
+// process, on the same cores, immediately before and after the measured section:
+//   refMs = max(min(before samples), min(after samples))     (max: a load change during the run errs to pass)
+//   ratio = measuredMs / refMs  ≤  budgets[id].ratio           else BudgetError(id, ratio, budget, …, "ratio")
+// "serial": CPU ms of the kernel in this thread (single-threaded claims, e.g. P-1's decompile CPU ms).
+// "pool": wall ms of `jobs` kernel children run `concurrency` wide (claims about a process pool's wall time,
+// e.g. the tiers run), so core count, core type, spawn cost and oversubscription all cancel.
+
+export const SERIAL_REF_REPS = 80; // ~100 ms CPU on an M-series core
+export const POOL_REF_REPS = 30; // per child, ~40 ms + node startup
+
+/** One serial reference sample: CPU ms of the kernel, min of `reps` runs. */
+export function serialRefMs(samples = 3, run: () => void = () => { refKernel(SERIAL_REF_REPS); }): number {
+  let best = Infinity;
+  for (let i = 0; i < samples; i++) {
+    const t0 = process.cpuUsage();
+    run();
+    const d = process.cpuUsage(t0);
+    best = Math.min(best, (d.user + d.system) / 1000);
+  }
+  return best;
+}
+
+const KERNEL = join(repoRoot(), "tools", "test", "ref-kernel.mjs");
+function runChild(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const c = spawn(process.execPath, [KERNEL, String(POOL_REF_REPS)], { stdio: "ignore" });
+    c.on("error", reject);
+    c.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`ref-kernel child exited ${code}`))));
+  });
+}
+
+/** One pool reference sample: wall ms of `jobs` kernel children (default 2 × concurrency) run
+ *  `concurrency` wide; min of `samples` runs. */
+export async function poolRefMs(concurrency: number, opts: { jobs?: number; samples?: number; child?: () => Promise<void>; now?: () => number } = {}): Promise<number> {
+  const jobs = opts.jobs ?? 2 * concurrency;
+  const child = opts.child ?? runChild;
+  const now = opts.now ?? (() => performance.now());
+  let best = Infinity;
+  for (let s = 0; s < (opts.samples ?? 2); s++) {
+    const t0 = now();
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, jobs)) }, async () => { while (next++ < jobs) await child(); }));
+    best = Math.min(best, now() - t0);
+  }
+  return best;
+}
+
+export interface RefRatioResult { measuredMs: number; refMs: number; refBeforeMs: number; refAfterMs: number; ratio: number; budgetRatio: number }
+
+/** Judge `measuredMs` against budgets[id].ratio × the reference time. Throws BudgetError (what "ratio"). */
+export function checkRefRatio(id: string, m: { measuredMs: number; refBeforeMs: number; refAfterMs: number }, opts: Pick<BudgetOpts, "budgets"> = {}): RefRatioResult {
+  const b = (opts.budgets ?? loadBudgets())[id];
+  if (!b) throw new Error(`perf budget id "${id}" is not in tests/perf/budgets.json`);
+  if (!(typeof b.ratio === "number" && b.ratio > 0)) throw new Error(`perf budget id "${id}" has no reference ratio (an absolute budget: use startBudget)`);
+  if (!(m.refBeforeMs > 0 && m.refAfterMs > 0)) throw new Error(`perf budget "${id}": reference time must be > 0 (before ${m.refBeforeMs}, after ${m.refAfterMs})`);
+  const refMs = Math.max(m.refBeforeMs, m.refAfterMs);
+  const ratio = m.measuredMs / refMs;
+  const r: RefRatioResult = { measuredMs: m.measuredMs, refMs, refBeforeMs: m.refBeforeMs, refAfterMs: m.refAfterMs, ratio, budgetRatio: b.ratio };
+  if (!(ratio <= b.ratio)) {
+    const e = new BudgetError(id, ratio, b.ratio, 1, null, "ratio");
+    e.message = `perf budget "${id}": ratio ${ratio.toFixed(1)} over the budget ${b.ratio} (measured ${Math.round(m.measuredMs)} ms / reference ${refMs.toFixed(1)} ms; before ${m.refBeforeMs.toFixed(1)}, after ${m.refAfterMs.toFixed(1)}) (${b.ref ?? "?"} reference)`;
+    throw e;
+  }
+  return r;
+}
+
+export const refRatioLine = (r: RefRatioResult): string =>
+  `ref-ratio: measured ${Math.round(r.measuredMs)} ms, reference ${r.refMs.toFixed(1)} ms (before ${r.refBeforeMs.toFixed(1)}, after ${r.refAfterMs.toFixed(1)}), ratio ${r.ratio.toFixed(2)}, budget ratio ${r.budgetRatio}`;

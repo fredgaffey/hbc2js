@@ -1,6 +1,6 @@
 // spec-test-speed §3.6.2 T-budget-6 (lint): no new timeScale() / HBC2JS_TIME_SCALE use under
 // tests/gate (time bounds use startBudget, tests/support/budget.ts); the allow-list may only shrink.
-// Every startBudget/budgetRatio id exists in tests/perf/budgets.json and every budget is used.
+// Every startBudget/budgetRatio/checkRefRatio id exists in tests/perf/budgets.json and every budget is used.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -34,12 +34,17 @@ test("T-budget-6: no new timeScale() / HBC2JS_TIME_SCALE users under tests/gate 
 });
 
 test("T-budget-6: startBudget / budgetRatio ids and tests/perf/budgets.json match both ways", () => {
-  const budgets = JSON.parse(readFileSync(join(root, "tests", "perf", "budgets.json"), "utf8")) as Record<string, { units: number; why: string }>;
-  for (const [id, b] of Object.entries(budgets)) assert.ok(b.units > 0 && b.why.length > 20, `${id}: units > 0 and a reason`);
+  const budgets = JSON.parse(readFileSync(join(root, "tests", "perf", "budgets.json"), "utf8")) as Record<string, { units?: number; ratio?: number; ref?: string; why: string }>;
+  for (const [id, b] of Object.entries(budgets)) {
+    assert.ok(b.why.length > 20, `${id}: a reason`);
+    // Exactly one kind: absolute units (startBudget) or a reference ratio with its reference (checkRefRatio).
+    assert.ok((b.units ?? 0) > 0 !== (b.ratio ?? 0) > 0, `${id}: exactly one of units > 0 / ratio > 0`);
+    if (b.ratio !== undefined) assert.ok(b.ref === "serial" || b.ref === "pool", `${id}: a ratio budget names its reference ("serial" | "pool")`);
+  }
   const used = new Set<string>();
   for (const f of walk(join(root, "tests"))) {
     if (rel(f) === "tests/gate/tooling/budgets.test.ts") continue; // unit tests use injected budgets
-    for (const m of readFileSync(f, "utf8").matchAll(/\b(?:startBudget|budgetRatio)\(\s*"([^"]+)"/g)) used.add(m[1]!);
+    for (const m of readFileSync(f, "utf8").matchAll(/\b(?:startBudget|budgetRatio|checkRefRatio)\(\s*"([^"]+)"/g)) used.add(m[1]!);
   }
   assert.deepEqual([...used].filter((id) => !(id in budgets)), [], "ids used but not committed");
   assert.deepEqual(Object.keys(budgets).filter((id) => !used.has(id)), [], "committed budgets nobody uses");

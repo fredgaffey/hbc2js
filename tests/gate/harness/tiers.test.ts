@@ -3,6 +3,7 @@
 // a stated perf budget (§13's "perf sanity check"), and the mutation
 // negative control this milestone's task explicitly asks for: "gate must
 // PASS all on identity and DIVERGENT on every control-flow mutation."
+import os from "node:os";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ import { mutants } from "../../../src/harness/mutate.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { findHermesc } from "../../support/hermesc.ts";
 import { requireOracles, timeScale, slowdownNow, loadTag } from "../../support/tiers.ts";
-import { startBudget } from "../../support/budget.ts";
+import { checkRefRatio, poolRefMs, refRatioLine } from "../../support/budget.ts";
 import { KNOWN_AMBIGUOUS_V98 } from "../../support/known-issues.ts";
 
 // A subset chosen for speed and for being outside every documented gap
@@ -97,23 +98,28 @@ test("computeSkippedByDesign lists 30-async-generator at every version (no herme
   assert.ok(forThatFixture.length >= 5, `expected all 5 fetched versions documented as FAILS, got ${JSON.stringify(forThatFixture)}`);
 });
 
-test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget: harness-gate-tier, scaled by the measured slowdown ŝ)", async (t) => {
-  // The wall-clock claim (formerly a fixed 120 s × HBC2JS_TIME_SCALE, skipped above load 8) is the
-  // committed budget "harness-gate-tier" in tests/perf/budgets.json: units × calibQuiet × max ŝ over
-  // the run (spec-test-speed §3.6.2, L2). It scales with load, so it is always enforced.
+test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget: harness-gate-tier, a ratio to a pool reference timed in this process)", async (t) => {
+  // The wall-clock claim is the committed ref-ratio budget "harness-gate-tier" (tests/perf/budgets.json;
+  // spec-test-speed §3.6.2, docs/TESTING.md "Reference-ratio budgets"): the run's wall time over the wall
+  // time of a fixed pool reference (tools/test/ref-kernel.mjs children, run as wide as the tier's own pool)
+  // timed just before and just after it. Same process, same cores, same pool width, so core count, core
+  // type (P/E) and taskset pinning cancel; the old absolute budget (units × calibQuiet × ŝ) missed 2.5x on
+  // hybrid laptops while ŝ read 1.00.
   // The per-fixture trace oracle timeout (8 s, runOracleLadder's own default) keeps the deprecated
   // timeScale() multiplier (CI sets HBC2JS_TIME_SCALE=2.5) and is additionally scaled by ŝ_now.
   const traceTimeoutMs = Math.round(8000 * timeScale() * (slowdownNow() ?? 1));
-  const budget = startBudget("harness-gate-tier");
+  const concurrency = Math.max(1, os.cpus().length - 1); // runTier's default, passed explicitly so the reference matches
+  const refBeforeMs = await poolRefMs(concurrency);
   const started = Date.now();
-  const report = await runTier({ tier: "gate", budgets: { timeoutMs: traceTimeoutMs } });
+  const report = await runTier({ tier: "gate", concurrency, budgets: { timeoutMs: traceTimeoutMs } });
   // HBC2JS_PERF_INJECT_MS: manual red-check knob (docs/PERF-TESTS.md): pretend the run was this much slower.
   const elapsed = Date.now() - started + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
+  const refAfterMs = await poolRefMs(concurrency);
   await t.test("timing", () => {
-    console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks (${loadTag()})`);
+    console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks, pool ${concurrency} (${loadTag()})`);
   });
-  const b = budget.end(Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
-  console.log(`gate identity budget: ${b.elapsedMs}ms of ${Math.round(b.budgetMs)}ms (ŝ ${b.slowdown.toFixed(2)}, calibQuiet ${b.calibQuiet ?? "unseeded"} ms)`);
+  const b = checkRefRatio("harness-gate-tier", { measuredMs: elapsed, refBeforeMs, refAfterMs });
+  console.log(`gate identity budget: ${refRatioLine(b)}`);
 
   const divergent = report.results.filter((r) => r.verdict === VERDICT.DIVERGENT);
   assert.equal(divergent.length, 0, `identity must never DIVERGE: ${JSON.stringify(divergent.map((r) => r.fixture.name))}`);
