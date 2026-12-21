@@ -115,6 +115,11 @@ for (const version of VERSIONS) {
     // returned array (closure-inline, spec 32): the line that starts `left`
     // (a declaration or `arr = [function left(`) is the outer bound either way.
     const outer = indent(/function left\(/);
-    assert.ok((code.match(/function _fn[1-9]\d*\(/g) ?? []).length >= 2 && indent(/function _fn[1-9]\d*\(/) > outer, `v${version}: one callback instance per creator:\n${code}`);
+    // A callback instance is a bytecode function (`// fn#N` label on the next
+    // line) printed as `function _fnN(` or, since fn-naming (fix1090: an
+    // anonymous function keeps `.name` ""), as an anonymous `function (`.
+    const lines = code.split("\n");
+    const callbacks = lines.flatMap((l, i) => (/function (?:_fn[1-9]\d*)?\(/.test(l) && /^\s*\/\/ fn#\d+/.test(lines[i + 1] ?? "") ? [l.length - l.trimStart().length] : []));
+    assert.ok(callbacks.length >= 2 && callbacks[0]! > outer, `v${version}: one callback instance per creator:\n${code}`);
   });
 }

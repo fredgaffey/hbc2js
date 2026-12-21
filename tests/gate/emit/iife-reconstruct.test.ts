@@ -27,9 +27,17 @@ function decompiled(version: number): string {
   }
 }
 
-/** IIFEs beyond the module's own single top-level wrapper. */
+/**
+ * IIFEs beyond the module's own single top-level wrapper that the emit step
+ * reconstructed. A reconstructed wrapper has no bytecode function of its own,
+ * so it carries no `// fn#N` label; since fn-naming (anonymous functions keep
+ * `.name` "", fix1090) a source IIFE the compiler kept as its own function is
+ * printed inline as `(function () {` too, but its next line is its `// fn#N`
+ * label, so it is not counted.
+ */
 function innerIifes(code: string): number {
-  return code.split("\n").filter((l) => /^\s+\(function \(\) \{$/.test(l)).length;
+  const lines = code.split("\n");
+  return lines.filter((l, i) => /^\s+\(function \(\) \{$/.test(l) && !/^\s*\/\/ fn#\d+/.test(lines[i + 1] ?? "")).length;
 }
 
 for (const version of [98, 99]) {
