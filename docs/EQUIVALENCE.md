@@ -146,6 +146,32 @@ replaced (`tools/equiv/src/sandbox.mjs`):
 Everything else in the context is Node's own realm. That is a known gap, not an
 oversight — see risk R6.
 
+**Deterministic boots (boot prelude, 2026-12-14).** The boot prelude
+(`src/harness/boot-equiv.ts` buildPrelude, fragments in
+`src/harness/boot-host/clock.ts`) pins the same inputs for `equiv --boot`, B1/B2
+and the crawl. `Math.random` is seeded (stream 0 of `--seed`, default 0). The
+native random modules that UUID and nonce polyfills call (`RNGetRandomValues`,
+`ExpoCrypto`, `ExpoRandom`, `RNRandomBytes`; catalog `RandomValue` entries) draw
+from stream 2. `globalThis.crypto` is never created, because a device's Hermes
+has none; if a future engine has one, it is seeded on stream 1. `Date`,
+`performance.now` and `nativePerformanceNow` read one virtual clock. It starts at
+`--epoch` (default 2026-01-01T00:00:00Z) and moves only between tasks: when the
+run loop picks the next timer, or by a recorded `host.clockCreep` after 10000
+clock reads in one turn (a busy-wait). Hermes runs with `TZ=UTC`. When the VM
+accepts `-Xmicrotask-queue` (v94+; probed once per VM), Hermes also runs with
+that flag, so promise jobs drain after the script and after every task; v84
+falls back to `microtasks:"fifo"`. runApplication runs in its own turn, and the
+first timer in the turn after it. The meta record is v2
+(`seed, epochMs, clock, microtasks, creepAfter`). Two sides with different
+settings compare INCONCLUSIVE ("determinism settings differ"), never DIVERGENT.
+Pinned by `tests/gate/harness/boot-determinism.test.ts` (Hermes v96 against the
+Node-vm engine, byte-identical).
+The probe runs a one-line script under the flag (5 s cap, cached per VM path).
+It is one extra VM spawn, so a stateful stub VM would count it as a run.
+`BootTraceOptions.microtasks` ("engine" or "fifo") fixes the mode and skips the
+probe; the stub-VM tests (`boot-vm-truncation.test.ts`) pass it, and their stubs
+answer any `-X*` invocation with exit 1.
+
 ### 2.4 Async ordering, microtasks, and timers
 
 Promise microtask ordering is fully determined by the spec and by program

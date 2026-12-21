@@ -1,5 +1,6 @@
 // cli-heads: equiv
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { parseEpoch } from "../../harness/boot-host/clock.ts";
 import { join } from "node:path";
 import { parseHbc } from "../../parse/module.ts";
 import { runProgram } from "../../harness/runner.ts";
@@ -27,6 +28,7 @@ interface EquivArgs {
   readonly json: boolean;
   readonly timeout: number;
   readonly seed: number;
+  readonly epochMs: number | undefined;
   readonly fuzz: number;
   readonly relax: readonly string[];
   readonly firstNative: number;
@@ -45,6 +47,7 @@ export function parseEquivArgs(argv: readonly string[]): EquivArgs {
   let json = false;
   let timeout = 5000;
   let seed = 0;
+  let epochMs: number | undefined;
   let fuzz = 0;
   let relax: string[] = ["fn-names"];
   let firstNative = DEFAULT_FIRST_NATIVE;
@@ -62,6 +65,7 @@ export function parseEquivArgs(argv: readonly string[]): EquivArgs {
     else if (a === "--json") json = true;
     else if (a === "--timeout") timeout = Number(argv[++i]);
     else if (a === "--seed") seed = Number(argv[++i]);
+    else if (a === "--epoch") epochMs = parseEpoch(argv[++i]);
     else if (a === "--fuzz") fuzz = 50;
     else if (a.startsWith("--fuzz=")) fuzz = Number(a.slice("--fuzz=".length));
     else if (a === "--relax") relax = String(argv[++i]).split(",").filter((s) => s.length > 0);
@@ -73,7 +77,7 @@ export function parseEquivArgs(argv: readonly string[]): EquivArgs {
     else if (a === "--progress") progressFlag = true;
     else positional.push(a);
   }
-  return { help, hbc, boot, json, timeout, seed, fuzz, relax, firstNative, vm, phase, horizonMs, exportExec, progress: progressFlag, positional };
+  return { help, hbc, boot, json, timeout, seed, epochMs, fuzz, relax, firstNative, vm, phase, horizonMs, exportExec, progress: progressFlag, positional };
 }
 
 function equivCode(v: string): number {
@@ -142,7 +146,7 @@ function runEquivBoot(a: string, b: string, o: EquivArgs): number {
     process.stderr.write(`hbc2js equiv --boot: ${e instanceof Error ? e.message : String(e)}\n`);
     return 3;
   }
-  const opts = { seed: o.seed, firstNative: o.firstNative, timeoutMs: o.timeout, ...(o.vm !== undefined ? { vm: o.vm } : {}) };
+  const opts = { seed: o.seed, firstNative: o.firstNative, timeoutMs: o.timeout, ...(o.epochMs !== undefined ? { epochMs: o.epochMs } : {}), ...(o.vm !== undefined ? { vm: o.vm } : {}) };
   // Class-syntax lowering resolves Babel from B's directory upward (nearest
   // node_modules), the same Babel for both sides (0.1.2 benchmark b2: an
   // npm-installed hbc2js has no Babel of its own); a webpack original is
@@ -167,6 +171,8 @@ function runEquivBoot(a: string, b: string, o: EquivArgs): number {
     reasonSource: inconclusive ? "compareBootTraces" : "not applicable: the verdict is a measurement (EQUIVALENT or DIVERGENT), not a failure to measure",
     vm: vmPath,
     seed: o.seed,
+    // deterministic prelude: what both sides ran with (meta v2)
+    settings: ta.settings ?? tb.settings ?? null,
   };
   if (o.json) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");

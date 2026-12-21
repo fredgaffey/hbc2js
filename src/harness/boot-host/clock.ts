@@ -32,6 +32,13 @@ export const DEFAULT_DETERMINISM: DeterminismSettings = {
   clock: "virtual/1",
 };
 
+/** `--epoch`: milliseconds since 1970, or an ISO date (deterministic prelude). */
+export function parseEpoch(v: string | undefined): number {
+  const t = v === undefined ? NaN : /^-?\d+$/.test(v) ? Number(v) : Date.parse(v);
+  if (!Number.isFinite(t)) throw new Error(`--epoch: not a millisecond count or an ISO date: ${String(v)}`);
+  return t;
+}
+
 /** Clock reads per macrotask turn before every further read advances 1 ms. */
 export const CREEP_AFTER = 10000;
 

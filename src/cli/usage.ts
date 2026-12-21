@@ -30,7 +30,7 @@ Usage:
   hbc2js equiv <a.js> <b.js>       execution-trace equivalence (spec 06)
   hbc2js equiv --hbc <a.hbc> <b.js>     bytecode (Hermes VM) vs decompiled JS
   hbc2js equiv normalise <a.hbc> <b.hbc>  normalised-disassembly diff (D3)
-  hbc2js equiv --boot <a> <b> [--first-native N] [--seed N] [--vm <path>]
+  hbc2js equiv --boot <a> <b> [--first-native N] [--seed N] [--epoch <ms|ISO>] [--vm <path>]
                                    whole-bundle boot-trace oracle (spec 31)
   hbc2js equiv --boot <original> <export-dir> [--phase register|run] [--horizon-ms N] [--export-exec source|bytecode] [--json] [--progress]
                                    export boot proof (spec 33; prints export-boot/1)
@@ -156,7 +156,8 @@ Options (disasm):
 Options (equiv):
   --hbc                     first file is bytecode; run under a matching Hermes VM
   --timeout <ms>            wall-clock budget per program (default 5000)
-  --seed <n>                PRNG seed for Math.random and fuzzing (default 0)
+  --seed <n>                PRNG seed for Math.random and fuzzing (default 0); boot: also native random modules
+  --epoch <ms|ISO>          boot: Date.now() at virtual time 0 (default 2026-01-01T00:00:00Z)
   --fuzz[=<n>]              differential function fuzzing, <n> tuples (default 50)
   --relax <list>            fn-names,key-order,error-messages (default fn-names)
   --json                    machine-readable result on stdout

@@ -6,7 +6,7 @@
  *  fold.ts), each with mandatory examples that the catalog test runs.
  *  The data tables below moved verbatim from native-manifest.ts. */
 
-import type { FactRule, InstallerFact, KnownFact, RuleFact, NativeConstants } from "./facts.ts";
+import type { FactRule, InstallerFact, KnownFact, RuleFact, NativeConstants, RandomShape, RandomValue } from "./facts.ts";
 import type { Catalog } from "./fold.ts";
 import { bundleEvidence, installGlobalEvidence, jsiGlobalEvidence, jsiValueEvidence } from "./evidence.ts";
 
@@ -43,7 +43,10 @@ const RN_CORE_ABSENT: readonly string[] = [
  *  on a cold start (no deep link). A recording stub otherwise returns
  *  undefined, and module-eval code like `Linking.getInitialURL().then(…)`
  *  (Expensify) throws on both sides. Keyed by module, then method. */
+const R = (shape: RandomShape): RandomValue => ({ __hbcRandom: shape });
 const PROMISE_METHODS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  // Deterministic prelude D4: native random sources, seeded (stream 2).
+  ExpoRandom: { getRandomBase64StringAsync: R("base64") },
   IntentAndroid: { getInitialURL: null, canOpenURL: false, openURL: null },
   LinkingManager: { getInitialURL: null, canOpenURL: false, openURL: null },
 };
@@ -64,6 +67,13 @@ const SYNC_METHODS: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   // \`getSupportedPerformanceEntryTypes().map(…)\` at module eval (corpus
   // a21): raw entry types MARK, MEASURE, EVENT.
   NativePerformanceObserverCxx: { getSupportedPerformanceEntryTypes: [1, 2, 3] },
+  // Deterministic prelude D4: what UUID / nonce polyfills call natively
+  // (react-native-get-random-values, expo-crypto, expo-random,
+  // react-native-randombytes), answered from the seeded stream 2.
+  RNGetRandomValues: { getRandomBase64: R("base64") },
+  ExpoCrypto: { getRandomBase64String: R("base64"), getRandomValues: R("fill"), randomUUID: R("uuid") },
+  ExpoRandom: { getRandomBase64String: R("base64") },
+  RNRandomBytes: { randomBytes: R("bytes-cb") },
   ExpoLocalization: { getLocales: [EXPO_LOCALE], getCalendars: [EXPO_CALENDAR] },
   RNLocalize: { getLocales: [RNL_LOCALE], getCurrencies: ["USD"], getCountry: "US", getCalendar: "gregorian", getTimeZone: "UTC", getTemperatureUnit: "fahrenheit", getNumberFormatSettings: RNL_NUMBERS, uses24HourClock: false, usesMetricSystem: false, usesAutoDateAndTime: true, usesAutoTimeZone: true },
 };

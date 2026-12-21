@@ -19,9 +19,14 @@ export interface MetaRecord {
   readonly k: "meta";
   /** Trace format version (§5 item 1): committed golden traces survive
    *  harness changes because a reader can tell which shape it is reading. */
-  readonly v: 1;
+  readonly v: 1 | 2;
   readonly engine: string;
   readonly seed: number;
+  /** v2 (boot prelude, deterministic D3): the virtual clock's settings. */
+  readonly epochMs?: number;
+  readonly clock?: string;
+  readonly microtasks?: "engine" | "fifo" | "none";
+  readonly creepAfter?: number;
 }
 export interface OutRecord {
   readonly k: "out";

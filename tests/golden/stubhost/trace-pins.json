@@ -1,6 +1,6 @@
 {
  "open,B1": {
-  "trace": "c79185938f2b28bd",
+  "trace": "5552ba85b990ab9e",
   "reachedEnd": false,
   "seen": [
    "startup.jsi=undefined:undefined",
@@ -26,7 +26,7 @@
   ]
  },
  "planned,B1": {
-  "trace": "6c0a35e5aced8e8f",
+  "trace": "a44abfc833d6f7b7",
   "reachedEnd": false,
   "seen": [
    "startup.jsi=function:[hoststub __reanimatedModuleProxy]",
@@ -52,7 +52,7 @@
   ]
  },
  "planned,B2": {
-  "trace": "a82205d575c7eb97",
+  "trace": "ea75630ab6c52476",
   "reachedEnd": false,
   "seen": [
    "startup.jsi=function:[hoststub __reanimatedModuleProxy]",

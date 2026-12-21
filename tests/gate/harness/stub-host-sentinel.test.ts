@@ -75,11 +75,26 @@ function templateHoles(file: string, fnHead: string): string[] {
 }
 
 test("stub-host sentinel (BH3): the prelude's only manifest-dependent injection is __hbcHost", () => {
-  const allowed = new Set(["JSON.stringify(run)", "JSON.stringify(seed)", "JSON.stringify(firstNative)", "JSON.stringify(wrapFactories)", "JSON.stringify(webpack)", "JSON.stringify(throwStack)", "TRACE_PREFIX", "hostPrelude(plan)"]);
+  const allowed = new Set([
+    "JSON.stringify(run)", "JSON.stringify(seed)", "JSON.stringify(firstNative)", "JSON.stringify(wrapFactories)", "JSON.stringify(webpack)", "JSON.stringify(throwStack)", "TRACE_PREFIX", "hostPrelude(plan)",
+    // Deterministic prelude D2-D4: run settings (seed, virtual-clock epoch,
+    // the engine's job-queue mode) and numeric stream / creep constants ...
+    "det.seed", "JSON.stringify(det.epochMs)", 'JSON.stringify(clock.microtasks ?? "engine")', "STREAM_NATIVE_RANDOM", "STREAM_CRYPTO", "CREEP_AFTER",
+    // ... and fixed code blocks from boot-host/clock.ts. None takes a plan or
+    // manifest argument: clockPreludeJs reads only the run settings \`det\`.
+    "PRNG_JS", "clockPreludeJs(det)", "runLoopJs()",
+  ]);
+  // The allow-list itself stays plan-free: only hostPrelude(plan) may name
+  // the plan, the host or the natives.
+  assert.deepEqual([...allowed].filter((h) => h !== "hostPrelude(plan)" && /\b(plan|host|natives|manifest)\b/i.test(h)), [], "an allowed hole other than hostPrelude(plan) reads the plan / host / natives");
   const holes = templateHoles("boot-equiv.ts", "export function buildPrelude(");
   assert.deepEqual(holes.filter((h) => !allowed.has(h)), [], "buildPrelude interpolates something other than run settings / TRACE_PREFIX / hostPrelude(plan)");
   assert.deepEqual(holes.filter((h) => h === "hostPrelude(plan)"), ["hostPrelude(plan)"], "exactly one host section");
   assert.deepEqual(templateHoles("boot-host/index.ts", "export function hostPrelude("), ["JSON.stringify(plan)"]);
+  // clock.ts (PRNG_JS, clockPreludeJs, runLoopJs) cannot reach the plan: it
+  // imports only the sandbox PRNG.
+  const clockSrc = readFileSync(new URL("../../../src/harness/boot-host/clock.ts", import.meta.url), "utf8");
+  assert.deepEqual([...clockSrc.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["../sandbox.ts"]);
   const p = buildPrelude(0, 3, true, null, deriveNativeManifest(inputs.find((i) => i.id === "native-manifest#all")!.source), false, false);
   assert.equal(p.split("var __hbcHost = ").length, 2);
   for (const gone of ["__hbcNatives = {", "__hbcSync = {", "__hbcPromises = {", "__hbcInstallGlobals = [", "__hbcJsiGlobals = [", "__hbcJsiValues = {", "NitroModules$/", "ExpoModulesCore$/"]) assert.ok(!p.includes(gone), `prelude still carries ${gone}`);
