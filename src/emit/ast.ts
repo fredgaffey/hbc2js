@@ -446,11 +446,13 @@ export const assign = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: {
 export const defineAssign = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target, value, define: true } });
 
 /**
- * True when a flagged own define (`defineAssign`) survives in `fn`'s own body
- * (nested functions excluded: each registers its own when `emitOne` emits
- * it). Generic over node fields, so a new node kind needs no case here.
+ * True when a flagged own define (`defineAssign`) survives in `fn`. A nested
+ * function node in `done` (one `emitOne` already scanned) is skipped; every
+ * other nested function is searched, since some are lowered inline without
+ * an `emitOne` of their own (the v<=96 generator frame factory, constructs/26).
+ * Generic over node fields, so a new node kind needs no case here.
  */
-export function hasOwnDefine(fn: Stmt): boolean {
+export function hasOwnDefine(fn: Stmt, done: WeakSet<object>): boolean {
   const seen = (v: unknown, root: boolean): boolean => {
     if (Array.isArray(v)) {
       for (const x of v) if (seen(x, false)) return true;
@@ -459,7 +461,7 @@ export function hasOwnDefine(fn: Stmt): boolean {
     if (v === null || typeof v !== "object") return false;
     const n = v as { readonly k?: unknown; readonly define?: unknown };
     if (n.k === "assign" && n.define === true) return true;
-    if (n.k === "func" && !root) return false;
+    if (!root && done.has(n)) return false;
     for (const key in n) {
       if (key === "origin") continue;
       if (seen((n as Record<string, unknown>)[key], false)) return true;

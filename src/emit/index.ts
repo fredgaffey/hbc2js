@@ -1072,6 +1072,8 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
   for (const d of layout.diagnostics) diagnostics.push(d);
 
   const usedHelpers = new Set<string>();
+  /** Function nodes `emitOne` already searched for a surviving own define. */
+  const ownDefineScanned = new WeakSet<object>();
   const useHelper = (name: string): void => {
     usedHelpers.add(name);
   };
@@ -1348,7 +1350,8 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
       }
       // findings row 18: an own define the literal passes left unfolded
       // prints as `__hbc_defineOwn(...)`; only then is the helper emitted.
-      if (ownDefines && hasOwnDefine(out)) useHelper("__hbc_defineOwn");
+      if (ownDefines && hasOwnDefine(out, ownDefineScanned)) useHelper("__hbc_defineOwn");
+      ownDefineScanned.add(out);
       // G2 closure factory (spec 05 §6): one body, a fresh function per
       // creation, its captured environment passed in as a view.
       if (envGraph.closureFactories.has(index)) {

@@ -78,3 +78,11 @@ test("own define: the helper defines an own enumerable writable configurable dat
     JSON.stringify([r, log, d, e]);`);
   assert.equal(out, JSON.stringify([7, [], { value: 7, writable: true, enumerable: true, configurable: true }, { value: 8, writable: true, enumerable: true, configurable: true }]));
 });
+
+test("own define: a define inside a v<=96 generator frame factory (lowered without its own emitOne) still pulls in the helper (constructs/26)", () => {
+  for (const v of ["v94", "v96"]) {
+    const code = decompile(readFileSync(join(C, "26-infinite-generator-take", `${v}.hbc`))).code;
+    assert.match(code, /__hbc_defineOwn\(/, `${v}: fixture shape changed under this test`);
+    assert.match(code, /var __hbc_defineOwn = /, `${v}: helper referenced but not emitted`);
+  }
+});
