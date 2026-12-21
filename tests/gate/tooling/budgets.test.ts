@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { type CalibStore, addCalibSamples, calibSample, isQuietSample, maxSlowdownBetween, percentile, quietOf, slowdown, slowdownMem } from "../../../tools/test/calib.mjs";
 import { type Baselines, childTimeoutMs, peakRss, runQualifies, testKey, testTimeoutMs, updateBaselines } from "../../../tools/test/budgets.mjs";
-import { BudgetError, budgetRatio, checkRefRatio, poolRefMs, ratioFor, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
+import { BudgetError, budgetRatio, checkRefRatio, poolRefMs, ratioFor, refChild, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
 import { refKernel } from "../../../tools/test/ref-kernel.mjs";
 
 test("ŝ = max(1, calibMs/calibQuiet, ŝ_mem), capped; unseeded drops the CPU term", () => {
@@ -270,6 +270,9 @@ test("T-ref-3: serialRefMs is the min CPU ms of N runs; poolRefMs is the min wal
   await poolRefMs(4, { child: async () => { started2++; }, now: () => 0 });
   assert.equal(started2, 16, "defaults: 2 × concurrency jobs, 2 samples");
   assert.ok((await poolRefMs(2, { jobs: 2, samples: 1 })) > 0, "the real kernel child runs and exits 0");
+  let t = 0, n = 0;
+  assert.equal(await poolRefMs(1, { jobs: 1, samples: 2, child: async () => { t += n++ === 0 ? 20 : 50; }, now: () => t }), 20, "min over samples, not the last or first");
+  await assert.rejects(refChild(join(repoRoot(), "tools", "test", "no-such-ref-kernel.mjs")), /ref-kernel child exited 1/, "a failing child fails the reference");
 });
 
 test("T-ref-5: a per-OS ratio picks process.platform's value, else the required default", () => {
@@ -285,5 +288,5 @@ test("T-ref-5: a per-OS ratio picks process.platform's value, else the required 
 test("T-ref-4: the reference kernel is deterministic and independent of src/", () => {
   assert.equal(refKernel(1), refKernel(1));
   assert.notEqual(refKernel(2), refKernel(1));
-  assert.doesNotMatch(readFileSync(join(repoRoot(), "tools", "test", "ref-kernel.mjs"), "utf8"), /from "\.\.\/\.\.\/src|import\(.*src\//);
+  assert.doesNotMatch(readFileSync(join(repoRoot(), "tools", "test", "ref-kernel.mjs"), "utf8"), /["']\.\.?\/(\.\.\/)*src\//);
 });

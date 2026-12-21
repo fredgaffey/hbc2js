@@ -152,9 +152,10 @@ export function serialRefMs(samples = 3, run: () => void = () => { refKernel(SER
 }
 
 const KERNEL = join(repoRoot(), "tools", "test", "ref-kernel.mjs");
-function runChild(): Promise<void> {
+/** One pool child: `node <script> <reps>`; rejects unless it exits 0. */
+export function refChild(script: string = KERNEL): Promise<void> {
   return new Promise((resolve, reject) => {
-    const c = spawn(process.execPath, [KERNEL, String(POOL_REF_REPS)], { stdio: "ignore" });
+    const c = spawn(process.execPath, [script, String(POOL_REF_REPS)], { stdio: "ignore" });
     c.on("error", reject);
     c.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`ref-kernel child exited ${code}`))));
   });
@@ -164,7 +165,7 @@ function runChild(): Promise<void> {
  *  `concurrency` wide; min of `samples` runs. */
 export async function poolRefMs(concurrency: number, opts: { jobs?: number; samples?: number; child?: () => Promise<void>; now?: () => number } = {}): Promise<number> {
   const jobs = opts.jobs ?? 2 * concurrency;
-  const child = opts.child ?? runChild;
+  const child = opts.child ?? (() => refChild());
   const now = opts.now ?? (() => performance.now());
   let best = Infinity;
   for (let s = 0; s < (opts.samples ?? 2); s++) {
