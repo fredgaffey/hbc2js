@@ -51,6 +51,13 @@ function unitsOf(id: string, budgets: Budgets): number {
   return b.units;
 }
 
+/** $HBC2JS_SLOWDOWN_FLOOR (>= 1, default 1): a lower bound on ŝ for hosts that are slower than their
+ *  calibration shows (CI sets 2.5, the value HBC2JS_TIME_SCALE had there). */
+export function slowdownFloorFromEnv(env: Env): number {
+  const n = Number(env["HBC2JS_SLOWDOWN_FLOOR"]);
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
 export interface BudgetOpts { env?: Env; budgets?: Budgets; now?: () => number; spot?: () => number;
   /** Load judgement for the unseeded, outside-the-runner case (default: the old load1 rule). */
   busy?: () => string | false }
@@ -82,6 +89,7 @@ export function startBudget(id: string, opts: BudgetOpts = {}): { end(addMs?: nu
         if (quiet == null) { quiet = Math.min(startCalib!, endCalib); s = 1; }
         else s = slowdown({ calibMs: Math.max(startCalib!, endCalib), calibQuiet: quiet, cap: capFromEnv(env) });
       }
+      s = Math.max(s, slowdownFloorFromEnv(env)); // CI: shared runners never reach a dev machine's throughput
       const budgetMs = units * (quiet ?? 100) * s;
       if (elapsedMs > budgetMs && !file && calibQuietFromEnv(env) == null) {
         // ŝ is unknowable here (no runner sampler, no seeded calibQuiet): the two spot samples can both
