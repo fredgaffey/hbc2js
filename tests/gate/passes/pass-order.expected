@@ -42,6 +42,8 @@ B super-call gate=hbc>=98/E
 B ctor-this gate=hbc>=98/E
 B inline-new gate=hbc>=98/E
 B private-fields gate=hbc>=98/E
+B global-var-read
+B single-use-inline gate=hbc>=98/E
 B public-fields gate=hbc>=98/E
 B method-read
 B jsx-recover opt-in

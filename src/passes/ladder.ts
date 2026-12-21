@@ -43,6 +43,8 @@ import { globalAccess } from "./global-access/index.ts";
 import { globalthisDeadStore } from "./globalthis-dead-store/index.ts";
 import { hermesInternalDeadStore } from "./hermes-internal-dead-store/index.ts";
 import { ifChain } from "./if-chain/index.ts";
+import { globalVarRead } from "./global-var-read/index.ts";
+import { singleUseInline } from "./single-use-inline/index.ts";
 import { inlineNew } from "./inline-new/index.ts";
 import { jsxRecover } from "./jsx-recover/index.ts";
 import { labelClean } from "./label-clean/index.ts";
@@ -179,7 +181,9 @@ export const LADDER: readonly Rung[] = [
     { pass: ctorThis, spec: "passes/26", after: ["class-recover"], before: ["private-fields", ...NAMING], gate: V98_LAYOUT_E, why: "private-fields' install shape is only recognisable once the constructor's target is this" },
     { pass: inlineNew, spec: "passes/24 §9", after: ["class-recover", "super-call", "ctor-this"], before: ["private-fields", ...NAMING], gate: V98_LAYOUT_E, why: "rebuilds an inlined new C(...) against the constructor just recovered; unblocks R-PF1" },
     { pass: privateFields, spec: "docs/BUGS.md 2026-09-01 class private fields", after: ["class-recover", "ctor-this"], before: NAMING, gate: V98_LAYOUT_E, why: "needs the class node and the same register identity" },
-    { pass: publicFields, spec: "passes/24 §13", after: ["ctor-this", "inline-new", "private-fields"], before: ["method-read", ...NAMING], gate: V98_LAYOUT_E, why: "turns the seeded Object.defineProperties(this, ...) ctor-this left back into public field declarations; after private-fields (it prepends #x members) and inline-new (it reads the seed statement)" },
+    { pass: globalVarRead, spec: "passes/03 §9", after: ["global-access", "call-shape", "private-fields"], before: ["public-fields", "method-read", ...NAMING], why: "a declared global's GetById read becomes the bare name, after call-shape (plain callees); public-fields L3 needs initialisers free of constructor locals such as rG = globalThis" },
+    { pass: singleUseInline, spec: "passes/24 §14", after: ["call-shape", "inline-new", "private-fields", "global-var-read"], before: ["public-fields", "method-read", "jsx-recover", "object-literal-arg", ...NAMING], gate: V98_LAYOUT_E, why: "a constructor register read once is folded into its read so public-fields L3 sees the value" },
+    { pass: publicFields, spec: "passes/24 §13", after: ["ctor-this", "inline-new", "private-fields", "single-use-inline"], before: ["method-read", ...NAMING], gate: V98_LAYOUT_E, why: "turns the seeded Object.defineProperties(this, ...) ctor-this left back into public field declarations; after private-fields (it prepends #x members) and inline-new (it reads the seed statement)" },
     { pass: methodRead, spec: "passes/05 §7.4", after: ["object-literal", "array-literal", "private-fields"], before: ["jsx-recover", "object-literal-arg", ...NAMING], why: "re-fuses a method call once the work in between is folded into literals" },
     { pass: jsxRecover, spec: "passes/08 §7-8", after: ["expr-rebuild", "global-access", "call-shape", "default-params", "destructure", "spread-rest", "template-literal", "optional-chain"], optIn: true, why: "recognises a call shape, so last of the structure block (D23); opt-in (--jsx, D20)" },
     { pass: objectLiteralArg, spec: "passes/20 §9", after: ["object-literal", "array-literal", "private-fields", "jsx-recover"], before: NAMING, why: "inlines a literal into its call after every rung that reads the rN = {...} statement as evidence" },

@@ -91,6 +91,7 @@ wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 - `closure-inline` (spec 32, R17)
 - `closure-naming` (spec 38, v1 and v2, 2026-12-13)
 - `fcall-diamond` (spec 04 §10)
+- `global-var-read` (spec 03 §9)
 - `globalthis-dead-store`
 - `hermes-internal-dead-store` (spec 14 §9, R18)
 - `inline-new` (spec 24 §9)
@@ -98,6 +99,7 @@ wrapper `_fn0.call(globalThis)` is the emitter's, not a lowering).
 - `method-read` (spec 05 §7.4)
 - `object-literal-arg` (spec 20 §9)
 - `public-fields` (spec 24 §13)
+- `single-use-inline` (spec 24 §14)
 - `spread-rest-class` (spec 17 §10, the class-method run of `spread-rest`)
 - `switch-chain` (spec 10 §4a)
 - `try-tail` (spec 22 §8)

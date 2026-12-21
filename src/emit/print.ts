@@ -265,7 +265,8 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
   try {
     // The top level is a statement list like any body: `classCtorDeclSafe`
     // follows it (printBody), never a value left over from the previous
-    // print -- fn-naming's check prints `before` and `after` and compares.
+    // print -- fn-naming's check prints `before` and `after` and compares (also fix-globalcls-1221 findings row 16: a
+    // `classCtor` declaration's form follows its own position in `body`).
     printBody(body, 0, out, opts);
     if (collecting) {
       // Prefix sum: `lineStart[i]` = 1-based physical line of `out[i]`'s
@@ -378,8 +379,20 @@ function printBody(body: readonly Stmt[], depth: number, out: string[], opts: Pr
   for (const s of body) {
     classCtorDeclSafe = safe;
     printStmt(s, depth, out, opts);
-    if (!(s.k === "func" || s.k === "comment" || s.k === "directive" || s.k === "decl")) safe = false;
+    if (!(s.k === "func" || s.k === "comment" || s.k === "directive" || s.k === "decl" || isNameOnlyVar(s))) safe = false;
   }
+}
+
+/** fix-globalcls-1221 (findings row 16): fn-naming's name-only declaration
+ *  `var _fnN = {key: function/class ...}.key` evaluates no user code (an
+ *  object literal holding a closure, then an own data-property read), so a
+ *  classCtor declaration after it still has nothing running before it. */
+function isNameOnlyVar(s: Stmt): boolean {
+  if (s.k !== "init" || s.kind !== "var") return false;
+  const v = s.value;
+  if (v.k !== "member" || v.prop.k !== "lit" || v.obj.k !== "object" || v.obj.props.length !== 1) return false;
+  const p = v.obj.props[0]!;
+  return !("k" in p) && !p.computed && p.key === v.prop.text && p.value.k === "func";
 }
 
 /** Fixture 1500: whether the statement being printed has only declarations
@@ -405,7 +418,9 @@ function ctorOnlyClass(name: string | null, params: readonly Param[], body: read
 let curDepth = 0;
 
 function printStmt(s: Stmt, depth: number, out: string[], opts: PrintOptions): void {
-  const memo = plainLineMemo;
+  // A `classCtor` declaration's lines also depend on `classCtorDeclSafe`
+  // (its position in the enclosing list), so it is never memoised.
+  const memo = s.k === "func" && s.classCtor === true ? undefined : plainLineMemo;
   if (memo !== undefined) {
     const hit = memo.get(s);
     if (hit !== undefined && hit.depth === depth) {

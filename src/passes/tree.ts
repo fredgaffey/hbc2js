@@ -77,6 +77,19 @@ export interface ModuleView {
    */
   closureSlotNames?(owner: number): readonly ClosureSlotCandidate[];
   /**
+   * docs/specs/passes/03-global-access.md section 9: `true` when the
+   * module's global code executes `DeclareGlobalVar name`. Computed on first
+   * call, once per module.
+   */
+  globalVarDeclared?(name: string): boolean;
+  /**
+   * Same section: the bytecode names of function `index` and of every
+   * function that (transitively) creates it (env-graph closure creation
+   * sites) -- names the emitter may print as a binding function or class
+   * name around a read.
+   */
+  enclosingFunctionNames?(index: number): ReadonlySet<string>;
+  /**
    * docs/specs/passes/14-template-literal.md section 4, T2 guard 5: how many
    * `getTemplateObject` sites in the whole module use tagged-template id
    * `id`; `Infinity` when some site's id is unknown
@@ -96,6 +109,7 @@ interface ModuleFacts {
   thisFree?: ReadonlySet<string>;
   closureSlots?: ReturnType<typeof closureSlotCensus>;
   templateIds?: TemplateIdCensus;
+  globalVars?: ReadonlySet<string>;
   /** `env:slot` -> the first `envGraph.slots` entry for it (what `find` returned). */
   slotIndex?: Map<string, ModuleAnalysis["envGraph"]["slots"][number]>;
 }
@@ -107,6 +121,34 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
   if (facts === undefined) MODULE_FACTS.set(analysis, (facts = {}));
   const f = facts;
   return {
+    globalVarDeclared(name: string): boolean {
+      if (f.globalVars === undefined) {
+        const out = new Set<string>();
+        try {
+          for (const ins of analysis.decoded(mod.header.globalCodeIndex).instructions) {
+            if (ins.name === "DeclareGlobalVar") out.add(mod.strings.get(ins.operands[0]!.value));
+          }
+        } catch {
+          out.clear();
+        }
+        f.globalVars = out;
+      }
+      return f.globalVars.has(name);
+    },
+    enclosingFunctionNames(index: number): ReadonlySet<string> {
+      const names = new Set<string>();
+      const seen = new Set<number>();
+      const todo = [index];
+      while (todo.length > 0) {
+        const fi = todo.pop()!;
+        if (seen.has(fi)) continue;
+        seen.add(fi);
+        const n = mod.functions[fi]?.name;
+        if (n !== undefined && n !== "") names.add(n);
+        for (const key of analysis.envGraph.closureCreationSites.get(fi)?.keys() ?? []) todo.push(Number(key.split(":")[0]));
+      }
+      return names;
+    },
     functionCount: mod.functions.length,
     functionName(index: number): string {
       return mod.functions[index]?.name ?? "";

@@ -368,7 +368,8 @@ test("R-C13: class-recover never prints a class name that a read inside the clas
     const out = js("1950-global-read-captured-by-class-name", version);
     for (const name of ["print", "Math", "JSON", "Reflect"]) {
       assert.doesNotMatch(out, new RegExp(`class ${name}\\b`), `${version}: class ${name} would capture the host global ${name}`);
-      assert.match(out, new RegExp(`\\{${name}: class \\{`), `${version}: the ${name} class stays the anonymous property value`);
+      // anonymous either as the inlined property value or, once global-var-read folds the read and the sibling classes are refused, as the hoisted `= class {` carrying fn#N "name"
+      assert.match(out, new RegExp(`\\{${name}: class \\{|= class \\{\\n\\s+constructor\\(\\) \\{\\n\\s+// fn#\\d+ "${name}"`), `${version}: the ${name} class stays anonymous`);
     }
     // A class whose name nothing inside it mentions still recovers. (Foo,
     // Outer and Stat read their program global: recovered while that read
@@ -399,10 +400,12 @@ test("R-C13: classMentions finds the name in every class-scoped position and now
 
 test("R-C13: the matcher itself refuses each captured name (class-name-captures), not only the checker", {}, () => {
   // Five classes in fixture 1950 are named after a host global they read:
-  // print (method), Math, JSON (nested class), Reflect (static), print (ctor).
+  // print (method), Math, JSON (nested class), Reflect (static), print (ctor);
+  // with global-var-read folding the program-global reads, Foo, Outer and Stat
+  // (which read their own name) are refused the same way: 8 per version.
   for (const version of ["v98", "v99"]) {
     const r = decompile(readFileSync(join(CONSTRUCTS, "1950-global-read-captured-by-class-name", `${version}.hbc`)), { resolveV98Ambiguity: true });
     const refused = r.diagnostics.filter((d) => d.code === "W_PASS_ABANDONED" && d.message.includes("pass class-recover") && d.message.endsWith(": class-name-captures"));
-    assert.equal(refused.length, 5, `${version}: ${r.diagnostics.map((d) => d.message).join(" | ")}`);
+    assert.equal(refused.length, 8, `${version}: ${r.diagnostics.map((d) => d.message).join(" | ")}`);
   }
 });

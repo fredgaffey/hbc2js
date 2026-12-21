@@ -1535,3 +1535,76 @@ locals, per folded pair. `reachesThis` treats every nested `func` as opaque,
 which is sound only while no arrow node reaches this rung: an arrow-recovering
 rung must run after `public-fields`. `classDefinitionParts` lists every
 computed key before any static field initialiser (evaluation order).
+
+**Inert prefix (2026-12-14).** Between the seed and the first lifted store
+the rung also skips an *inert register store*, `rN = v` / `let rN = v` with
+`v` a literal, `undefined`, an unmarked `globalThis`, `this` (base classes
+only, PF-D) or a register declared earlier in the body: it cannot throw or
+run code, and every lifted initialiser is closed over constructor locals
+(L3), so running the store after the initialisers is unobservable. An impure
+store, a global or member read, or a register read before its declaration
+still ends the prefix (`inertRegisterStore`, tests in public-fields.test.ts).
+
+## 14. `single-use-inline` (stage B, before `public-fields`)
+
+Design: single-use-register-inliner (C1-C5). In a class constructor's
+top-level statement list, a store `rX = E` (or `let rX = E`) to an
+uncaptured local (a register, or a name the constructor already got from
+var-naming when it ran as its own function) whose value is read exactly once,
+by a later statement's own expression, is folded into that read when: the
+value is dead after the read on every edge (or the read statement overwrites
+`rX`), never by exception-only liveness; every crossed statement is a
+declaration or, for an impure `E`, a store of a literal / `undefined` /
+declared local (for a pure `E`, R1a's pure rule); nothing observable is
+evaluated before the read in its statement (`firstReadOrder`) and the read is
+not under `&&`/`?:`/`?.`, `typeof` or `delete`; a member value read as a call
+callee becomes `(0, o.m)`; `Reflect.apply` and method-read consumers are
+refused. An init def still named later becomes `let rX;`, an init def whose
+read overwrites `rX` merges into `let rX = V`. The checker re-derives, then
+independently compares effect sequences (callee shapes normalised to
+method/value), runs the liveness oracle, pins the method-call count and that
+no nested statement list changed. Tests: `tests/gate/passes/single-use-inline*.test.ts`.
+
+Review fixes (2026-12-21, constructs 1960-1965). B1: at an overwrite use
+`rX = f(rX)` only the assigned value is substituted, never the target (a plain
+def `rX = E` used to become `E = f(E)`); the checker now also requires, by a
+walk independent of the substitution, that no name gains an identifier
+occurrence or a store (`nameCounts`). B2: a value whose member/call spine has
+an optional link (`a?.b`, `a?.b()`) is refused where the read is a chain base
+(member object, unwrapped call/tag callee, `new` callee). B3: `rX = eval;
+rX(s)` is refused (indirect eval would become direct). B5: a crossed `let z;`
+refuses when `E` reads or writes `z`. B4: both the pure and the impure path
+cross only inert stores (literal / `undefined` / declared local), so a crossed
+`b + 1` can no longer swap its `valueOf` with `E`'s. Residual, the project-wide
+`isPure` model: a `bin` operand that `firstReadOrder` evaluates before the read
+(`(a + 1) + rX`) still converts before a moved `E`'s own `bin`.
+
+**Findings row 14 (fixture 1813, 1970).** A class nested in an object literal
+(`{ X: class X { constructor() { this.size = 3; } } }`) whose constructor this
+rung does not raise reached the emitter as a plain `function X`: callable
+without `new`, writable `prototype`, `[fn]` rather than `[class]` in the trace.
+It was not a refusal specific to object literals; the branch simply predated the
+emitter's classCtor fallback (fixture 1500, `ctorOnlyClass` in
+`src/emit/print.ts`), which prints such a constructor as a constructor-only class
+expression. Since that fallback was merged, 1813 and 1970 are trace-equivalent at
+v98/v99. `tests/gate/passes/objlit-nested-class.test.ts` pins the trace detail,
+not only the T2 verdict, because T2 reported PASS while the detail said the
+traces diverged.
+
+**Findings row 16 (fixtures 1950, 1971).** An R-C13 refusal leaves the
+constructor a `classCtor` declaration, and its `.name` then comes only from
+fn-naming's name-only form (`var _fn18 = {print: class {...}}.print`). On the
+tree that also folds program-global reads (global-var-read), that rewrite was
+abandoned for the whole function ("undoing the rewrite does not reproduce the
+original source"), so every refused class printed as `var _fnN = class {...}`
+and its `.name` became `_fnN` (1950: `ret print{}` vs `ret _fn18{}`). Three
+causes, all fixed: the name-only checker's undo dropped `classCtor`;
+`printProgram` printed a `classCtor` declaration in whatever form the previous
+print left in the module's position flag (it now goes through `printBody`, and
+the parse-check memo never replays such a declaration); and a name-only `var`
+ahead of a `classCtor` declaration made the printer fall back to `function X`
+(fixture 1970), although that initialiser runs no user code, so it now counts
+as a declaration for the position rule. Recovering the class anonymously in a
+name-giving position was not needed: the refused group's own fallback keeps
+the name. `tests/gate/passes/class-name-fallback.test.ts` compares the rendered
+traces record by record.
