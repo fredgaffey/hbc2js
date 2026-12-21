@@ -139,10 +139,12 @@ export function budgetRatio(id: string, a: number, b: number, opts: Pick<BudgetO
 // (claims about a process pool's wall time, e.g. the tiers run: one test run, bracketRun's samples before,
 // during and after it), so core count, core type, spawn cost and oversubscription all cancel.
 
-/** Pool width for a pool claim and its reference: one less than the CPUs this process may actually run on
- *  (availableParallelism honours taskset/affinity; os.cpus() does not, and on a 4-core-pinned 12-thread
- *  job it oversubscribed 3x and overran the job's memory allowance). */
-export const poolWidth = (parallelism: number = availableParallelism()): number => Math.max(1, parallelism - 1);
+/** Pool width for a pool claim and its reference: one less than the CPUs this process may actually use:
+ *  LB_CPUS (the cores an lb-sched job booked with --cpu, a quota no affinity call can see), else
+ *  availableParallelism() (honours taskset/affinity; os.cpus() does not, and on a 4-core job of a 12-thread
+ *  laptop it oversubscribed 3x and overran the job's memory allowance). */
+export const poolWidth = (parallelism?: number, env: NodeJS.ProcessEnv = process.env): number =>
+  Math.max(1, (parallelism ?? (Number(env["LB_CPUS"]) || availableParallelism())) - 1);
 
 export const SERIAL_REF_REPS = 80; // ~100 ms CPU on an M-series core
 export const POOL_REF_REPS = 30; // per child, ~40 ms + node startup

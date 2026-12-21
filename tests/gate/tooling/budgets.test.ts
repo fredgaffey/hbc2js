@@ -352,7 +352,11 @@ test("T-ref-7b: bracketRun awaits a during sample still in flight before the aft
 
 test("T-ref-8: the tiers pool width follows the job's real CPU allowance (availableParallelism, honours affinity), not os.cpus()", () => {
   assert.deepEqual([poolWidth(12), poolWidth(4), poolWidth(2), poolWidth(1)], [11, 3, 1, 1]);
-  assert.equal(poolWidth(), Math.max(1, availableParallelism() - 1));
+  assert.equal(poolWidth(undefined, {}), Math.max(1, availableParallelism() - 1), "no LB_CPUS: the CPUs this process may run on");
+  assert.equal(poolWidth(undefined, { LB_CPUS: "4" }), 3, "lb-sched job: the booked cores (--cpu quota), which availableParallelism cannot see");
+  assert.equal(poolWidth(undefined, { LB_CPUS: "" }), Math.max(1, availableParallelism() - 1), "empty LB_CPUS falls back");
+  assert.equal(poolWidth(undefined, { LB_CPUS: "x" }), Math.max(1, availableParallelism() - 1), "garbage LB_CPUS falls back");
+  assert.equal(poolWidth(6, { LB_CPUS: "4" }), 5, "an explicit parallelism wins");
   const tiers = readFileSync(join(repoRoot(), "tests", "gate", "harness", "tiers.test.ts"), "utf8");
   assert.match(tiers, /const concurrency = poolWidth\(\);/, "tiers.test.ts sizes its pool (and the reference) with poolWidth()");
   assert.doesNotMatch(tiers, /os\.cpus\(\)/);
