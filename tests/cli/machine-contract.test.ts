@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../support/paths.ts";
 import { VERSION } from "../../src/version.ts";
+import { oldSpaceLimitBytes } from "../../src/util/heap-reexec.ts";
 
 const CLI = join(repoRoot(), "src", "cli.ts");
 const FIX = join(repoRoot(), "tests", "fixtures");
@@ -183,6 +184,67 @@ test("machine 7: a heap limit too small for the input is E_RESOURCE (exit 3) wit
   const j = JSON.parse(r.stdout);
   assert.equal(j.error.code, "E_RESOURCE");
   assert.ok(j.error.context.requiredMb > 64);
+});
+
+test("machine 7b (linux-fix-1221): the heap preflight runs before the parse, so a too-small heap is E_RESOURCE even for an input the parse would choke on", () => {
+  // A refused run does no work: an undecodable input of the right size is
+  // E_RESOURCE (the preflight), not a decode error from the parse.
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-m7b-"));
+  try {
+    const junk = join(dir, "junk.hbc");
+    writeFileSync(junk, Buffer.alloc(1_300_000, 0x5a));
+    const r = cli(["decompile", junk, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=32" } });
+    assert.equal(r.status, 3, r.stderr.slice(-400));
+    const j = JSON.parse(r.stdout);
+    assert.equal(j.error.code, "E_RESOURCE");
+    assert.ok(j.error.context.requiredMb > 64);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("machine 7c (linux-fix-1221): the preflight compares against the old-space limit, not heap_size_limit (which adds a platform-sized young generation)", () => {
+  // Node 24 on Linux reports heap_size_limit 224 MB under --max-old-space-size=32
+  // (Node 26 on macOS: 128 MB), so machine 7 OOM-aborted there.
+  const big = 4096 * 2 ** 20;
+  assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=32", big), 32 * 2 ** 20);
+  assert.equal(oldSpaceLimitBytes(["--max-old-space-size=48"], "--max-old-space-size=32", big), 48 * 2 ** 20, "node flags apply after NODE_OPTIONS");
+  assert.equal(oldSpaceLimitBytes([], "--foo --max_old_space_size=64 --max-old-space-size 80", big), 80 * 2 ** 20, "last one wins, either spelling");
+  assert.equal(oldSpaceLimitBytes([], "", big), big);
+  assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=99999", big), big, "never above V8's own limit");
+});
+
+test("machine 7d (linux-fix-1221): oldSpaceLimitBytes edge cases (underscore spelling, zero, default env and execArgv)", () => {
+  const big = 4096 * 2 ** 20;
+  assert.equal(oldSpaceLimitBytes([], "--max_old_space_size=64", big), 64 * 2 ** 20);
+  assert.equal(oldSpaceLimitBytes([], "--max-old_space-size=64", big), 64 * 2 ** 20);
+  assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=0", big), big, "0 means unset");
+  const here = join(repoRoot(), "src/util/heap-reexec.ts");
+  const probe = ["--input-type=module", "-e", `import { oldSpaceLimitBytes as f } from ${JSON.stringify(here)}; console.log(f())`];
+  const viaEnv = spawnSync(process.execPath, probe, { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=40" } });
+  assert.equal(viaEnv.stdout.trim(), String(40 * 2 ** 20), viaEnv.stderr);
+  const viaArgv = spawnSync(process.execPath, ["--max-old-space-size=44", ...probe], { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } });
+  assert.equal(viaArgv.stdout.trim(), String(44 * 2 ** 20), viaArgv.stderr);
+});
+
+test("machine 7e (linux-fix-1221): the preflight boundary is exact: need == limit runs, one MB less is E_RESOURCE with that limit", () => {
+  // 1 MiB input: need = 96 MiB + 30 MiB = 126 MiB.
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-m7e-"));
+  try {
+    const junk = join(dir, "junk.hbc");
+    writeFileSync(junk, Buffer.alloc(2 ** 20, 0x5a));
+    const at = cli(["decompile", junk, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=126" } });
+    assert.notEqual(JSON.parse(at.stdout).error?.code, "E_RESOURCE", at.stderr.slice(-300));
+    const below = cli(["decompile", junk, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=125" } });
+    assert.equal(below.status, 3);
+    const j = JSON.parse(below.stdout);
+    assert.equal(j.error.code, "E_RESOURCE");
+    assert.equal(j.error.context.limitMb, 125);
+    assert.equal(j.error.context.requiredMb, 126);
+    assert.match(j.error.message, /needs roughly 126 MB .*the limit is 125 MB/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("machine 8 (orchestrator review of L1): --module without --json is a usage error, never a silent whole-bundle decompile", () => {

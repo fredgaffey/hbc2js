@@ -37,6 +37,21 @@ export function scopedHeapBytes(bundleBytes: number): number {
 const MEMORY_SHARE = 0.75;
 const MARKER = "HBC2JS_HEAP_REEXEC";
 
+/** The old-generation limit in bytes: the last `--max-old-space-size` given
+ *  (NODE_OPTIONS first, then the node flags, which Node applies after it),
+ *  else V8's `heap_size_limit`. linux-fix-1221: `heap_size_limit` also counts
+ *  the young generation, whose size V8 picks per platform and version: with
+ *  `--max-old-space-size=32` it is 128 MB under Node 26 on macOS but 224 MB
+ *  under Node 24 on Linux, so a preflight against it let a 132 MB-estimate run
+ *  start in a 32 MB old space and die by OOM abort instead of E_RESOURCE. */
+export function oldSpaceLimitBytes(execArgv: readonly string[] = process.execArgv, nodeOptions: string = process.env.NODE_OPTIONS ?? "", heapSizeLimit: number = getHeapStatistics().heap_size_limit): number {
+  let mb: number | null = null;
+  for (const src of [nodeOptions, ...execArgv]) {
+    for (const m of src.matchAll(/--max[-_]old[-_]space[-_]size[= ](\d+)/g)) mb = Number(m[1]);
+  }
+  return mb !== null && mb > 0 ? Math.min(mb * 2 ** 20, heapSizeLimit) : heapSizeLimit;
+}
+
 /** The heap limit (MB) to re-run with, or null to run in this process. */
 export function heapLimitFor(bundleBytes: number, currentLimitMb: number, totalMemBytes: number, bytesPerBundleByte: number = HEAP_BYTES_PER_BUNDLE_BYTE, baseBytes = 0): number | null {
   const wanted = Math.ceil((baseBytes + bundleBytes * bytesPerBundleByte) / 2 ** 20);

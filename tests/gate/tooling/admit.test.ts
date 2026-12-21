@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { repoRoot } from "../../support/paths.ts";
@@ -151,11 +151,14 @@ test("run-tests.mjs: admission block in the report; reduced start; state file re
   const base = { ...process.env };
   delete base["NODE_TEST_CONTEXT"];
   delete base["CI"];
+  // Pin every host-dependent input: the gate threshold (default 0.9 x cpus() differs per host and OS), the target,
+  // the memory reserve, and anything a gate job inherits that changes L or the pool (HBC2JS_WORKERS, HBC2JS_POOL*).
+  for (const k of Object.keys(base)) if (k === "HBC2JS_WORKERS" || k.startsWith("HBC2JS_POOL") || k.startsWith("HBC2JS_ADMIT") || k === "HBC2JS_MEM_RESERVE_MB") delete base[k];
   try {
     const fake = JSON.stringify({ busyCores: 12, swapPagesS: 0, pressure: "normal", slowdown: null, load5: 40, availMB: 30000 });
     const r = spawnSync(process.execPath, [join(root, "tools", "run-tests.mjs"), join("tests", "gate", "tooling", "fixtures", "rerun", "timeout-then-pass.mjs")], {
       cwd: root, encoding: "utf8", timeout: 120_000,
-      env: { ...base, HBC2JS_STATE_DIR: state, HBC2JS_ADMIT: "", HBC2JS_ADMIT_FAKE: fake, HBC2JS_ADMIT_MAX_WAIT: "0", HBC2JS_ADMIT_RERUN_MAX_WAIT: "0", HBC2JS_SLOTS_FILE: join(state, "none.json"), HBC2JS_RUN_DIR: "" },
+      env: { ...base, HBC2JS_STATE_DIR: state, HBC2JS_ADMIT: "", HBC2JS_ADMIT_BUSY_MAX: "9", HBC2JS_ADMIT_TARGET: "8", HBC2JS_MEM_RESERVE_MB: "4096", HBC2JS_POOL: "off", HBC2JS_ADMIT_FAKE: fake, HBC2JS_ADMIT_MAX_WAIT: "0", HBC2JS_ADMIT_RERUN_MAX_WAIT: "0", HBC2JS_SLOTS_FILE: join(state, "none.json"), HBC2JS_RUN_DIR: "" },
     });
     const out = `${r.stdout}${r.stderr}`;
     const m = /^report: (.+\.json)$/m.exec(out);
@@ -163,7 +166,11 @@ test("run-tests.mjs: admission block in the report; reduced start; state file re
     const rep = JSON.parse(readFileSync(m[1]!, "utf8"));
     assert.equal(rep.admission.gate.decision, "admitted-under-load");
     assert.deepEqual(rep.admission.gate.reasons, ["cpu"]);
-    assert.ok(rep.admission.gate.Lprime >= 2);
+    // L = availableParallelism() - 1 is the one input the env cannot pin (a CPU quota shrinks it): check L' against the formula on the recorded L.
+    const g = rep.admission.gate;
+    assert.equal(g.L, Math.max(1, availableParallelism() - 1));
+    assert.equal(g.Lprime, Math.min(g.L, Math.max(2, Math.min(g.L - Math.ceil(12 - 8), g.Lmem))));
+    assert.ok(g.Lprime >= Math.min(2, g.L) && g.Lprime <= g.L);
     assert.ok(rep.stages[0].args.includes(`--test-concurrency=${rep.admission.gate.Lprime}`), JSON.stringify(rep.stages[0]));
     assert.equal(rep.load.find((x: { at: string }) => x.at === "gate-admission").busyCores, 12);
     assert.equal(rep.summary.admissionWaitedS, 0);

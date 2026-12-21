@@ -2,8 +2,7 @@
 // Read-only: nothing here writes a file, spawns a process or touches the
 // network. Every reply is one JSON object on stdout; callers set the exit code.
 
-import v8 from "node:v8";
-import { scopedHeapBytes } from "./util/heap-reexec.ts";
+import { oldSpaceLimitBytes, scopedHeapBytes } from "./util/heap-reexec.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
@@ -173,7 +172,8 @@ export function syntaxCheckInProcess(code: string): { readonly ok: true } | { re
  *  (src/util/heap-reexec.ts `scopedHeapBytes`), not the whole bundle. */
 function checkHeap(inputBytes: number): void {
   const need = scopedHeapBytes(inputBytes);
-  const limit = v8.getHeapStatistics().heap_size_limit;
+  // The old-space limit, not heap_size_limit (+ young gen, platform-sized).
+  const limit = oldSpaceLimitBytes();
   if (need > limit) {
     const requiredMb = Math.ceil(need / 1024 ** 2);
     throw new Hbc2jsError(ErrorCode.E_RESOURCE, `decompiling one function of this ${inputBytes}-byte input needs roughly ${requiredMb} MB of heap; the limit is ${Math.floor(limit / 1024 ** 2)} MB (NODE_OPTIONS=--max-old-space-size)`, {
@@ -281,6 +281,11 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
   try {
     if (a.scopedFn === undefined && a.moduleId === undefined) throw usage("decompile --json needs --fn N or --module M");
     const bytes = readInput(a.input);
+    // fn-fast-1214: the heap preflight is sized for the scoped run --
+    // decompileFunction analyses only the target's family (src/cfg/index.ts
+    // `scopeTo`). linux-fix-1221: checked before the parse and the module
+    // scan, which already outgrow a heap this small: a refused run does no work.
+    checkHeap(bytes.length);
     const mod = parseHbc(bytes, { ...(a.strictLayout ? { strictLayout: true } : {}), ...(a.opcodeTable !== undefined ? { opcodeTable: a.opcodeTable } : {}) });
     const rows = scanModules(mod);
     let fn: number;
@@ -297,10 +302,7 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
       }
       factoryOf = rows.find((r) => r.factoryFn === fn)?.id ?? null;
     }
-    // fn-fast-1214: the heap preflight is sized for the scoped run --
-    // decompileFunction analyses only `fn`'s family (src/cfg/index.ts
-    // `scopeTo`). Scoped runs are lenient about environments, as text mode is.
-    checkHeap(bytes.length);
+    // Scoped runs are lenient about environments, as text mode is.
     // Same options as the text-mode path, so `source` is byte-equal to it.
     const result = decompileFunction(bytes, fn, {
       moduleName: a.input === undefined ? "input.hbc" : (a.input.split(/[\\/]/).pop() as string),

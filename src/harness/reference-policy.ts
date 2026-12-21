@@ -156,6 +156,14 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // as PASS-with-caveat because the fixture is name-registered here.
   // docs/BUGS.md row "A v98/v99 method is printed constructible".
   "1310-method-not-constructible": { 94: "diverges", 96: "diverges" },
+  // integrate-1218: 1500 checks that an unraised class constructor still
+  // throws when called without `new`, and prints the error's message. V8 says
+  // "Class constructor X cannot be invoked without 'new'" (expected.txt, run under
+  // Node like every fixture, HA-08); the v98/v99 VMs say "Class constructor
+  // invoked without new". Message text only: the TypeError, the class
+  // `prototype` descriptor and `.name` match (fixture 1500's trace test).
+  // v84-v96 hermesc cannot compile `class` (versions.txt).
+  "1500-class-unraised-keeps-class-semantics": { 98: "diverges", 99: "diverges" },
   // huntr-1214: the v94 VM's HermesBuiltin.copyDataProperties drops every
   // source key that is `in` the excluded-keys object, inherited ones included
   // (`__proto__`, a user-added `Object.prototype.q`), so the original v94

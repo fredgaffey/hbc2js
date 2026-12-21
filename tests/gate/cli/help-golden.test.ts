@@ -109,10 +109,12 @@ test("CL0: help/usage golden for every dispatchable command path", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "hbc2js-cligolden-"));
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, XDG_CACHE_HOME: join(scratch, "cache"), NO_COLOR: "1", COLUMNS: "80" };
+    // linux-fix-1221: `--version --json` reports the running Node; the golden
+    // must not pin the Node it was recorded under (26 on the Mac, 24 on Linux).
     const vmDir = userVmDir();
     const norm = (s: string): string => {
       let t = s;
-      for (const [from, to] of [[vmDir, "<VMDIR>"], [scratch, "<TMP>"], [ROOT, "<ROOT>"], [VERSION, "<VERSION>"]] as const) {
+      for (const [from, to] of [[vmDir, "<VMDIR>"], [scratch, "<TMP>"], [ROOT, "<ROOT>"], [VERSION, "<VERSION>"], [`"node":"${process.versions.node}"`, '"node":"<NODE>"']] as const) {
         t = t.split(from).join(to);
       }
       return t;

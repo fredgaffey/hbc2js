@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, symlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { buildDockerArgv, type LaunchSpec } from "../../../src/crawl/docker/launcher.ts";
 
 const DIGEST = "sha256:" + "ab".repeat(32);
@@ -66,7 +66,8 @@ test("forbidden mount: docker socket rejected", () => {
 test("forbidden mount: $HOME and its ancestors rejected, / rejected", () => {
   assert.throws(() => buildDockerArgv(base({ inDir: realpathSync(homedir()) })), /home|forbidden/i);
   assert.throws(() => buildDockerArgv(base({ outDir: "/" })), /forbidden|home/i);
-  assert.throws(() => buildDockerArgv(base({ outDir: "/Users" })), /home|forbidden/i);
+  // $HOME's parent (/Users on macOS, /home on Linux), not a hard-coded macOS path.
+  assert.throws(() => buildDockerArgv(base({ outDir: dirname(realpathSync(homedir())) })), /home|forbidden/i);
 });
 
 test("path traversal rejected", () => {

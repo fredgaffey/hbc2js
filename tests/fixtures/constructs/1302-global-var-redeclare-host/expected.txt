@@ -1,1 +1,1 @@
-function false true true
+function true true true

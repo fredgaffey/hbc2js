@@ -68,8 +68,8 @@ test("the two adversarial-tier (D22a) known divergences are populated for 94/96/
   }
 });
 
-test("KNOWN_DIVERGENT_FIXTURES contains exactly the construct-tier four, the adversarial-tier two and the per-version lowering/VM ones (840, 1041, 1130, 1290, 1293, 1310, 1900) — no untracked entries", () => {
-  const expected = ["18-closure-loop-let", "20-let-const-tdz", "42-rest-params", "49-arguments-object", "06-closure-loop-var-vs-let", "30-tdz-shadowing", "840-destructure-default-throw-open", "1041-literal-proto-own-key", "1130-fn-length-default-before-rest", "1290-copy-data-properties-defines-not-sets", "1293-array-destructure-fast-path", "1310-method-not-constructible", "1900-tagged-template-shared-site-id"];
+test("KNOWN_DIVERGENT_FIXTURES contains exactly the construct-tier four, the adversarial-tier two and the per-version lowering/VM ones (840, 1041, 1130, 1290, 1293, 1302, 1310, 1500, 1900) — no untracked entries", () => {
+  const expected = ["18-closure-loop-let", "20-let-const-tdz", "42-rest-params", "49-arguments-object", "06-closure-loop-var-vs-let", "30-tdz-shadowing", "840-destructure-default-throw-open", "1041-literal-proto-own-key", "1130-fn-length-default-before-rest", "1290-copy-data-properties-defines-not-sets", "1293-array-destructure-fast-path", "1302-global-var-redeclare-host", "1310-method-not-constructible", "1500-class-unraised-keeps-class-semantics", "1900-tagged-template-shared-site-id"];
   assert.deepEqual(Object.keys(KNOWN_DIVERGENT_FIXTURES).sort(), expected.sort());
 });
 

@@ -80,7 +80,7 @@
       "signal": null,
       "status": 0,
       "stderr": "",
-      "stdout": "{\"schema\":\"hbc2js-machine/1\",\"kind\":\"version\",\"ok\":true,\"hbc2js\":\"<VERSION>\",\"contract\":1,\"hbcVersions\":[84,90,94,96,98,99],\"node\":\"26.13.1\"}\n"
+      "stdout": "{\"schema\":\"hbc2js-machine/1\",\"kind\":\"version\",\"ok\":true,\"hbc2js\":\"<VERSION>\",\"contract\":1,\"hbcVersions\":[84,90,94,96,98,99],\"node\":\"<NODE>\"}\n"
     },
     {
       "argv": [
