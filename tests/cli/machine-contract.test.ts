@@ -185,6 +185,25 @@ test("machine 7: a heap limit too small for the input is E_RESOURCE (exit 3) wit
   assert.ok(j.error.context.requiredMb > 64);
 });
 
+test("machine 7b (linux-fix-1221): the heap preflight runs before the parse, so a too-small heap is E_RESOURCE even for an input the parse would choke on", () => {
+  // On Node 24 / Linux the parse and module scan of a 1.2 MB bundle already
+  // overran a 32 MB heap (OOM abort, exit null) before the preflight ran.
+  // An undecodable input of the same size shows the order on any platform:
+  // E_RESOURCE (the preflight), not a decode error from the parse.
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-m7b-"));
+  try {
+    const junk = join(dir, "junk.hbc");
+    writeFileSync(junk, Buffer.alloc(1_300_000, 0x5a));
+    const r = cli(["decompile", junk, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=32" } });
+    assert.equal(r.status, 3, r.stderr.slice(-400));
+    const j = JSON.parse(r.stdout);
+    assert.equal(j.error.code, "E_RESOURCE");
+    assert.ok(j.error.context.requiredMb > 64);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("machine 8 (orchestrator review of L1): --module without --json is a usage error, never a silent whole-bundle decompile", () => {
   const good = construct(readdirSync(join(FIX, "constructs")).find((d) => existsSync(construct(d, "v96")))!, "v96");
   const r = cli(["decompile", good, "--module", "0"]);

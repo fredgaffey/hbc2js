@@ -280,6 +280,12 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
   try {
     if (a.scopedFn === undefined && a.moduleId === undefined) throw usage("decompile --json needs --fn N or --module M");
     const bytes = readInput(a.input);
+    // fn-fast-1214: the heap preflight is sized for the scoped run --
+    // decompileFunction analyses only the target's family (src/cfg/index.ts
+    // `scopeTo`). linux-fix-1221: checked before the parse and the module
+    // scan, which already outgrow a heap this small on Node 24 (an OOM abort,
+    // never E_RESOURCE, where Node 26's larger young generation got through).
+    checkHeap(bytes.length);
     const mod = parseHbc(bytes, { ...(a.strictLayout ? { strictLayout: true } : {}), ...(a.opcodeTable !== undefined ? { opcodeTable: a.opcodeTable } : {}) });
     const rows = scanModules(mod);
     let fn: number;
@@ -296,10 +302,7 @@ export function runMachineDecompile(a: MachineDecompileArgs): number {
       }
       factoryOf = rows.find((r) => r.factoryFn === fn)?.id ?? null;
     }
-    // fn-fast-1214: the heap preflight is sized for the scoped run --
-    // decompileFunction analyses only `fn`'s family (src/cfg/index.ts
-    // `scopeTo`). Scoped runs are lenient about environments, as text mode is.
-    checkHeap(bytes.length);
+    // Scoped runs are lenient about environments, as text mode is.
     // Same options as the text-mode path, so `source` is byte-equal to it.
     const result = decompileFunction(bytes, fn, {
       moduleName: a.input === undefined ? "input.hbc" : (a.input.split(/[\\/]/).pop() as string),
