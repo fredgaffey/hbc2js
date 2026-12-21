@@ -71,8 +71,12 @@ test("T1: every function of every gate binary structures and round-trips isomorp
   // `1191-strict-undeclared-global-write` fn2 (a try/catch inside a for-loop
   // body, the same pre-v98 handler-layout cause) at v84/v94/v96 -- thirty-five
   // in all (re-checked 2026-12-14, land14-1214: main c75784dd's src/structure,
-  // identical to this branch's, also dispatches these three).
-  assert.ok(dispatched <= 35, `${dispatched} functions needed dispatch mode; the expected list above has thirty-five`);
+  // identical to this branch's, also dispatches these three). Plus
+  // `1714-async-try-await-refused` fn5/fn11 (a try/catch around an await inside
+  // a loop, deliberately refused by the async recovery; same pre-v98
+  // handler-layout cause, structurer input is the raw binary) at v84/v94/v96 --
+  // forty-one in all (re-checked 2026-12-21, structure-t1-1221).
+  assert.ok(dispatched <= 41, `${dispatched} functions needed dispatch mode; the expected list above has forty-one`);
 });
 
 // ---------------------------------------------------------------------------
