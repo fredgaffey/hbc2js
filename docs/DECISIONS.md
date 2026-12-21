@@ -536,3 +536,6 @@ var b = new B(); print(b.a, b.b, b.m(), b.g);
 var o = { get x(){ return 1; }, __proto__: { y: 2 }, ['k'+1]: 3 }; print(o.x, o.y, o.k1);
 function f(){ return arguments.length; } print(f.apply(null, [1,2]), f(...[1,2,3]));
 ```
+
+## D38 — VM devirtualization (backlog)
+Recover programs protected by virtualization obfuscation (custom bytecode plus an interpreter loop) as readable JavaScript. The ISA is discovered from the interpreter's handlers, the custom bytecode is lifted into hbc2js IR, the existing ladder and emitter are reused, and each recovered function is checked with `equiv` against the protected original. JavaScript VMs come first (plain JS and Hermes-compiled). Native-code VMs are a later generalisation, possibly via a generated SLEIGH spec. Starts after the readability ladder reaches the top. Data is public or synthetic for anything published; local-collection scans stay in `local/`. Research notes, prior art, the gap analysis and the phase plan are in [`docs/specs/vm-devirt/00-RESEARCH.md`](specs/vm-devirt/00-RESEARCH.md). Phase 0 (survey verification) comes before any code.
