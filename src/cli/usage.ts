@@ -235,16 +235,22 @@ the queryable project database (docs/specs/16-project-db.md). Then:
 init always renders leniently (unresolved environment accesses become __hbc_unresolved_env markers);
 --lenient-env is accepted for symmetry with decompile. Heap and heavy-slot handling as for decompile.
 Refuses to overwrite an existing project.hbcproj.`,
-  "privacy-report": `Usage: hbc2js privacy-report <app.apk|bundle.hbc> [--json] [--out report.md] [--all] [--no-deps]
+  "privacy-report": `Usage: hbc2js privacy-report <app.apk|bundle.hbc> [--json] [--out report.md] [--all] [--no-deps] [--progress] [--fresh-deps]
 Privacy / tracking check without a decompile (seconds to a minute on a real app; no network):
 network endpoints grouped by host (with function and Metro module ids, and the npm package that owns
-the module), SDKs (crash reporting, analytics, ads, attribution, A/B, push) with evidence, device
+the module, else "unknown"), SDKs (crash reporting, analytics, ads, attribution, A/B, push) with evidence, device
 identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input), and the exact
 'decompile --fn N' commands that would settle intent. Every item carries its evidence and confidence.
   --json      the full machine-readable report (schema hbc2js.privacy-report/1)
   --out FILE  write the report to FILE instead of stdout
   --all       also list string-only URLs, documentation links and unreferenced identifier names
+              (templated hosts such as {region}.x.com are never listed)
   --no-deps   skip npm package identification (faster; module owners not shown)
+  --progress  per-stage lines on stderr (the deps step is the slow one; its result is cached per bundle hash)
+  --fresh-deps  ignore the cached deps result (~/.cache/hbc2js/privacy-deps)
+Identifier hits show owner and confidence; section 3 lists the SDK signatures tested with no match. Identifiers are ranked; library method tables are collapsed.
+SDK pointers go to the init call site (first caller, as find-callers).
+The report opens with a Caveat: Java/Kotlin (dex) and native code are not analysed.
 Recipe: docs/RECIPES.md section 1.`,
   cache: `Usage: hbc2js cache info|clear [--json]
 The per-bundle index cache: find-string, privacy-report and decompile --fn store their whole-bundle
@@ -254,6 +260,16 @@ skip it. Results are identical with or without it. Bundles under 1 MB are not ca
   info    list cached bundles, sizes, last use      clear   delete the whole cache
 Off for one run: --no-cache (any command) or HBC2JS_NO_CACHE=1. Size cap: HBC2JS_CACHE_MAX_MB
 (default 2048), least recently used bundles evicted first.`,
+  "find-callers": `Usage: hbc2js find-callers <in.hbc> N [--json]
+Who creates, binds and calls function N, from a decode-only bytecode scan (no init, no decompile;
+seconds). Scope: N's creator(s), everything they create, and every function N's Metro module owns.
+Lists: the creation site; bindings (env slot / property name); references in scope, each one of
+  call (N is the callee), passed (an argument to a call: a callback), ref (loaded only),
+  by-name (a .name read of a property N was stored under; the object is not verified);
+and reads of that property name outside the scope as unverified leads (first 50).
+Register tracking is linear (no control flow): treat each line as a lead and read it with
+  hbc2js decompile <in.hbc> --fn <caller> --grep <name>
+Recipe: docs/RECIPES.md (find-callers).`,
   "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N] [--full] [--all] [--no-cache]
 String-table entries matching <regex>, each with the function ids that use it and their Metro module
 ids. Decode-only, no decompile; the decode of a bundle of 1 MB or more is cached per bundle hash
@@ -311,3 +327,20 @@ String-secrets indexer (docs/specs/12-string-secrets.md). <dir> is the directory
   modules: "Usage: hbc2js modules <in.hbc> [--json] [--offset N] [--limit N]",
   render: "Usage: hbc2js render --hbc <input.hbc> [--fn N] [--store <path>] [--out <file>]",
 };
+
+/** tool-ux-r4 F1: the start-here part of USAGE plus the core commands. */
+export function shortUsage(): string {
+  const head = USAGE.slice(0, USAGE.indexOf("\nUsage:\n"));
+  return `${head}
+
+Usage:
+  hbc2js decompile <in.hbc> --fn N [--grep RE] [--with-prelude]   one function (body only; runtime helpers named, not printed)
+  hbc2js decompile <in.hbc> --module M                            one Metro module's factory
+  hbc2js find-callers <in.hbc> N                                   who creates / calls fn N (bytecode scan, no init)
+  hbc2js find-string <in.hbc> RE   |  hbc2js modules <in.hbc>  |  hbc2js info <in.hbc>
+  hbc2js privacy-report <app.apk|in.hbc> [--json] [--progress]
+  hbc2js <command> --help          per-command options
+  hbc2js help skill                the agent skill (when to use hbc2js, recipes)
+  hbc2js --help-all                the full command list
+`;
+}

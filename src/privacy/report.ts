@@ -46,6 +46,8 @@ export interface BuildInput {
   readonly table?: readonly SdkSignature[];
   /** Function id -> Metro module id (from findStringUses), to pick a function inside a module. */
   readonly moduleOfFn?: ReadonlyMap<number, number>;
+  /** First caller of a function (a bytecode scan, see src/find-callers.ts), or undefined. */
+  readonly initSiteOf?: (fn: number) => { readonly fn: number; readonly kind: string } | undefined;
 }
 
 export type UrlUse = "code" | "literal" | "string-only" | "link-or-doc";
@@ -94,6 +96,7 @@ export interface IdentifierRow {
   readonly literalIn: readonly number[];
   readonly modules: readonly number[];
   readonly owners: readonly string[];
+  readonly confidence: Confidence;
 }
 
 export interface FlowRow {
@@ -123,6 +126,8 @@ export interface PrivacyReport {
   readonly endpoints: readonly HostRow[];
   readonly sdks: readonly SdkRow[];
   readonly identifiers: readonly IdentifierRow[];
+  /** Every SDK signature that was tested, with whether it matched (so zero is visible). */
+  readonly sdksTested: readonly { readonly id: string; readonly name: string; readonly matched: boolean }[];
   /** Functions naming >= API_TABLE_MIN distinct identifier APIs: a library's
    *  export/method table (e.g. a device-info module), listed once instead of per name. */
   readonly apiTables: readonly { readonly fn: number; readonly module: number | null; readonly names: readonly string[] }[];
@@ -131,6 +136,8 @@ export interface PrivacyReport {
   readonly closerLook: readonly CloserLook[];
   readonly searched: readonly string[];
   readonly notSearched: readonly string[];
+  /** Limits that change how to read every section (shown before section 1). */
+  readonly caveats: readonly string[];
   readonly notes: readonly string[];
 }
 
@@ -147,7 +154,8 @@ const DOC_HOSTS: readonly string[] = [
 export function hostOf(url: string): string | null {
   const m = /^[a-z]+:\/\/(?:[^/?#@]*@)?([^/?#:@]+)/i.exec(url);
   const host = m?.[1]?.toLowerCase() ?? null;
-  return host !== null && host.includes(".") ? host : null;
+  // F10: a templated host ("{region}.api.x.com") is a fragment, not an endpoint.
+  return host !== null && host.includes(".") && !/[{}$]/.test(host) ? host : null;
 }
 
 function isDocHost(host: string): boolean {
@@ -194,12 +202,12 @@ function maxConf(a: Confidence, b: Confidence): Confidence {
   return RANK[a] >= RANK[b] ? a : b;
 }
 
-export const API_TABLE_MIN = 5;
+export const API_TABLE_MIN = 3;
 
 export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   const table = inp.table ?? SDK_SIGNATURES;
   const B = inp.bundlePath;
-  const ownerLabel = (m: number): string => (inp.ownerOfModule === null ? "not checked (--no-deps)" : (inp.ownerOfModule.get(m) ?? "app code or unidentified package"));
+  const ownerLabel = (m: number): string => (inp.ownerOfModule === null ? "not checked (--no-deps)" : (inp.ownerOfModule.get(m) ?? "unknown"));
   const ownersOf = (mods: readonly number[], fnCount = 1): string[] => (mods.length === 0 && fnCount > 0 ? ["global code (outside Metro modules)"] : [...new Set(mods.map(ownerLabel))]);
 
   // (2) endpoints
@@ -277,9 +285,8 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   for (const hit of inp.hits) {
     const sig = identifierSignature(hit.string);
     if (sig === undefined) continue;
-    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns.filter((f) => !tableFns.has(f)), literalIn: hit.bufferFns.filter((f) => !tableFns.has(f)), modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length) });
+    identifiers.push({ name: sig.name, kind: sig.kind, shape: sig.shape, ...(sig.note !== undefined ? { note: sig.note } : {}), fns: hit.fns.filter((f) => !tableFns.has(f)), literalIn: hit.bufferFns.filter((f) => !tableFns.has(f)), modules: hit.modules, owners: ownersOf(hit.modules, hit.fns.length + hit.bufferFns.length), confidence: "low" });
   }
-  identifiers.sort((a, b) => (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
 
   // high-signal: an identifier read and an endpoint URL in one function / module
   const flows: FlowRow[] = [];
@@ -303,6 +310,19 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   const scopeRank = { "url-query-param": 0, "same-function": 1, "same-module": 2 };
   flows.sort((a, b) => scopeRank[a.scope] - scopeRank[b.scope] || RANK[b.confidence] - RANK[a.confidence]);
 
+  // identifier confidence: high/medium when read where an endpoint URL is built;
+  // inside an identified library package it is the library's own business (low);
+  // otherwise an API name is medium and a field name low.
+  const isPackage = (o: string) => /@/.test(o.slice(1)) && !o.startsWith("not checked");
+  for (let i = 0; i < identifiers.length; i++) {
+    const id = identifiers[i]!;
+    const near = flows.find((f) => f.identifier === id.name && f.scope !== "same-module" && [...id.fns, ...id.literalIn].includes(f.where));
+    const confidence: Confidence = near !== undefined ? near.confidence : id.owners.length > 0 && id.owners.every(isPackage) ? "low" : id.shape === "api" && id.fns.length + id.literalIn.length > 0 ? "medium" : "low";
+    identifiers[i] = { ...id, confidence };
+  }
+  // F5 ranking: confidence, then API names before field names, then more loading functions.
+  identifiers.sort((a, b) => RANK[b.confidence] - RANK[a.confidence] || (a.shape === b.shape ? 0 : a.shape === "api" ? -1 : 1) || b.fns.length - a.fns.length || a.name.localeCompare(b.name));
+
   // (5) permissions
   const permissions = inp.apk === null ? { source: "none" as const, rows: [] } : { source: inp.apk.manifestSource, rows: inp.apk.permissions.map((name) => ({ name, sensitive: permissionSensitivity(name) })) };
 
@@ -323,9 +343,24 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
   }
   for (const s of sdks) {
     const e = s.evidence.find((x) => x.fns !== undefined && x.fns.length > 0);
-    look(e?.fns?.[0], `${s.name}: is it initialised, and with which options (enabled flags, PII/IP collection, sample rates)?`);
+    const bind = e?.fns?.[0];
+    const what = "is it initialised, and with which options (enabled flags, PII/IP collection, sample rates)?";
+    if (bind === undefined) continue;
+    // F8: the evidence function is usually the SDK's native binding; climb to its first caller
+    // outside the SDK's own module (the start/init call site).
+    let at = bind;
+    const home = inp.moduleOfFn?.get(bind);
+    for (let hop = 0; hop < 3 && inp.initSiteOf !== undefined; hop++) {
+      const c = inp.initSiteOf(at);
+      if (c === undefined || c.fn === at) break;
+      at = c.fn;
+      if (home === undefined || inp.moduleOfFn?.get(at) !== home) break;
+    }
+    look(at, at === bind ? `${s.name}: binding function (no caller found); ${what}` : `${s.name}: init call site: first caller of fn ${bind}${home !== undefined ? ` outside module ${home}` : ""}; ${what}`);
   }
-  for (const id of identifiers.filter((i) => i.shape === "api" && i.owners.some((o) => o.startsWith("app code")))) look(id.fns[0], `${id.name} called from app code or an unidentified package: where does the value go?`);
+  // F5: a module holding a library method table is collapsed out of the closer look.
+  const tableModules = new Set(apiTables.map((t) => t.module).filter((m): m is number => m !== null));
+  for (const id of identifiers.filter((i) => i.shape === "api" && i.owners.some((o) => o === "unknown") && !i.modules.some((m) => tableModules.has(m)))) look(id.fns[0], `${id.name} called from app code or a package deps did not identify: where does the value go?`);
 
   const nIdNames = IDENTIFIER_SIGNATURES.length;
   const searched = [
@@ -336,10 +371,10 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     inp.apk === null ? "APK: not given (bundle input): no permissions or .so names" : `APK: ${inp.apk.nativeLibs.length} .so names; manifest permissions via ${inp.apk.manifestSource === "axml" ? "the binary-XML manifest parser" : inp.apk.manifestSource === "aapt" ? "aapt" : "a heuristic string scan (manifest not parseable as binary XML, no aapt on PATH)"}`,
   ];
   const notSearched = [
-    "Java/Kotlin (dex) and native (.so) code: an SDK used only from native code shows up here only by .so name or package evidence",
     "strings built at runtime (hosts assembled by concatenation, remote config, server-sent URLs)",
     "what is actually sent: presence of an SDK or identifier API is not proof of collection; read the functions listed under 'Needs a closer look'",
   ];
+  const caveats = ["This report covers the JavaScript bundle only. Java/Kotlin (dex) and native (.so) code is not analysed: an SDK or identifier read used only from native code shows up here at most by .so name or package evidence, so an empty section is not a clean bill of health."];
   return {
     schema: "hbc2js.privacy-report/1",
     input: inp.input,
@@ -348,12 +383,14 @@ export function buildPrivacyReport(inp: BuildInput): PrivacyReport {
     endpoints,
     sdks,
     identifiers,
+    sdksTested: table.map((s) => ({ id: s.id, name: s.name, matched: ev.has(s.id) })),
     apiTables,
     flows: flows.slice(0, 100),
     permissions,
     closerLook: closer,
     searched,
     notSearched,
+    caveats,
     notes: inp.notes,
   };
 }

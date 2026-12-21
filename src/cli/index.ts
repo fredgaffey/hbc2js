@@ -39,7 +39,7 @@ import { BOOT_HEAP_BYTES_PER_BUNDLE_BYTE, DECOMPILE_HEAP_BYTES_PER_BUNDLE_BYTE, 
 import { runPrivacyReportCmd } from "./commands/privacy-report.ts";
 import { acquireHeavySlot } from "../util/heavy-lock.ts";
 import type { Tier as SecretTier } from "../secrets/patterns.ts";
-import { COMMAND_HELP, USAGE } from "./usage.ts";
+import { COMMAND_HELP, USAGE, shortUsage } from "./usage.ts";
 import { fail } from "./shared/io.ts";
 import { flagValue } from "./shared/args.ts";
 import { truncationLine } from "./shared/text.ts";
@@ -54,6 +54,7 @@ import { runSegregateCmd } from "./commands/segregate.ts";
 import { runSetupVm } from "./commands/setup-vm.ts";
 import { runCacheCmd } from "./commands/cache.ts";
 import { runHelpCmd } from "./commands/help.ts";
+import { runFindCallers } from "./commands/find-callers.ts";
 import { runDevice } from "./commands/device.ts";
 import { parseArgs, runInfo } from "./commands/info.ts";
 import { runDisasm } from "./commands/disasm.ts";
@@ -1381,6 +1382,15 @@ export function main(): void {
     process.stdout.write(`${COMMAND_HELP[argv[0]]}\n`);
     return;
   }
+  // tool-ux-r4 F1: the full list was ~32 KB; --help is the short start-here text.
+  if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
+    process.stdout.write(shortUsage());
+    return;
+  }
+  if (argv[0] === "--help-all") {
+    process.stdout.write(USAGE);
+    return;
+  }
   if (argv[0] === "info") argv[0] = "--info";
   // decode-cache-1215: `--no-cache` (any command) turns the bundle index cache off.
   for (let i = argv.indexOf("--no-cache"); i >= 0; i = argv.indexOf("--no-cache")) {
@@ -1393,6 +1403,10 @@ export function main(): void {
   }
   if (argv[0] === "setup-vm") {
     process.exitCode = runSetupVm(argv.slice(1));
+    return;
+  }
+  if (argv[0] === "find-callers") {
+    process.exitCode = runFindCallers(argv.slice(1));
     return;
   }
   if (argv[0] === "find-string") {

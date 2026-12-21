@@ -151,3 +151,26 @@ hbc2js disasm "$B" --function N > fn.dis        # its bytecode
 ```
 Attach `fn.js`, `fn.err`, `fn.dis`, the exact command and exit code, and what you
 expected. Don't attach the app bundle unless its licence allows it.
+
+## Reading one function or module (tool-ux-r4)
+
+`hbc2js decompile B --fn N` prints the function body only: the runtime helper
+definitions (`__hbc_*`) are named in one comment line, not printed; add
+`--with-prelude` for a self-contained file. `--grep RE` prints only the matching
+lines as `fn#ID:LINE: text` (exit 1 when nothing matches). `--module M` (text
+mode) renders module M's factory function. `hbc2js --help` is the short
+start-here text; `hbc2js --help-all` is the full command list.
+
+**Who calls fn N** (find-callers): `hbc2js find-callers B N [--json]` scans the
+bytecode (no init, no decompile; seconds) and prints N's creation site, how it is
+bound (env slot / property name), and each reference in scope (N's creators,
+everything they create, and N's Metro module) as `call`, `passed` (a callback
+argument), `ref` or `by-name` (a `.name` read of a property N was stored under).
+Reads of that property name elsewhere in the bundle follow as unverified leads.
+Register tracking is linear, so read each caller with `decompile --fn <id> --grep`.
+
+**Captured variables** (`_eN_M`): `decompile --fn` adds a `captured values` header
+line naming what each captured slot holds when its single store says so: a Metro
+import (`module 12`, `module 12 .default`, `(default import)` / `(namespace
+import)`), a closure (`fn#44 "name"`) or a string literal. Slots written in more
+than one place, or holding anything else, are left out rather than guessed.

@@ -3,12 +3,17 @@
 // ownership, then buildPrivacyReport. Never touches the network.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { analyzeApk, extractHermesBundlesFromApk } from "../deps/apk.ts";
 import { runDeps } from "../deps/index.ts";
 import { stringUseIndexFor } from "../cache/bundle-index.ts";
+import { decodeFunction } from "../disasm/decode.ts";
+import { findCallers } from "../find-callers.ts";
+import { cacheRoot } from "../find-string.ts";
+import { progress as stageProgress } from "../util/progress.ts";
 import { findStringUses } from "../machine.ts";
 import { looksLikeAxml, manifestFromAxml, parseAxml } from "../native/axml.ts";
 import { parseHbc } from "../parse/module.ts";
@@ -18,9 +23,31 @@ import { allNativeModuleStrings, identifierSignature } from "./signatures.ts";
 
 export interface PrivacyRunOptions {
   readonly deps?: boolean;
+  /** Ignore and overwrite the cached deps result for this bundle. */
+  readonly freshDeps?: boolean;
   readonly onProgress?: (msg: string) => void;
   /** One line when the bundle index cache is built or rebuilt (always shown by the CLI). */
   readonly onCacheNote?: (msg: string) => void;
+}
+
+/** F9: the deps (package identification) result is the slow stage (minutes on a real app) and
+ *  depends only on the bundle bytes and the signature DB, so it is cached per bundle hash. A
+ *  user-DB update does not invalidate it: pass --fresh-deps. */
+const DEPS_CACHE_FORMAT = 1;
+interface DepsResult {
+  readonly owners: [number, string][];
+  readonly packages: KnownPackage[];
+  readonly rn: { v: string | null; src: string | null };
+}
+function depsCachePath(bytes: Uint8Array): string {
+  return join(cacheRoot(), "privacy-deps", `${createHash("sha256").update(bytes).digest("hex")}.v${DEPS_CACHE_FORMAT}.json`);
+}
+function readDepsCache(path: string): DepsResult | null {
+  try {
+    return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as DepsResult) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The manifest decoded with the in-repo binary-XML parser, or null. */
@@ -36,7 +63,10 @@ function realManifest(apkPath: string): { package: string | null; permissions: s
 }
 
 export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = {}): Promise<PrivacyReport> {
-  const progress = opts.onProgress ?? (() => {});
+  const progress = (m: string): void => {
+    opts.onProgress?.(m);
+    stageProgress(m);
+  };
   const notes: string[] = [];
   let bytes: Uint8Array;
   let apk: ApkFacts | null = null;
@@ -67,23 +97,38 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
   let packages: KnownPackage[] | null = null;
   let rn: { v: string | null; src: string | null } = { v: null, src: null };
   if (opts.deps !== false) {
-    progress("identifying npm packages (hbc2js deps, offline)");
-    const dir = mkdtempSync(join(tmpdir(), "hbc2js-privacy-"));
-    try {
-      const tmp = join(dir, "bundle.hbc");
-      writeFileSync(tmp, bytes);
-      const { report } = await runDeps(tmp, { offline: true, skipClassification: true });
-      ownerOfModule = new Map(report.moduleOwnership.filter((o) => o.localModuleId !== null).map((o) => [o.localModuleId as number, `${o.package}@${o.version}`]));
-      packages = [
-        ...report.confirmedDeps.map((d) => ({ name: d.package, version: d.version, how: "signature-match" as const })),
-        ...report.guessedDeps.map((d) => ({ name: d.package, version: d.version, how: "guess" as const, evidence: d.evidence })),
-        ...report.hintedDeps.map((d) => ({ name: d.package, version: d.version, how: "hint" as const, evidence: d.evidence })),
-      ];
-      rn = { v: report.reactNativeVersion, src: report.reactNativeVersionSource ?? null };
-    } catch (e) {
-      notes.push(`package identification failed, module owners not shown: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    const cachePath = depsCachePath(bytes);
+    const cached = opts.freshDeps === true ? null : readDepsCache(cachePath);
+    if (cached !== null) {
+      progress("deps result cached for this bundle (--fresh-deps to redo)");
+      ownerOfModule = new Map(cached.owners);
+      packages = cached.packages;
+      rn = cached.rn;
+    } else {
+      progress("identifying npm packages (hbc2js deps, offline; slowest stage, result is cached)");
+      const dir = mkdtempSync(join(tmpdir(), "hbc2js-privacy-"));
+      try {
+        const tmp = join(dir, "bundle.hbc");
+        writeFileSync(tmp, bytes);
+        const { report } = await runDeps(tmp, { offline: true, skipClassification: true, onProgress: progress });
+        ownerOfModule = new Map(report.moduleOwnership.filter((o) => o.localModuleId !== null).map((o) => [o.localModuleId as number, `${o.package}@${o.version}`]));
+        packages = [
+          ...report.confirmedDeps.map((d) => ({ name: d.package, version: d.version, how: "signature-match" as const })),
+          ...report.guessedDeps.map((d) => ({ name: d.package, version: d.version, how: "guess" as const, evidence: d.evidence })),
+          ...report.hintedDeps.map((d) => ({ name: d.package, version: d.version, how: "hint" as const, evidence: d.evidence })),
+        ];
+        rn = { v: report.reactNativeVersion, src: report.reactNativeVersionSource ?? null };
+        try {
+          mkdirSync(join(cacheRoot(), "privacy-deps"), { recursive: true });
+          writeFileSync(cachePath, JSON.stringify({ owners: [...ownerOfModule], packages, rn } satisfies DepsResult));
+        } catch {
+          // an unwritable cache dir only costs the next run its speed
+        }
+      } catch (e) {
+        notes.push(`package identification failed, module owners not shown: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
   }
 
@@ -98,5 +143,10 @@ export async function runPrivacyReport(input: string, opts: PrivacyRunOptions = 
     apk,
     notes,
     moduleOfFn,
+    initSiteOf: (fn) => {
+      const r = findCallers(mod, decodeFunction, fn);
+      const ref = r.refs.find((x) => x.kind === "call" && x.fn !== fn) ?? r.refs.find((x) => x.kind === "passed" && x.fn !== fn);
+      return ref === undefined ? undefined : { fn: ref.fn, kind: ref.kind };
+    },
   });
 }

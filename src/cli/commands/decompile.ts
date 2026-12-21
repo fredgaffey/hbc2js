@@ -10,6 +10,9 @@ import { writeSplitResult } from "../../split/write.ts";
 import { writeArtifact } from "../../artifact/write.ts";
 import { USAGE } from "../usage.ts";
 import { scanStoreFor } from "../../cache/bundle-index.ts";
+import { parseHbc } from "../../parse/module.ts";
+import { scanBundleRegistrations } from "../../deps/dscan.ts";
+import { decodeFunction } from "../../disasm/decode.ts";
 import { exitCodeFor, fail } from "../shared/io.ts";
 import { wantProgress, warnIfHeapTooSmall } from "../shared/heap.ts";
 import { enableProgress } from "../../util/progress.ts";
@@ -44,6 +47,8 @@ interface DecompileArgs {
   /** Spec 35: `--evidence` adds the optional evidence block to the machine (--json) reply. */
   readonly evidence: boolean;
   readonly moduleId: number | undefined;
+  readonly withPrelude: boolean;
+  readonly grep: string | undefined;
   /** `--progress`: progress lines on stderr even when stderr is not a TTY. */
   readonly progress: boolean;
   readonly passes: { readonly none: boolean; readonly skip: readonly string[]; readonly optIn: readonly string[] };
@@ -72,6 +77,8 @@ export function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   let json = false;
   let evidence = false;
   let moduleId: number | undefined;
+  let withPrelude = false;
+  let grep: string | undefined;
   let progressFlag = false;
   const skipPasses: string[] = [];
   const positional: string[] = [];
@@ -81,6 +88,10 @@ export function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
     else if (a === "-o" || a === "--out") outPath = argv[++i];
     else if (a.startsWith("--out=")) outPath = a.slice("--out=".length);
     else if (a === "--progress") progressFlag = true;
+    else if (a === "--with-prelude") withPrelude = true;
+    else if (a === "--body-only") withPrelude = false;
+    else if (a === "--grep") grep = argv[++i];
+    else if (a.startsWith("--grep=")) grep = a.slice("--grep=".length);
     else if (a === "--passes=none") passesNone = true;
     else if (a === "--json") json = true;
     else if (a === "--evidence") evidence = true;
@@ -108,7 +119,7 @@ export function parseDecompileArgs(argv: readonly string[]): DecompileArgs {
   }
   input = positional[0];
   if (outPath === undefined) outPath = positional[1];
-  return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, progress: progressFlag, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
+  return { help, input, outPath, functionIndex, scopedFn, verify, emitTree, emitAst, nodeCheck: check, split, overwrite, opcodeTable, forceV98, strictLayout, stats, lenientEnv, jsx, returnAnnotations, json, evidence, moduleId, progress: progressFlag, withPrelude, grep, passes: { none: passesNone, skip: skipPasses, optIn: jsx ? ["jsx-recover"] : [] } };
 }
 
 /** `hbc2js <input.hbc> [out.js]` — docs/specs/05-emitter.md §1. */
@@ -119,9 +130,17 @@ export function runDecompile(argv: readonly string[]): void {
     process.exit(args.help ? 0 : 2);
   }
   if (args.moduleId !== undefined && !args.json) {
-    // Spec 34: `--module M` is only defined in the machine (--json) path; a
-    // text-mode run must not silently decompile the whole bundle instead.
-    fail(ErrorCode.E_USAGE, "--module M requires --json (spec 34); use --fn N for a text-mode scoped decompile", 2, false);
+    // tool-ux-r4 F2: text-mode `--module M` = the scoped render of M's factory.
+    let factory: number | undefined;
+    try {
+      factory = moduleFactoryFn(readFileSync(args.input), args.moduleId);
+    } catch (e) {
+      fail(ErrorCode.E_IO, `cannot read ${args.input}: ${e instanceof Error ? e.message : String(e)}`, 2, false);
+    }
+    if (factory === undefined) fail(ErrorCode.E_BAD_FUNCTION_ID, `no module ${String(args.moduleId)} in this bundle (hbc2js modules ${args.input} lists them)`, 2, false);
+    process.stderr.write(`hbc2js: module ${String(args.moduleId)} = factory fn#${factory}\n`);
+    runDecompile([...argv.filter((a, i) => a !== "--module" && argv[i - 1] !== "--module" && !a.startsWith("--module=")), "--fn", String(factory)]);
+    return;
   }
   if (args.json) {
     // Spec 34: the machine path handles --fn N / --module M and reports a
@@ -186,6 +205,7 @@ export function runDecompile(argv: readonly string[]): void {
       const scanStore = scanStoreFor(bytes, (m) => process.stderr.write(`hbc2js decompile --fn: ${m}\n`));
       const result = decompileFunction(bytes, target, {
         ...opts,
+        emit: { ...opts.emit, omitPrelude: !args.withPrelude, resolveCaptures: true },
         strictEnv: false,
         analysis: {
           ...(scanStore !== undefined ? { scanStore } : {}),
@@ -222,6 +242,20 @@ export function runDecompile(argv: readonly string[]): void {
         process.exit(5);
       }
     }
+    if (args.grep !== undefined && args.scopedFn !== undefined) {
+      // tool-ux-r4 F12: only the matching lines, each tagged fn#ID:LINE (the
+      // nearest enclosing `// fn#N` marker); exit 1 when nothing matches.
+      const re = new RegExp(args.grep);
+      let fnId = args.scopedFn;
+      const hits: string[] = [];
+      text.split("\n").forEach((line, i) => {
+        const m = /^\s*\/\/ fn#(\d+)\b/.exec(line);
+        if (m !== null) fnId = Number(m[1]);
+        else if (re.test(line)) hits.push(`fn#${fnId}:${i + 1}: ${line.trim()}`);
+      });
+      if (hits.length > 0) process.stdout.write(`${hits.join("\n")}\n`);
+      process.exit(hits.length > 0 ? 0 : 1);
+    }
     if (args.outPath !== undefined) writeFileSync(args.outPath, text);
     else process.stdout.write(text);
     process.exit(0);
@@ -257,4 +291,9 @@ function machineReplyToFile(args: Parameters<typeof runMachineDecompile>[0], out
   }
   process.stderr.write(`hbc2js decompile: wrote the ${code === 0 ? "reply" : `error reply (exit ${code})`} to ${outPath}\n`);
   return code;
+}
+
+function moduleFactoryFn(bytes: Uint8Array, moduleId: number): number | undefined {
+  const mod = parseHbc(bytes);
+  return scanBundleRegistrations(mod, decodeFunction).find((r) => r.moduleId === moduleId)?.factoryFunctionIndex;
 }

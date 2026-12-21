@@ -1,4 +1,5 @@
 // docs/specs/05-emitter.md §2, §6, §9, §10 — module emission.
+import { capturedOrigins } from "./captured-origin.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Diagnostic } from "../errors.ts";
 import type { ClosureCopy, FunctionCfg, ModuleAnalysis } from "../cfg/types.ts";
@@ -53,6 +54,14 @@ export interface EmitOptions {
    *  (spec 05 §4 sentinel, tests/gate/emit/lower-asm.test.ts). */
   readonly onLoweringContext?: (functionIndex: number, f: LoweringContext) => void;
   readonly onlyFunction?: number;
+  /** tool-ux-r4 F3: with `onlyFunction`, leave the runtime helper prelude
+   *  out of the text (a comment names the helpers used instead). The CLI's
+   *  `decompile --fn` sets it; export renders never do. */
+  readonly omitPrelude?: boolean;
+  /** tool-ux-r4 F7: with `onlyFunction`, add a header line naming what each
+   *  captured `_eN_M` holds when known (src/emit/captured-origin.ts). Set by
+   *  the CLI's `decompile --fn`; export renders never do. */
+  readonly resolveCaptures?: boolean;
   readonly returnAnnotations?: boolean;
   /** Function-granularity parallel rendering of one scoped module (spec 29
    *  §12, `src/export/render-pool.ts`), with `onlyFunction`. See
@@ -1495,8 +1504,14 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
     const captured = [...new Set(collectUnbound([node], prelude.names, target).map((u) => u.name))];
     if (captured.length > 0) {
       scoped.push({ k: "comment", text: `identifiers captured from enclosing functions are declared by parents not shown here and appear free: ${captured.join(", ")}.` });
+      if (opts.resolveCaptures === true) {
+        const origins = capturedOrigins(analysis, captured);
+        if (origins.size > 0) scoped.push({ k: "comment", text: `captured values (from each slot's single store): ${[...origins].map(([n, v]) => `${n} = ${v}`).join("; ")}` });
+      }
     }
-    if (prelude.code.length > 0) scoped.push({ k: "raw", text: prelude.code });
+    if (prelude.code.length > 0 && opts.omitPrelude === true) {
+      scoped.push({ k: "comment", text: `runtime helpers used (definitions omitted; pass --with-prelude to include them): ${prelude.names.join(", ")}` });
+    } else if (prelude.code.length > 0) scoped.push({ k: "raw", text: prelude.code });
     scoped.push(node);
     const code = printProgram(scoped, { indent, jsx: opts.jsx === true });
     return { code, helpersUsed: prelude.names, lineMap: [], diagnostics, stubbedFunctions };

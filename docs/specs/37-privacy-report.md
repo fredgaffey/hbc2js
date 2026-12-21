@@ -42,3 +42,15 @@ fixture `tests/fixtures/privacy/app.js`, compiled with `tools/hermesc/v96`:
 fetch URLs, a Sentry-like init with a DSN in an object literal, a device-id
 read appended to a URL, a doc link; plus a synthetic APK built in the test).
 A real 30 MB app must finish in well under 3 minutes.
+
+**Round-4 F10.** Templated hosts (`{region}.api.x.com`) are not endpoints; documentation-link hosts are counted ("N documentation-link host(s) omitted"), not named, in the default view.
+
+**Round-4 F13.** The native/dex gap is a top-level `Caveat:` line before section 1 (`caveats` in --json), not a footer item.
+
+**Round-4 F11.** Each identifier hit prints its owner and a confidence (high/medium near an endpoint URL, low inside an identified library or for a field name); section 3 ends with "Tested, no evidence found (N of M signatures): ..." (`sdksTested` in --json), so zero matches is visible.
+
+**Round-4 F5.** Identifiers are ranked by confidence (an identifier read in the function that builds an endpoint URL first); a function naming 3 or more identifier APIs is a library method table, listed once, and its Metro module is left out of "Needs a closer look".
+
+**Round-4 F8.** An SDK's "closer look" pointer is its init call site: the evidence function (usually the native binding) is resolved to its first caller with the `find-callers` scan, climbing out of the SDK's own Metro module (at most 3 hops); with no caller found it says "binding function".
+
+**Round-4 F9.** `--progress` (or a TTY) prints per-stage lines including the deps stages. Decision: deps stays ON by default (owners feed F4/F5/F11, and `--no-deps` first-pass reports are much less useful), but its result is cached per bundle sha256 in `$HBC2JS_CACHE_DIR/privacy-deps`, so only the first run pays the minutes; `--fresh-deps` redoes it (needed after a signature-DB update).
