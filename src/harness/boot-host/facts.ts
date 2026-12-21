@@ -107,4 +107,38 @@ export interface HostPlan {
   /** Globals the native side defines before any JS runs, in fact order. */
   readonly startup: readonly { readonly name: string; readonly value: HostValue }[];
   readonly installers: readonly InstallerFact[];
+  /** Crawler T17: crawl mode. Present (even `{}`): hostPrelude appends the
+   *  crawl fragments (boot-host/prelude/), which record `ui.op`; absent: the
+   *  prelude bytes are B1/B2's, unchanged. */
+  readonly crawl?: CrawlHostPlan;
+}
+
+/** What crawl mode takes from the native side. `viewConfigs`: Paper view
+ *  configs by view name (`NativeProps`, `bubblingEventTypes`, ...), answered
+ *  by getViewManagerConfig / getConstantsForViewManager; a name it lacks gets
+ *  the stub's minimal config. T16's `viewConfig` catalog facts fill it. */
+export interface CrawlHostPlan {
+  readonly viewConfigs?: Readonly<Record<string, unknown>>;
+  /** Crawler T18: the episode to run (read in the VM as `__hbcCrawl`); absent: no events. */
+  readonly episode?: CrawlEpisode;
+}
+
+/** Crawler T18 (spec-ui-crawler §5.1): one VM run's input. `actions` is the
+ *  prefix, replayed in order; then up to `chain` (default 0) actions are
+ *  picked in-VM, seeded by `seed` (default 7); every action is followed by a
+ *  drain to now + `settleMs` (default 2000) virtual ms. */
+export interface CrawlEpisode {
+  readonly actions: readonly CrawlAction[];
+  readonly chain?: number;
+  readonly seed?: number;
+  readonly settleMs?: number;
+}
+
+/** A tap / type / back. `sel` (shared/selector.js; required except for back)
+ *  is resolved against the committed tree at the action's time. `text`
+ *  (type only) overrides shared/text-values.js's fixed value. */
+export interface CrawlAction {
+  readonly kind: "tap" | "type" | "back";
+  readonly sel?: { readonly path: readonly (readonly [string, number])[]; readonly testID?: string; readonly role?: string; readonly kind: string };
+  readonly text?: string;
 }

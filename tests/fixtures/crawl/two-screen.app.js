@@ -3,7 +3,7 @@
 // Mutants (one flag each, one observable difference each):
 //   extra-view: screen 2 wraps its content in an extra RCTScrollView (ui.view sequence differs)
 //   no-echo: typing does not re-render (one commit fewer after the type step)
-globalThis.__MINI_DRIVE = ["type:input:hi", "press:next", "press:back"];
+globalThis.__MINI_DRIVE = globalThis.__MINI_DRIVE || ["type:input:hi", "press:next", "press:back"];
 __d(function (g, r, i, a, module) {
   var M = r(0), h = M.h, mut = g.__MINI_MUTANT;
   function neverCalled() { return "dead"; }
@@ -18,6 +18,7 @@ __d(function (g, r, i, a, module) {
       h("TextInput", { testID: "input", value: s.text || "", onChangeText: function (t) { if (mut === "no-echo") { s.text = t; return; } set({ text: t }); } }),
       h("Text", { testID: "echo" }, s.text || ""));
   }
+  M.onBack(function (s, set) { if (s.screen === "details") set({ screen: "home" }); });
   M.AppRegistry.registerComponent("TwoScreen", function () { return App; });
 }, 1, [0]);
 __r(1);
