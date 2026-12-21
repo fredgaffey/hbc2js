@@ -1,0 +1,110 @@
+; hbc2js disassembly of 1090-anon-fn-name-empty/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=9 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=13 env=0 flags=dbg  @0x0000019c size=158
+  0000  DeclareGlobalVar     s10 "viaMember"
+  0005  DeclareGlobalVar     s8 "viaArgument"
+  000a  DeclareGlobalVar     s9 "viaArray"
+  000f  DeclareGlobalVar     s4 "viaComma"
+  0014  CreateEnvironment    r1
+  0016  CreateClosure        r2, r1, f1 "viaMember"
+  001b  GetGlobalObject      r0
+  001d  PutById              r0, r2, #c1, s10 "viaMember"
+  0023  CreateClosure        r2, r1, f3 "viaArgument"
+  0028  PutById              r0, r2, #c2, s8 "viaArgument"
+  002e  CreateClosure        r2, r1, f4 "viaArray"
+  0033  PutById              r0, r2, #c3, s9 "viaArray"
+  0039  CreateClosure        r2, r1, f6 "viaComma"
+  003e  PutById              r0, r2, #c4, s4 "viaComma"
+  0044  TryGetById           r4, r0, #c1, s6 "print"
+  004a  GetByIdShort         r3, r0, #c2, s10 "viaMember"
+  004f  LoadConstUndefined   r2
+  0051  Call1                r3, r3, r2
+  0055  Call2                r3, r4, r2, r3
+  005a  TryGetById           r3, r0, #c1, s6 "print"
+  0060  GetByIdShort         r4, r0, #c3, s8 "viaArgument"
+  0065  CreateClosure        r1, r1, f8 ""
+  006a  Call2                r1, r4, r2, r1
+  006f  Call2                r1, r3, r2, r1
+  0074  TryGetById           r3, r0, #c1, s6 "print"
+  007a  GetByIdShort         r1, r0, #c4, s9 "viaArray"
+  007f  Call1                r1, r1, r2
+  0083  Call2                r1, r3, r2, r1
+  0088  TryGetById           r1, r0, #c1, s6 "print"
+  008e  GetByIdShort         r0, r0, #c5, s4 "viaComma"
+  0093  Call1                r0, r0, r2
+  0097  Call2                r0, r1, r2, r0
+  009c  Ret                  r0
+
+function #1 "viaMember"  params=1 frame=10 env=0 flags=dbg  @0x0000023a size=55
+  0000  NewObject            r0
+  0002  CreateEnvironment    r1
+  0004  CreateClosure        r1, r1, f2 ""
+  0009  PutById              r0, r1, #c1, s7 "v"
+  000f  GetByIdShort         r1, r0, #c1, s7 "v"
+  0014  Call1                r2, r1, r0
+  0018  LoadConstString      r1, s1 ":"
+  001c  Add                  r1, r2, r1
+  0020  GetByIdShort         r0, r0, #c1, s7 "v"
+  0025  GetByIdShort         r0, r0, #c2, s5 "name"
+  002a  JmpTrue              L1, r0
+  002d  LoadConstString      r0, s2 "anon"
+L1:
+  0031  Add                  r0, r1, r0
+  0035  Ret                  r0
+
+function #2 ""  params=1 frame=1 env=0 flags=none  @0x00000271 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #3 "viaArgument"  params=2 frame=2 env=0 flags=dbg  @0x00000276 size=17
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c1, s5 "name"
+  0008  JmpTrue              L1, r0
+  000b  LoadConstString      r0, s2 "anon"
+L1:
+  000f  Ret                  r0
+
+function #4 "viaArray"  params=1 frame=11 env=0 flags=dbg  @0x00000287 size=55
+  0000  NewArray             r2, 1
+  0004  CreateEnvironment    r0
+  0006  CreateClosure        r0, r0, f5 ""
+  000b  PutOwnByIndex        r2, r0, 0
+  000f  LoadConstZero        r0
+  0011  GetByVal             r1, r2, r0
+  0015  Call1                r3, r1, r2
+  0019  LoadConstString      r1, s1 ":"
+  001d  Add                  r1, r3, r1
+  0021  GetByVal             r0, r2, r0
+  0025  GetByIdShort         r0, r0, #c1, s5 "name"
+  002a  JmpTrue              L1, r0
+  002d  LoadConstString      r0, s2 "anon"
+L1:
+  0031  Add                  r0, r1, r0
+  0035  Ret                  r0
+
+function #5 ""  params=1 frame=1 env=0 flags=none  @0x000002be size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #6 "viaComma"  params=1 frame=10 env=0 flags=dbg  @0x000002c3 size=42
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r0, r0, f7 ""
+  0007  LoadConstUndefined   r1
+  0009  Call1                r1, r0, r1
+  000d  GetByIdShort         r1, r0, #c1, s5 "name"
+  0012  JmpTrue              L1, r1
+  0015  LoadConstString      r1, s2 "anon"
+L1:
+  0019  LoadConstUInt8       r2, 3
+  001c  LoadConstString      r0, s1 ":"
+  0020  Add                  r0, r2, r0
+  0024  Add                  r0, r0, r1
+  0028  Ret                  r0
+
+function #7 ""  params=1 frame=1 env=0 flags=none  @0x000002ed size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0
+
+function #8 ""  params=1 frame=1 env=0 flags=none  @0x000002f2 size=4
+  0000  LoadConstUndefined   r0
+  0002  Ret                  r0

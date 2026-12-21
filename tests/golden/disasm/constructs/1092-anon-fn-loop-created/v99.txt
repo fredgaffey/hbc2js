@@ -1,0 +1,109 @@
+; hbc2js disassembly of 1092-anon-fn-loop-created/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=7 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=13 env=0 flags=dbg,overflowed  @0x00000184 size=120
+  0000  DeclareGlobalVar     s17 "show"
+  0005  DeclareGlobalVar     s11 "collect"
+  000a  DeclareGlobalVar     s13 "keep"
+  000f  GetGlobalObject      r1
+  0011  LoadConstUndefined   r0
+  0013  CreateClosure        r2, r0, f1 "show"
+  0018  PutByIdLoose         r1, r2, #c0, s17 "show"
+  001e  CreateClosure        r2, r0, f2 "collect"
+  0023  PutByIdLoose         r1, r2, #c1, s11 "collect"
+  0029  TryGetById           r3, r1, #c0, s14 "print"
+  002f  GetByIdShort         r2, r1, #c1, s11 "collect"
+  0034  Call1                r2, r2, r0
+  0038  Call2                r2, r3, r0, r2
+  003d  TryGetById           r3, r1, #c0, s14 "print"
+  0043  CreateClosure        r2, r0, f3 ""
+  0048  Call1                r2, r2, r0
+  004c  Call2                r2, r3, r0, r2
+  0051  CreateClosure        r2, r0, f4 "inner"
+  0056  PutByIdLoose         r1, r2, #c2, s13 "keep"
+  005c  TryGetById           r2, r1, #c0, s14 "print"
+  0062  GetByIdShort         r3, r1, #c2, s17 "show"
+  0067  GetByIdShort         r1, r1, #c3, s13 "keep"
+  006c  Call2                r1, r3, r0, r1
+  0071  Call2                r1, r2, r0, r1
+  0076  Ret                  r1
+
+function #1 "show"  params=2 frame=2 env=0 flags=dbg,overflowed  @0x000001fc size=17
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c0, s8 "name"
+  0008  JmpTrue              L1, r0
+  000b  LoadConstString      r0, s2 "anon"
+L1:
+  000f  Ret                  r0
+
+function #2 "collect"  params=1 frame=21 env=0 flags=dbg,overflowed  @0x0000020d size=176
+  0000  CreateFunctionEnvironment r8, 2
+  0003  NewArray             r10, 0
+  0007  LoadConstZero        r1
+  0009  StoreNPToEnvironment r8, 0, r1
+  000d  LoadConstUInt8       r2, 1
+  0010  LoadConstUInt8       r4, 2
+  0013  LoadConstZero        r0
+L1:
+  0015  GetByIdShort         r7, r10, #c0, s16 "push"
+  001a  CreateClosure        r6, r8, f5 ""
+  001f  Call2                r6, r7, r10, r6
+  0024  AddN                 r3, r0, r2
+  0028  StoreNPToEnvironment r8, 0, r3
+  002c  Mov                  r0, r3
+  002f  JLessN               L1, r0, r4
+  0033  NewObject            r7
+  0035  StoreNPToEnvironment r8, 1, r1
+  0039  LoadConstString      r6, s5 "h"
+  003d  LoadConstZero        r1
+L2:
+  003f  CreateClosure        r11, r8, f6 ""
+  0044  Add                  r9, r6, r1
+  0048  PutByValLoose        r7, r9, r11
+  004c  AddN                 r0, r1, r2
+  0050  StoreNPToEnvironment r8, 1, r0
+  0054  Mov                  r1, r0
+  0057  JLessN               L2, r1, r4
+  005b  GetByIdShort         r8, r10, #c1, s15 "map"
+  0060  GetGlobalObject      r9
+  0062  GetByIdShort         r6, r9, #c2, s17 "show"
+  0067  Call2                r10, r8, r10, r6
+  006c  GetByIdShort         r6, r10, #c3, s10 "join"
+  0071  LoadConstString      r8, s1 ","
+  0075  Call2                r10, r6, r10, r8
+  007a  LoadConstString      r6, s7 "|"
+  007e  Add                  r10, r10, r6
+  0082  GetByIdShort         r11, r9, #c2, s17 "show"
+  0087  GetByIdShort         r6, r7, #c4, s9 "h0"
+  008c  LoadConstUndefined   r5
+  008e  Call2                r6, r11, r5, r6
+  0093  Add                  r6, r10, r6
+  0097  GetByIdShort         r9, r9, #c2, s17 "show"
+  009c  GetByIdShort         r7, r7, #c5, s12 "h1"
+  00a1  Call2                r7, r9, r5, r7
+  00a6  AddS                 r6, r6, r8
+  00aa  Add                  r6, r6, r7
+  00ae  Ret                  r6
+
+function #3 ""  params=1 frame=13 env=0 flags=dbg,overflowed  @0x000002bd size=26
+  0000  LoadConstUndefined   r0
+  0002  LoadConstUndefined   r3
+  0004  GetGlobalObject      r1
+  0006  GetByIdShort         r2, r1, #c0, s17 "show"
+  000b  LoadConstString      r1, s3 "callee"
+  000f  GetArgumentsPropByValLoose r1, r1, r3
+  0013  Call2                r1, r2, r0, r1
+  0018  Ret                  r1
+
+function #4 "inner"  params=1 frame=1 env=0 flags=none  @0x000002d7 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #5 ""  params=1 frame=2 env=0 flags=none  @0x000002dc size=9
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r0, r1, 0
+  0007  Ret                  r0
+
+function #6 ""  params=1 frame=2 env=0 flags=none  @0x000002e5 size=9
+  0000  GetParentEnvironment r1, 0
+  0003  LoadFromEnvironment  r0, r1, 1
+  0007  Ret                  r0

@@ -1,0 +1,79 @@
+; hbc2js disassembly of 1900-tagged-template-shared-site-id/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=3 strings=15 globalCodeIndex=0
+function #0 "global"  params=1 frame=27 env=0 flags=dbg,overflowed  @0x0000013c size=264
+  0000  DeclareGlobalVar     s7 "tag"
+  0005  DeclareGlobalVar     s14 "site"
+  000a  DeclareGlobalVar     s12 "top"
+  000f  DeclareGlobalVar     s10 "other"
+  0014  GetGlobalObject      r5
+  0016  LoadConstUndefined   r1
+  0018  CreateClosure        r6, r1, f1 "tag"
+  001d  PutByIdLoose         r5, r6, #c0, s7 "tag"
+  0023  CreateClosure        r6, r1, f2 "site"
+  0028  PutByIdLoose         r5, r6, #c1, s14 "site"
+  002e  LoadConstString      r15, s3 "b"
+  0032  LoadConstString      r16, s2 "a"
+  0036  LoadConstZero        r18
+  0038  LoadConstTrue        r17
+  003a  CallBuiltin          r7, b41 "getTemplateObject", 5
+  003e  GetByIdShort         r6, r5, #c0, s7 "tag"
+  0043  LoadConstUInt8       r0, 2
+  0046  Call3                r6, r6, r1, r7, r0
+  004c  PutByIdLoose         r5, r6, #c2, s12 "top"
+  0052  TryGetById           r8, r5, #c1, s13 "print"
+  0058  GetByIdShort         r6, r5, #c2, s14 "site"
+  005d  Call1                r11, r6, r1
+  0061  GetByIdShort         r6, r5, #c2, s14 "site"
+  0066  Call1                r9, r6, r1
+  006a  GetByIdShort         r13, r5, #c3, s12 "top"
+  006f  GetByIdShort         r6, r5, #c2, s14 "site"
+  0074  Call1                r12, r6, r1
+  0078  TryGetById           r10, r5, #c4, s6 "Object"
+  007e  GetByIdShort         r7, r10, #c5, s8 "isFrozen"
+  0083  GetByIdShort         r6, r5, #c3, s12 "top"
+  0088  Call2                r16, r7, r10, r6
+  008d  GetByIdShort         r6, r5, #c3, s12 "top"
+  0092  GetByIdShort         r14, r6, #c6, s11 "raw"
+  0097  GetByIdShort         r6, r14, #c7, s9 "join"
+  009c  LoadConstString      r10, s5 "|"
+  00a0  Call2                r15, r6, r14, r10
+  00a5  StrictEq             r17, r13, r12
+  00a9  StrictEq             r18, r11, r9
+  00ad  LoadConstUndefined   r19
+  00af  Call                 r6, r8, 5
+  00b3  LoadConstString      r15, s4 "d"
+  00b7  LoadConstString      r16, s0 "c"
+  00bb  LoadConstUInt8       r18, 1
+  00be  LoadConstTrue        r17
+  00c0  CallBuiltin          r7, b41 "getTemplateObject", 5
+  00c4  GetByIdShort         r6, r5, #c0, s7 "tag"
+  00c9  LoadConstUInt8       r0, 3
+  00cc  Call3                r6, r6, r1, r7, r0
+  00d2  PutByIdLoose         r5, r6, #c3, s10 "other"
+  00d8  TryGetById           r6, r5, #c1, s13 "print"
+  00de  GetByIdShort         r8, r5, #c8, s10 "other"
+  00e3  GetByIdShort         r7, r5, #c3, s12 "top"
+  00e8  GetByIdShort         r5, r5, #c8, s10 "other"
+  00ed  GetByIdShort         r9, r5, #c6, s11 "raw"
+  00f2  GetByIdShort         r5, r9, #c7, s9 "join"
+  00f7  Call2                r5, r5, r9, r10
+  00fc  StrictEq             r2, r8, r7
+  0100  Call3                r5, r6, r1, r2, r5
+  0106  Ret                  r5
+
+function #1 "tag"  params=2 frame=1 env=0 flags=none  @0x00000244 size=5
+  0000  LoadParam            r0, 1
+  0003  Ret                  r0
+
+function #2 "site"  params=1 frame=16 env=0 flags=dbg,overflowed  @0x00000249 size=36
+  0000  LoadConstString      r4, s3 "b"
+  0004  LoadConstString      r5, s2 "a"
+  0008  LoadConstTrue        r6
+  000a  LoadConstZero        r7
+  000c  CallBuiltin          r3, b41 "getTemplateObject", 5
+  0010  GetGlobalObject      r2
+  0012  GetByIdShort         r2, r2, #c0, s7 "tag"
+  0017  LoadConstUInt8       r0, 1
+  001a  LoadConstUndefined   r1
+  001c  Call3                r2, r2, r1, r3, r0
+  0022  Ret                  r2

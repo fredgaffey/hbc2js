@@ -1,0 +1,112 @@
+; hbc2js disassembly of 1092-anon-fn-loop-created/v84.hbc
+; version=84 layout=B opcodeTable=hbc84 functions=7 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=13 env=0 flags=dbg  @0x000001a0 size=122
+  0000  DeclareGlobalVar     s13 "keep"
+  0005  DeclareGlobalVar     s17 "show"
+  000a  DeclareGlobalVar     s11 "collect"
+  000f  CreateEnvironment    r1
+  0011  CreateClosure        r2, r1, f1 "show"
+  0016  GetGlobalObject      r0
+  0018  PutById              r0, r2, #c1, s17 "show"
+  001e  CreateClosure        r2, r1, f2 "collect"
+  0023  PutById              r0, r2, #c2, s11 "collect"
+  0029  TryGetById           r4, r0, #c1, s14 "print"
+  002f  GetByIdShort         r3, r0, #c2, s11 "collect"
+  0034  LoadConstUndefined   r2
+  0036  Call1                r3, r3, r2
+  003a  Call2                r3, r4, r2, r3
+  003f  TryGetById           r4, r0, #c1, s14 "print"
+  0045  CreateClosure        r3, r1, f5 ""
+  004a  Call1                r3, r3, r2
+  004e  Call2                r3, r4, r2, r3
+  0053  CreateClosure        r1, r1, f6 "inner"
+  0058  PutById              r0, r1, #c3, s13 "keep"
+  005e  TryGetById           r1, r0, #c1, s14 "print"
+  0064  GetByIdShort         r3, r0, #c3, s17 "show"
+  0069  GetByIdShort         r0, r0, #c4, s13 "keep"
+  006e  Call2                r0, r3, r2, r0
+  0073  Call2                r0, r1, r2, r0
+  0078  Ret                  r0
+
+function #1 "show"  params=2 frame=3 env=0 flags=dbg  @0x0000021a size=20
+  0000  LoadConstString      r1, s2 "anon"
+  0004  LoadParam            r0, 1
+  0007  GetByIdShort         r0, r0, #c1, s8 "name"
+  000c  JmpTrue              L1, r0
+  000f  Mov                  r0, r1
+L1:
+  0012  Ret                  r0
+
+function #2 "collect"  params=1 frame=16 env=2 flags=dbg  @0x0000022e size=183
+  0000  CreateEnvironment    r6
+  0002  LoadConstUInt8       r5, 1
+  0005  LoadConstUInt8       r3, 2
+  0008  LoadConstString      r2, s5 "h"
+  000c  NewArray             r4, 0
+  0010  LoadConstZero        r0
+  0012  StoreNPToEnvironment r6, 0, r0
+L1:
+  0016  GetByIdShort         r7, r4, #c1, s16 "push"
+  001b  CreateClosure        r1, r6, f3 ""
+  0020  Call2                r1, r7, r4, r1
+  0025  LoadFromEnvironment  r1, r6, 0
+  0029  ToNumber             r1, r1
+  002c  AddN                 r1, r1, r5
+  0030  StoreNPToEnvironment r6, 0, r1
+  0034  JLessN               L1, r1, r3
+  0038  NewObject            r1
+  003a  StoreNPToEnvironment r6, 1, r0
+L2:
+  003e  LoadFromEnvironment  r0, r6, 1
+  0042  Add                  r7, r2, r0
+  0046  CreateClosure        r0, r6, f4 ""
+  004b  PutByVal             r1, r7, r0
+  004f  LoadFromEnvironment  r0, r6, 1
+  0053  ToNumber             r0, r0
+  0056  AddN                 r0, r0, r5
+  005a  StoreNPToEnvironment r6, 1, r0
+  005e  JLessN               L2, r0, r3
+  0062  GetByIdShort         r2, r4, #c2, s15 "map"
+  0067  GetGlobalObject      r3
+  0069  GetByIdShort         r0, r3, #c3, s17 "show"
+  006e  Call2                r4, r2, r4, r0
+  0073  GetByIdShort         r0, r4, #c4, s10 "join"
+  0078  LoadConstString      r2, s1 ","
+  007c  Call2                r4, r0, r4, r2
+  0081  LoadConstString      r0, s7 "|"
+  0085  Add                  r5, r4, r0
+  0089  GetByIdShort         r6, r3, #c3, s17 "show"
+  008e  GetByIdShort         r0, r1, #c5, s9 "h0"
+  0093  LoadConstUndefined   r4
+  0095  Call2                r0, r6, r4, r0
+  009a  Add                  r0, r5, r0
+  009e  GetByIdShort         r3, r3, #c3, s17 "show"
+  00a3  GetByIdShort         r1, r1, #c6, s12 "h1"
+  00a8  Call2                r1, r3, r4, r1
+  00ad  Add                  r0, r0, r2
+  00b1  Add                  r0, r0, r1
+  00b5  Ret                  r0
+
+function #3 ""  params=1 frame=1 env=0 flags=none  @0x000002e5 size=9
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r0, r0, 0
+  0007  Ret                  r0
+
+function #4 ""  params=1 frame=1 env=0 flags=none  @0x000002ee size=9
+  0000  GetEnvironment       r0, 0
+  0003  LoadFromEnvironment  r0, r0, 1
+  0007  Ret                  r0
+
+function #5 ""  params=1 frame=12 env=0 flags=dbg  @0x000002f7 size=26
+  0000  LoadConstUndefined   r2
+  0002  LoadConstUndefined   r3
+  0004  GetGlobalObject      r0
+  0006  GetByIdShort         r1, r0, #c1, s17 "show"
+  000b  LoadConstString      r0, s3 "callee"
+  000f  GetArgumentsPropByVal r0, r0, r3
+  0013  Call2                r0, r1, r2, r0
+  0018  Ret                  r0
+
+function #6 "inner"  params=1 frame=1 env=0 flags=none  @0x00000311 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0

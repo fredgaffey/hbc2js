@@ -1,0 +1,68 @@
+; hbc2js disassembly of 1094-anon-fn-computed-key/v96.hbc
+; version=96 layout=C opcodeTable=hbc96 functions=5 strings=12 globalCodeIndex=0
+function #0 "global"  params=1 frame=15 env=0 flags=dbg  @0x0000014c size=204
+  0000  DeclareGlobalVar     s9 "k"
+  0005  DeclareGlobalVar     s4 "o"
+  000a  DeclareGlobalVar     s8 "arr"
+  000f  DeclareGlobalVar     s11 "show"
+  0014  CreateEnvironment    r1
+  0016  CreateClosure        r2, r1, f1 "show"
+  001b  GetGlobalObject      r0
+  001d  PutById              r0, r2, #c1, s11 "show"
+  0023  LoadConstString      r2, s6 "m"
+  0027  PutById              r0, r2, #c2, s9 "k"
+  002d  NewObject            r2
+  002f  CreateClosure        r3, r1, f2 "lit"
+  0034  PutNewOwnByIdShort   r2, r3, s7 "lit"
+  0038  PutById              r0, r2, #c3, s4 "o"
+  003e  GetByIdShort         r4, r0, #c1, s4 "o"
+  0043  GetByIdShort         r3, r0, #c2, s9 "k"
+  0048  CreateClosure        r2, r1, f3 ""
+  004d  PutByVal             r4, r3, r2
+  0051  TryGetById           r4, r0, #c3, s10 "print"
+  0057  GetByIdShort         r5, r0, #c4, s11 "show"
+  005c  GetByIdShort         r2, r0, #c1, s4 "o"
+  0061  GetByIdShort         r3, r2, #c5, s7 "lit"
+  0066  LoadConstUndefined   r2
+  0068  Call2                r5, r5, r2, r3
+  006d  LoadConstString      r3, s1 ","
+  0071  Add                  r5, r5, r3
+  0075  GetByIdShort         r6, r0, #c4, s11 "show"
+  007a  GetByIdShort         r3, r0, #c1, s4 "o"
+  007f  GetByIdShort         r3, r3, #c6, s6 "m"
+  0084  Call2                r3, r6, r2, r3
+  0089  Add                  r3, r5, r3
+  008d  Call2                r3, r4, r2, r3
+  0092  NewArray             r3, 0
+  0096  PutById              r0, r3, #c4, s8 "arr"
+  009c  GetByIdShort         r3, r0, #c7, s8 "arr"
+  00a1  CreateClosure        r1, r1, f4 ""
+  00a6  LoadConstZero        r4
+  00a8  PutByVal             r3, r4, r1
+  00ac  TryGetById           r1, r0, #c3, s10 "print"
+  00b2  GetByIdShort         r3, r0, #c4, s11 "show"
+  00b7  GetByIdShort         r0, r0, #c7, s8 "arr"
+  00bc  GetByVal             r0, r0, r4
+  00c0  Call2                r0, r3, r2, r0
+  00c5  Call2                r0, r1, r2, r0
+  00ca  Ret                  r0
+
+function #1 "show"  params=2 frame=2 env=0 flags=dbg  @0x00000218 size=17
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c1, s5 "name"
+  0008  JmpTrue              L1, r0
+  000b  LoadConstString      r0, s2 "anon"
+L1:
+  000f  Ret                  r0
+
+function #2 "lit"  params=1 frame=1 env=0 flags=none  @0x00000229 size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #3 ""  params=1 frame=1 env=0 flags=none  @0x0000022e size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #4 ""  params=1 frame=1 env=0 flags=none  @0x00000233 size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0

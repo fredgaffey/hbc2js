@@ -1,0 +1,96 @@
+; hbc2js disassembly of 1860-gen-for-in-reused-key-register/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=3 strings=10 globalCodeIndex=0
+function #0 "global"  params=1 frame=14 env=0 flags=strict,dbg  @0x00000134 size=105
+  0000  DeclareGlobalVar     s4 "g"
+  0005  DeclareGlobalVar     s3 "G"
+  000a  CreateEnvironment    r0
+  000c  CreateGeneratorClosure r1, r0, f1 "G"
+  0011  GetGlobalObject      r0
+  0013  PutById              r0, r1, #c1, s3 "G"
+  0019  GetByIdShort         r2, r0, #c1, s3 "G"
+  001e  LoadConstUndefined   r3
+  0020  NewObjectWithBuffer  r1, 2, 2, lit@0x0000, lit@0x0000
+  002a  Call2                r1, r2, r3, r1
+  002f  PutById              r0, r1, #c2, s4 "g"
+  0035  TryGetById           r2, r0, #c2, s8 "print"
+  003b  GetByIdShort         r4, r0, #c3, s4 "g"
+  0040  GetByIdShort         r1, r4, #c4, s7 "next"
+  0045  Call1                r1, r1, r4
+  0049  GetByIdShort         r1, r1, #c5, s9 "value"
+  004e  GetByIdShort         r4, r0, #c3, s4 "g"
+  0053  GetByIdShort         r0, r4, #c4, s7 "next"
+  0058  Call1                r0, r0, r4
+  005c  GetByIdShort         r0, r0, #c5, s9 "value"
+  0061  Call3                r0, r2, r3, r1, r0
+  0067  Ret                  r0
+
+function #1 "G"  params=2 frame=9 env=0 flags=strict,dbg,nc  @0x0000019d size=18
+  0000  CreateEnvironment    r0
+  0002  CreateGenerator      r0, r0, f2 "?anon_0_G"
+  0007  GetByIdShort         r1, r0, #c1, s7 "next"
+  000c  Call1                r1, r1, r0
+  0010  Ret                  r0
+
+function #2 "?anon_0_G"  params=2 frame=13 env=0 flags=strict,dbg  @0x000001af size=154
+  0000  StartGenerator
+  0001  LoadParam            r4, 1
+  0004  LoadParam            r5, 2
+  0007  LoadConstUInt8       r3, 3
+  000a  ResumeGenerator      r0, r1
+  000d  JmpTrueLong          L10, r1
+  0013  LoadConstUndefined   r1
+  0015  JStrictNotEqual      L1, r5, r1
+  0019  Mov                  r5, r3
+L1:
+  001c  SaveGenerator        L2
+  001e  Ret                  r1
+L2:
+  0020  ResumeGenerator      r1, r2
+  0023  JmpTrue              L9, r2
+  0026  LoadConstUInt8       r2, 2
+  0029  Mul                  r11, r5, r2
+  002d  AddEmptyString       r3, r11
+  0030  Mov                  r9, r4
+  0033  Mov                  r2, r3
+  0036  GetPNameList         r10, r9, r8, r7
+  003b  JmpUndefined         L4, r10
+L3:
+  003e  Mov                  r2, r3
+  0041  GetNextPName         r6, r10, r9, r8, r7
+  0047  JmpUndefined         L4, r6
+  004a  Mov                  r12, r6
+  004d  Add                  r12, r12, r11
+  0051  Add                  r3, r3, r12
+  0055  Jmp                  L3
+L4:
+  0057  SaveGenerator        L5
+  0059  Ret                  r2
+L5:
+  005b  ResumeGenerator      r2, r3
+  005e  JmpTrue              L8, r3
+  0061  LoadConstUInt8       r3, 1
+  0064  Add                  r3, r5, r3
+  0068  Mov                  r8, r4
+  006b  Mov                  r4, r3
+  006e  Mov                  r3, r4
+  0071  GetPNameList         r9, r8, r7, r6
+  0076  JmpUndefined         L7, r9
+L6:
+  0079  Mov                  r3, r4
+  007c  GetNextPName         r5, r9, r8, r7, r6
+  0082  JmpUndefined         L7, r5
+  0085  Mov                  r10, r5
+  0088  Add                  r4, r4, r10
+  008c  Jmp                  L6
+L7:
+  008e  CompleteGenerator
+  008f  Ret                  r3
+L8:
+  0091  CompleteGenerator
+  0092  Ret                  r2
+L9:
+  0094  CompleteGenerator
+  0095  Ret                  r1
+L10:
+  0097  CompleteGenerator
+  0098  Ret                  r0

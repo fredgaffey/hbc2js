@@ -1,0 +1,119 @@
+; hbc2js disassembly of 1091-anon-arrow-name-empty/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=10 strings=11 globalCodeIndex=0
+function #0 "global"  params=1 frame=18 env=0 flags=dbg,overflowed  @0x00000170 size=285
+  0000  DeclareGlobalVar     s9 "show"
+  0005  DeclareGlobalVar     s10 "viaMember"
+  000a  DeclareGlobalVar     s6 "make"
+  000f  DeclareGlobalVar     s5 "named"
+  0014  GetGlobalObject      r2
+  0016  LoadConstUndefined   r1
+  0018  CreateClosure        r3, r1, f1 "show"
+  001d  PutByIdLoose         r2, r3, #c0, s9 "show"
+  0023  CreateClosure        r3, r1, f2 "viaMember"
+  0028  PutByIdLoose         r2, r3, #c1, s10 "viaMember"
+  002e  CreateClosure        r3, r1, f3 "make"
+  0033  PutByIdLoose         r2, r3, #c2, s6 "make"
+  0039  TryGetById           r4, r2, #c0, s8 "print"
+  003f  GetByIdShort         r3, r2, #c1, s10 "viaMember"
+  0044  Call1                r3, r3, r1
+  0048  Call2                r3, r4, r1, r3
+  004d  TryGetById           r4, r2, #c0, s8 "print"
+  0053  NewArray             r5, 1
+  0057  CreateClosure        r3, r1, f4 ""
+  005c  DefineOwnInDenseArray r5, r3, 0
+  0060  GetByIndex           r3, r5, 0
+  0064  Call1                r3, r3, r5
+  0068  LoadConstString      r5, s1 ":"
+  006c  Add                  r6, r3, r5
+  0070  GetByIdShort         r7, r2, #c2, s9 "show"
+  0075  NewArray             r3, 1
+  0079  CreateClosure        r8, r1, f5 ""
+  007e  DefineOwnInDenseArray r3, r8, 0
+  0082  GetByIndex           r3, r3, 0
+  0086  Call2                r3, r7, r1, r3
+  008b  Add                  r3, r6, r3
+  008f  Call2                r3, r4, r1, r3
+  0094  TryGetById           r4, r2, #c0, s8 "print"
+  009a  GetByIdShort         r6, r2, #c2, s9 "show"
+  009f  CreateClosure        r3, r1, f6 ""
+  00a4  Call2                r3, r6, r1, r3
+  00a9  Call2                r3, r4, r1, r3
+  00ae  TryGetById           r4, r2, #c0, s8 "print"
+  00b4  GetByIdShort         r3, r2, #c3, s6 "make"
+  00b9  Call1                r3, r3, r1
+  00bd  LoadConstUInt8       r0, 1
+  00c0  Call2                r3, r3, r1, r0
+  00c5  Add                  r6, r3, r5
+  00c9  GetByIdShort         r7, r2, #c2, s9 "show"
+  00ce  GetByIdShort         r3, r2, #c3, s6 "make"
+  00d3  Call1                r3, r3, r1
+  00d7  Call2                r3, r7, r1, r3
+  00dc  Add                  r3, r6, r3
+  00e0  Call2                r3, r4, r1, r3
+  00e5  CreateClosure        r3, r1, f7 "named"
+  00ea  PutByIdLoose         r2, r3, #c3, s5 "named"
+  00f0  TryGetById           r3, r2, #c0, s8 "print"
+  00f6  GetByIdShort         r4, r2, #c4, s5 "named"
+  00fb  Call1                r4, r4, r1
+  00ff  Add                  r4, r4, r5
+  0103  GetByIdShort         r5, r2, #c2, s9 "show"
+  0108  GetByIdShort         r2, r2, #c4, s5 "named"
+  010d  Call2                r2, r5, r1, r2
+  0112  Add                  r2, r4, r2
+  0116  Call2                r2, r3, r1, r2
+  011b  Ret                  r2
+
+function #1 "show"  params=2 frame=2 env=0 flags=dbg,overflowed  @0x0000028d size=17
+  0000  LoadParam            r0, 1
+  0003  GetByIdShort         r0, r0, #c0, s4 "name"
+  0008  JmpTrue              L1, r0
+  000b  LoadConstString      r0, s2 "anon"
+L1:
+  000f  Ret                  r0
+
+function #2 "viaMember"  params=1 frame=13 env=0 flags=dbg,overflowed  @0x0000029e size=55
+  0000  NewObject            r1
+  0002  LoadConstUndefined   r0
+  0004  CreateClosure        r2, r0, f8 ""
+  0009  PutByIdLoose         r1, r2, #c0, s7 "k"
+  000f  GetByIdShort         r2, r1, #c0, s7 "k"
+  0014  Call1                r3, r2, r1
+  0018  LoadConstString      r2, s1 ":"
+  001c  Add                  r2, r3, r2
+  0020  GetGlobalObject      r3
+  0022  GetByIdShort         r3, r3, #c1, s9 "show"
+  0027  GetByIdShort         r1, r1, #c0, s7 "k"
+  002c  Call2                r1, r3, r0, r1
+  0031  Add                  r1, r2, r1
+  0035  Ret                  r1
+
+function #3 "make"  params=1 frame=2 env=0 flags=none  @0x000002d5 size=9
+  0000  LoadConstUndefined   r0
+  0002  CreateClosure        r1, r0, f9 ""
+  0007  Ret                  r1
+
+function #4 ""  params=1 frame=1 env=0 flags=nc  @0x000002de size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #5 ""  params=1 frame=1 env=0 flags=nc  @0x000002de size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #6 ""  params=1 frame=1 env=0 flags=nc  @0x000002e3 size=5
+  0000  LoadConstUInt8       r0, 2
+  0003  Ret                  r0
+
+function #7 "named"  params=1 frame=1 env=0 flags=nc  @0x000002e8 size=5
+  0000  LoadConstUInt8       r0, 3
+  0003  Ret                  r0
+
+function #8 ""  params=1 frame=1 env=0 flags=nc  @0x000002de size=5
+  0000  LoadConstUInt8       r0, 1
+  0003  Ret                  r0
+
+function #9 ""  params=2 frame=2 env=0 flags=dbg,overflowed,nc  @0x000002ed size=12
+  0000  LoadConstUInt8       r0, 1
+  0003  LoadParam            r1, 1
+  0006  Add                  r1, r1, r0
+  000a  Ret                  r1
