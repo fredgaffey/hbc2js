@@ -102,6 +102,31 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
   for (const [i, insn] of ins.entries()) localIndexOf.set(insn.offset, i);
   const all = functionInstructions;
 
+  // rtres-1213 fold (fixture 760), shared by both pairings below.
+  const foldPrototypeRead = (createIdx: number, constructIdx: number, calleeReg: number): void => {
+    if (localIndexOf.has(all[createIdx]!.offset) && localIndexOf.has(all[constructIdx]!.offset) && all[createIdx]!.name === "CreateThis" && createIdx > 0) {
+      const get = all[createIdx - 1]!;
+      const protoReg = V(all[createIdx]!, 1);
+      const localGet = localIndexOf.get(get.offset);
+      if (localGet !== undefined && GETBYID.test(get.name) && !get.name.startsWith("Try") && V(get, 0) === protoReg && V(get, 1) === calleeReg && strings.get(V(get, 3)) === "prototype" && protoReg !== calleeReg) {
+        let quiet = true;
+        let dead = V(all[createIdx]!, 0) === protoReg;
+        for (let j = createIdx + 1; j <= constructIdx && quiet; j++) {
+          const c = all[j]!;
+          if (j < constructIdx && !(FRAME_LOCAL.test(c.name) || BINDING_READ.test(c.name))) quiet = false;
+          if (j < constructIdx && writtenRegisters(c).includes(calleeReg)) quiet = false;
+          if (!dead) {
+            const w = writtenRegisters(c);
+            if (c.operands.some((o, k) => o.role === "reg" && o.value === protoReg && !(k === 0 && w.includes(protoReg)))) quiet = false;
+            else if (w.includes(protoReg)) dead = true;
+          }
+        }
+        if (quiet && dead) consumed.add(localGet);
+      }
+    }
+  };
+
+  const pairedConstructs = new Set<number>();
   for (let i = 0; i < all.length; i++) {
     const sel = all[i]!;
     if (sel.name !== "SelectObject") continue;
@@ -131,6 +156,7 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
       break;
     }
     if (createIdx < 0) continue;
+    pairedConstructs.add(constructIdx);
     const localCreate = localIndexOf.get(all[createIdx]!.offset);
     const localConstruct = localIndexOf.get(construct.offset);
     const localSelect = localIndexOf.get(sel.offset);
@@ -143,26 +169,7 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
     // frame-local work separates `CreateThis` from the `Construct` (so the
     // read keeps its place relative to every observable step), and `rP` is
     // dead after `CreateThis` (overwritten before any read).
-    if (localCreate !== undefined && localConstruct !== undefined && all[createIdx]!.name === "CreateThis" && createIdx > 0) {
-      const get = all[createIdx - 1]!;
-      const protoReg = V(all[createIdx]!, 1);
-      const localGet = localIndexOf.get(get.offset);
-      if (localGet !== undefined && GETBYID.test(get.name) && !get.name.startsWith("Try") && V(get, 0) === protoReg && V(get, 1) === calleeReg && strings.get(V(get, 3)) === "prototype" && protoReg !== calleeReg) {
-        let quiet = true;
-        let dead = V(all[createIdx]!, 0) === protoReg;
-        for (let j = createIdx + 1; j <= constructIdx && quiet; j++) {
-          const c = all[j]!;
-          if (j < constructIdx && !(FRAME_LOCAL.test(c.name) || BINDING_READ.test(c.name))) quiet = false;
-          if (j < constructIdx && writtenRegisters(c).includes(calleeReg)) quiet = false;
-          if (!dead) {
-            const w = writtenRegisters(c);
-            if (c.operands.some((o, k) => o.role === "reg" && o.value === protoReg && !(k === 0 && w.includes(protoReg)))) quiet = false;
-            else if (w.includes(protoReg)) dead = true;
-          }
-        }
-        if (quiet && dead) consumed.add(localGet);
-      }
-    }
+    foldPrototypeRead(createIdx, constructIdx, calleeReg);
     // The `new` is emitted at the *Construct*, not at the SelectObject: the two
     // are not always adjacent, and an instruction between them can overwrite the
     // callee register (07-for-of-iterable v99 emits `NewArray r2, 0` between
@@ -182,6 +189,38 @@ export function planBlock(block: BasicBlock, functionInstructions: readonly Inst
         break;
       }
     }
+  }
+
+  // A discarded `new F()` (`new F();` as a statement): hermesc drops the pure
+  // `SelectObject` but keeps the effectful `CreateThis[ForNew]`, written
+  // straight into the outgoing this-slot (`argBase`), so the loop above has no
+  // SelectObject to key on. The `Construct` already prints `new F()`; the
+  // CreateThis is folded into it under the same pairing rule as above (its
+  // closure operand is the Construct's callee), and only when nothing but the
+  // Construct can see the allocation: the CreateThis writes the this-slot
+  // itself, nothing reads that register explicitly between the two, and
+  // nothing in between rewrites the callee. Lowered alone it printed a second
+  // `F.prototype` read the source never makes (fixtures 1310, 1501).
+  for (let k = 0; k < all.length; k++) {
+    const construct = all[k]!;
+    if (!CONSTRUCT.has(construct.name) || pairedConstructs.has(k)) continue;
+    const calleeReg = V(construct, 1);
+    let createIdx = -1;
+    for (let j = k - 1; j >= 0; j--) {
+      const c = all[j]!;
+      if (CREATE_THIS.has(c.name)) {
+        const closureOperand = c.name === "CreateThis" ? V(c, 2) : V(c, 1);
+        if (c.name !== "CreateThisForSuper" && V(c, 0) === argBase && closureOperand === calleeReg) createIdx = j;
+        break;
+      }
+      if (CONSTRUCT.has(c.name) || CONSTRUCT_WITH_NEW_TARGET.has(c.name)) break;
+      if (writtenRegisters(c).includes(calleeReg) || writtenRegisters(c).includes(argBase)) break;
+      if (c.operands.some((o) => o.role === "reg" && o.value === argBase)) break;
+    }
+    if (createIdx < 0) continue;
+    const localCreate = localIndexOf.get(all[createIdx]!.offset);
+    if (localCreate !== undefined) consumed.add(localCreate);
+    foldPrototypeRead(createIdx, k, calleeReg);
   }
 
   // §7.4 — `GetById rF, rO, …, "m"` followed by `CallN rD, rF, rO, …` is

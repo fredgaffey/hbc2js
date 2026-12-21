@@ -750,6 +750,17 @@ first `new`.
 
 ---
 
+**A discarded `new F();` has no `SelectObject` (integrate-1218).** hermesc
+drops the pure `SelectObject` when the result is unused but keeps the
+effectful `CreateThis[ForNew]` (it reads `F.prototype`), written straight into
+the outgoing this-slot (`argBase`). `planBlock` pairs it with the next
+`Construct` whose callee is the CreateThis's closure operand, provided nothing
+in between is another construct, rewrites the callee, or names the this-slot
+register; the v84-v96 hand-read `F.prototype` folds under the same rtres-1213
+rule as the paired triple. Lowered alone it printed a second prototype read
+and reported `W_UNPAIRED_NEW` (fixtures 1310, 1501;
+tests/gate/emit/new-dead-result.test.ts, lower-calls.test.ts).
+
 ## 8. Hermes semantics, not spec semantics (D14)
 
 This is the subtlest requirement in the whole project and it inverts the usual
