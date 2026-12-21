@@ -26,6 +26,7 @@ import { requireOracles } from "../../support/tiers.ts";
 import { decompile } from "../../../src/decompile.ts";
 import { parseHbc } from "../../../src/parse/module.ts";
 import { decodeFunction } from "../../../src/disasm/decode.ts";
+import { normaliseFunction } from "../../../src/harness/roundtrip.ts";
 
 const VERSIONS = [98, 99] as const;
 type Version = (typeof VERSIONS)[number];
@@ -50,12 +51,22 @@ function decompiled(bytes: Uint8Array): string {
 }
 
 /** Per function that creates more than one environment: the sizes it creates, in order. */
+/** The emitted `__hbc_declareGlobal` prelude (q5-declglobal-1214) is an IIFE
+ *  hermesc inlines into the module wrapper, giving that wrapper environments
+ *  of its own. Its wrapper is the only function reading `hasOwnProperty`, its
+ *  inner function the only one writing a `configurable` key (the fixture does
+ *  neither), so both are left out of the environment comparison. */
+function isPrelude(mod: ReturnType<typeof parse>, i: number): boolean {
+  const text = normaliseFunction(mod, decodeFunction(mod, i), { strong: true });
+  return text.includes('s#"hasOwnProperty"') || text.includes('s#"configurable"');
+}
+
 function envCreations(bytes: Uint8Array): string[] {
   const mod = parse(bytes);
   const out: string[] = [];
   for (let i = 0; i < mod.functions.length; i++) {
     const creates = decodeFunction(mod, i).instructions.filter((insn) => insn.name === "CreateFunctionEnvironment");
-    if (creates.length > 1) out.push(creates.map((insn) => insn.operands[1]!.value).join(","));
+    if (creates.length > 1 && !isPrelude(mod, i)) out.push(creates.map((insn) => insn.operands[1]!.value).join(","));
   }
   return out;
 }
@@ -65,6 +76,7 @@ function envSlots(bytes: Uint8Array): string[] {
   const mod = parse(bytes);
   const out: string[] = [];
   for (let i = 0; i < mod.functions.length; i++) {
+    if (isPrelude(mod, i)) continue;
     const slots = decodeFunction(mod, i)
       .instructions.filter((insn) => /^(LoadFrom|Store|StoreNP)(To)?Environment/.test(insn.name))
       .map((insn) => `${insn.name.startsWith("Load") ? "L" : "S"}${insn.operands[insn.name.startsWith("Load") ? 2 : 1]!.value}`);

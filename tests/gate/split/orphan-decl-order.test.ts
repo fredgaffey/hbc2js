@@ -112,8 +112,10 @@ for (const version of VERSIONS) {
     const lines = text.split("\n");
     const prologue = lines.findIndex((l) => /^ {2}let _e\d+_0\b/.test(l));
     // a declaration, or (closure-inline, spec 32) a getter moved into its
-    // descriptor as a function expression: either way textually after the prologue
-    const firstNested = lines.findIndex((l) => /^ {2}function _fn\d+\(|\bfunction _fn\d+\(/.test(l));
+    // descriptor as a function expression: either way textually after the prologue.
+    // A pulled-in declaration may carry a recovered name (`function alpha(`)
+    // rather than `_fnN`, so any declaration at the factory's indent counts.
+    const firstNested = lines.findIndex((l) => /^ {2}function [\w$]+\(|\bfunction _fn\d+\(/.test(l));
     assert.ok(prologue >= 0, `v${version}: the factory declares no env slots — fixture shape changed under this test`);
     assert.ok(firstNested >= 0, `v${version}: the factory has no nested function declarations — fixture shape changed under this test`);
     assert.ok(

@@ -36,6 +36,7 @@ import { requireOracles } from "../../support/tiers.ts";
 import { decompile } from "../../../src/decompile.ts";
 import { parseHbc } from "../../../src/parse/module.ts";
 import { decodeFunction } from "../../../src/disasm/decode.ts";
+import { normaliseFunction } from "../../../src/harness/roundtrip.ts";
 
 const VERSIONS = [98, 99] as const;
 type Version = (typeof VERSIONS)[number];
@@ -62,6 +63,14 @@ function decompiled(bytes: Uint8Array): string {
   }
 }
 
+/** The emitted `__hbc_declareGlobal` prelude (q5-declglobal-1214) is an IIFE
+ *  hermesc inlines into the module wrapper, giving that wrapper environments
+ *  of its own. It is the only function reading `hasOwnProperty` (the fixture
+ *  does not), so it is left out of the environment comparison. */
+function isPrelude(mod: ReturnType<typeof parse>, i: number): boolean {
+  return normaliseFunction(mod, decodeFunction(mod, i), { strong: true }).includes('s#"hasOwnProperty"');
+}
+
 /** Sizes of the environments created inside whichever function creates more
  *  than one, sorted -- the fixture has exactly one such function. */
 function siblingEnvSizes(bytes: Uint8Array): number[] {
@@ -69,7 +78,7 @@ function siblingEnvSizes(bytes: Uint8Array): number[] {
   let found: number[] = [];
   for (let i = 0; i < mod.functions.length; i++) {
     const creates = decodeFunction(mod, i).instructions.filter((insn) => insn.name === "CreateFunctionEnvironment");
-    if (creates.length <= 1) continue;
+    if (creates.length <= 1 || isPrelude(mod, i)) continue;
     assert.equal(found.length, 0, "fixture 75 should have exactly one function creating sibling environments");
     found = creates.map((insn) => insn.operands[1]!.value).sort((a, b) => a - b);
   }
