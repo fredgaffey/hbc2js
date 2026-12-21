@@ -174,6 +174,18 @@ comparing at the earliest `limit` record on either side: a budget marker is not
 an observation, and lining it up against the other side's next real record
 turns every cut-off into a divergence.
 
+**What VM agreement covers (findings row 15, fix-runtier-1221).** The VM
+cross-check sees only the print channel and the main phase's `uncaught <Name>`,
+inside the main phase. When the VM agrees with the candidate, the vm-agrees
+override may only excuse a candidate-vs-source.js divergence *in those
+records*: the ladder re-compares the two traces with the VM-observable records
+removed, and if that residue diverges (a `ret`, `globals`, `call`, other-channel
+or fuzz-phase record) the verdict stays DIVERGENT — only a curated
+`KNOWN_DIVERGENT_FIXTURES` name can still excuse it, with its own caveat. Before
+this rule a `globals {X: [fn]}` vs `{X: [class]}` or `ret _fn18{}` vs
+`ret print{}` divergence was reported as PASS-with-caveat whenever the prints
+matched (`tests/gate/harness/ladder-vm-unobserved.test.ts`).
+
 ## 4. Reference policy — which engine is the truth (D14)
 
 The single most consequential piece of configuration in the project.
