@@ -22,7 +22,10 @@ const code = (v: number): string =>
 
 test("roundtrip-getbyidreg: fixture 345's loop-body `s[i]()` folds back into a direct call at every version", () => {
   for (const v of [84, 94, 96, 98, 99]) {
-    const out = code(v);
+    // The q5 declare-global prelude passes Reflect.apply as an argument (integrate-1218 1391dcd4); the
+    // fold under test is about the loop body, so look only at the code after that prelude.
+    const out = code(v).replace(/var __hbc_declareGlobal = \(function[\s\S]*?\}\)\(globalThis, Reflect\.apply,[^;]*;/, "");
+    assert.ok(!out.includes("__hbc_declareGlobal = (function"), `v${v}: the prelude strip did not match:\n${out}`);
     assert.ok(!out.includes("Reflect.apply"), `v${v} still has Reflect.apply:\n${out}`);
   }
 });
