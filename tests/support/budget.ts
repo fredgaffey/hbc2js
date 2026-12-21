@@ -21,7 +21,17 @@ export const BUDGET_CODE = "ERR_HBC2JS_BUDGET";
 type Env = Record<string, string | undefined>;
 /** `units`: absolute budget (× calibQuiet × ŝ, startBudget). `ratio` + `ref`: same-process reference-ratio
  *  budget (checkRefRatio): measured ≤ ratio × the reference workload's time on the same host and cores. */
-export type Budgets = Record<string, { units?: number; ratio?: number; ref?: "serial" | "pool"; why: string }>;
+export type RatioSpec = number | { default: number; darwin?: number; linux?: number };
+export type Budgets = Record<string, { units?: number; ratio?: RatioSpec; ref?: "serial" | "pool"; why: string }>;
+
+/** The ratio for this OS: a number, or per process.platform with a required "default". Per-OS because
+ *  process spawn and file creation cost differ by OS (macOS ~2x Linux relative to the kernel) and the
+ *  tiers run is spawn/fs-heavy; core type, core count and quota still cancel within an OS. */
+export function ratioFor(spec: RatioSpec | undefined, platform: string = process.platform): number | undefined {
+  if (typeof spec === "number" || spec === undefined) return spec;
+  const v = (spec as Record<string, number | undefined>)[platform];
+  return typeof v === "number" ? v : spec.default;
+}
 
 export class BudgetError extends Error {
   readonly code = BUDGET_CODE;
@@ -169,17 +179,18 @@ export async function poolRefMs(concurrency: number, opts: { jobs?: number; samp
 export interface RefRatioResult { measuredMs: number; refMs: number; refBeforeMs: number; refAfterMs: number; ratio: number; budgetRatio: number }
 
 /** Judge `measuredMs` against budgets[id].ratio × the reference time. Throws BudgetError (what "ratio"). */
-export function checkRefRatio(id: string, m: { measuredMs: number; refBeforeMs: number; refAfterMs: number }, opts: Pick<BudgetOpts, "budgets"> = {}): RefRatioResult {
+export function checkRefRatio(id: string, m: { measuredMs: number; refBeforeMs: number; refAfterMs: number }, opts: Pick<BudgetOpts, "budgets"> & { platform?: string } = {}): RefRatioResult {
   const b = (opts.budgets ?? loadBudgets())[id];
   if (!b) throw new Error(`perf budget id "${id}" is not in tests/perf/budgets.json`);
-  if (!(typeof b.ratio === "number" && b.ratio > 0)) throw new Error(`perf budget id "${id}" has no reference ratio (an absolute budget: use startBudget)`);
+  const budgetRatio = ratioFor(b.ratio, opts.platform);
+  if (!(typeof budgetRatio === "number" && budgetRatio > 0)) throw new Error(`perf budget id "${id}" has no reference ratio (an absolute budget: use startBudget)`);
   if (!(m.refBeforeMs > 0 && m.refAfterMs > 0)) throw new Error(`perf budget "${id}": reference time must be > 0 (before ${m.refBeforeMs}, after ${m.refAfterMs})`);
   const refMs = Math.max(m.refBeforeMs, m.refAfterMs);
   const ratio = m.measuredMs / refMs;
-  const r: RefRatioResult = { measuredMs: m.measuredMs, refMs, refBeforeMs: m.refBeforeMs, refAfterMs: m.refAfterMs, ratio, budgetRatio: b.ratio };
-  if (!(ratio <= b.ratio)) {
-    const e = new BudgetError(id, ratio, b.ratio, 1, null, "ratio");
-    e.message = `perf budget "${id}": ratio ${ratio.toFixed(1)} over the budget ${b.ratio} (measured ${Math.round(m.measuredMs)} ms / reference ${refMs.toFixed(1)} ms; before ${m.refBeforeMs.toFixed(1)}, after ${m.refAfterMs.toFixed(1)}) (${b.ref ?? "?"} reference)`;
+  const r: RefRatioResult = { measuredMs: m.measuredMs, refMs, refBeforeMs: m.refBeforeMs, refAfterMs: m.refAfterMs, ratio, budgetRatio };
+  if (!(ratio <= budgetRatio)) {
+    const e = new BudgetError(id, ratio, budgetRatio, 1, null, "ratio");
+    e.message = `perf budget "${id}": ratio ${ratio.toFixed(1)} over the budget ${budgetRatio} (measured ${Math.round(m.measuredMs)} ms / reference ${refMs.toFixed(1)} ms; before ${m.refBeforeMs.toFixed(1)}, after ${m.refAfterMs.toFixed(1)}) (${b.ref ?? "?"} reference)`;
     throw e;
   }
   return r;

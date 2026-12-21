@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { type CalibStore, addCalibSamples, calibSample, isQuietSample, maxSlowdownBetween, percentile, quietOf, slowdown, slowdownMem } from "../../../tools/test/calib.mjs";
 import { type Baselines, childTimeoutMs, peakRss, runQualifies, testKey, testTimeoutMs, updateBaselines } from "../../../tools/test/budgets.mjs";
-import { BudgetError, budgetRatio, startBudget } from "../../support/budget.ts";
+import { BudgetError, budgetRatio, checkRefRatio, poolRefMs, ratioFor, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
+import { refKernel } from "../../../tools/test/ref-kernel.mjs";
 
 test("ŝ = max(1, calibMs/calibQuiet, ŝ_mem), capped; unseeded drops the CPU term", () => {
   assert.equal(slowdown({ calibMs: 400, calibQuiet: 100 }), 4);
@@ -222,4 +223,67 @@ test("HBC2JS_SLOWDOWN_FLOOR raises ŝ (CI's old time scale) and defaults to no c
   assert.equal(run({}), 1);
   assert.equal(run({ HBC2JS_SLOWDOWN_FLOOR: "2.5" }), 2.5);
   assert.equal(run({ HBC2JS_SLOWDOWN_FLOOR: "0.5" }), 1, "a floor below 1 is ignored");
+});
+
+// Reference-ratio budgets (spec-test-speed §3.6.2, docs/TESTING.md "Reference-ratio budgets").
+test("T-ref-1: checkRefRatio: measured ≤ ratio × max(before, after); BudgetError carries ratio and budget", () => {
+  const budgets = { r: { ratio: 10, ref: "serial" as const, why: "test" }, a: { units: 5, why: "abs" } };
+  const ok = checkRefRatio("r", { measuredMs: 1000, refBeforeMs: 80, refAfterMs: 100 }, { budgets });
+  assert.deepEqual([ok.refMs, ok.ratio, ok.budgetRatio], [100, 10, 10], "the slower reference sample is the unit; equal to the budget passes");
+  assert.equal(checkRefRatio("r", { measuredMs: 1000, refBeforeMs: 100, refAfterMs: 80 }, { budgets }).refMs, 100, "before or after, whichever is slower");
+  let err: unknown;
+  try { checkRefRatio("r", { measuredMs: 1001, refBeforeMs: 100, refAfterMs: 100 }, { budgets }); } catch (e) { err = e; }
+  assert.ok(err instanceof BudgetError);
+  assert.equal(err.code, "ERR_HBC2JS_BUDGET");
+  assert.deepEqual([err.id, err.elapsedMs, err.budgetMs], ["r", 10.01, 10]);
+  assert.match(err.message, /ratio 10\.0 over the budget 10 \(measured 1001 ms \/ reference 100\.0 ms; before 100\.0, after 100\.0\) \(serial reference\)/);
+  assert.throws(() => checkRefRatio("r", { measuredMs: NaN, refBeforeMs: 100, refAfterMs: 100 }, { budgets }), BudgetError, "NaN never passes");
+  assert.throws(() => checkRefRatio("r", { measuredMs: 10, refBeforeMs: 0, refAfterMs: 100 }, { budgets }), /reference time must be > 0/);
+  assert.throws(() => checkRefRatio("r", { measuredMs: 10, refBeforeMs: 100, refAfterMs: 0 }, { budgets }), /reference time must be > 0/);
+  assert.throws(() => checkRefRatio("a", { measuredMs: 1, refBeforeMs: 1, refAfterMs: 1 }, { budgets }), /no reference ratio/);
+  assert.throws(() => checkRefRatio("missing", { measuredMs: 1, refBeforeMs: 1, refAfterMs: 1 }, { budgets }), /not in tests\/perf\/budgets.json/);
+  assert.throws(() => startBudget("r", { budgets, env: { HBC2JS_CALIB_QUIET: "100" }, spot: () => 100 }), /no absolute units/);
+  assert.match(refRatioLine(ok), /^ref-ratio: measured 1000 ms, reference 100\.0 ms \(before 80\.0, after 100\.0\), ratio 10\.00, budget ratio 10$/);
+});
+
+test("T-ref-2: a uniform slowdown (slower core) cancels; a 2x slower measured section alone fails", () => {
+  const budgets = { r: { ratio: 14, ref: "pool" as const, why: "test" } };
+  for (const core of [1, 2.5, 4]) { // P-core, E-core, oversubscribed: both sides scale together
+    assert.ok(checkRefRatio("r", { measuredMs: 1000 * core, refBeforeMs: 100 * core, refAfterMs: 95 * core }, { budgets }).ratio <= 14);
+    assert.throws(() => checkRefRatio("r", { measuredMs: 2 * 1000 * core, refBeforeMs: 100 * core, refAfterMs: 95 * core }, { budgets }), BudgetError);
+  }
+});
+
+test("T-ref-3: serialRefMs is the min CPU ms of N runs; poolRefMs is the min wall of jobs run `concurrency` wide", async () => {
+  let calls = 0;
+  const spin = (ms: number) => { const t = process.cpuUsage(); while ((process.cpuUsage(t).user + process.cpuUsage(t).system) / 1000 < ms); };
+  const s = serialRefMs(3, () => { calls++; spin(calls === 2 ? 5 : 20); });
+  assert.equal(calls, 3);
+  assert.ok(s >= 5 && s < 15, `min of the three runs, got ${s}`);
+  let clock = 0, live = 0, peak = 0, started = 0;
+  const child = async () => { started++; live++; peak = Math.max(peak, live); await new Promise((r) => setImmediate(r)); clock += 10; live--; };
+  const wall = await poolRefMs(3, { jobs: 7, samples: 2, child, now: () => clock });
+  assert.equal(started, 14, "jobs × samples children");
+  assert.equal(peak, 3, "never wider than concurrency");
+  assert.equal(wall, 70, "per sample: the clock advanced by 7 children × 10");
+  let started2 = 0;
+  await poolRefMs(4, { child: async () => { started2++; }, now: () => 0 });
+  assert.equal(started2, 16, "defaults: 2 × concurrency jobs, 2 samples");
+  assert.ok((await poolRefMs(2, { jobs: 2, samples: 1 })) > 0, "the real kernel child runs and exits 0");
+});
+
+test("T-ref-5: a per-OS ratio picks process.platform's value, else the required default", () => {
+  const budgets = { r: { ratio: { default: 40, darwin: 90 }, ref: "pool" as const, why: "test" } };
+  assert.equal(checkRefRatio("r", { measuredMs: 8000, refBeforeMs: 100, refAfterMs: 100 }, { budgets, platform: "darwin" }).budgetRatio, 90);
+  assert.throws(() => checkRefRatio("r", { measuredMs: 8000, refBeforeMs: 100, refAfterMs: 100 }, { budgets, platform: "linux" }), BudgetError);
+  assert.equal(ratioFor({ default: 40, linux: 30 }, "linux"), 30);
+  assert.equal(ratioFor({ default: 40, linux: 30 }, "win32"), 40);
+  assert.equal(ratioFor(12, "darwin"), 12);
+  assert.equal(ratioFor(undefined), undefined);
+});
+
+test("T-ref-4: the reference kernel is deterministic and independent of src/", () => {
+  assert.equal(refKernel(1), refKernel(1));
+  assert.notEqual(refKernel(2), refKernel(1));
+  assert.doesNotMatch(readFileSync(join(repoRoot(), "tools", "test", "ref-kernel.mjs"), "utf8"), /from "\.\.\/\.\.\/src|import\(.*src\//);
 });

@@ -1,13 +1,19 @@
 {
  "harness-gate-tier": {
-  "ratio": 1000,
+  "ratio": {
+   "default": 400,
+   "darwin": 900
+  },
   "ref": "pool",
-  "why": "PLACEHOLDER being measured on hybrid laptops"
+  "why": "tests/gate/harness/tiers.test.ts full gate tier, identity decompiler: wall ms of the run / wall ms of the pool reference (2 x concurrency ref-kernel children, as wide as the tier's pool), timed in the same process just before and after (max of the two). Measured 2026-12-21 at cda1cecd: Linux numbat i5-1230U E-cores only 259.2 (402.6 s / 1553 ms), dingo i7-1355U pinned P-cores 248.1 (338.6 s / 1365 ms); macOS M-series 501.7 and 643.7 (232.6 s / 463.7 ms, 243.5 s / 378.3 ms, load 37 from the run itself). Per-OS because the run is process-spawn and temp-file heavy and those cost about 2x more on macOS relative to the kernel. Budgets: Linux 400 (1.54x the worst unmutated, a 2x slowdown of the best is 496), macOS 900 (1.40x / 1004)."
  },
  "pipeline-work-p1-cpu": {
-  "ratio": 1000,
+  "ratio": {
+   "default": 320,
+   "darwin": 240
+  },
   "ref": "serial",
-  "why": "PLACEHOLDER being measured on hybrid laptops"
+  "why": "tests/gate/passes/pipeline-work.test.ts P-1: passes-on rn-template decompile CPU ms (min of T1's and T2's runs) / CPU ms of the serial reference (ref-kernel, min of 3) taken in the same thread before T1 and after T2 (max of the two). Measured 2026-12-21 at cda1cecd: Linux numbat E-cores only 219.1 (50482 / 230.5 ms), dingo pinned P-cores 194.9 (32904 / 168.9 ms); macOS 151.8 (12796 / 84.3 ms). Budgets: Linux 320 (1.46x the worst unmutated, a 2x slowdown of the best is 390), macOS 240 (1.58x / 304)."
  },
  "export-timeout-scale": {
   "units": 1,

@@ -34,11 +34,14 @@ test("T-budget-6: no new timeScale() / HBC2JS_TIME_SCALE users under tests/gate 
 });
 
 test("T-budget-6: startBudget / budgetRatio ids and tests/perf/budgets.json match both ways", () => {
-  const budgets = JSON.parse(readFileSync(join(root, "tests", "perf", "budgets.json"), "utf8")) as Record<string, { units?: number; ratio?: number; ref?: string; why: string }>;
+  const budgets = JSON.parse(readFileSync(join(root, "tests", "perf", "budgets.json"), "utf8")) as Record<string, { units?: number; ratio?: number | Record<string, number>; ref?: string; why: string }>;
   for (const [id, b] of Object.entries(budgets)) {
     assert.ok(b.why.length > 20, `${id}: a reason`);
     // Exactly one kind: absolute units (startBudget) or a reference ratio with its reference (checkRefRatio).
-    assert.ok((b.units ?? 0) > 0 !== (b.ratio ?? 0) > 0, `${id}: exactly one of units > 0 / ratio > 0`);
+    // A ratio is a number or per-OS {default, darwin?, linux?}, every value > 0.
+    const ratioOk = typeof b.ratio === "number" ? b.ratio > 0
+      : b.ratio !== undefined && typeof b.ratio["default"] === "number" && Object.entries(b.ratio).every(([k, v]) => ["default", "darwin", "linux"].includes(k) && typeof v === "number" && v > 0);
+    assert.ok((b.units ?? 0) > 0 !== ratioOk, `${id}: exactly one of units > 0 / a valid ratio`);
     if (b.ratio !== undefined) assert.ok(b.ref === "serial" || b.ref === "pool", `${id}: a ratio budget names its reference ("serial" | "pool")`);
   }
   const used = new Set<string>();
