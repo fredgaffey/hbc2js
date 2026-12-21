@@ -9,6 +9,7 @@ import { splitProject } from "../../split/index.ts";
 import { writeSplitResult } from "../../split/write.ts";
 import { writeArtifact } from "../../artifact/write.ts";
 import { USAGE } from "../usage.ts";
+import { scanStoreFor } from "../../cache/bundle-index.ts";
 import { exitCodeFor, fail } from "../shared/io.ts";
 import { wantProgress, warnIfHeapTooSmall } from "../shared/heap.ts";
 import { enableProgress } from "../../util/progress.ts";
@@ -182,10 +183,12 @@ export function runDecompile(argv: readonly string[]): void {
       // Scoped runs are lenient about environments by default (round-2 R9):
       // one unresolvable access must not cost the whole function.
       const target = args.scopedFn;
+      const scanStore = scanStoreFor(bytes, (m) => process.stderr.write(`hbc2js decompile --fn: ${m}\n`));
       const result = decompileFunction(bytes, target, {
         ...opts,
         strictEnv: false,
         analysis: {
+          ...(scanStore !== undefined ? { scanStore } : {}),
           onScope: (s: { readonly family: number; readonly total: number }) =>
             process.stderr.write(`hbc2js: fn#${target}: analysing ${s.family} of ${s.total} functions (its closure family; the rest of the bundle is only scanned)\n`),
         },

@@ -246,10 +246,18 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
   --all       also list string-only URLs, documentation links and unreferenced identifier names
   --no-deps   skip npm package identification (faster; module owners not shown)
 Recipe: docs/RECIPES.md section 1.`,
+  cache: `Usage: hbc2js cache info|clear [--json]
+The per-bundle index cache: find-string, privacy-report and decompile --fn store their whole-bundle
+decode pass (string uses, function->module map, closure families) under
+~/.cache/hbc2js/index/<bundle sha256>/ ($HBC2JS_CACHE_DIR overrides) so later runs on the same bundle
+skip it. Results are identical with or without it. Bundles under 1 MB are not cached.
+  info    list cached bundles, sizes, last use      clear   delete the whole cache
+Off for one run: --no-cache (any command) or HBC2JS_NO_CACHE=1. Size cap: HBC2JS_CACHE_MAX_MB
+(default 2048), least recently used bundles evicted first.`,
   "find-string": `Usage: hbc2js find-string <in.hbc> <regex> [--json] [-i] [--limit N] [--full] [--all] [--no-cache]
 String-table entries matching <regex>, each with the function ids that use it and their Metro module
-ids. Decode-only, no decompile; the decode is cached per bundle hash (~/.cache/hbc2js/find-string,
-HBC2JS_CACHE_DIR / XDG_CACHE_HOME), so the 2nd+ search of a bundle takes seconds. --no-cache skips it.
+ids. Decode-only, no decompile; the decode of a bundle of 1 MB or more is cached per bundle hash
+(hbc2js cache info), so the 2nd+ search of a bundle takes seconds. --no-cache skips it.
 <regex> is a JavaScript RegExp (ECMAScript syntax, as new RegExp(<regex>)): unanchored, no /slashes/,
 -i for case-insensitive; quote it for the shell and escape dots: \\. or [.]
 Example: hbc2js find-string app.hbc 'https?://[^/]*example\\.com' ; hbc2js find-string app.hbc 'advertising|deviceid' -i

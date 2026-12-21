@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir, totalmem } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import { repoRoot } from "../../support/paths.ts";
 import { HELD_ENV } from "../../../src/util/heavy-lock.ts";
@@ -142,16 +142,21 @@ test("R5/R11: find-string --help states the regex dialect with an example; hits 
 test("R8: the string-use index is cached per bundle hash; a corrupt cache is rebuilt; --no-cache bypasses it", () => {
   const dir = tmp();
   try {
-    const e = { HBC2JS_CACHE_DIR: dir };
+    // The fixture is tiny: lower the size floor so it is cached (spec 38).
+    const e = { HBC2JS_CACHE_DIR: dir, HBC2JS_CACHE_MIN_BYTES: "0" };
     const first = JSON.parse(run(["find-string", FIX, "side", "--json"], e).stdout) as { cache: string; rows: Row[] };
     assert.equal(first.cache, "miss");
-    const files = readdirSync(join(dir, "find-string"));
+    // One per-bundle index cache (docs/specs/38-bundle-index-cache.md): <root>/<sha256>/find-string-<version>-f<N>.json
+    const keys = readdirSync(dir);
+    assert.equal(keys.length, 1);
+    assert.match(keys[0]!, /^[0-9a-f]{64}$/);
+    const files = readdirSync(join(dir, keys[0]!)).map((f) => join(keys[0]!, f));
     assert.equal(files.length, 1);
-    assert.match(files[0]!, /^[0-9a-f]{64}\.v\d+\.json$/);
+    assert.match(files[0]!, /find-string-[^/]+-f\d+\.json$/);
     const second = JSON.parse(run(["find-string", FIX, "side", "--json"], e).stdout) as { cache: string; rows: Row[] };
     assert.equal(second.cache, "hit");
     assert.deepEqual(second.rows, first.rows);
-    writeFileSync(join(dir, "find-string", files[0]!), "{not json");
+    writeFileSync(join(dir, files[0]!), "{not json");
     const third = JSON.parse(run(["find-string", FIX, "side", "--json"], e).stdout) as { cache: string; rows: Row[] };
     assert.equal(third.cache, "miss");
     assert.deepEqual(third.rows, first.rows);
@@ -165,8 +170,8 @@ test("R8: the string-use index is cached per bundle hash; a corrupt cache is reb
 
 test("R8: cache unit: root precedence, key by content, round trip, format mismatch, unwritable root", () => {
   assert.equal(cacheRoot({ HBC2JS_CACHE_DIR: "/c", XDG_CACHE_HOME: "/x" }), "/c");
-  assert.equal(cacheRoot({ XDG_CACHE_HOME: "/x" }), join("/x", "hbc2js"));
-  assert.equal(cacheRoot({ HBC2JS_CACHE_DIR: "", XDG_CACHE_HOME: "" }).endsWith(join(".cache", "hbc2js")), true);
+  assert.equal(cacheRoot({ XDG_CACHE_HOME: "/x" }), join("/x", "hbc2js", "index"));
+  assert.equal(cacheRoot({ HBC2JS_CACHE_DIR: "", XDG_CACHE_HOME: "" }).endsWith(join(".cache", "hbc2js", "index")), true);
   assert.notEqual(indexCachePath(new Uint8Array([1]), "/r"), indexCachePath(new Uint8Array([2]), "/r"));
   const ix = IX([[3, { code: [1, 2], key: [5] }]], [[1, 10]]);
   const back = parseIndex(serialiseIndex(ix))!;
@@ -181,7 +186,7 @@ test("R8: cache unit: root precedence, key by content, round trip, format mismat
     const b = loadOrBuildIndex(new Uint8Array([9]), build, { useCache: true, root: dir });
     assert.deepEqual([a.cached, b.cached, builds], [false, true, 1]);
     assert.ok(b.path !== null && statSync(b.path).isFile());
-    assert.equal(readdirSync(join(dir, "find-string")).filter((f) => f.endsWith(".tmp")).length, 0, "no temp file left behind");
+    assert.equal(readdirSync(dirname(b.path)).filter((f) => f.includes(".tmp")).length, 0, "no temp file left behind");
     const blocked = join(dir, "file");
     writeFileSync(blocked, "");
     const c = loadOrBuildIndex(new Uint8Array([9]), build, { useCache: true, root: blocked });

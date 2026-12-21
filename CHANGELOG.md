@@ -16,7 +16,7 @@
   all); a triage tag per hit (`code-used` / `string-only` / `link-or-doc`); strings
   over 4096 chars collapsed (`--all`); a "not proof of a call" note with a
   `decompile --fn N` next step; the regex dialect in `--help`; the decode cached
-  per bundle hash under `~/.cache/hbc2js/find-string` (`--no-cache`).
+  per bundle hash in the per-bundle index cache (`hbc2js cache info`, `--no-cache`).
 - `bin/hbc2js`: a checkout launcher, so `hbc2js ...` works with `<checkout>/bin` on PATH.
 - `decompile --fn N` re-runs itself with a bigger heap when the scoped estimate
   needs one; `decompile --json -o <file>` writes the reply (error replies too)

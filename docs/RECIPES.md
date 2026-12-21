@@ -21,8 +21,8 @@ Long strings print as `@<offset>/<length> …"<window>"…` (`--full` for all of
 the functions in `fns=` use it (`code`, or `array`/`key`/`value` for a literal they build; `none`
 means nothing names it, so `fns=-`); the tag is `code-used`, `string-only` or `link-or-doc` (a URL
 inside prose). Strings over 4096 chars are collapsed (`--all`). A hit is a string-table hit, not
-proof of a call: read the function (`decompile --fn N`). The decode is cached per bundle hash under
-`~/.cache/hbc2js/find-string`, so only the first search of a 30 MB bundle is slow.
+proof of a call: read the function (`decompile --fn N`). The decode is cached per bundle hash in the
+per-bundle index cache (`hbc2js cache info`), so only the first search of a 30 MB bundle is slow.
 `decompile --fn N` sizes its own heap like the whole-bundle commands; `decompile --json -o f`
 writes the reply, error replies included, to `f`.
 

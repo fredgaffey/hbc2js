@@ -17,7 +17,7 @@ export async function runPrivacyReportCmd(argv: readonly string[]): Promise<numb
     const { runPrivacyReport } = await import("../../privacy/run.ts");
     const { formatPrivacyReport } = await import("../../privacy/format.ts");
     const t0 = Date.now();
-    const report = await runPrivacyReport(input, { deps: !argv.includes("--no-deps"), onProgress: (m) => (process.stderr.isTTY || argv.includes("--progress") ? process.stderr.write(`hbc2js privacy-report: ${m}\n`) : undefined) });
+    const report = await runPrivacyReport(input, { deps: !argv.includes("--no-deps"), onProgress: (m) => (process.stderr.isTTY || argv.includes("--progress") ? process.stderr.write(`hbc2js privacy-report: ${m}\n`) : undefined), onCacheNote: (m) => process.stderr.write(`hbc2js privacy-report: ${m}\n`) });
     const text = json ? `${JSON.stringify(report, null, 2)}\n` : formatPrivacyReport(report, { all: argv.includes("--all") });
     if (out !== undefined) {
       writeFileSync(out, text);

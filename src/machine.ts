@@ -19,6 +19,7 @@ import { parseHbc } from "./parse/module.ts";
 import type { HbcModule, OpcodeTableId } from "./parse/types.ts";
 import { listOpcodeTableIds } from "./tables/registry.ts";
 import { VERSION } from "./version.ts";
+import { cacheApplies } from "./cache/bundle-index.ts";
 import { withEvidence } from "./agent/evidence.ts";
 import type { EvidenceLabel, EvidenceUnknown } from "./agent/evidence.ts";
 
@@ -389,63 +390,108 @@ function literalBufferStringIds(mod: HbcModule, insn: { readonly name: string; r
   return ids;
 }
 
+/** Every load of a wanted string id: by an instruction operand (`uses`) or
+ *  through an object/array literal buffer (`bufUses`), plus the number of
+ *  functions that could not be decoded. One decode pass over every function. */
+function scanStringUses(mod: HbcModule, want: (sid: number) => boolean): { uses: Map<number, Set<number>>; bufUses: Map<number, Set<number>>; undecodable: number } {
+  const uses = new Map<number, Set<number>>();
+  const bufUses = new Map<number, Set<number>>();
+  let undecodable = 0;
+  for (let f = 0; f < mod.functions.length; f++) {
+    let fn;
+    try {
+      fn = decodeFunction(mod, f);
+    } catch {
+      undecodable++;
+      continue;
+    }
+    for (const insn of fn.instructions) {
+      for (const op of insn.operands) {
+        if (op.role === "literalOffset") {
+          for (const sid of literalBufferStringIds(mod, insn)) {
+            if (!want(sid)) continue;
+            let set = bufUses.get(sid);
+            if (set === undefined) bufUses.set(sid, (set = new Set()));
+            set.add(f);
+          }
+          continue;
+        }
+        if (op.role !== "string" || !want(op.value)) continue;
+        let set = uses.get(op.value);
+        if (set === undefined) uses.set(op.value, (set = new Set()));
+        set.add(f);
+      }
+    }
+  }
+  return { uses, bufUses, undecodable };
+}
+
+/** Function -> Metro module id, from the global function's registrations. */
+function scanModuleOfFn(mod: HbcModule): { moduleOfFn: Map<number, number>; moduleCount: number } {
+  const moduleOfFn = new Map<number, number>();
+  const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
+  const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
+  const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
+  for (const [fn, root] of owner) {
+    const id = idOfFactory.get(root);
+    if (id !== undefined) moduleOfFn.set(fn, id);
+  }
+  return { moduleOfFn, moduleCount: regs.length };
+}
+
+/** The whole-bundle facts `findStringUses` derives, for every string id at
+ *  once: what src/cache/bundle-index.ts persists so a later query on the same
+ *  bundle skips the decode. Function lists are sorted ascending;
+ *  `moduleOfFn` keeps its discovery order. */
+export interface StringUseIndex {
+  readonly uses: ReadonlyMap<number, readonly number[]>;
+  readonly bufUses: ReadonlyMap<number, readonly number[]>;
+  readonly undecodable: number;
+  readonly moduleOfFn: ReadonlyMap<number, number>;
+  readonly moduleCount: number;
+}
+
+const sortedLists = (m: Map<number, Set<number>>): Map<number, number[]> => new Map([...m].map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
+
+/** Build the string-use index for every string of `mod` (one decode pass). */
+export function buildStringUseIndex(mod: HbcModule): StringUseIndex {
+  const { uses, bufUses, undecodable } = scanStringUses(mod, () => true);
+  return { uses: sortedLists(uses), bufUses: sortedLists(bufUses), undecodable, ...scanModuleOfFn(mod) };
+}
+
 /** The decode-only core of `find-string` (also used by `privacy-report`):
  *  every string-table entry for which `test` is true, with the functions that
  *  load it and their Metro modules. One decode pass over every function; no
- *  decompile. Strings used only from literal buffers get `fns: []`. */
-export function findStringUses(mod: HbcModule, test: (s: string) => boolean): { rows: StringUseRow[]; undecodable: number; moduleOfFn: Map<number, number>; moduleCount: number } {
+ *  decompile. Strings used only from literal buffers get `fns: []`. With
+ *  `index` (a `buildStringUseIndex` of this same module, possibly from the
+ *  on-disk cache) nothing is decoded; the result is identical. */
+export function findStringUses(mod: HbcModule, test: (s: string) => boolean, index?: StringUseIndex): { rows: StringUseRow[]; undecodable: number; moduleOfFn: Map<number, number>; moduleCount: number } {
   const matched = new Map<number, string>();
   for (let sid = 0; sid < mod.strings.count; sid++) {
     const s = mod.strings.get(sid);
     if (test(s)) matched.set(sid, s);
   }
-  const uses = new Map<number, Set<number>>();
-  const bufUses = new Map<number, Set<number>>();
+  let uses: ReadonlyMap<number, readonly number[]> = new Map();
+  let bufUses: ReadonlyMap<number, readonly number[]> = new Map();
   let undecodable = 0;
-  if (matched.size > 0) {
-    for (let f = 0; f < mod.functions.length; f++) {
-      let fn;
-      try {
-        fn = decodeFunction(mod, f);
-      } catch {
-        undecodable++;
-        continue;
-      }
-      for (const insn of fn.instructions) {
-        for (const op of insn.operands) {
-          if (op.role === "literalOffset") {
-            for (const sid of literalBufferStringIds(mod, insn)) {
-              if (!matched.has(sid)) continue;
-              let set = bufUses.get(sid);
-              if (set === undefined) bufUses.set(sid, (set = new Set()));
-              set.add(f);
-            }
-            continue;
-          }
-          if (op.role !== "string" || !matched.has(op.value)) continue;
-          let set = uses.get(op.value);
-          if (set === undefined) uses.set(op.value, (set = new Set()));
-          set.add(f);
-        }
-      }
-    }
-  }
   // Function -> Metro module id, from the global function's registrations.
-  const moduleOfFn = new Map<number, number>();
+  let moduleOfFn = new Map<number, number>();
   let moduleCount = 0;
   if (matched.size > 0) {
-    const regs = scanBundleRegistrations(mod, decodeFunction).filter((r) => r.moduleId !== null);
-    moduleCount = regs.length;
-    const idOfFactory = new Map(regs.map((r) => [r.factoryFunctionIndex, r.moduleId as number]));
-    const { owner } = closureOwnership([...idOfFactory.keys()], (i) => directClosures(mod, decodeFunction, i), "ambiguous");
-    for (const [fn, root] of owner) {
-      const id = idOfFactory.get(root);
-      if (id !== undefined) moduleOfFn.set(fn, id);
+    if (index !== undefined) {
+      ({ uses, bufUses, undecodable, moduleCount } = index);
+      moduleOfFn = new Map(index.moduleOfFn);
+    } else {
+      const scanned = scanStringUses(mod, (sid) => matched.has(sid));
+      uses = sortedLists(scanned.uses);
+      bufUses = sortedLists(scanned.bufUses);
+      undecodable = scanned.undecodable;
+      ({ moduleOfFn, moduleCount } = scanModuleOfFn(mod));
     }
   }
   const rows = [...matched].map(([sid, string]) => {
-    const fns = [...(uses.get(sid) ?? [])].sort((a, b) => a - b);
-    const bufferFns = [...(bufUses.get(sid) ?? [])].sort((a, b) => a - b);
+    const fns = [...(uses.get(sid) ?? [])];
+    const bufferFns = [...(bufUses.get(sid) ?? [])];
     const modules = [...new Set([...fns, ...bufferFns].map((f) => moduleOfFn.get(f)).filter((m): m is number => m !== undefined))].sort((a, b) => a - b);
     return { sid, string, fns, modules, bufferFns };
   });
@@ -482,7 +528,9 @@ export function runFindString(argv: readonly string[]): number {
     const full = argv.includes("--full");
     const bytes = readInput(input);
     const mod = parseHbc(bytes);
-    const useCache = !argv.includes("--no-cache");
+    // One cache (docs/specs/38-bundle-index-cache.md): off for --no-cache,
+    // HBC2JS_NO_CACHE and bundles under HBC2JS_CACHE_MIN_BYTES.
+    const useCache = !argv.includes("--no-cache") && cacheApplies(bytes);
     const { index, cached } = loadOrBuildIndex(
       bytes,
       () => {
@@ -498,7 +546,7 @@ export function runFindString(argv: readonly string[]): number {
         }
         return { uses, moduleOfFn, undecodable };
       },
-      { useCache },
+      { useCache, note: (m) => process.stderr.write(`hbc2js find-string: ${m}\n`) },
     );
     const { rows: all, hidden } = findRows(mod.strings.count, (sid) => mod.strings.get(sid), re, index, { all: argv.includes("--all") });
     const rows = all.slice(0, limit);

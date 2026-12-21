@@ -11,10 +11,7 @@
 // NewArrayWithBuffer / NewObjectWithBuffer instruction materialises that
 // literal. A string with no use at all (only reachable from a string switch
 // table, or dead) is use "none".
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { cacheRoot, loadOrBuildSection, sectionPath } from "./cache/bundle-index.ts";
 import { readLiterals } from "./parse/buffers.ts";
 import type { HbcModule } from "./parse/types.ts";
 import type { DecodedFunction } from "./disasm/decode.ts";
@@ -129,18 +126,16 @@ export function buildStringUses(mod: HbcModule, decode: Decode): { uses: StringU
 /** Bump when the cached shape or the use rules change. */
 export const INDEX_FORMAT = 1;
 
-/** `$HBC2JS_CACHE_DIR`, else `$XDG_CACHE_HOME/hbc2js`, else `~/.cache/hbc2js`
- *  (the directory the heavy-run lock and setup-vm already use). */
-export function cacheRoot(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.HBC2JS_CACHE_DIR !== undefined && env.HBC2JS_CACHE_DIR !== "") return env.HBC2JS_CACHE_DIR;
-  const base = env.XDG_CACHE_HOME !== undefined && env.XDG_CACHE_HOME !== "" ? env.XDG_CACHE_HOME : join(homedir(), ".cache");
-  return join(base, "hbc2js");
+/** The cache root (src/cache/bundle-index.ts, docs/specs/38-bundle-index-cache.md):
+ *  this index is the `find-string` section of the one per-bundle index cache. */
+export { cacheRoot };
+
+/** The file holding this index for `bytes` under `root`. */
+export function indexCachePath(bytes: Uint8Array, root: string = cacheRoot()): string {
+  return sectionPath(bytes, SECTION, root);
 }
 
-export function indexCachePath(bytes: Uint8Array, root: string = cacheRoot()): string {
-  const sha = createHash("sha256").update(bytes).digest("hex");
-  return join(root, "find-string", `${sha}.v${INDEX_FORMAT}.json`);
-}
+const SECTION = "find-string";
 
 interface CachedIndex {
   readonly format: number;
@@ -149,42 +144,43 @@ interface CachedIndex {
   readonly moduleOfFn: [number, number][];
 }
 
+function toCached(ix: StringUseIndex): CachedIndex {
+  return { format: INDEX_FORMAT, undecodable: ix.undecodable, uses: [...ix.uses], moduleOfFn: [...ix.moduleOfFn] };
+}
+
+function fromCached(c: CachedIndex): StringUseIndex | null {
+  if (c === null || typeof c !== "object" || c.format !== INDEX_FORMAT || !Array.isArray(c.uses) || !Array.isArray(c.moduleOfFn)) return null;
+  return { uses: new Map(c.uses), moduleOfFn: new Map(c.moduleOfFn), undecodable: c.undecodable };
+}
+
 export function serialiseIndex(ix: StringUseIndex): string {
-  const c: CachedIndex = { format: INDEX_FORMAT, undecodable: ix.undecodable, uses: [...ix.uses], moduleOfFn: [...ix.moduleOfFn] };
-  return JSON.stringify(c);
+  return JSON.stringify(toCached(ix));
 }
 
 export function parseIndex(text: string): StringUseIndex | null {
   try {
-    const c = JSON.parse(text) as CachedIndex;
-    if (c.format !== INDEX_FORMAT || !Array.isArray(c.uses) || !Array.isArray(c.moduleOfFn)) return null;
-    return { uses: new Map(c.uses), moduleOfFn: new Map(c.moduleOfFn), undecodable: c.undecodable };
+    return fromCached(JSON.parse(text) as CachedIndex);
   } catch {
     return null;
   }
 }
 
-/** The cached index for `bytes`, or builds it with `build` and stores it.
- *  A cache that cannot be read or written never fails the command. */
-export function loadOrBuildIndex(bytes: Uint8Array, build: () => StringUseIndex, opts: { readonly useCache: boolean; readonly root?: string }): { index: StringUseIndex; cached: boolean; path: string | null } {
+/** The cached index for `bytes`, or builds it with `build` and stores it
+ *  (the `find-string` section of the per-bundle index cache). A cache that
+ *  cannot be read or written never fails the command; `note` gets the one line
+ *  a build prints. */
+export function loadOrBuildIndex(bytes: Uint8Array, build: () => StringUseIndex, opts: { readonly useCache: boolean; readonly root?: string; readonly note?: (msg: string) => void }): { index: StringUseIndex; cached: boolean; path: string | null } {
   if (!opts.useCache) return { index: build(), cached: false, path: null };
-  const path = indexCachePath(bytes, opts.root);
-  try {
-    const hit = parseIndex(readFileSync(path, "utf8"));
-    if (hit !== null) return { index: hit, cached: true, path };
-  } catch {
-    /* miss */
-  }
-  const index = build();
-  try {
-    mkdirSync(join(path, ".."), { recursive: true });
-    const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync(tmp, serialiseIndex(index));
-    renameSync(tmp, path);
-  } catch {
-    return { index, cached: false, path: null };
-  }
-  return { index, cached: false, path };
+  const codec = {
+    encode: toCached,
+    decode: (p: unknown): StringUseIndex => {
+      const ix = fromCached(p as CachedIndex);
+      if (ix === null) throw new Error("not a find-string index");
+      return ix;
+    },
+  };
+  const { value, cached, path } = loadOrBuildSection(bytes, SECTION, build, codec, { ...(opts.root !== undefined ? { root: opts.root } : {}), ...(opts.note !== undefined ? { note: opts.note } : {}) });
+  return { index: value, cached, path };
 }
 
 // ---------------------------------------------------------------------------

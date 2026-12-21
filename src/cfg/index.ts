@@ -108,7 +108,7 @@ export interface AnalysisPreset {
 }
 
 /** The transient whole-bundle pass a scoped analysis starts with. */
-interface ScopeScan {
+export interface ScopeScan {
   readonly family: FunctionFamilies;
   readonly envCreates: ReadonlyMap<number, readonly EnvCreateSite[]>;
   readonly kinds: readonly FunctionKindInfo[];
@@ -156,10 +156,13 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
   if (scopeTo !== undefined && Number.isInteger(scopeTo) && scopeTo >= 0 && scopeTo < mod.functions.length && scopeTo !== mod.header.globalCodeIndex) {
     // fn-fast-1214: one transient pass over every function (decode, note its
     // function-operand edges, drop it), then keep only the target's family.
-    const family = preset?.scan?.family ?? new FunctionFamilies(mod.functions.length);
-    const envCreates = new Map<number, readonly EnvCreateSite[]>(preset?.scan?.envCreates);
+    // A scan stored by an earlier run on this same bundle (the on-disk
+    // bundle index, src/cache/bundle-index.ts) stands in for the pass.
+    const stored = preset?.scan ?? opts.scanStore?.load(mod.functions.length);
+    const family = stored?.family ?? new FunctionFamilies(mod.functions.length);
+    const envCreates = new Map<number, readonly EnvCreateSite[]>(stored?.envCreates);
     const globalIndex = mod.header.globalCodeIndex;
-    kinds = preset?.scan?.kinds ?? classifyFunctions(
+    kinds = stored?.kinds ?? classifyFunctions(
       mod,
       (i) => decodeCache.get(i) ?? decodeFunction(mod, i),
       (i, fn) => {
@@ -177,6 +180,7 @@ export function analyseModule(mod: HbcModule, opts: AnalysisOptions = {}, preset
       },
     );
     scan = { family, envCreates: new Map(envCreates), kinds };
+    if (stored === undefined) opts.scanStore?.save(scan);
     const members = family.membersOf(scopeTo);
     members.add(globalIndex);
     scope = members;
@@ -262,11 +266,21 @@ const CLASS_FN_OPERAND: ReadonlyMap<string, number> = new Map([
 ]);
 
 /** Union-find over function indices (scoped analysis's family relation). */
-class FunctionFamilies {
+export class FunctionFamilies {
   private readonly parent: Int32Array;
-  constructor(n: number) {
+  constructor(n: number, parent?: Int32Array) {
+    if (parent !== undefined) {
+      this.parent = parent;
+      return;
+    }
     this.parent = new Int32Array(n);
     for (let i = 0; i < n; i++) this.parent[i] = i;
+  }
+  /** Each function's family root (a copy): what the bundle index stores. */
+  roots(): Int32Array {
+    const out = new Int32Array(this.parent.length);
+    for (let i = 0; i < out.length; i++) out[i] = this.find(i);
+    return out;
   }
   find(i: number): number {
     const p = this.parent;

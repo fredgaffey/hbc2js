@@ -52,6 +52,7 @@ import { runScreensCmd } from "./commands/screens.ts";
 import { runActionsCmd } from "./commands/actions.ts";
 import { runSegregateCmd } from "./commands/segregate.ts";
 import { runSetupVm } from "./commands/setup-vm.ts";
+import { runCacheCmd } from "./commands/cache.ts";
 import { runHelpCmd } from "./commands/help.ts";
 import { runDevice } from "./commands/device.ts";
 import { parseArgs, runInfo } from "./commands/info.ts";
@@ -1314,7 +1315,7 @@ async function runRenderModulesCmd(argv: readonly string[]): Promise<void> {
 /** Subcommands whose own `--help` `help <command>` forwards to. */
 const HELP_COMMANDS: readonly string[] = [
   "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
-  "check-bundle", "privacy-report", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
+  "check-bundle", "privacy-report", "cache", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
   "hbcproj", "name", "readability", "render", "render-module", "render-modules", "device", "ui-server",
 ];
 
@@ -1381,6 +1382,15 @@ export function main(): void {
     return;
   }
   if (argv[0] === "info") argv[0] = "--info";
+  // decode-cache-1215: `--no-cache` (any command) turns the bundle index cache off.
+  for (let i = argv.indexOf("--no-cache"); i >= 0; i = argv.indexOf("--no-cache")) {
+    argv.splice(i, 1);
+    process.env["HBC2JS_NO_CACHE"] = "1";
+  }
+  if (argv[0] === "cache") {
+    process.exitCode = runCacheCmd(argv.slice(1));
+    return;
+  }
   if (argv[0] === "setup-vm") {
     process.exitCode = runSetupVm(argv.slice(1));
     return;
