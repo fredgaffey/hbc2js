@@ -1,0 +1,8 @@
+arr 5
+i 3
+obj v
+str ss
+fn f
+len -
+res 1
+2 1,2,3,0,1
