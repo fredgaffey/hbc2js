@@ -17,9 +17,19 @@
 // target resolved by selector.js against the committed tree of the root
 // (`crawl.target {i,status}`; not ok ends the run, `target-<status>`), then
 // its native events queued on the virtual clock as separate macrotasks
-// (tap: topTouchStart, topTouchEnd 50 ms later; type: topFocus, topChange,
-// topEndEditing, topSubmitEditing, topBlur; back: RCTDeviceEventEmitter
-// hardwareBackPress), and a new horizon of now + span + settleMs.
+// (tap: topTouchStart, topTouchEnd 50 ms later; long-press (T19): the same
+// with 600 ms between; type: topFocus, topChange, topEndEditing,
+// topSubmitEditing, topBlur; toggle: topChange {target, value: !current},
+// current = the props' value (else on); scroll-to-end: topScroll then
+// topMomentumScrollEnd at the same time, contentOffset.y 10*48 of
+// contentSize.height 11*48 in a 48-high viewport; back: RCTDeviceEventEmitter
+// hardwareBackPress), and a new horizon of now + span + settleMs. Any other
+// kind ends the run before its crawl.event (`action-unknown`). The chain
+// offers back, tap, type, toggle and scroll-to-end per candidate, plus
+// long-press for a tap candidate whose fiber props hold an onLongPress
+// function (so never on Paper, whose op props carry no functions); its
+// selector kind is "long-press" so its (state, action) key differs from the
+// tap's.
 // Event path, recorded once as `crawl.path {eventPath, bridgeless}`: Fabric
 // (the dispatcher the model captured from registerEventHandler), else the
 // bridgeless callable table (RN$registerCallableModule), else the bridge
@@ -79,15 +89,25 @@ const FRAGMENT = `
     if (crawlS.path === "fabric") return crawlFabric(node, name, payload);
     return function () { crawlCall("RCTEventEmitter", "receiveEvent", [node.tag, name, payload]); };
   }
-  function crawlProps(node) { return __hbcCrawlCandidates.fiberProps(node) || node.props; }
+  function crawlProps(node) { return __hbcCrawlCandidates.fiberProps(node) || node.props || {}; }
+  function crawlScroll(node, tree, name) {
+    var w = __hbcCrawlLayout.boxOf(tree, node).w;
+    return crawlText(node, name, { target: node.tag, contentOffset: { x: 0, y: 10 * 48 }, contentSize: { width: w, height: 11 * 48 },
+      layoutMeasurement: { width: w, height: 48 } });
+  }
+  var CRAWL_KINDS = { tap: "tap", input: "type", toggle: "toggle", scroll: "scroll-to-end" };
+  var CRAWL_SPAN = { tap: 50, "long-press": 600, type: 0, toggle: 0, "scroll-to-end": 0, back: 0 };
   // The chain policy: untried (state, action) pairs of this state in seeded order.
   function crawlPick(tree, hash) {
     var opts = [{ kind: "back" }], cands = tree === null ? [] : __hbcCrawlCandidates.find(tree);
     for (var k = 0; k < cands.length; k++) {
-      var kind = cands[k].kind === "tap" ? "tap" : cands[k].kind === "input" ? "type" : null;
-      if (kind === null) continue;
+      var kind = CRAWL_KINDS[cands[k].kind];
+      if (kind === undefined) continue;
       var sel = __hbcCrawlSelector.build(tree, cands[k].node, cands[k].kind);
-      if (sel !== null) opts.push({ kind: kind, sel: sel });
+      if (sel === null) continue;
+      opts.push({ kind: kind, sel: sel });
+      var fp = __hbcCrawlCandidates.fiberProps(cands[k].node);
+      if (kind === "tap" && fp !== null && typeof fp.onLongPress === "function") opts.push({ kind: "long-press", sel: __hbcCrawlSelector.build(tree, cands[k].node, "long-press") });
     }
     var seed = __hbcCrawl.seed !== undefined ? __hbcCrawl.seed : 7, best = null, bestKey = null;
     for (var j = 0; j < opts.length; j++) {
@@ -117,6 +137,8 @@ const FRAGMENT = `
     emit({ k: "crawl.state", i: crawlS.i, hash: hash, content: tree === null ? null : __hbcCrawlStateHash.contentHash(tree) });
     var a = crawlNext(tree, hash);
     if (a === null) return "drained";
+    var span = CRAWL_SPAN[a.kind];
+    if (span === undefined) return "action-unknown";
     var i = ++crawlS.i, now = __hbcVirtualNow, path = crawlPath();
     emit({ k: "crawl.event", i: i, t: now });
     var rec = { k: "crawl.action", i: i, kind: a.kind };
@@ -134,11 +156,15 @@ const FRAGMENT = `
       emit(rec);
       emit({ k: "crawl.target", i: i, status: "ok" });
     }
-    var span = 0;
-    if (a.kind === "tap") {
+    if (a.kind === "tap" || a.kind === "long-press") {
       crawlAt(now, crawlTouch(node, tree, "topTouchStart", now, false));
-      crawlAt(now + 50, crawlTouch(node, tree, "topTouchEnd", now + 50, true));
-      span = 50;
+      crawlAt(now + span, crawlTouch(node, tree, "topTouchEnd", now + span, true));
+    } else if (a.kind === "toggle") {
+      var cp = crawlProps(node);
+      crawlAt(now, crawlText(node, "topChange", { target: node.tag, value: !(cp.value !== undefined ? cp.value : cp.on) }));
+    } else if (a.kind === "scroll-to-end") {
+      crawlAt(now, crawlScroll(node, tree, "topScroll"));
+      crawlAt(now, crawlScroll(node, tree, "topMomentumScrollEnd"));
     } else if (a.kind === "type") {
       var t = rec.text, n = (crawlS.counts[node.tag] || 0) + 1;
       crawlS.counts[node.tag] = n;

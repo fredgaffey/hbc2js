@@ -197,7 +197,7 @@ test("T18: the events fragment is fixed text, only under plan.crawl (AT-27)", ()
   const p = planFromManifest(null);
   assert.equal(hostPrelude(p).includes("__hbcCrawlSelector"), false);
   const f = crawlFragments();
-  for (const g of ["__hbcCrawlSelector", "__hbcCrawlCandidates", "__hbcCrawlStateHash", "__hbcCrawlTextValues", "crawl.settled"]) assert.ok(f.includes(g), g);
+  for (const g of ["__hbcCrawlSelector", "__hbcCrawlCandidates", "__hbcCrawlStateHash", "__hbcCrawlTextValues", "crawl.settled", "topMomentumScrollEnd", "long-press", "action-unknown"]) assert.ok(f.includes(g), g);
   assert.equal(f.includes("${"), false);
 });
 
@@ -268,5 +268,116 @@ test("T18 fabric: chain: seeded argmin order, back offered, kinds match selector
     const acts = crawlRecs(r, "crawl.action"), st = crawlRecs(r, "crawl.state");
     const pairs = acts.map((x, k) => `${String(st[k]!["hash"])}|${JSON.stringify(x["sel"] ?? "back")}`);
     assert.equal(new Set(pairs).size, 3, `seed ${s}: ${pairs.join(" ")}`);
+  }
+});
+
+// ---- T19: long press, toggle, scroll-to-end (controls fixture), Paper bridge + Fabric. ----
+const CTRL: CrawlAction[] = [
+  { kind: "toggle", sel: sel("agree", "toggle") },
+  { kind: "long-press", sel: sel("hold", "long-press") },
+  { kind: "scroll-to-end", sel: sel("list", "scroll") },
+];
+const CTRL_DRIVE = ["toggle:agree", "longpress:hold", "scrollend:list"];
+const sends = (r: BootTraceResult): number[] =>
+  recs(r).map((x, k) => (x.k === "call" && String(x["fn"]).endsWith("sendRequest") ? k : -1)).filter((k) => k >= 0);
+const evAt = (r: BootTraceResult, i: number): number => recs(r).findIndex((x) => x.k === "crawl.event" && x["i"] === i);
+
+for (const arch of ARCHES) {
+  test(`T19 ${arch}: controls toggle, long press, scroll-to-end: records, timing, ops, onEndReached`, () => {
+    const src = crawlFixtureSource("controls", arch, undefined, []);
+    const r = run(src, { actions: CTRL, settleMs: SETTLE });
+    const t1 = HORIZON + SETTLE, t2 = t1 + 600 + SETTLE;
+    assert.deepEqual(crawlRecs(r).filter((x) => x.k !== "crawl.state" && x.k !== "crawl.action" && x.k !== "crawl.path"), [
+      { k: "crawl.event", i: 0, t: HORIZON }, { k: "crawl.target", i: 0, status: "ok" }, { k: "crawl.settled", i: 0, t: t1 },
+      { k: "crawl.event", i: 1, t: t1 }, { k: "crawl.target", i: 1, status: "ok" }, { k: "crawl.settled", i: 1, t: t2 },
+      { k: "crawl.event", i: 2, t: t2 }, { k: "crawl.target", i: 2, status: "ok" }, { k: "crawl.settled", i: 2, t: t2 + SETTLE },
+    ]);
+    assert.deepEqual(crawlRecs(r, "crawl.action").map((x) => x["kind"]), ["toggle", "long-press", "scroll-to-end"]);
+    assert.equal(runEnd(r), "drained");
+    assert.deepEqual(uiOpRecords(r.trace), expectedOps("controls", arch, CTRL_DRIVE));
+    const ui = uiSegments(r).map((s) => JSON.stringify(s));
+    assert.ok(ui[1]!.includes('"on"') && !ui[0]!.includes('"on"'), "the toggle turns the switch on");
+    assert.ok(ui[2]!.includes('"long"') && !ui[2]!.includes('"pressed"'), "the long press fires onLongPress, not onPress");
+    const s = sends(r);
+    assert.equal(s.length, 1, "scroll-to-end fires onEndReached once");
+    assert.ok(s[0]! > evAt(r, 2), "the page-2 request follows the scroll's crawl.event");
+  });
+
+  test(`T19 ${arch}: controls mutants each differ from the base crawl in one observable`, () => {
+    const go = (m?: string): BootTraceResult => run(crawlFixtureSource("controls", arch, m, []), { actions: CTRL, settleMs: SETTLE });
+    const base = go(), seg = (r: BootTraceResult): string[] => uiSegments(r).map((s) => JSON.stringify(s));
+    const noEnd = go("no-end-reached");
+    assert.equal(sends(noEnd).length, 0);
+    assert.deepEqual(uiOpRecords(noEnd.trace), uiOpRecords(base.trace));
+    const noLong = go("no-long-press");
+    assert.ok(seg(noLong)[2]!.includes('"pressed"') && !seg(noLong)[2]!.includes('"long"'));
+    assert.equal(sends(noLong).length, 1);
+    assert.equal(seg(noLong)[1], seg(base)[1]);
+    const stuck = go("stuck-switch");
+    assert.ok(!seg(stuck).join("").includes('"on"'));
+    assert.equal(sends(stuck).length, 1);
+    assert.ok(seg(stuck)[2]!.includes('"long"'));
+  });
+}
+
+test("T19 paper: bridge payloads for long press, toggle and scroll-to-end", () => {
+  const probe = `
+var __n = 0, __B = globalThis.__fbBatchedBridge, __o = __B.callFunctionReturnFlushedQueue;
+__B.callFunctionReturnFlushedQueue = function (m, f, a) {
+  if (m === "RCTEventEmitter") nativeModuleProxy.UIManager.createView(9001 + 2 * __n++, "EV " + f + " " + nativePerformanceNow() + " " + JSON.stringify(a), 1, {});
+  return __o.call(this, m, f, a);
+};`;
+  const src = crawlFixtureSource("controls", "paper", undefined, []) + probe;
+  const r = run(src, { actions: CTRL, settleMs: SETTLE });
+  const evs = uiOpRecords(r.trace).map((o) => String(o["viewName"] ?? "")).filter((v) => v.startsWith("EV "));
+  const t1 = HORIZON + SETTLE, t2 = t1 + 600 + SETTLE;
+  assert.equal(evs.length, 5, evs.join("\n"));
+  assert.match(evs[0]!, new RegExp(`^EV receiveEvent ${HORIZON} \\[\\d+,"topChange",\\{"target":\\d+,"value":true\\}\\]$`));
+  assert.ok(evs[1]!.startsWith(`EV receiveTouches ${t1} ["topTouchStart"`), evs[1]);
+  assert.ok(evs[2]!.startsWith(`EV receiveTouches ${t1 + 600} ["topTouchEnd"`), evs[2]);
+  const end = '"contentOffset":{"x":0,"y":480},"contentSize":{"width":360,"height":528},"layoutMeasurement":{"width":360,"height":48}';
+  assert.match(evs[3]!, new RegExp(`^EV receiveEvent ${t2} \\[\\d+,"topScroll",\\{"target":\\d+,${end.replace(/[{}]/g, "\\$&")}\\}\\]$`));
+  assert.match(evs[4]!, new RegExp(`^EV receiveEvent ${t2} \\[\\d+,"topMomentumScrollEnd",\\{"target":\\d+,${end.replace(/[{}]/g, "\\$&")}\\}\\]$`));
+});
+
+test("T19: chain offers toggle and scroll-to-end on both archs, long press only from fiber props (Fabric)", () => {
+  for (const arch of ARCHES) {
+    const src = crawlFixtureSource("controls", arch, undefined, []);
+    const kinds = new Map<string, Rec>();
+    for (let s = 1; s <= 24; s++) {
+      const a = crawlRecs(run(src, { actions: [], chain: 1, seed: s, settleMs: 100 }), "crawl.action")[0]!;
+      kinds.set(String(a["kind"]), a);
+    }
+    const want = arch === "fabric" ? ["back", "long-press", "scroll-to-end", "tap", "toggle"] : ["back", "scroll-to-end", "tap", "toggle"];
+    assert.deepEqual([...kinds.keys()].sort(), want, arch);
+    const sk = (k: string): unknown => (kinds.get(k)!["sel"] as { kind: string; testID: string });
+    assert.deepEqual(sk("toggle"), { path: (sk("toggle") as { path: unknown }).path, testID: "agree", kind: "toggle" });
+    assert.equal((sk("scroll-to-end") as { testID: string }).testID, "list");
+    if (arch === "fabric") assert.deepEqual([(sk("long-press") as { kind: string }).kind, (sk("tap") as { kind: string }).kind], ["long-press", "tap"]);
+  }
+});
+
+test("T19: a toggle sends the opposite of the current value; an unknown action kind ends the run", () => {
+  const src = crawlFixtureSource("controls", "fabric", undefined, []);
+  const tg = { kind: "toggle", sel: sel("agree", "toggle") } as const;
+  const r = run(src, { actions: [tg, tg], settleMs: 100 });
+  const ui = uiSegments(r).map((s) => JSON.stringify(s));
+  assert.ok(ui[1]!.includes('"on"') && ui[2]!.includes('"off"') && !ui[2]!.includes('"on"'), "on, then off again");
+  const u = run(src, { actions: [{ kind: "swipe" } as unknown as CrawlAction], settleMs: 100 });
+  assert.equal(runEnd(u), "action-unknown");
+  assert.equal(crawlRecs(u, "crawl.event").length, 0);
+});
+
+test("T19 Hermes pin: controls toggle + long press + scroll-to-end + chain (both archs) on v96 gives the Node-vm records and ops", (t) => {
+  const v = pinVm(t);
+  if (v === null) return;
+  for (const arch of ARCHES) {
+    const src = crawlFixtureSource("controls", arch, undefined, []);
+    const ep: CrawlEpisode = { actions: CTRL, chain: 2, seed: 7, settleMs: SETTLE };
+    const h = run(src, ep, v), n = run(src, ep);
+    assert.deepEqual(crawlRecs(h), crawlRecs(n), arch);
+    assert.deepEqual(uiOpRecords(h.trace), uiOpRecords(n.trace), arch);
+    assert.equal(sends(h).length, sends(n).length, arch);
+    assert.ok(sends(h).length >= 1, arch);
   }
 });

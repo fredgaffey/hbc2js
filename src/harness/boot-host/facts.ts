@@ -126,11 +126,12 @@ export interface CrawlEpisode {
   readonly settleMs?: number;
 }
 
-/** A tap / type / back. `sel` (shared/selector.js; required except for back)
- *  is resolved against the committed tree at the action's time. `text`
- *  (type only) overrides shared/text-values.js's fixed value. */
+/** A tap / long-press / type / toggle / scroll-to-end / back (ui-crawl/1's
+ *  ACTION_KINDS). `sel` (shared/selector.js; required except for back) is
+ *  resolved against the committed tree at the action's time. `text` (type
+ *  only) overrides shared/text-values.js's fixed value. */
 export interface CrawlAction {
-  readonly kind: "tap" | "type" | "back";
+  readonly kind: "tap" | "long-press" | "type" | "toggle" | "scroll-to-end" | "back";
   readonly sel?: { readonly path: readonly (readonly [string, number])[]; readonly testID?: string; readonly role?: string; readonly kind: string };
   readonly text?: string;
 }

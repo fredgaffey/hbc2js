@@ -313,6 +313,27 @@ crawler tap never sends, and the S-fixtures' responders never measure (zero
 change timer ids for no observable gain. Without an episode nothing changes
 (T17 traces, pins (a)/(c)); `tests/gate/crawl/events.test.ts`.
 
+**Long press, toggle, scroll-to-end (crawler T19).** The action switch also
+takes `long-press` (topTouchStart, topTouchEnd 600 virtual ms later; span 600),
+`toggle` (one `topChange {target, value: !current}`, current = the fiber props'
+`value`, else the op props', else `on`) and `scroll-to-end` (`topScroll` then
+`topMomentumScrollEnd` at the same time, `contentOffset {x: 0, y: 480}`,
+`contentSize {width: box width, height: 528}`, `layoutMeasurement {width, height:
+48}`, enough for a 0.5 end threshold to fire `onEndReached`), on every path
+(Fabric dispatcher, callables, bridge); any other kind ends the run before its
+`crawl.event` as `action-unknown`. The chain maps candidate kinds tap/input/
+toggle/scroll to tap/type/toggle/scroll-to-end (selector kind = candidate kind)
+and adds `long-press` (selector kind `long-press`, a distinct tried key) for a
+tap candidate whose fiber props hold an `onLongPress` function; Paper op props
+carry no functions, so Paper chains never pick a long press (prefix actions
+still can). No move events are sent, so Paper measure callbacks stay
+synchronous (T18's reasoning holds). The devtools-hook source is not built:
+op props via the view configs (R11's fallback) cover Paper candidates.
+Fixture `controls` (Switch, long-press button, list ScrollView with
+`onEndReached`; mutants `no-end-reached`, `no-long-press`, `stuck-switch`)
+and its mini-rn support; `tests/gate/crawl/events.test.ts` (T19 tests, Hermes
+pin on v96).
+
 **Engine port (BH4).** `bootTrace` assembles the boot source and keeps the
 host's run policy (one retry at 3x the clock on a kill, the trace parse); the
 engine only loads and runs it (`boot-host/engine.ts`, `Engine`). The Hermes VM
