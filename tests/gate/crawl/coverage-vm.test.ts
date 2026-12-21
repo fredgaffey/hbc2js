@@ -78,6 +78,18 @@ for (const arch of ARCHES) {
   });
 }
 
+test("T20: the bitmap has one bit per function even when the last never runs; the counter is not enumerable", () => {
+  const src = crawlFixtureSource("three-deep", "paper", undefined, [])
+    + "\nconsole.log(\"cov-enum:\" + Object.prototype.propertyIsEnumerable.call(globalThis, \"__hbc\" + \"Cov\"));\nfunction lastNeverCalled() { return 0; }\n";
+  const sp = spliceCoverage(src);
+  const r = run(sp.code, { actions: [], settleMs: 100 }, sp.map.length);
+  const b = decodeBits(covFromTrace(recs(r) as unknown as CrawlRecord[])!);
+  assert.equal(sp.map[sp.map.length - 1]!.name, "lastNeverCalled");
+  assert.equal(b.length, sp.map.length);
+  assert.equal(b[b.length - 1], 0);
+  assert.ok(JSON.stringify(recs(r)).includes("cov-enum:false"), "the counter global is non-enumerable");
+});
+
 test("T20: coverage.json from one episode validates and counts the covered functions", () => {
   const sp = spliceCoverage(crawlFixtureSource("three-deep", "fabric", undefined, []));
   const r = run(sp.code, { actions: [NEXT, NEXT], settleMs: 100 }, sp.map.length);

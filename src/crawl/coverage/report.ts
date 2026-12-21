@@ -38,12 +38,10 @@ const FN_LINE = /^\{\s*\/\/ fn#(\d+) /;
 export function hbcFunctionIds(source: string, sites: readonly FnSite[]): (number | null)[] {
   return sites.map((s) => {
     if (s.expressionBody) return null;
-    // the body's brace: the last `{` at or before the counter's offset, with no nested function between
-    const nested = sites.find((n) => n.start > s.start && n.start < s.end);
-    const stop = Math.min(nested ? nested.start : s.end, s.end);
-    const brace = source.lastIndexOf("{", Math.min(s.insertAt, stop));
-    if (brace < s.start) return null;
-    const m = FN_LINE.exec(source.slice(brace, stop));
+    // the body's brace: the last `{` at or before the counter's offset (a block body's own brace is
+    // always there); the line must follow it directly, so a nested function's line is never read
+    const brace = source.lastIndexOf("{", s.insertAt);
+    const m = FN_LINE.exec(source.slice(brace, s.end));
     return m ? Number(m[1]) : null;
   });
 }

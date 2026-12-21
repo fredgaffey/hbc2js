@@ -4,7 +4,7 @@
 // original, and the two traces are compared with the §6.2 comparison (diff.ts). Any difference means
 // the counters were observable (Function.prototype.toString in source mode, stack columns, ...):
 // `instrumentation-leak`, and the sequence is INCONCLUSIVE, never a pass. The instrumented side's
-// `crawl.cov` record (the counter dump) is not app behaviour and is dropped before comparing.
+// `crawl.cov` record (the counter dump) is not app behaviour; the normaliser does not compare it.
 import { diffSequence } from "./diff.ts";
 import type { SequenceInput, SequenceResult } from "./diff.ts";
 import type { CrawlRecord } from "./normalise.ts";
@@ -33,7 +33,8 @@ export function selfCheck(i: SelfCheckInput): SelfCheckResult {
   if (i.original !== null && i.original.some((r) => r.k === "crawl.cov")) {
     throw new Error("self-check: the original trace carries crawl.cov; it must be the uninstrumented run");
   }
-  const b = i.instrumented === null ? null : i.instrumented.filter((r) => r.k !== "crawl.cov");
+  // the instrumented side's crawl.cov needs no stripping: T07's normaliser never compares it
+  const b = i.instrumented;
   const cmp = diffSequence({ id: i.id, arch: i.arch, actions: i.actions, a: i.original, b });
   if (cmp.verdict === "DIVERGENT") {
     const result = diffSequence({ id: i.id, arch: i.arch, actions: i.actions, a: i.original, b, reason: "instrumentation-leak" });

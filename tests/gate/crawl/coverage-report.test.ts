@@ -22,6 +22,7 @@ test("T20 report: covFromTrace takes the one crawl.cov record; none gives null; 
   assert.equal(covFromTrace([{ k: "end" } as CrawlRecord]), null);
   assert.equal(covFromTrace([cov([0, 1, 1]), { k: "end" } as CrawlRecord]), "1,2");
   assert.throws(() => covFromTrace([cov([1]), cov([1])]), /more than one crawl\.cov/);
+  assert.throws(() => covFromTrace([{ k: "crawl.cov", covered: 3 } as unknown as CrawlRecord]), /without a covered string/);
 });
 
 test("T20 report: unionCovered ORs episodes, skips missing ones, rejects a length mismatch", () => {
@@ -50,6 +51,7 @@ test("T20 report: decompiled .hbc original: every fn#K line maps its function to
   assert.equal(ids[check], 1);
   // helpers the decompiler adds (the declareGlobal wrapper) have no HBC function
   assert.ok(ids.some((x) => x === null));
+  assert.throws(() => withHbcIds(sp.map, ids.slice(1)), /HBC ids for/);
   const map = withHbcIds(sp.map, ids);
   const c = buildCoverageReport({ originalSha256: SHA, map, covered: [encodeBits(map.map((f) => (f.hbcFunctionId === 1 || f.hbcFunctionId === null ? 1 : 0)))], hbcFunctionCount: d.module.functions.length });
   assert.deepEqual(validateCoverage(c), []);
@@ -57,9 +59,10 @@ test("T20 report: decompiled .hbc original: every fn#K line maps its function to
 });
 
 test("T20 report: hbcFunctionIds reads only the line right after a body's brace, never a nested one", () => {
-  const src = "function w() { var f = function () {\n  // fn#3 \"inner\"\n  return 1; }; }\nfunction g() {\n  // fn#0 \"global\" (global)\n}\nvar s = \"{ // fn#9 \";\n";
+  const src = "function w() { var f = function () {\n  // fn#3 \"inner\"\n  return 1; }; }\nfunction g() {\n  // fn#0 \"global\" (global)\n}\nvar s = \"{ // fn#9 \";\n"
+    + "var e = (a = {\n  // fn#5 \"x\"\n}) => 0;\n";
   const sp = spliceCoverage(src);
-  assert.deepEqual(hbcFunctionIds(src, sp.sites), [null, 3, 0]);
+  assert.deepEqual(hbcFunctionIds(src, sp.sites), [null, 3, 0, null], "expression-bodied arrows have no fn# line");
 });
 
 // ---- self-check on synthetic traces ----
