@@ -1535,3 +1535,21 @@ locals, per folded pair. `reachesThis` treats every nested `func` as opaque,
 which is sound only while no arrow node reaches this rung: an arrow-recovering
 rung must run after `public-fields`. `classDefinitionParts` lists every
 computed key before any static field initialiser (evaluation order).
+
+**Findings row 16 (fixtures 1950, 1971).** An R-C13 refusal leaves the
+constructor a `classCtor` declaration, and its `.name` then comes only from
+fn-naming's name-only form (`var _fn18 = {print: class {...}}.print`). On the
+tree that also folds program-global reads (global-var-read), that rewrite was
+abandoned for the whole function ("undoing the rewrite does not reproduce the
+original source"), so every refused class printed as `var _fnN = class {...}`
+and its `.name` became `_fnN` (1950: `ret print{}` vs `ret _fn18{}`). Three
+causes, all fixed: the name-only checker's undo dropped `classCtor`;
+`printProgram` printed a `classCtor` declaration in whatever form the previous
+print left in the module's position flag (it now goes through `printBody`, and
+the parse-check memo never replays such a declaration); and a name-only `var`
+ahead of a `classCtor` declaration made the printer fall back to `function X`
+(fixture 1970), although that initialiser runs no user code, so it now counts
+as a declaration for the position rule. Recovering the class anonymously in a
+name-giving position was not needed: the refused group's own fallback keeps
+the name. `tests/gate/passes/class-name-fallback.test.ts` compares the rendered
+traces record by record.

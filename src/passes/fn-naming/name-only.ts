@@ -141,7 +141,7 @@ function undo(after: readonly Stmt[], sites: readonly NameOnlySite[], declared: 
       const w = unwrapNameOnly(s.value);
       const site = sites.find((x) => x.from === s.name);
       if (w === null || site === undefined || w.raw !== site.raw) return null;
-      out.push({ k: "func", name: s.name, params: w.fn.params, body: w.fn.body, ...(w.fn.generator ? { generator: true as const } : {}), ...(w.fn.async ? { async: true as const } : {}) });
+      out.push({ k: "func", name: s.name, params: w.fn.params, body: w.fn.body, ...(w.fn.generator ? { generator: true as const } : {}), ...(w.fn.async ? { async: true as const } : {}), ...(w.fn.classCtor === true ? { classCtor: true as const } : {}) });
     } else out.push(s);
   }
   return out;
