@@ -105,3 +105,36 @@ test("inline-new (spec 24 section 9.2): the same shape without the extra write i
   const mk = r.after[2] as Extract<Stmt, { k: "func" }>;
   assert.deepEqual(mk.body.slice(1), [set(id("r3"), { k: "new", callee: id("r2"), args: [id("a1")] }), { k: "return", arg: id("r3") }]);
 });
+
+// match.ts `eq`, case "func": a constructor-body closure and the calling frame's copy compare as whole
+// trees; an emitter `_fnN` own name and no name are the same, a real name or a different body is not.
+const fnE = (name: string | null, ret: string): Expr => ({ k: "func", name, params: [], body: [{ k: "return", arg: lit(ret) }] } as unknown as Expr);
+const closureModule = (ctorFn: Expr, callerFn: Expr): Stmt[] => {
+  const klass = { k: "class", name: "P", superClass: null, members: [
+    { kind: "method", static: false, computed: false, key: id("constructor"), value: { k: "func", name: null, params: [{ name: "a1" }], body: [set(mem({ k: "this" }, "f"), ctorFn)] } },
+  ] } as unknown as Expr;
+  return [
+    set(id("r1"), klass),
+    set(id("_e0_0"), id("r1")),
+    { k: "func", name: "mk", params: [{ name: "a1" }], body: [set(id("r2"), id("_e0_0")), set(id("r3"), mem(id("r2"), "prototype")), createOf("r3"), set(mem(id("r3"), "f"), callerFn), { k: "return", arg: id("r3") }] },
+  ];
+};
+const foldedClosures = (a: Expr, b: Expr): number => foldAll(closureModule(a, b)).folded;
+
+test("inline-new eq(func): identical closures fold; no name and an emitter _fnN name are equal", () => {
+  assert.equal(foldedClosures(fnE(null, "1"), fnE(null, "1")), 1);
+  assert.equal(foldedClosures(fnE("real", "1"), fnE("real", "1")), 1);
+  assert.equal(foldedClosures(fnE(null, "1"), fnE("_fn7", "1")), 1);
+  assert.equal(foldedClosures(fnE("_fn3", "1"), fnE("_fn7", "1")), 1);
+});
+
+test("inline-new eq(func): closures that differ only by a real (non-_fnN) name are not equal", () => {
+  assert.equal(foldedClosures(fnE("alpha", "1"), fnE("beta", "1")), 0);
+  assert.equal(foldedClosures(fnE(null, "1"), fnE("real", "1")), 0);
+  assert.equal(foldedClosures(fnE("real", "1"), fnE("_fn7", "1")), 0);
+});
+
+test("inline-new eq(func): closures that differ in body are not equal", () => {
+  assert.equal(foldedClosures(fnE(null, "1"), fnE(null, "2")), 0);
+  assert.equal(foldedClosures(fnE("_fn1", "1"), fnE("_fn1", "2")), 0);
+});

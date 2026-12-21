@@ -23,6 +23,7 @@ jobs:
       # count — scale perf-sensitive wall-clock/timeout budgets accordingly.
       # See tests/support/tiers.ts's timeScale() and the status notes's CI line.
       HBC2JS_TIME_SCALE: "2.5"
+      HBC2JS_SLOWDOWN_FLOOR: "2.5"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,6 +60,7 @@ jobs:
       HBC2JS_REQUIRE_ORACLES: "1"
       HBC2JS_TIER: gate
       HBC2JS_TIME_SCALE: "2.5"
+      HBC2JS_SLOWDOWN_FLOOR: "2.5"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

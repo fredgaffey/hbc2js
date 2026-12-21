@@ -2,7 +2,7 @@
 // pipeline's framework work (driver rounds/matches, whole-function memo
 // misses, parse guard, printer misses) is counted deterministically and
 // compared with tests/golden/pass-work-baseline.json. Load-immune: no clock,
-// no tier skip, no timeScale. Regen:
+// no tier skip, no time scaling. Regen:
 //   HBC2JS_UPDATE_WORK_BASELINE=1 [HBC2JS_WORK_REPIN_REASON="..."] node --test tests/gate/passes/pipeline-work.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,8 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
-import { timeScale, loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
+import { startBudget } from "../../support/budget.ts";
+import { loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
 import { rnTemplateRun, countedRun, RN_TEMPLATE_FIXTURE, RN_TEMPLATE_OPTIONS } from "../../support/rn-template-run.ts";
 import { compareToBaseline, planRepin, flatten, TOLERANCE } from "../../support/work-baseline.ts";
 import type { RunCounts, WorkBaseline } from "../../support/work-baseline.ts";
@@ -167,8 +168,9 @@ test("P-1: passes-on rn-template decompile finishes within an absolute CPU budge
   }, t);
   const on = Math.min(rnTemplateRun().cpuMs, secondOnMs ?? Infinity);
   t.diagnostic(`passes-on/passes-off CPU ratio ${(on / off).toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms, ${loadTag()}); informational`);
-  const absolute = 30_000 * timeScale();
-  assert.ok(on < absolute, `passes-on decompile took ${on.toFixed(0)} CPU ms (budget ${absolute} ms, ${loadTag()})`);
+  // The measured work (CPU ms) is fed in via end(addMs); the interval itself is ~0.
+  const r = startBudget("pipeline-work-p1-cpu").end(on);
+  if (r.skipped) t.diagnostic(r.skipped);
 });
 
 // T5: the regen writer's policy.

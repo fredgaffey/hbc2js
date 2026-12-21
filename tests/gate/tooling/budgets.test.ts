@@ -211,3 +211,15 @@ test("passedTopTests: passing top-level rows from readVerdict() results of every
   assert.deepEqual(passedTopTests([light, heavy, null], (f: string) => f.replace("/r/", "")), [
     { file: "a.test.ts", title: "A", durationMs: 10 }, { file: "h.test.ts", title: "H", durationMs: 99 }]);
 });
+
+test("HBC2JS_SLOWDOWN_FLOOR raises ŝ (CI's old time scale) and defaults to no change", () => {
+  const budgets = { b: { units: 10, why: "unit test budget with an injected table" } };
+  const run = (extra: Record<string, string>): number => {
+    let t = 0;
+    const b = startBudget("b", { budgets, env: { HBC2JS_CALIB_QUIET: "100", ...extra }, now: () => t, spot: () => 100 });
+    return b.end().slowdown;
+  };
+  assert.equal(run({}), 1);
+  assert.equal(run({ HBC2JS_SLOWDOWN_FLOOR: "2.5" }), 2.5);
+  assert.equal(run({ HBC2JS_SLOWDOWN_FLOOR: "0.5" }), 1, "a floor below 1 is ignored");
+});

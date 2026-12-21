@@ -58,7 +58,7 @@ function inputFingerprint(): string {
 }
 
 /** Expected uncached export time on a quiet box, per bundle (unlisted: default).
- *  Scaled by load and HBC2JS_TIME_SCALE in `exportTimeoutMs`. Measured: uncached
+ *  Scaled by load and the measured slowdown in `exportTimeoutMs`. Measured: uncached
  *  rn-template ~600 s at 1-min load ~200 on 10 cores (factor 20 -> ~30 s quiet). */
 const EXPECTED_EXPORT_MS = new Map<string, number>([[RN_TEMPLATE, 60_000], [HELD_OUT, 120_000]]);
 const DEFAULT_EXPECTED_EXPORT_MS = 60_000;
