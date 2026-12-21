@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { Hbc2jsError } from "../../errors.ts";
 import { COMMAND_HELP } from "../usage.ts";
+import { enableProgress } from "../../util/progress.ts";
 import { exitCodeFor } from "../shared/io.ts";
 
 export async function runPrivacyReportCmd(argv: readonly string[]): Promise<number> {
@@ -17,7 +18,8 @@ export async function runPrivacyReportCmd(argv: readonly string[]): Promise<numb
     const { runPrivacyReport } = await import("../../privacy/run.ts");
     const { formatPrivacyReport } = await import("../../privacy/format.ts");
     const t0 = Date.now();
-    const report = await runPrivacyReport(input, { deps: !argv.includes("--no-deps"), onProgress: (m) => (process.stderr.isTTY || argv.includes("--progress") ? process.stderr.write(`hbc2js privacy-report: ${m}\n`) : undefined) });
+    if (process.stderr.isTTY || argv.includes("--progress")) enableProgress("privacy-report");
+    const report = await runPrivacyReport(input, { deps: !argv.includes("--no-deps"), freshDeps: argv.includes("--fresh-deps") });
     const text = json ? `${JSON.stringify(report, null, 2)}\n` : formatPrivacyReport(report, { all: argv.includes("--all") });
     if (out !== undefined) {
       writeFileSync(out, text);

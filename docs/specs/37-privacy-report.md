@@ -52,3 +52,5 @@ A real 30 MB app must finish in well under 3 minutes.
 **Round-4 F5.** Identifiers are ranked by confidence (an identifier read in the function that builds an endpoint URL first); a function naming 3 or more identifier APIs is a library method table, listed once, and its Metro module is left out of "Needs a closer look".
 
 **Round-4 F8.** An SDK's "closer look" pointer is its init call site: the evidence function (usually the native binding) is resolved to its first caller with the `find-callers` scan, climbing out of the SDK's own Metro module (at most 3 hops); with no caller found it says "binding function".
+
+**Round-4 F9.** `--progress` (or a TTY) prints per-stage lines including the deps stages. Decision: deps stays ON by default (owners feed F4/F5/F11, and `--no-deps` first-pass reports are much less useful), but its result is cached per bundle sha256 in `$HBC2JS_CACHE_DIR/privacy-deps`, so only the first run pays the minutes; `--fresh-deps` redoes it (needed after a signature-DB update).

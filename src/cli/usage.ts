@@ -234,7 +234,7 @@ the queryable project database (docs/specs/16-project-db.md). Then:
 init always renders leniently (unresolved environment accesses become __hbc_unresolved_env markers);
 --lenient-env is accepted for symmetry with decompile. Heap and heavy-slot handling as for decompile.
 Refuses to overwrite an existing project.hbcproj.`,
-  "privacy-report": `Usage: hbc2js privacy-report <app.apk|bundle.hbc> [--json] [--out report.md] [--all] [--no-deps]
+  "privacy-report": `Usage: hbc2js privacy-report <app.apk|bundle.hbc> [--json] [--out report.md] [--all] [--no-deps] [--progress] [--fresh-deps]
 Privacy / tracking check without a decompile (seconds to a minute on a real app; no network):
 network endpoints grouped by host (with function and Metro module ids, and the npm package that owns
 the module, else "unknown"), SDKs (crash reporting, analytics, ads, attribution, A/B, push) with evidence, device
@@ -245,6 +245,8 @@ identifier APIs, identifier-near-endpoint flows, manifest permissions (APK input
   --all       also list string-only URLs, documentation links and unreferenced identifier names
               (templated hosts such as {region}.x.com are never listed)
   --no-deps   skip npm package identification (faster; module owners not shown)
+  --progress  per-stage lines on stderr (the deps step is the slow one; its result is cached per bundle hash)
+  --fresh-deps  ignore the cached deps result (~/.cache/hbc2js/privacy-deps)
 Identifier hits show owner and confidence; section 3 lists the SDK signatures tested with no match. Identifiers are ranked; library method tables are collapsed.
 SDK pointers go to the init call site (first caller, as find-callers).
 The report opens with a Caveat: Java/Kotlin (dex) and native code are not analysed.

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
@@ -277,4 +277,29 @@ test("F8: on the synthetic fixture the Sentry pointer is a caller, resolved from
   const rep = JSON.parse(j.stdout) as { closerLook: { why: string; command: string }[] };
   const s = rep.closerLook.find((c) => c.why.startsWith("Sentry"))!;
   assert.match(s.why, /init call site|binding function/);
+});
+
+test("F9: --progress prints per-stage lines including the deps stages; the deps result is cached per bundle hash", () => {
+  const cache = mkdtempSync(join(tmpdir(), "hbc2js-privacy-cache-"));
+  const env = { ...process.env, HBC2JS_CACHE_DIR: cache };
+  const go = (extra: readonly string[]) => spawnSync(process.execPath, [CLI, "privacy-report", FIX, "--json", ...extra], { encoding: "utf8", env });
+  try {
+    const first = go(["--progress"]);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stderr, /privacy-report: decoding the bytecode/);
+    assert.match(first.stderr, /privacy-report: matching \d+ modules against \d+ signature file/, "deps stage lines reach stderr");
+    assert.match(first.stderr, /privacy-report: building the report/);
+    const files = readdirSync(join(cache, "privacy-deps"));
+    assert.equal(files.length, 1);
+    const second = go(["--progress"]);
+    assert.match(second.stderr, /deps result cached/);
+    assert.doesNotMatch(second.stderr, /matching \d+ modules/);
+    assert.equal(second.stdout, first.stdout, "cached run gives the identical report");
+    const fresh = go(["--progress", "--fresh-deps"]);
+    assert.match(fresh.stderr, /matching \d+ modules/);
+    assert.equal(fresh.stdout, first.stdout);
+    assert.equal(go([]).stderr, "", "silent without --progress when stderr is not a TTY");
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
 });
