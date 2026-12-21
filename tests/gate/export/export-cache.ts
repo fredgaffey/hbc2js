@@ -21,7 +21,7 @@ export const EXPORT_TIMEOUT_FLOOR_MS = 180_000;
 export const EXPORT_TIMEOUT_CEILING_MS = 30 * 60_000;
 
 /** The machine slowdown ŝ (>= 1) from the L2 calibration, via `startBudget` (1 unit, so it never trips):
- *  replaces the old HBC2JS_TIME_SCALE multiplier. 1 when unseeded / quiet. */
+ *  replaces the old fixed time-scale multiplier. 1 when unseeded / quiet. */
 function measuredSlowdown(): number {
   return Math.max(1, startBudget("export-timeout-scale").end().slowdown);
 }
