@@ -71,7 +71,8 @@ const FRAGMENT = `
     globalThis.__fbBatchedBridge.callFunctionReturnFlushedQueue(module, method, args);
   }
   function crawlAt(at, fn) {
-    __hbcQueue.push({ id: ++__hbcTimerSeq, at: at, rn: undefined, fn: fn, args: [], every: 0, dead: false });
+    // det-d2 run loop (clock.ts runLoopJs): a timer at an absolute virtual time.
+    __hbcSched.setTimeout(fn, at - __hbcSched.now());
   }
   function crawlFabric(node, name, payload) {
     return function () { __hbcCrawlHooks.model("fabric").eventHandler(node.handle, name, payload); };
@@ -130,8 +131,8 @@ const FRAGMENT = `
   // Called when the queue is drained to the horizon: null = keep going, else the run's end reason.
   function crawlAdvance() {
     var settle = __hbcCrawl.settleMs !== undefined ? __hbcCrawl.settleMs : 2000;
-    if (__hbcVirtualNow < __hbcRun.horizonMs) __hbcVirtualNow = __hbcRun.horizonMs;
-    if (crawlS.i >= 0) emit({ k: "crawl.settled", i: crawlS.i, t: __hbcVirtualNow });
+    __hbcClock.advanceTo(__hbcRun.horizonMs);
+    if (crawlS.i >= 0) emit({ k: "crawl.settled", i: crawlS.i, t: __hbcSched.now() });
     var m = crawlArchModel(), tree = m === null ? null : m.committed(__hbcRootTag);
     var hash = tree === null ? null : __hbcCrawlStateHash.stateHash(tree);
     emit({ k: "crawl.state", i: crawlS.i, hash: hash, content: tree === null ? null : __hbcCrawlStateHash.contentHash(tree) });
@@ -139,7 +140,7 @@ const FRAGMENT = `
     if (a === null) return "drained";
     var span = CRAWL_SPAN[a.kind];
     if (span === undefined) return "action-unknown";
-    var i = ++crawlS.i, now = __hbcVirtualNow, path = crawlPath();
+    var i = ++crawlS.i, now = __hbcSched.now(), path = crawlPath();
     emit({ k: "crawl.event", i: i, t: now });
     var rec = { k: "crawl.action", i: i, kind: a.kind };
     if (a.sel !== undefined) rec.sel = a.sel;
@@ -179,12 +180,14 @@ const FRAGMENT = `
     __hbcRun.horizonMs = now + span + settle;
     return null;
   }
+  // Same turn structure as the prelude loop (one virtual task per real turn).
   function crawlLoop() {
-    var done = step();
-    if (done === "drained") done = crawlAdvance();
-    if (done !== null) { finish(done); return; }
-    if (__hbcRealSetTimeout !== null) __hbcRealSetTimeout(crawlLoop, 0);
-    else crawlLoop();
+    for (;;) {
+      var done = __hbcSched.step(__hbcRun.horizonMs, 100000);
+      if (done === "drained") done = crawlAdvance();
+      if (done !== null) { finish(done); return; }
+      if (__hbcRealSetTimeout !== null) { __hbcRealSetTimeout(crawlLoop, 0); return; }
+    }
   }
   if (__hbcCrawl !== null) loop = crawlLoop;
 `;
