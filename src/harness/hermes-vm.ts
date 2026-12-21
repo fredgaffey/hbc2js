@@ -14,7 +14,7 @@
 //
 // So a VM is only ever used for its own version, and a missing VM is
 // INCONCLUSIVE, never a silent fallback to Node (HA-05).
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -158,6 +158,38 @@ function splitLines(s: string): string[] {
   return lines;
 }
 
+/** linux-fix-1221: some release VMs die with SIGSEGV in teardown after EVERY
+ *  program, a clean one included: the Linux x86-64 `hermes` shipped with
+ *  hermesc v84 does (its macOS build does not). Probed once per VM path: true
+ *  when `print("ok")` prints `ok` and then the VM dies by SIGSEGV. */
+const exitCrashCache = new Map<string, boolean>();
+export function crashesAtExit(vmPath: string): boolean {
+  if (process.platform === "win32") return false;
+  const known = exitCrashCache.get(vmPath);
+  if (known !== undefined) return known;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hbc2js-vmprobe-"));
+  let crashes = false;
+  try {
+    const f = path.join(dir, "probe.js");
+    fs.writeFileSync(f, 'print("ok");\n');
+    const r = spawnSync(vmPath, [f], { encoding: "utf8", timeout: 10000, stdio: ["ignore", "pipe", "pipe"] });
+    crashes = r.signal === "SIGSEGV" && r.stdout === "ok\n";
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  exitCrashCache.set(vmPath, crashes);
+  return crashes;
+}
+
+/** A SIGSEGV from a VM that crashes in teardown (`crashesAtExit`) is not a
+ *  kill: the program ran to its end, so report the exit it had: 1 with its
+ *  `Uncaught` report on stderr, else 0. Any other result is returned as is. */
+function settleExitCrash(vmPath: string, r: HermesRunResult): HermesRunResult {
+  if (r.timedOut || r.signal !== "SIGSEGV" || !crashesAtExit(vmPath)) return r;
+  if (/^Uncaught /m.test(r.stderr)) return { ok: false, timedOut: false, lines: r.lines, raw: r.raw, status: 1, signal: null, stdout: r.stdout, stderr: r.stderr };
+  return { ok: true, timedOut: false, lines: splitLines(r.stdout), raw: r.stdout, status: 0, signal: null, stdout: r.stdout, stderr: r.stderr };
+}
+
 /**
  * Run a .js or .hbc under the Hermes VM and return its combined output as a
  * line trace. Hermes has no injectable prelude for the `-b` path (the driver
@@ -187,7 +219,7 @@ export function runHermes(vmPath: string, file: string, opts: HermesRunOptions =
     if (err.killed === true || err.code === "ETIMEDOUT") return { ok: false, timedOut: true, lines: splitLines(err.stdout ?? ""), raw: err.stdout ?? "", stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
     const raw = (err.stdout ?? "") + (err.stderr ?? "");
     const signal = err.signal ?? (typeof err.code === "string" ? err.code : null);
-    return { ok: false, timedOut: false, lines: splitLines(raw), raw, status: err.status ?? null, signal, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+    return settleExitCrash(vmPath, { ok: false, timedOut: false, lines: splitLines(raw), raw, status: err.status ?? null, signal, stdout: err.stdout ?? "", stderr: err.stderr ?? "" });
   }
 }
 
@@ -216,13 +248,17 @@ export function runHermesAsync(vmPath: string, file: string, opts: HermesRunOpti
         resolve({ ok: true, timedOut: false, lines: splitLines(stdout), raw: stdout, stdout, stderr: stderr ?? "" });
         return;
       }
-      const e = err as NodeJS.ErrnoException & { killed?: boolean; code?: number | null };
+      const e = err as NodeJS.ErrnoException & { killed?: boolean; code?: number | null; signal?: string | null };
       if (e.killed === true) {
         resolve({ ok: false, timedOut: true, lines: splitLines(stdout ?? ""), raw: stdout ?? "", stdout: stdout ?? "", stderr: stderr ?? "" });
         return;
       }
       const raw = (stdout ?? "") + (stderr ?? "");
-      resolve({ ok: false, timedOut: false, lines: splitLines(raw), raw, status: typeof e.code === "number" ? e.code : null, stdout: stdout ?? "", stderr: stderr ?? "" });
+      const r: HermesRunResult = { ok: false, timedOut: false, lines: splitLines(raw), raw, status: typeof e.code === "number" ? e.code : null, stdout: stdout ?? "", stderr: stderr ?? "" };
+      // A teardown SIGSEGV (crashesAtExit) settles to the program's exit;
+      // anything else keeps this shape (no signal field, as before).
+      const settled = e.signal === "SIGSEGV" ? settleExitCrash(vmPath, { ...r, signal: "SIGSEGV" }) : r;
+      resolve(settled.signal === null ? settled : r);
     });
   });
 }

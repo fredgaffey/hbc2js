@@ -146,6 +146,18 @@ and several lines).
 
 ---
 
+**Teardown crash (linux-fix-1221).** The Linux x86-64 `hermes` shipped with
+hermesc v84 dies with SIGSEGV in teardown after every program, a clean
+`print("ok")` included (its macOS build exits normally). `runHermes` /
+`runHermesAsync` probe each VM path once (`crashesAtExit`) and settle such a
+VM's SIGSEGV to the exit the program had: 1 when stderr carries an `Uncaught`
+report, else 0. Without it every Linux v84 run read as "killed by SIGSEGV": the
+boot host retried it and appended a `limit killed` record, so boot traces and
+their pins differed from macOS. A VM that passes the probe keeps its SIGSEGV
+(a genuine crash stays a crash); a genuine mid-run crash of a teardown-crashing
+VM is indistinguishable from a truncated trace, the same blind spot as deb's
+old exit-139 shim (tests/gate/harness/vm-exit-crash.test.ts).
+
 ### 3.5 Budget symmetry in the cross-check (P-16)
 
 The two sides of the cross-check are bounded by **different** budgets: the
