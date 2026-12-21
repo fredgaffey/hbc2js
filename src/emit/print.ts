@@ -115,6 +115,7 @@ function precedence(e: Expr): number {
     case "cond":
       return CONDITIONAL;
     case "assign":
+      return e.define === true && e.target.k === "member" ? MEMBER : ASSIGNMENT; // a define prints as a `__hbc_defineOwn(...)` call
     case "destructure": // F16: printed at assignment precedence, like `assign`
     case "yield": // F25-1: `yield` binds looser than every operator; assignment level
       return ASSIGNMENT;
@@ -766,6 +767,12 @@ function render(e: Expr): string {
       return `${e.op}${sep}${inner}`;
     }
     case "assign": {
+      if (e.define === true && e.target.k === "member") {
+        // An own data define (ast.ts `define`): never a [[Set]].
+        const t = e.target;
+        const key = t.computed ? expr(t.prop, ASSIGNMENT) : JSON.stringify(t.prop.k === "lit" ? t.prop.text : expr(t.prop, PRIMARY));
+        return `__hbc_defineOwn(${expr(t.obj, ASSIGNMENT)}, ${key}, ${expr(e.value, ASSIGNMENT)})`;
+      }
       const inc = incDecUpdate(e.target, e.value);
       if (inc !== null) return inc.operand === inc.name ? `${inc.op}${inc.name}` : `(${inc.name} = ${inc.operand}, ${inc.op}${inc.name})`;
       return `${expr(e.target, MEMBER)} = ${e.target.k === "ident" ? anonClassGuard(e.value, expr(e.value, ASSIGNMENT)) : expr(e.value, ASSIGNMENT)}`;

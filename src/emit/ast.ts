@@ -86,7 +86,17 @@ export type Expr =
   | { readonly k: "bin"; readonly op: BinaryOp; readonly left: Expr; readonly right: Expr }
   | { readonly k: "logical"; readonly op: "&&" | "||" | "??"; readonly left: Expr; readonly right: Expr }
   | { readonly k: "unary"; readonly op: "!" | "-" | "+" | "~" | "typeof " | "void " | "delete "; readonly arg: Expr }
-  | { readonly k: "assign"; readonly target: Expr; readonly value: Expr }
+  /**
+   * `define`: findings row 18 (putown-define-1221). The store is an own DATA
+   * DEFINE in the VM (an object/array literal's element: `PutOwnByIndex`,
+   * `DefineOwnInDenseArray`, `PutOwnByVal`, `PutNewOwnById`,
+   * `PutOwnBySlotIdx` on a fresh object), not a [[Set]]: no accessor on
+   * Array.prototype/Object.prototype may run. Passes see the ordinary
+   * `o[k] = v` shape and fold it into a literal as before; a store that
+   * survives unfolded prints as `__hbc_defineOwn(o, k, v)` (src/emit/print.ts),
+   * whose helper `emitOne` pulls in only then (`hasOwnDefine`).
+   */
+  | { readonly k: "assign"; readonly target: Expr; readonly value: Expr; readonly define?: true }
   /**
    * `incdec` (incdec-1213): set only by the `Inc`/`Dec` lowering, whose
    * `test ? X ± 1n : +X ± 1` is the spec's ToNumeric-then-±1. The printer
@@ -432,6 +442,32 @@ export const call = (callee: Expr, args: readonly Expr[]): Expr => ({ k: "call",
 export const bin = (op: BinaryOp, left: Expr, right: Expr): Expr => ({ k: "bin", op, left, right });
 export const un = (op: "!" | "-" | "+" | "~" | "typeof " | "void " | "delete ", arg: Expr): Expr => ({ k: "unary", op, arg });
 export const assign = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target, value } });
+/** An own data define printed in `o[k] = v` shape (the `define` flag above). */
+export const defineAssign = (target: Expr, value: Expr): Stmt => ({ k: "expr", expr: { k: "assign", target, value, define: true } });
+
+/**
+ * True when a flagged own define (`defineAssign`) survives in `fn`'s own body
+ * (nested functions excluded: each registers its own when `emitOne` emits
+ * it). Generic over node fields, so a new node kind needs no case here.
+ */
+export function hasOwnDefine(fn: Stmt): boolean {
+  const seen = (v: unknown, root: boolean): boolean => {
+    if (Array.isArray(v)) {
+      for (const x of v) if (seen(x, false)) return true;
+      return false;
+    }
+    if (v === null || typeof v !== "object") return false;
+    const n = v as { readonly k?: unknown; readonly define?: unknown };
+    if (n.k === "assign" && n.define === true) return true;
+    if (n.k === "func" && !root) return false;
+    for (const key in n) {
+      if (key === "origin") continue;
+      if (seen((n as Record<string, unknown>)[key], false)) return true;
+    }
+    return false;
+  };
+  return seen(fn, true);
+}
 
 /** `NewObjectWithParent`'s parent operand as the VM resolves it:
  *  `p === null ? null : typeof p === "object" || typeof p === "function" ? p : Object.prototype`.

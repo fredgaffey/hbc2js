@@ -96,6 +96,26 @@ var __hbc_declareGlobal = (function (G, apply, hasOwn, getOwnPropertyDescriptor,
 })(globalThis, Reflect.apply, Object.prototype.hasOwnProperty, Object.getOwnPropertyDescriptor, Object.defineProperty);
 `,
   ),
+  // findings row 18 (putown-define-1221): an object/array literal element
+  // store the literal passes did not fold (`--passes=none`, an index after a
+  // spread, a key after a computed one). The VM DEFINES it (`PutOwnByIndex`,
+  // `PutOwnByVal`, `PutNewOwnById`, ...): an accessor for the key on
+  // Array.prototype/Object.prototype never runs, which `o[k] = v` would do
+  // (constructs/932, 1976, 1977). The descriptor has a null prototype, so a
+  // `get`/`set`/`value` planted on Object.prototype is not read, and
+  // `Object.defineProperty` is captured at install time. Returns the value so
+  // the call can stand where the assignment expression stood.
+  h(
+    "__hbc_defineOwn",
+    `
+var __hbc_defineOwn = (function (defineProperty) {
+  return function __hbc_defineOwn(o, k, v) {
+    defineProperty(o, k, { __proto__: null, value: v, writable: true, enumerable: true, configurable: true });
+    return v;
+  };
+})(Object.defineProperty);
+`,
+  ),
   h("__hbc_delegated", `var __hbc_delegated = false;`),
 
   // Spec 03 §6.2 closure environment views: hermesc inlined a call to a known

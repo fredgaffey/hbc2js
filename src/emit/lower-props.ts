@@ -3,7 +3,7 @@
 // when the opcode is not its own, so the dispatcher tries the next family.
 import type { Instruction } from "../disasm/decode.ts";
 import type { Expr, Stmt } from "./ast.ts";
-import { assign, bin, call, id, lit, member, num, un } from "./ast.ts";
+import { assign, bin, call, defineAssign, id, lit, member, num, un } from "./ast.ts";
 import { stringLiteral } from "./literals.ts";
 import { quote } from "./names.ts";
 import type { LoweringContext } from "./lower-core.ts";
@@ -111,7 +111,9 @@ export function lowerProps(f: LoweringContext, insn: Instruction, index: number,
         out.push(defineProperty(RG(insn, 0), lit(quote(key)), [{ key: "value", value: RG(insn, 1) }, { key: "writable", value: lit("true") }], true));
         return;
       }
-      out.push(assign(prop(RG(insn, 0), key), RG(insn, 1)));
+      // A fresh literal's own define (findings row 18): `ast.ts` `define`.
+      f.noteOwnDefine?.();
+      out.push(defineAssign(prop(RG(insn, 0), key), RG(insn, 1)));
       return;
     }
     case "PutNewOwnNEById":
@@ -125,7 +127,11 @@ export function lowerProps(f: LoweringContext, insn: Instruction, index: number,
     case "DefineOwnByIndexL":
     case "DefineOwnInDenseArray":
     case "DefineOwnInDenseArrayL":
-      out.push(assign(member(RG(insn, 0), num(V(insn, 2)), true), RG(insn, 1)));
+      // An array/object literal element: an own define, never a [[Set]] that
+      // would run an Array.prototype index accessor (findings row 18,
+      // constructs/932). Prints `o[i] = v` only once folded into a literal.
+      f.noteOwnDefine?.();
+      out.push(defineAssign(member(RG(insn, 0), num(V(insn, 2)), true), RG(insn, 1)));
       return;
     case "PutOwnByVal":
     case "DefineOwnByVal": {
@@ -140,7 +146,9 @@ export function lowerProps(f: LoweringContext, insn: Instruction, index: number,
       // a computed `{[k]: v}` key whenever the store belongs to a literal
       // being built (adversarial-1110, constructs/351 and 770).
       if (enumerable && (isFreshArrayReg(f, plan, index, V(insn, 0)) || (isStaticPlainKeyReg(f, plan, index, V(insn, 2)) && isFreshObjectReg(f, plan, index, V(insn, 0))))) {
-        out.push(assign(member(RG(insn, 0), RG(insn, 2), true), RG(insn, 1)));
+        // Still a define (findings row 18, constructs/1976 and 1977).
+        f.noteOwnDefine?.();
+        out.push(defineAssign(member(RG(insn, 0), RG(insn, 2), true), RG(insn, 1)));
         return;
       }
       if (enumerable) {
@@ -177,7 +185,9 @@ export function lowerProps(f: LoweringContext, insn: Instruction, index: number,
     case "PutOwnBySlotIdx":
     case "PutOwnBySlotIdxLong": {
       const key = f.shapeKeyFor(V(insn, 0), V(insn, 2), insn.offset);
-      out.push(assign(prop(RG(insn, 0), key), RG(insn, 1)));
+      // A fresh literal's slot store is an own define (findings row 18).
+      f.noteOwnDefine?.();
+      out.push(defineAssign(prop(RG(insn, 0), key), RG(insn, 1)));
       return;
     }
     case "GetOwnBySlotIdx":

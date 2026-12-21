@@ -108,6 +108,7 @@ direct JS form beyond the generator protocol, `arguments` reification and
 | `__hbc_pnames` / `__hbc_nextPName` | `GetPNameList`/`GetNextPName` |
 | `__hbc_HermesInternal` | the Hermes *host* object; `hermesc` lowers template literals to unconditional `HermesInternal.concat(...)` with no fallback, so output that reads it off `globalThis` runs nowhere but Hermes |
 | `__hbc_declareGlobal` | `DeclareGlobalVar` — a non-configurable global binding (D22b) |
+| `__hbc_defineOwn` | an object/array literal element store (`PutOwnByIndex`, `DefineOwnInDenseArray`, `PutOwnByVal`, `PutNewOwnById`, `PutOwnBySlotIdx` on a fresh object) that no literal pass folded: an own data define, never a [[Set]] (findings row 18, putown-define-1221). `Object.defineProperty` is its surface form, but read at call time it is the program's (patchable) global and its descriptor reads Object.prototype's `get`/`set`/`value`; the helper captures the intrinsic at install time and passes a null-prototype descriptor, like `__hbc_declareGlobal`. Emitted only when a flagged store survives the passes (`hasOwnDefine`, `src/emit/ast.ts`), so folded literals are unchanged |
 | `__hbc_b_*` (18) | the **internal** entries of the `CallBuiltin` table — `arraySpread`, `copyDataProperties`, `copyRestArgs`, `spawnAsync`, `getTemplateObject`, … — which are runtime intrinsics, not JS globals |
 
 Builtins that *are* real globals (`Math.floor`, `JSON.stringify`, `Object.keys`,

@@ -49,6 +49,8 @@ export interface EmitFunctionInput {
   /** Env nodes whose slots are declared at the `Create*Environment` instruction. */
   readonly loopLocalEnvSlots: ReadonlyMap<number, readonly string[]>;
   readonly useHelper: (name: string) => void;
+  /** See `LoweringContext.noteOwnDefine`. */
+  readonly noteOwnDefine?: () => void;
   readonly diagnostic: (d: Diagnostic) => void;
   readonly provenanceComments: boolean;
   /** Spec 03 §6.4's R3 rule. False = `--lenient-env`: an unresolvable access
@@ -281,6 +283,9 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
     useHelper(name: string): void {
       usedHelpers.add(name);
       input.useHelper(name);
+    },
+    noteOwnDefine(): void {
+      input.noteOwnDefine?.();
     },
     needScratch(): void {
       needScratch = true;
