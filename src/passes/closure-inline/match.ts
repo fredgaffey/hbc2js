@@ -135,7 +135,11 @@ function fnIndexOf(f: Func): number | null {
 export function nameOnlyDecl(s: Stmt): Func | null {
   if (s.k !== "init" || s.kind !== "var" || !/^_fn\d+$/.test(s.name)) return null;
   const u = unwrapNameOnly(s.value);
-  if (u === null || u.fn.generator === true || u.fn.async === true) return null;
+  // A generator or async function moves too (the writer moves the value as
+  // written, flags included): since fix1090-1214 an anonymous one is
+  // `var _fnN = (0, function* () {...})`, and refusing it would leave Babel's
+  // `(0, helper)(_fnN)` without the inline generator babel-async reads.
+  if (u === null) return null;
   return { k: "func", name: s.name, params: u.fn.params, body: u.fn.body, ...(u.fn.classCtor === true ? { classCtor: true as const } : {}) } as Func;
 }
 

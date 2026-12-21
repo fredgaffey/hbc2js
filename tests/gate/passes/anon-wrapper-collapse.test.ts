@@ -8,6 +8,7 @@ import type { Expr, Stmt } from "../../../src/emit/ast.ts";
 import { id, lit } from "../../../src/emit/ast.ts";
 import { collapseAnonWrappers, nameOnlyExpr, printProgram, unwrapNameOnly } from "../../../src/passes/ast.ts";
 import { inlineAt } from "../../../src/passes/closure-inline/rewrite.ts";
+import { classify, findSite } from "../../../src/passes/closure-inline/match.ts";
 
 const fn = (): Expr & { k: "func" } => ({ k: "func", name: null, params: [], body: [{ k: "return", arg: lit("7") }] });
 const w = (): Expr => nameOnlyExpr("", fn());
@@ -82,4 +83,22 @@ test("closure-inline places an empty-name declaration into a call argument as th
   const call = (out[1] as { expr: Extract<Expr, { k: "call" }> }).expr;
   assert.ok(isBare(call.args[0]));
   assert.equal(names(out, "keep[0].name"), "");
+});
+
+test("closure-inline moves an empty-name generator or async declaration like any other (integrate-1218: Babel's (0, helper)(_fnN))", () => {
+  for (const flag of [{ generator: true as const }, { async: true as const }]) {
+    const gen = { ...fn(), ...flag };
+    const body: readonly Stmt[] = [
+      { k: "init", kind: "var", name: "_fn3", value: nameOnlyExpr("", gen) },
+      expr({ k: "call", callee: id("helper"), args: [id("_fn3")] }),
+    ];
+    assert.equal(classify(body as Stmt[], 0).ok, false); // not a `func` statement: classify reads only those
+    const site = findSite(body);
+    assert.deepEqual(site?.names, ["_fn3"], JSON.stringify(flag));
+    const call = (inlineAt(body, site!)[0] as { expr: Extract<Expr, { k: "call" }> }).expr;
+    const placed = call.args[0] as Expr & { k: "func" };
+    assert.equal(placed.k, "func");
+    assert.equal(placed.generator === true, flag.generator === true);
+    assert.equal(placed.async === true, "async" in flag);
+  }
 });

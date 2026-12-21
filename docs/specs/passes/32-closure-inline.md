@@ -101,7 +101,11 @@ expression as written; when the one read is the value of a non-computed
 property whose key is `raw`, it collapses to the bare anonymous function,
 whose `.name` is `raw` by SetFunctionName. Fixture 230 (two getters both named
 `get`) prints `get: function () {...}` in each descriptor again, `.name`
-exact, and fixture 140 round-trips identically at v94/v96.
+exact, and fixture 140 round-trips identically at v94/v96. A generator or
+async name-only declaration moves too: since fn-naming's empty name
+(fix1090-1214) an anonymous generator is `var _fnN = (0, function* () {...})`,
+and Babel's `(0, helper)(_fnN)` needs it back as the inline argument that
+babel-async (spec 34) reads in the parent's run (fixtures 580/582).
 
 ## 3. Rejected alternative
 

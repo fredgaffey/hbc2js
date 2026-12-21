@@ -33,9 +33,12 @@ test("spec 34 section 5 A3: both Babel async functions of 580 become `async func
     const out = js(hbc("580-babel-async-helper", v));
     assert.equal(count(out, /= async function\b/g), 2, v);
     assert.equal(count(out, /\bawait\b/g), 3, v);
-    assert.equal(count(out, /function\* _fn/g), 0, v);
+    // A generator prints `function* _fnN(` or, anonymous since fn-naming
+    // fix1090-1214 (`.name` ""), `function* (`.
+    const GEN = /function\* (?:_fn\d+)?\(/g;
+    assert.equal(count(out, GEN), 0, v);
     // The un-proved spelling is untouched when the rung is skipped.
-    assert.equal(count(js(hbc("580-babel-async-helper", v), ["babel-async"]), /function\* _fn/g), 2, v);
+    assert.equal(count(js(hbc("580-babel-async-helper", v), ["babel-async"]), GEN), 2, v);
   }
 });
 
