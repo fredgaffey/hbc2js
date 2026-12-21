@@ -256,13 +256,17 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
   const savedInline = inlineRecords;
   const savedMemo = plainLineMemo;
   plainLineMemo = undefined;
+  const savedDeclSafe = classCtorDeclSafe;
   const collecting = opts.onFunctionRange !== undefined || opts.onStmtLine !== undefined;
   jsxOutput = opts.jsx === true;
   funcMarks = opts.onFunctionRange !== undefined ? [] : undefined;
   originMarks = opts.onStmtLine !== undefined ? [] : undefined;
   inlineRecords = collecting ? [] : undefined;
   try {
-    for (const s of body) printStmt(s, 0, out, opts);
+    // The top level is a statement list like any body: `classCtorDeclSafe`
+    // follows it (printBody), never a value left over from the previous
+    // print -- fn-naming's check prints `before` and `after` and compares.
+    printBody(body, 0, out, opts);
     if (collecting) {
       // Prefix sum: `lineStart[i]` = 1-based physical line of `out[i]`'s
       // first character (§2.7's line-tracking hook, see `PrintOptions` doc).
@@ -320,6 +324,7 @@ export function printProgram(body: readonly Stmt[], opts: PrintOptions = { inden
     originMarks = savedOrigins;
     inlineRecords = savedInline;
     plainLineMemo = savedMemo;
+    classCtorDeclSafe = savedDeclSafe;
   }
   return out.join("\n") + "\n";
 }

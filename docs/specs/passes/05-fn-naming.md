@@ -254,6 +254,15 @@ whole-body walk below is done once for the batch, not once per pair:
 4. the counts match: `identUses(before, from).reads + writes ===
    identUses(after, to).reads + writes`, and `identUses(after, from)` is zero.
 
+Item 3 needs `printProgram` to be a pure function of its argument. It was
+not (integrate-1218): its top-level list skipped `printBody`, so a class
+constructor declaration printed from the `classCtorDeclSafe` flag the
+previous print left behind -- `var C = class {...}` once, `function C()`
+the next -- and the check refused every global-code rename in a body with a
+class (fixture 1804 at v98/v99 printed `_fn2 _fn3 _fn4 _fn5`). The top
+level now goes through `printBody` and the flag is saved and restored
+(`tests/gate/emit/print-classctor-toplevel.test.ts`).
+
 `checkBindings` (EM-01) runs over the whole program afterwards and is the
 backstop: an undeclared identifier is a hard error, not a degraded output.
 
