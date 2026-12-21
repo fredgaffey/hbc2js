@@ -2,6 +2,7 @@
 // dependency, explicit precedence so parentheses are added exactly where needed.
 import type { ClassMember, Expr, Origin, Param, Pattern, PatternElement, Stmt } from "./ast.ts";
 import { originOf } from "./origin.ts";
+import { quote } from "./names.ts";
 import { jsxToCall } from "./ast.ts";
 import { workCounters } from "../util/work-counters.ts";
 
@@ -655,7 +656,7 @@ function incDecUpdate(target: Expr, value: Expr): { readonly name: string; reado
  *  leaves `name` null only for an empty or non-identifier name). `(0, class
  *  {...})` is not an anonymous function definition, so it keeps "". */
 function anonClassGuard(value: Expr, printed: string): string {
-  return value.k === "class" && value.name === null ? `(0, ${printed})` : printed;
+  return value.k === "class" && value.name === null && value.nameAs === undefined ? `(0, ${printed})` : printed;
 }
 
 export function expr(e: Expr, min: number): string {
@@ -808,6 +809,9 @@ function render(e: Expr): string {
       // across it -- a member body is not a physical line of the enclosing
       // `out` array, so a mark taken inside it could not name one (spec 05
       // section 16's "partial by design").
+      // Fixture 1975: a non-identifier NamedEvaluation name is kept by the
+      // property key of fn-naming's name-only form (`{"a-b": class {}}["a-b"]`).
+      if (e.name === null && e.nameAs !== undefined) return `{${quote(e.nameAs)}: ${withMarksSuspended(() => renderClass(e))}}[${quote(e.nameAs)}]`;
       return withMarksSuspended(() => renderClass(e));
     case "func": {
       if (e.classCtor === true && e.generator !== true && e.async !== true) return withMarksSuspended(() => renderClass(ctorOnlyClass(e.name, e.params, e.body)));

@@ -1,0 +1,6 @@
+"a-b" "7" "x y" "1e3" "été"
+1 7 2 3 4
+false false true
+TypeError TypeError
+"q-r" 5 function own
+"" "" 6 7
