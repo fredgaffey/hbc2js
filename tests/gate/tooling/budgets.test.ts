@@ -6,12 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { type CalibStore, addCalibSamples, calibSample, isQuietSample, maxSlowdownBetween, percentile, quietOf, slowdown, slowdownMem } from "../../../tools/test/calib.mjs";
 import { type Baselines, childTimeoutMs, peakRss, runQualifies, testKey, testTimeoutMs, updateBaselines } from "../../../tools/test/budgets.mjs";
-import { BudgetError, budgetRatio, bracketRun, checkRefRatio, interleave, interleaveStep, median, poolRefMs, ratioFor, refChild, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
+import { BudgetError, budgetRatio, bracketRun, checkRefRatio, interleave, interleaveStep, median, poolRefMs, poolWidth, ratioFor, refChild, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
 import { refKernel } from "../../../tools/test/ref-kernel.mjs";
 
 test("ŝ = max(1, calibMs/calibQuiet, ŝ_mem), capped; unseeded drops the CPU term", () => {
@@ -348,6 +348,14 @@ test("T-ref-7b: bracketRun awaits a during sample still in flight before the aft
   assert.equal(out.elapsedMs, 100, "the run alone: not the before sample, the in-flight during sample, or the after sample");
   assert.deepEqual(order, ["s1", "during", "s3"]);
   assert.deepEqual(out.refMs, [1, 99, 3]);
+});
+
+test("T-ref-8: the tiers pool width follows the job's real CPU allowance (availableParallelism, honours affinity), not os.cpus()", () => {
+  assert.deepEqual([poolWidth(12), poolWidth(4), poolWidth(2), poolWidth(1)], [11, 3, 1, 1]);
+  assert.equal(poolWidth(), Math.max(1, availableParallelism() - 1));
+  const tiers = readFileSync(join(repoRoot(), "tests", "gate", "harness", "tiers.test.ts"), "utf8");
+  assert.match(tiers, /const concurrency = poolWidth\(\);/, "tiers.test.ts sizes its pool (and the reference) with poolWidth()");
+  assert.doesNotMatch(tiers, /os\.cpus\(\)/);
 });
 
 test("T-ref-5: a per-OS ratio picks process.platform's value, else the required default", () => {

@@ -11,6 +11,7 @@
 // machine. Explicit budgets carry no 3× slack: their units already include it.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { refKernel } from "../../tools/test/ref-kernel.mjs";
 import { calibQuietFromEnv, calibSample, capFromEnv, maxSlowdownBetween, readSamples, slowdown } from "../../tools/test/calib.mjs";
@@ -137,6 +138,11 @@ export function budgetRatio(id: string, a: number, b: number, opts: Pick<BudgetO
 // test runs via interleave/interleaveStep). "pool": wall ms of `jobs` kernel children run `concurrency` wide
 // (claims about a process pool's wall time, e.g. the tiers run: one test run, bracketRun's samples before,
 // during and after it), so core count, core type, spawn cost and oversubscription all cancel.
+
+/** Pool width for a pool claim and its reference: one less than the CPUs this process may actually run on
+ *  (availableParallelism honours taskset/affinity; os.cpus() does not, and on a 4-core-pinned 12-thread
+ *  job it oversubscribed 3x and overran the job's memory allowance). */
+export const poolWidth = (parallelism: number = availableParallelism()): number => Math.max(1, parallelism - 1);
 
 export const SERIAL_REF_REPS = 80; // ~100 ms CPU on an M-series core
 export const POOL_REF_REPS = 30; // per child, ~40 ms + node startup

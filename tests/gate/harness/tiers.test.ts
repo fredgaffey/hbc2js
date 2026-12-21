@@ -3,7 +3,6 @@
 // a stated perf budget (§13's "perf sanity check"), and the mutation
 // negative control this milestone's task explicitly asks for: "gate must
 // PASS all on identity and DIVERGENT on every control-flow mutation."
-import os from "node:os";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,7 +13,7 @@ import { mutants } from "../../../src/harness/mutate.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { findHermesc } from "../../support/hermesc.ts";
 import { requireOracles, timeScale, slowdownNow, loadTag } from "../../support/tiers.ts";
-import { bracketRun, checkRefRatio, poolRefMs, refRatioLine } from "../../support/budget.ts";
+import { bracketRun, checkRefRatio, poolRefMs, poolWidth, refRatioLine } from "../../support/budget.ts";
 import { KNOWN_AMBIGUOUS_V98 } from "../../support/known-issues.ts";
 
 // A subset chosen for speed and for being outside every documented gap
@@ -108,7 +107,7 @@ test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget:
   // The per-fixture trace oracle timeout (8 s, runOracleLadder's own default) keeps the deprecated
   // timeScale() multiplier (CI sets HBC2JS_TIME_SCALE=2.5) and is additionally scaled by ŝ_now.
   const traceTimeoutMs = Math.round(8000 * timeScale() * (slowdownNow() ?? 1));
-  const concurrency = Math.max(1, os.cpus().length - 1); // runTier's default, passed explicitly so the reference matches
+  const concurrency = poolWidth(); // the job's real CPU allowance - 1 (not runTier's all-CPUs default), passed explicitly so the reference matches
   // Too long to run 3 times: ONE run, with five short pool-reference samples (one pass each) spread
   // through it: two before, one 90 s into the run (in child processes, so it costs the run only its CPU),
   // two after; the judge is the run over their median, so a load spike on any one sample, or the run's
