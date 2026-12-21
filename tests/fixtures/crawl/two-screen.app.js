@@ -3,6 +3,8 @@
 // Mutants (one flag each, one observable difference each):
 //   extra-view: screen 2 wraps its content in an extra RCTScrollView (ui.view sequence differs)
 //   no-echo: typing does not re-render (one commit fewer after the type step)
+//   fn-length: the home title shows String(neverCalled).length (T20 / AT-14: spliced coverage counters
+//     change it when the bundle runs from source, so the instrumentation self-check must flag it)
 globalThis.__MINI_DRIVE = globalThis.__MINI_DRIVE || ["type:input:hi", "press:next", "press:back"];
 __d(function (g, r, i, a, module) {
   var M = r(0), h = M.h, mut = g.__MINI_MUTANT;
@@ -13,7 +15,7 @@ __d(function (g, r, i, a, module) {
       return mut === "extra-view" ? h("ScrollView", {}, body) : body;
     }
     return h("View", {},
-      h("Text", {}, "Home"),
+      h("Text", {}, mut === "fn-length" ? "Home " + String(neverCalled).length : "Home"),
       h("Button", { testID: "next", onPress: function () { set({ screen: "details" }); } }, "Next"),
       h("TextInput", { testID: "input", value: s.text || "", onChangeText: function (t) { if (mut === "no-echo") { s.text = t; return; } set({ text: t }); } }),
       h("Text", { testID: "echo" }, s.text || ""));

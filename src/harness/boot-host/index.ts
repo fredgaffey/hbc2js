@@ -13,6 +13,7 @@ import { CATALOG, KNOWN_INSTALLERS } from "./catalog.ts";
 import type { HostPlan } from "./facts.ts";
 import { foldPlan, methodTable, type Catalog } from "./fold.ts";
 import { eventsPrelude } from "./prelude/events.ts";
+import { coveragePrelude } from "./prelude/coverage.ts";
 import { uiTreePrelude } from "./prelude/ui-tree.ts";
 
 export type { CrawlAction, CrawlEpisode, CrawlHostPlan, HostPlan, HostValue } from "./facts.ts";
@@ -125,5 +126,5 @@ export function hostPrelude(plan: HostPlan): string {
  *  section only when `plan.crawl` is set, so B1/B2 prelude bytes (pin (a))
  *  never see them. Each fragment is fixed text (no interpolation, AT-27). */
 export function crawlFragments(): string {
-  return uiTreePrelude() + eventsPrelude();
+  return uiTreePrelude() + eventsPrelude() + coveragePrelude();
 }

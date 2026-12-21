@@ -121,6 +121,9 @@ export interface CrawlHostPlan {
   readonly viewConfigs?: Readonly<Record<string, unknown>>;
   /** Crawler T18: the episode to run (read in the VM as `__hbcCrawl`); absent: no events. */
   readonly episode?: CrawlEpisode;
+  /** Crawler T20: function coverage of a spliced original (`functions` = the splicer's map length);
+   *  the VM defines `__hbcCov` and dumps one `crawl.cov` record per run. Absent: no counter. */
+  readonly coverage?: { readonly functions: number };
 }
 
 /** Crawler T18 (spec-ui-crawler §5.1): one VM run's input. `actions` is the
