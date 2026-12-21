@@ -8,8 +8,8 @@
 // are recorded exactly as the B2 host does, so the B1/B2 projection and run
 // observation do not move. Fabric ops return the model's node records
 // (props, children, instanceHandle). `measure*` / `findSubviewIn` callbacks
-// are answered synchronously with the layout box of the node in the last
-// committed tree that has it (a `ui.measure` record carries the callback
+// are answered synchronously with the layout box of the node in the tree of
+// the last root (in first-commit order) whose committed tree has it (a `ui.measure` record carries the callback
 // arguments); an unknown node gets no answer (measureLayout: its onFail).
 // Paper view configs come from `plan.crawl.viewConfigs`. Plain ES5, no
 // interpolation (AT-27): the plan reaches it only through `__hbcHost`.
@@ -43,7 +43,7 @@ const FRAGMENT = `
     }
     return out;
   }
-  // The newest committed tree holding tag, or null.
+  // The committed tree of the last root (first-commit order) holding tag, or null.
   function crawlTreeOf(m, tag) {
     var roots = m.committedRoots();
     for (var i = roots.length - 1; i >= 0; i--) {

@@ -278,8 +278,8 @@ the unchanged `ui.view` / `ui.commit` records; Fabric ops return the model's
 node records (`props`, `children`, `handle` = the instanceHandle);
 `measure`, `measureInWindow`, `measureLayout(RelativeToParent)` and
 `findSubviewIn` call back synchronously with layout.js's fixed box (x 0,
-y 48 x depth-first index, 360 x 48) from the newest committed tree holding the
-node, recorded as `ui.measure <canonical tag> <callback args>`; an unknown
+y 48 x depth-first index, 360 x 48) from the committed tree of the last root
+(first-commit order) holding the node, recorded as `ui.measure <canonical tag> <callback args>`; an unknown
 node gets no callback (`measureLayout`: its onFail). Paper
 `getViewManagerConfig` / `getConstantsForViewManager` answer from
 `plan.crawl.viewConfigs` when it names the view, else the stub's minimal

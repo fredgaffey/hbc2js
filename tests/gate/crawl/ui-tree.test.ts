@@ -125,6 +125,19 @@ __d(function (g, r) {
     ui.measureLayout(ref(99), ref(3), function () { failed++; }, function () { throw new Error("measureLayout of an unknown node answered"); });
     if (!fab) ui.findSubviewIn(3, [10, 150], function () { n++; want("findSubviewIn", [].slice.call(arguments), [7, 0, 144, 360, 48]); });
     if (n !== (fab ? 3 : 4) || failed !== 1) throw new Error("callbacks " + n + " " + failed);
+    if (!fab) ui.findSubviewIn(9, [10, 150], function () { throw new Error("findSubviewIn answered outside the subtree"); });
+    g.nativeModuleProxy.RNCAsyncStorage.focus(3);
+    ui.configureNextLayoutAnimation({}, function () {}, function () {});
+    if (fab) {
+      g.nativeModuleProxy.UIManager.measure(5, function () { throw new Error("Paper UIManager answered from the Fabric tree"); });
+      // A second surface (root 11) committing tag 5 again: the later root's tree answers.
+      var cs = ui.createChildSet(11);
+      ui.appendChildToSet(cs, { __hbcNode: 5, tag: 5, viewName: "RCTText", props: {}, children: [], handle: null });
+      ui.completeRoot(11, cs);
+      ui.measure(ref(5), function () { want("measure on root 11", [].slice.call(arguments), [0, 48, 360, 48, 0, 48]); });
+    } else {
+      ui.updateView(5, "RCTText", { nativeID: "u" });
+    }
     if (fab) {
       var rec = ui.createNode(41, "RCTView", 1, { a: 1 }, { memoizedProps: { onPress: App } });
       if (rec.props.a !== 1 || rec.handle.memoizedProps.onPress !== App || rec.viewName !== "RCTView" || rec.tag !== 41) throw new Error("node record");
@@ -148,6 +161,11 @@ for (const arch of ARCHES) {
     const r = boot(src, host);
     const m = calls(r, "ui.measure").map((c) => c.args);
     assert.deepEqual(m.slice(0, 3), [[2, [0, 96, 360, 48, 0, 96]], [4, [0, 192, 360, 48]], [4, [0, 144, 360, 48]]]);
+    const ops = uiOpRecords(r.trace).map((o) => o.op);
+    assert.equal(ops.includes("focus"), false, "a non-UIManager module is not modeled");
+    assert.equal(ops.includes("configureNextLayoutAnimation"), false, "ops outside the op table fall through to the stub");
+    if (arch === "paper") assert.equal(ops.includes("updateView"), true);
+    if (arch === "fabric") assert.deepEqual(m.at(-1), [2, [0, 48, 360, 48, 0, 48]]);
   });
 }
 
