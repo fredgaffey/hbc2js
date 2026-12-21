@@ -9,11 +9,11 @@
  },
  "pipeline-work-p1-cpu": {
   "ratio": {
-   "default": 320,
-   "darwin": 240
+   "default": 316,
+   "darwin": 244
   },
   "ref": "serial",
-  "why": "tests/gate/passes/pipeline-work.test.ts P-1: passes-on rn-template decompile CPU ms (min of T1's and T2's runs) / CPU ms of the serial reference (ref-kernel, min of 3) taken in the same thread before T1 and after T2 (max of the two). Measured 2026-12-21 at cda1cecd: Linux numbat E-cores only 219.1 (50482 / 230.5 ms), dingo pinned P-cores 194.9 (32904 / 168.9 ms); macOS 151.8 (12796 / 84.3 ms). Budgets: Linux 320 (1.46x the worst unmutated, a 2x slowdown of the best is 390), macOS 240 (1.58x / 304)."
+  "why": "tests/gate/passes/pipeline-work.test.ts P-1: passes-on rn-template decompile CPU ms, interleaved ref, test, ref, test, ref, test, ref (T1's run, T2's run, P-1's run; the reference is ref-kernel CPU ms in the same thread, min of 3 per sample), judged min(test runs) / median(reference samples). Budget per OS = 1.25 x the highest unmutated ratio, measured 2026-12-21 at cfa21845 (lb-sched kind hbc2js-perf): Linux emu Ryzen 4500U 243.9, 252.5, 250.9; numbat i5-1230U E-cores (taskset cpu_atom) 204.6; dingo i7-1355U P-cores (--perf) 173.2 -> 1.25 x 252.5 = 316. macOS (the Mac, foreground, load < 8 at start) 175.2, 155.4, 195.0 -> 1.25 x 195.0 = 244. The reference kernel tracks the decompiler only within a CPU family: Zen 2 reads ~1.45x higher than Raptor Lake P-cores, so the Linux budget is set by emu and is loosest on dingo."
  },
  "export-timeout-scale": {
   "units": 1,
