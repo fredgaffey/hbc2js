@@ -69,3 +69,14 @@ test("own-define-demote: a demoted define prints as a plain store; nodes in `ski
   const skipped = demoteShadowedDefines(fn([nested]), new WeakSet([nested])) as { body: Stmt[] };
   assert.equal(skipped.body[0], nested);
 });
+
+test("own-define-demote: only a key printed in its own shape matches (a computed `o[a]` is a dynamic key, never `a`)", () => {
+  const dyn: Stmt = defineAssign(member(id("o"), lit("a"), true), id("v"));
+  const out = demoteShadowedDefines(fn([init("o", obj("a")), dyn])) as { body: Stmt[] };
+  assert.equal(out.body[1], dyn);
+});
+
+test("own-define-demote (print): a define in a member-object position needs no parentheses", () => {
+  const e: Expr = { k: "member", obj: { k: "assign", target: member(id("o"), lit("a"), false), value: id("v"), define: true }, prop: lit("length"), computed: false };
+  assert.match(printProgram([{ k: "expr", expr: e }]), /^__hbc_defineOwn\(o, "a", v\)\.length;$/m);
+});
