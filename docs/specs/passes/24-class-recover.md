@@ -1574,7 +1574,7 @@ gets that key as its `.name` in the VM. The rung leaves `className` null for
 such a name (it cannot print `class a-b {}`), and the printer used to write
 the nameless `(0, class {...})`, whose `.name` is "". The group now carries
 the raw name as `nameAs` (`nameAsOk`: non-empty, not an identifier, not a
-Hermes `?`-internal name, not `__proto__`), and the printer writes the class
+Hermes `?`-internal name), and the printer writes the class
 in fn-naming's name-only form, `{"a-b": class {...}}["a-b"]`, so the
 property key names it (Hermes and node both). A probe of 24 positions x 5
 value kinds (raised class, R-C13-refused class, constructor-only class,

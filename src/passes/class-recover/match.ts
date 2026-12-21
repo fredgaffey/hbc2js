@@ -11,11 +11,11 @@ import type { Match, PassContext } from "../types.ts";
 import { isPrototypeReadResidue } from "./residue.ts";
 
 /** A constructor name kept through `nameAs` (fixture 1975): non-empty, not
- *  an identifier (those become `className`), not a Hermes internal name
- *  (`?anon_...`, not source-visible) and not `__proto__` (a `__proto__:`
- *  literal property sets the prototype instead of naming the value). */
+ *  an identifier (those become `className`, so the two never coexist) and
+ *  not a Hermes internal name (`?anon_...`, not source-visible). `__proto__`
+ *  is an identifier, so it never reaches here. */
 export function nameAsOk(raw: string): boolean {
-  return raw.length > 0 && !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(raw) && !raw.startsWith("?") && raw !== "__proto__";
+  return raw.length > 0 && !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(raw) && !raw.startsWith("?");
 }
 
 /** What the writer needs, and what the checker re-derives (section 3.1). */
@@ -525,7 +525,7 @@ export function viewAfter(root: readonly Stmt[], g: ClassGroup): readonly Stmt[]
 
 function buildAfterList(list: readonly Stmt[], g: ClassGroup): readonly Stmt[] {
   const drop = new Set(g.deleted);
-  const cls: Expr = { k: "class", name: g.className, superClass: g.superClass, members: g.members, ...(g.className === null && g.nameAs !== undefined ? { nameAs: g.nameAs } : {}) };
+  const cls: Expr = { k: "class", name: g.className, superClass: g.superClass, members: g.members, ...(g.nameAs !== undefined ? { nameAs: g.nameAs } : {}) };
   const out: Stmt[] = [];
   for (let i = 0; i < list.length; i++) {
     if (drop.has(i)) continue;
