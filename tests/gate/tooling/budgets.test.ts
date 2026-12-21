@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
 import { type CalibStore, addCalibSamples, calibSample, isQuietSample, maxSlowdownBetween, percentile, quietOf, slowdown, slowdownMem } from "../../../tools/test/calib.mjs";
 import { type Baselines, childTimeoutMs, peakRss, runQualifies, testKey, testTimeoutMs, updateBaselines } from "../../../tools/test/budgets.mjs";
-import { BudgetError, budgetRatio, checkRefRatio, poolRefMs, ratioFor, refChild, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
+import { BudgetError, budgetRatio, bracketRun, checkRefRatio, interleave, interleaveStep, median, poolRefMs, ratioFor, refChild, refRatioLine, serialRefMs, startBudget } from "../../support/budget.ts";
 import { refKernel } from "../../../tools/test/ref-kernel.mjs";
 
 test("ŝ = max(1, calibMs/calibQuiet, ŝ_mem), capped; unseeded drops the CPU term", () => {
@@ -226,32 +226,89 @@ test("HBC2JS_SLOWDOWN_FLOOR raises ŝ (CI's old time scale) and defaults to no c
 });
 
 // Reference-ratio budgets (spec-test-speed §3.6.2, docs/TESTING.md "Reference-ratio budgets").
-test("T-ref-1: checkRefRatio: measured ≤ ratio × max(before, after); BudgetError carries ratio and budget", () => {
+test("T-ref-1: checkRefRatio: min(test runs) ≤ ratio × median(reference samples); BudgetError carries ratio and budget", () => {
   const budgets = { r: { ratio: 10, ref: "serial" as const, why: "test" }, a: { units: 5, why: "abs" } };
-  const ok = checkRefRatio("r", { measuredMs: 1000, refBeforeMs: 80, refAfterMs: 100 }, { budgets });
-  assert.deepEqual([ok.refMs, ok.ratio, ok.budgetRatio], [100, 10, 10], "the slower reference sample is the unit; equal to the budget passes");
-  assert.equal(checkRefRatio("r", { measuredMs: 1000, refBeforeMs: 100, refAfterMs: 80 }, { budgets }).refMs, 100, "before or after, whichever is slower");
+  const ok = checkRefRatio("r", { testMs: [1300, 1000, 1200], refMs: [400, 90, 100] }, { budgets });
+  assert.deepEqual([ok.measuredMs, ok.refMs, ok.ratio, ok.budgetRatio], [1000, 100, 10, 10], "min of the test runs over the median reference; equal to the budget passes");
+  assert.equal(checkRefRatio("r", { testMs: [1000], refMs: [100, 500, 90, 110] }, { budgets }).refMs, 105, "even count: mean of the two middle samples");
+  assert.equal(checkRefRatio("r", { testMs: [1000], refMs: [100] }, { budgets }).refMs, 100, "one sample is its own median");
   let err: unknown;
-  try { checkRefRatio("r", { measuredMs: 1001, refBeforeMs: 100, refAfterMs: 100 }, { budgets }); } catch (e) { err = e; }
+  try { checkRefRatio("r", { testMs: [1001, 1500], refMs: [100, 100, 100] }, { budgets }); } catch (e) { err = e; }
   assert.ok(err instanceof BudgetError);
   assert.equal(err.code, "ERR_HBC2JS_BUDGET");
   assert.deepEqual([err.id, err.elapsedMs, err.budgetMs], ["r", 10.01, 10]);
-  assert.match(err.message, /ratio 10\.0 over the budget 10 \(measured 1001 ms \/ reference 100\.0 ms; before 100\.0, after 100\.0\) \(serial reference\)/);
-  assert.throws(() => checkRefRatio("r", { measuredMs: NaN, refBeforeMs: 100, refAfterMs: 100 }, { budgets }), BudgetError, "NaN never passes");
-  assert.throws(() => checkRefRatio("r", { measuredMs: 10, refBeforeMs: 0, refAfterMs: 100 }, { budgets }), /reference time must be > 0/);
-  assert.throws(() => checkRefRatio("r", { measuredMs: 10, refBeforeMs: 100, refAfterMs: 0 }, { budgets }), /reference time must be > 0/);
-  assert.throws(() => checkRefRatio("a", { measuredMs: 1, refBeforeMs: 1, refAfterMs: 1 }, { budgets }), /no reference ratio/);
-  assert.throws(() => checkRefRatio("missing", { measuredMs: 1, refBeforeMs: 1, refAfterMs: 1 }, { budgets }), /not in tests\/perf\/budgets.json/);
+  assert.match(err.message, /ratio 10\.0 over the budget 10 \(test min 1001 ms of \[1001, 1500\] \/ reference median 100\.0 ms of \[100\.0, 100\.0, 100\.0\]\) \(serial reference\)/);
+  assert.throws(() => checkRefRatio("r", { testMs: [NaN], refMs: [100] }, { budgets }), BudgetError, "NaN never passes");
+  assert.throws(() => checkRefRatio("r", { testMs: [], refMs: [100] }, { budgets }), /at least one test run/);
+  assert.throws(() => checkRefRatio("r", { testMs: [10], refMs: [] }, { budgets }), /reference time must be > 0/);
+  assert.throws(() => checkRefRatio("r", { testMs: [10], refMs: [100, 0, 100] }, { budgets }), /reference time must be > 0/);
+  assert.throws(() => checkRefRatio("r", { testMs: [10], refMs: [100, 100, NaN] }, { budgets }), /reference time must be > 0/);
+  assert.throws(() => checkRefRatio("a", { testMs: [1], refMs: [1] }, { budgets }), /no reference ratio/);
+  assert.throws(() => checkRefRatio("missing", { testMs: [1], refMs: [1] }, { budgets }), /not in tests\/perf\/budgets.json/);
   assert.throws(() => startBudget("r", { budgets, env: { HBC2JS_CALIB_QUIET: "100" }, spot: () => 100 }), /no absolute units/);
-  assert.match(refRatioLine(ok), /^ref-ratio: measured 1000 ms, reference 100\.0 ms \(before 80\.0, after 100\.0\), ratio 10\.00, budget ratio 10$/);
+  assert.match(refRatioLine(ok), /^ref-ratio: test min 1000 ms of \[1300, 1000, 1200\], reference median 100\.0 ms of \[400\.0, 90\.0, 100\.0\], ratio 10\.00, budget ratio 10$/);
+  assert.deepEqual([median([3, 1, 2]), median([4, 1, 3, 2]), median([7])], [2, 2.5, 7]);
+  const xs = [3, 1, 2]; median(xs); assert.deepEqual(xs, [3, 1, 2], "median does not sort its input in place");
 });
 
-test("T-ref-2: a uniform slowdown (slower core) cancels; a 2x slower measured section alone fails", () => {
+test("T-ref-2: a uniform slowdown (slower core) cancels; a 2x slower measured section fails; load on one sample does not move the verdict", () => {
   const budgets = { r: { ratio: 14, ref: "pool" as const, why: "test" } };
   for (const core of [1, 2.5, 4]) { // P-core, E-core, oversubscribed: both sides scale together
-    assert.ok(checkRefRatio("r", { measuredMs: 1000 * core, refBeforeMs: 100 * core, refAfterMs: 95 * core }, { budgets }).ratio <= 14);
-    assert.throws(() => checkRefRatio("r", { measuredMs: 2 * 1000 * core, refBeforeMs: 100 * core, refAfterMs: 95 * core }, { budgets }), BudgetError);
+    assert.ok(checkRefRatio("r", { testMs: [1000 * core], refMs: [100 * core, 95 * core, 98 * core] }, { budgets }).ratio <= 14);
+    assert.throws(() => checkRefRatio("r", { testMs: [2 * 1000 * core], refMs: [100 * core, 95 * core, 98 * core] }, { budgets }), BudgetError);
   }
+  // Load only adds time: a spike on one reference sample cannot rescue a 2x run (median, not max) …
+  assert.throws(() => checkRefRatio("r", { testMs: [2000, 2100, 2050], refMs: [100, 400, 98, 99] }, { budgets }), BudgetError);
+  // … and a spike on one or two test runs cannot fail an honest one (min, not median or max).
+  assert.equal(checkRefRatio("r", { testMs: [3000, 1000, 2900], refMs: [100, 100, 100, 100] }, { budgets }).ratio, 10);
+});
+
+test("T-ref-6: interleave runs ref, test, ref, test, … ref; a step resumes the pattern; the run's value is returned", () => {
+  const log: string[] = [];
+  let r = 0, t = 0;
+  const ref = () => { log.push("ref"); return 100 + r++; };
+  const s = interleave({ testMs: [], refMs: [] }, 3, () => { log.push("test"); return 1000 + t++; }, ref);
+  assert.deepEqual(log, ["ref", "test", "ref", "test", "ref", "test", "ref"]);
+  assert.deepEqual(s, { testMs: [1000, 1001, 1002], refMs: [100, 101, 102, 103] });
+  log.length = 0;
+  const st = { testMs: [] as number[], refMs: [] as number[] };
+  assert.equal(interleaveStep(st, () => { log.push("test"); return { cpuMs: 7, v: "x" }; }, (x) => x.cpuMs, ref).v, "x");
+  interleaveStep(st, () => { log.push("test"); return { cpuMs: 8, v: "y" }; }, (x) => x.cpuMs, ref);
+  assert.deepEqual(log, ["ref", "test", "ref", "test", "ref"], "a step after a step adds no second ref in between");
+  assert.deepEqual(st.testMs, [7, 8]);
+  log.length = 0;
+  interleave(st, 3, () => { log.push("test"); return 9; }, ref);
+  assert.deepEqual(log, ["test", "ref"], "resumes to k test runs");
+  log.length = 0;
+  interleave(st, 3, () => { log.push("test"); return 9; }, ref);
+  assert.deepEqual(log, [], "already at k: nothing runs");
+});
+
+test("T-ref-7: bracketRun takes before / during (only while the run is live) / after reference samples; elapsed is the run alone", async () => {
+  const timers: { fn: () => void; ms: number; cancelled: boolean }[] = [];
+  const timer = (fn: () => void, ms: number) => { const e = { fn, ms, cancelled: false }; timers.push(e); return () => { e.cancelled = true; }; };
+  let clock = 0, n = 0;
+  const order: string[] = [];
+  const sample = async () => { const v = 10 * ++n; order.push(`ref${v}`); return v; };
+  const out = await bracketRun(async () => {
+    order.push("run");
+    clock += 500;
+    timers[0]!.fn(); // the first during sample fires while the run is live
+    await new Promise((res) => setImmediate(res));
+    return "R";
+  }, sample, { before: 2, after: 2, duringAtMs: [90, 200], now: () => clock, timer });
+  timers[1]!.fn(); // fires late (after the run): must not sample
+  await new Promise((res) => setImmediate(res));
+  assert.equal(out.result, "R");
+  assert.equal(out.elapsedMs, 500);
+  assert.deepEqual(timers.map((x) => [x.ms, x.cancelled]), [[90, true], [200, true]], "every timer is cancelled when the run ends");
+  assert.deepEqual(order, ["ref10", "ref20", "run", "ref30", "ref40", "ref50"]);
+  assert.deepEqual(out.refMs, [10, 20, 30, 40, 50]);
+  const d = await bracketRun(async () => 1, async () => 5, { now: () => 0, timer });
+  assert.deepEqual(d.refMs, [5, 5, 5, 5], "defaults: 2 before, 2 after");
+  await assert.rejects(bracketRun(async () => { timers.at(-1)!.fn(); await new Promise((res) => setImmediate(res)); return 1; }, async () => { throw new Error("ref boom"); }, { before: 0, after: 0, duringAtMs: [1], now: () => 0, timer }), /ref boom/, "a failing during sample fails the bracket");
+  await assert.rejects(bracketRun(async () => { throw new Error("run boom"); }, async () => 1, { duringAtMs: [1], now: () => 0, timer }), /run boom/);
+  assert.equal(timers.at(-1)!.cancelled, true, "timers are cancelled when the run throws");
 });
 
 test("T-ref-3: serialRefMs is the min CPU ms of N runs; poolRefMs is the min wall of jobs run `concurrency` wide", async () => {
@@ -277,8 +334,8 @@ test("T-ref-3: serialRefMs is the min CPU ms of N runs; poolRefMs is the min wal
 
 test("T-ref-5: a per-OS ratio picks process.platform's value, else the required default", () => {
   const budgets = { r: { ratio: { default: 40, darwin: 90 }, ref: "pool" as const, why: "test" } };
-  assert.equal(checkRefRatio("r", { measuredMs: 8000, refBeforeMs: 100, refAfterMs: 100 }, { budgets, platform: "darwin" }).budgetRatio, 90);
-  assert.throws(() => checkRefRatio("r", { measuredMs: 8000, refBeforeMs: 100, refAfterMs: 100 }, { budgets, platform: "linux" }), BudgetError);
+  assert.equal(checkRefRatio("r", { testMs: [8000], refMs: [100] }, { budgets, platform: "darwin" }).budgetRatio, 90);
+  assert.throws(() => checkRefRatio("r", { testMs: [8000], refMs: [100] }, { budgets, platform: "linux" }), BudgetError);
   assert.equal(ratioFor({ default: 40, linux: 30 }, "linux"), 30);
   assert.equal(ratioFor({ default: 40, linux: 30 }, "win32"), 40);
   assert.equal(ratioFor(12, "darwin"), 12);

@@ -14,7 +14,7 @@ import { mutants } from "../../../src/harness/mutate.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { findHermesc } from "../../support/hermesc.ts";
 import { requireOracles, timeScale, slowdownNow, loadTag } from "../../support/tiers.ts";
-import { checkRefRatio, poolRefMs, refRatioLine } from "../../support/budget.ts";
+import { bracketRun, checkRefRatio, poolRefMs, refRatioLine } from "../../support/budget.ts";
 import { KNOWN_AMBIGUOUS_V98 } from "../../support/known-issues.ts";
 
 // A subset chosen for speed and for being outside every documented gap
@@ -109,16 +109,18 @@ test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget:
   // timeScale() multiplier (CI sets HBC2JS_TIME_SCALE=2.5) and is additionally scaled by ŝ_now.
   const traceTimeoutMs = Math.round(8000 * timeScale() * (slowdownNow() ?? 1));
   const concurrency = Math.max(1, os.cpus().length - 1); // runTier's default, passed explicitly so the reference matches
-  const refBeforeMs = await poolRefMs(concurrency);
-  const started = Date.now();
-  const report = await runTier({ tier: "gate", concurrency, budgets: { timeoutMs: traceTimeoutMs } });
+  // Too long to run 3 times: ONE run, with five short pool-reference samples (one pass each) spread
+  // through it: two before, one 90 s into the run (in child processes, so it costs the run only its CPU),
+  // two after; the judge is the run over their median, so a load spike on any one sample, or the run's
+  // own load on the during sample, cannot move it.
+  const run = await bracketRun(() => runTier({ tier: "gate", concurrency, budgets: { timeoutMs: traceTimeoutMs } }), () => poolRefMs(concurrency, { samples: 1 }), { before: 2, after: 2, duringAtMs: [90_000] });
+  const report = run.result;
   // HBC2JS_PERF_INJECT_MS: manual red-check knob (docs/PERF-TESTS.md): pretend the run was this much slower.
-  const elapsed = Date.now() - started + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
-  const refAfterMs = await poolRefMs(concurrency);
+  const elapsed = run.elapsedMs + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
   await t.test("timing", () => {
     console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks, pool ${concurrency} (${loadTag()})`);
   });
-  const b = checkRefRatio("harness-gate-tier", { measuredMs: elapsed, refBeforeMs, refAfterMs });
+  const b = checkRefRatio("harness-gate-tier", { testMs: [elapsed], refMs: run.refMs });
   console.log(`gate identity budget: ${refRatioLine(b)}`);
 
   const divergent = report.results.filter((r) => r.verdict === VERDICT.DIVERGENT);

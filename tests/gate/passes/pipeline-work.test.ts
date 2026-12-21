@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { repoRoot } from "../../support/paths.ts";
-import { checkRefRatio, refRatioLine, serialRefMs } from "../../support/budget.ts";
+import { checkRefRatio, interleave, interleaveStep, refRatioLine, serialRefMs, type Interleave } from "../../support/budget.ts";
 import { loadTag, tooBusyForTiming, withPerfLock, cpuMs } from "../../support/tiers.ts";
 import { rnTemplateRun, countedRun, RN_TEMPLATE_FIXTURE, RN_TEMPLATE_OPTIONS } from "../../support/rn-template-run.ts";
 import { compareToBaseline, planRepin, flatten, TOLERANCE } from "../../support/work-baseline.ts";
@@ -28,13 +28,14 @@ const treeHashOf = (text: string): string => createHash("sha256").update(text).d
 const EXPECTED_ABSENT_ON_HBC94: ReadonlySet<string> = new Set(["fcall-diamond", "class-recover", "super-call", "ctor-this", "inline-new", "private-fields", "public-fields"]);
 const REGEN = process.env["HBC2JS_UPDATE_WORK_BASELINE"] === "1";
 
-let secondOnMs: number | undefined;
-let refBeforeMs: number | undefined;
-let refAfterMs: number | undefined;
+// P-1's samples, interleaved ref, test, ref, test, ref, test, ref (docs/TESTING.md "Reference-ratio budgets"):
+// T1's pinned run and T2's fresh run are its first two test runs; P-1 adds the third.
+const p1: Interleave = { testMs: [], refMs: [] };
+const P1_RUNS = 3;
 test("T1: the counters exist and count the rn-template run", (t) => {
   // The first (pinned) run is also P-1's first timed `on` sample, so it takes the perf lock.
-  // P-1's serial reference brackets the two timed `on` samples (this run and T2's), in this thread.
-  const { code, counts } = withPerfLock(() => { refBeforeMs = serialRefMs(); return rnTemplateRun(); }, t);
+  // P-1's first interleaved test run, between two serial reference samples in this thread.
+  const { code, counts } = withPerfLock(() => interleaveStep(p1, () => rnTemplateRun(), (r) => r.cpuMs, () => serialRefMs()), t);
   const c = counts.counters;
   for (const [k, v] of Object.entries(c)) assert.ok(Number.isInteger(v) && v >= 0, `${k} = ${v}`);
   assert.ok(c["bSiteRounds"]! > 0);
@@ -55,8 +56,7 @@ test("T1: the counters exist and count the rn-template run", (t) => {
 test("T2: a fresh run gives the same counters as the pinned first run", (t) => {
   // Compared with run 1 (the one T3 pins), not run 2 vs 3: a lazy init or a shared
   // memo hit that only the first decompile in the process pays for shows up here.
-  const fresh = withPerfLock(() => { const r = countedRun(); refAfterMs = serialRefMs(); return r; }, t);
-  secondOnMs = fresh.cpuMs;
+  const fresh = withPerfLock(() => interleaveStep(p1, () => countedRun(), (r) => r.cpuMs, () => serialRefMs()), t);
   assert.deepEqual(fresh.counts, rnTemplateRun().counts);
 });
 
@@ -156,10 +156,10 @@ test("P-1/part-2: rn-template passes-on output hash is unchanged by the check.ts
 
 // P-1: the CPU budget, a ratio to a serial reference (spec-test-speed §3.6.2, docs/TESTING.md
 // "Reference-ratio budgets"): the passes-on decompile's CPU ms over the CPU ms of a fixed kernel
-// (tools/test/ref-kernel.mjs) taken in this thread just before T1's run and just after T2's, so the
-// core type it ran on cancels. Its two `on` samples are the counted gate's own decompiles (min of the
-// two); only the two passes-off samples are extra, ~1.3 s, for the printed (never asserted)
-// passes-on/off ratio: the superlinear-term claim is the counted gate above, which is load-immune.
+// (tools/test/ref-kernel.mjs) in this thread, interleaved ref, test, ref, test, ref, test, ref, judged as
+// min(test runs) / median(reference samples), so the core type it ran on cancels. The first two `on` runs
+// are the counted gate's own decompiles (T1, T2); P-1 adds the third and the
+// two passes-off samples (~1.3 s, for the printed, never asserted, passes-on/off ratio): the superlinear-term claim is the counted gate above, which is load-immune.
 // History of the ratio flakes is in docs/PERF-TESTS.md.
 test("P-1: passes-on rn-template decompile CPU is within a ratio budget to a same-process reference (on/off ratio printed, counted gate above)", { skip: tooBusyForTiming() }, (t) => {
   const bytes = new Uint8Array(readFileSync(join(repoRoot(), RN_TEMPLATE_FIXTURE)));
@@ -171,11 +171,12 @@ test("P-1: passes-on rn-template decompile CPU is within a ratio budget to a sam
       });
     return Math.min(time(), time());
   }, t);
-  const on = Math.min(rnTemplateRun().cpuMs, secondOnMs ?? Infinity) + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
+  // Run alone (--test-name-pattern P-1) T1/T2 did not run: this takes all three test runs itself.
+  withPerfLock(() => interleave(p1, P1_RUNS, () => countedRun().cpuMs, () => serialRefMs()), t);
+  const testMs = p1.testMs.map((ms) => ms + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0));
+  const on = Math.min(...testMs);
   t.diagnostic(`passes-on/passes-off CPU ratio ${(on / off).toFixed(1)} (on ${on.toFixed(0)} ms, off ${off.toFixed(0)} ms, ${loadTag()}); informational`);
-  // Run alone (--test-name-pattern P-1): T1/T2 did not run, so take both reference samples here.
-  const before = refBeforeMs ?? serialRefMs();
-  const r = checkRefRatio("pipeline-work-p1-cpu", { measuredMs: on, refBeforeMs: before, refAfterMs: refAfterMs ?? serialRefMs() });
+  const r = checkRefRatio("pipeline-work-p1-cpu", { testMs, refMs: p1.refMs });
   t.diagnostic(`P-1 ${refRatioLine(r)}`);
   console.log(`P-1 ${refRatioLine(r)}`);
 });

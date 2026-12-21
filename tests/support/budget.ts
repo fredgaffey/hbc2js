@@ -129,12 +129,14 @@ export function budgetRatio(id: string, a: number, b: number, opts: Pick<BudgetO
 
 // ---- Same-process reference ratio (spec-test-speed §3.6.2, docs/TESTING.md "Reference-ratio budgets").
 // The budget is a ratio to a fixed reference workload (tools/test/ref-kernel.mjs) timed in the same
-// process, on the same cores, immediately before and after the measured section:
-//   refMs = max(min(before samples), min(after samples))     (max: a load change during the run errs to pass)
-//   ratio = measuredMs / refMs  ≤  budgets[id].ratio           else BudgetError(id, ratio, budget, …, "ratio")
-// "serial": CPU ms of the kernel in this thread (single-threaded claims, e.g. P-1's decompile CPU ms).
-// "pool": wall ms of `jobs` kernel children run `concurrency` wide (claims about a process pool's wall time,
-// e.g. the tiers run), so core count, core type, spawn cost and oversubscription all cancel.
+// process, on the same cores, INTERLEAVED with the measured section (ref, test, ref, test, … ref):
+//   ratio = min(test runs) / median(reference samples)  ≤  budgets[id].ratio   else BudgetError(id, ratio, budget, …, "ratio")
+// Load noise only adds time, so the fastest test run is the least-disturbed one, and the median reference
+// ignores a sample that a load spike (or the measured run's own load, for a sample taken during it) inflated.
+// "serial": CPU ms of the kernel in this thread (single-threaded claims, e.g. P-1's decompile CPU ms; k = 3
+// test runs via interleave/interleaveStep). "pool": wall ms of `jobs` kernel children run `concurrency` wide
+// (claims about a process pool's wall time, e.g. the tiers run: one test run, bracketRun's samples before,
+// during and after it), so core count, core type, spawn cost and oversubscription all cancel.
 
 export const SERIAL_REF_REPS = 80; // ~100 ms CPU on an M-series core
 export const POOL_REF_REPS = 30; // per child, ~40 ms + node startup
@@ -177,25 +179,79 @@ export async function poolRefMs(concurrency: number, opts: { jobs?: number; samp
   return best;
 }
 
-export interface RefRatioResult { measuredMs: number; refMs: number; refBeforeMs: number; refAfterMs: number; ratio: number; budgetRatio: number }
+/** Median of the samples (mean of the two middle ones for an even count); does not sort in place. */
+export function median(xs: readonly number[]): number {
+  const v = [...xs].sort((x, y) => x - y);
+  const h = v.length >> 1;
+  return v.length % 2 ? v[h]! : (v[h - 1]! + v[h]!) / 2;
+}
 
-/** Judge `measuredMs` against budgets[id].ratio × the reference time. Throws BudgetError (what "ratio"). */
-export function checkRefRatio(id: string, m: { measuredMs: number; refBeforeMs: number; refAfterMs: number }, opts: Pick<BudgetOpts, "budgets"> & { platform?: string } = {}): RefRatioResult {
+/** Interleaved samples: test run i sits between reference samples i and i + 1. */
+export interface Interleave { testMs: number[]; refMs: number[] }
+
+/** One test run in the interleave: a reference sample first unless the last thing taken was one, then the run, then a reference sample. */
+export function interleaveStep<T>(s: Interleave, run: () => T, msOf: (r: T) => number, ref: () => number): T {
+  if (s.refMs.length <= s.testMs.length) s.refMs.push(ref());
+  const r = run();
+  s.testMs.push(msOf(r));
+  s.refMs.push(ref());
+  return r;
+}
+
+/** Continue `s` to `k` test runs: ref, test, ref, test, … ref. */
+export function interleave(s: Interleave, k: number, run: () => number, ref: () => number): Interleave {
+  while (s.testMs.length < k) interleaveStep(s, run, (x) => x, ref);
+  return s;
+}
+
+/** One long test run (too long to repeat) with reference samples spread through it: `before` samples, one
+ *  sample at each `duringAtMs` offset from the run's start while it is still running (the reference runs in
+ *  child processes, so it perturbs the run only by the CPU it takes), and `after` samples. `elapsedMs` is
+ *  the run alone. A during sample still in flight when the run ends is awaited before the after samples. */
+export async function bracketRun<T>(run: () => Promise<T>, sample: () => Promise<number>, opts: { before?: number; after?: number; duringAtMs?: readonly number[]; now?: () => number; timer?: (fn: () => void, ms: number) => () => void } = {}): Promise<{ result: T; elapsedMs: number; refMs: number[] }> {
+  const now = opts.now ?? (() => performance.now());
+  const timer = opts.timer ?? ((fn: () => void, ms: number) => { const h = setTimeout(fn, ms); h.unref(); return () => clearTimeout(h); });
+  const refMs: number[] = [];
+  for (let i = 0; i < (opts.before ?? 2); i++) refMs.push(await sample());
+  let live = true;
+  let failed: { e: unknown } | undefined;
+  const during: Promise<void>[] = [];
+  const cancels = (opts.duringAtMs ?? []).map((ms) => timer(() => {
+    if (live) during.push(sample().then((v) => { refMs.push(v); }, (e: unknown) => { failed ??= { e }; }));
+  }, ms));
+  const t0 = now();
+  let result: T;
+  try { result = await run(); } finally { live = false; for (const c of cancels) c(); }
+  const elapsedMs = now() - t0;
+  await Promise.all(during);
+  if (failed) throw failed.e;
+  for (let i = 0; i < (opts.after ?? 2); i++) refMs.push(await sample());
+  return { result, elapsedMs, refMs };
+}
+
+export interface RefRatioResult { measuredMs: number; refMs: number; testMs: readonly number[]; refSamples: readonly number[]; ratio: number; budgetRatio: number }
+
+/** Judge min(m.testMs) against budgets[id].ratio × median(m.refMs). Throws BudgetError (what "ratio"). */
+export function checkRefRatio(id: string, m: { testMs: readonly number[]; refMs: readonly number[] }, opts: Pick<BudgetOpts, "budgets"> & { platform?: string } = {}): RefRatioResult {
   const b = (opts.budgets ?? loadBudgets())[id];
   if (!b) throw new Error(`perf budget id "${id}" is not in tests/perf/budgets.json`);
   const budgetRatio = ratioFor(b.ratio, opts.platform);
   if (!(typeof budgetRatio === "number" && budgetRatio > 0)) throw new Error(`perf budget id "${id}" has no reference ratio (an absolute budget: use startBudget)`);
-  if (!(m.refBeforeMs > 0 && m.refAfterMs > 0)) throw new Error(`perf budget "${id}": reference time must be > 0 (before ${m.refBeforeMs}, after ${m.refAfterMs})`);
-  const refMs = Math.max(m.refBeforeMs, m.refAfterMs);
-  const ratio = m.measuredMs / refMs;
-  const r: RefRatioResult = { measuredMs: m.measuredMs, refMs, refBeforeMs: m.refBeforeMs, refAfterMs: m.refAfterMs, ratio, budgetRatio };
+  if (m.testMs.length === 0) throw new Error(`perf budget "${id}": needs at least one test run`);
+  if (!(m.refMs.length > 0 && m.refMs.every((x) => x > 0))) throw new Error(`perf budget "${id}": reference time must be > 0 (samples ${JSON.stringify(m.refMs)})`);
+  const measuredMs = Math.min(...m.testMs);
+  const refMs = median(m.refMs);
+  const ratio = measuredMs / refMs;
+  const r: RefRatioResult = { measuredMs, refMs, testMs: m.testMs, refSamples: m.refMs, ratio, budgetRatio };
   if (!(ratio <= budgetRatio)) {
     const e = new BudgetError(id, ratio, budgetRatio, 1, null, "ratio");
-    e.message = `perf budget "${id}": ratio ${ratio.toFixed(1)} over the budget ${budgetRatio} (measured ${Math.round(m.measuredMs)} ms / reference ${refMs.toFixed(1)} ms; before ${m.refBeforeMs.toFixed(1)}, after ${m.refAfterMs.toFixed(1)}) (${b.ref ?? "?"} reference)`;
+    e.message = `perf budget "${id}": ratio ${ratio.toFixed(1)} over the budget ${budgetRatio} (test min ${Math.round(measuredMs)} ms of ${msList(m.testMs, 0)} / reference median ${refMs.toFixed(1)} ms of ${msList(m.refMs, 1)}) (${b.ref ?? "?"} reference)`;
     throw e;
   }
   return r;
 }
 
+const msList = (xs: readonly number[], digits: number): string => `[${xs.map((x) => x.toFixed(digits)).join(", ")}]`;
+
 export const refRatioLine = (r: RefRatioResult): string =>
-  `ref-ratio: measured ${Math.round(r.measuredMs)} ms, reference ${r.refMs.toFixed(1)} ms (before ${r.refBeforeMs.toFixed(1)}, after ${r.refAfterMs.toFixed(1)}), ratio ${r.ratio.toFixed(2)}, budget ratio ${r.budgetRatio}`;
+  `ref-ratio: test min ${Math.round(r.measuredMs)} ms of ${msList(r.testMs, 0)}, reference median ${r.refMs.toFixed(1)} ms of ${msList(r.refSamples, 1)}, ratio ${r.ratio.toFixed(2)}, budget ratio ${r.budgetRatio}`;
