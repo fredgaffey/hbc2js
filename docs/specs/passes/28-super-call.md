@@ -521,6 +521,18 @@ it is a shared checkpoint metric across the whole class-rung ladder, rooted
 in `src/passes/private-fields`' own row. The remaining 56 `R-SC9 func`
 refusals are the next residue, not classified by this landing.
 
+**Define spelling (integrate-1218).** Since huntq-1214 (constructs/1280) a
+class field install is printed as the define it is,
+`Object.defineProperty(name, "<key>", {value: <expr>, writable: true,
+enumerable: true, configurable: true});`, not `name.<key> = <expr>;`. The tail
+scan accepts that spelling under the same contract: a literal string key on the
+receiver or an env-slot alias, and a descriptor that never reads the forward's
+own register `name`. Because the value is inline, an arrow field's closure sits
+inside the descriptor and reads the alias (`return _eD_S.x`); that read is the
+reason the capture exists and is left as is, so alias reads do not refuse.
+Without this, fixture 80's `B` fell back to the raw
+`__hbc_b_applyArguments` forward (tests/gate/passes/super-call.test.ts).
+
 ## 10. The private-field derived constructor
 This section was first framed as a different rung: "after `super-call`
 has rebuilt `super(...)`, substitute `this` for the register that receives

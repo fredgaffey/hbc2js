@@ -484,12 +484,15 @@ for (const version of ["v98", "v99"] as const) {
     assert.doesNotMatch(b, /__hbc_b_applyArguments/);
     assert.match(b, /^constructor\(\.\.\.\w+\)/);
     assert.match(b, /\bsuper\(\.\.\.\w+\);/);
-    // The two class fields survive as `this.`-installs after the super call
-    // -- an arrow field (captured into an env slot for `handle`'s own body
-    // to read, so its own assignment reads `this` rather than a raw
-    // register) and a plain one.
-    assert.match(b, /this\.handle\s*=\s*handle;/);
-    assert.match(b, /this\.other\s*=\s*1;/);
+    // The two class fields survive as installs on `this` after the super
+    // call -- an arrow field (captured into an env slot for `handle`'s own
+    // body to read, so its own install reads `this` rather than a raw
+    // register) and a plain one. A class field is a define, not a [[Set]]
+    // (huntq-1214, constructs/1280), so the emitter spells each install
+    // `Object.defineProperty(<receiver>, "<key>", {value: ...})`; the rung
+    // accepts that spelling exactly like a `<receiver>.<key> = ...` store.
+    assert.match(b, /Object\.defineProperty\(this, "handle", \{value: /);
+    assert.match(b, /Object\.defineProperty\(this, "other", \{value: 1, /);
     // Nothing above the rebuilt constructor still returns the receiver by
     // hand -- a derived constructor yields `this` on its own.
     assert.doesNotMatch(b, /return\s+\w+;\s*\}\s*$/);
@@ -744,3 +747,52 @@ test("super-call: `new F(...x)` (applyWithNewTarget with F as new.target) is not
   const out = foldSuperBody(module, cls, body);
   assert.ok(!("code" in out), `expected a fold, got ${JSON.stringify(out)}`);
 });
+
+// --- section 9.7, define spelling: `Object.defineProperty(name, "<key>", {...})`
+// installs after the forward (huntq-1214 prints a class field as a define).
+
+const defineStmt = (obj: Expr, key: Expr, descriptor: Expr): Stmt => ({ k: "expr", expr: { k: "call", callee: { k: "member", obj: ident("Object"), prop: lit("defineProperty"), computed: false }, args: [obj, key, descriptor] } });
+const descr = (value: Expr): Expr => ({ k: "object", props: [{ key: ident("value"), computed: false, value }, { key: ident("writable"), computed: false, value: lit("true") }] } as unknown as Expr);
+const readsSlot: Expr = { k: "func", name: "handle", params: [], body: [{ k: "return", arg: { k: "member", obj: ident("_e1_0"), prop: lit("x"), computed: false } }] } as unknown as Expr;
+function defineForward(install: Stmt): readonly Stmt[] {
+  return [
+    { k: "decl", names: ["_e1_0"] } as unknown as Stmt,
+    store("r1", { k: "call", callee: ident("__hbc_b_applyArguments"), args: [{ k: "argumentsObject" }, getProto(ident("_e0_1")), lit("undefined"), lit("new.target")] }),
+    store("_e1_0", ident("r1")),
+    install,
+    { k: "return", arg: ident("r1") },
+  ];
+}
+
+test("super-call: a define install after the forward folds, its closure still reading the capture slot (9.7 define spelling)", () => {
+  const body = defineForward(defineStmt(ident("r1"), lit('"handle"'), descr(readsSlot)));
+  const { module, cls } = moduleWith(body);
+  const out = foldSuperBody(module, cls, body, []);
+  assert.ok(!("code" in out), `expected a fold, got ${JSON.stringify(out)}`);
+  const kinds = out.body.map((s) => (s.k === "expr" && s.expr.k === "call" && s.expr.callee.k === "member" ? (s.expr.callee.prop as { text: string }).text : s.k));
+  assert.deepEqual(kinds, ["decl", "expr", "expr", "defineProperty"]);
+  const define = (out.body[3] as { expr: { args: readonly Expr[] } }).expr;
+  assert.equal(define.args[0]!.k, "this");
+});
+
+test("super-call: a define install through the capture alias folds too (9.7 define spelling)", () => {
+  const body = defineForward(defineStmt(ident("_e1_0"), lit('"other"'), descr(lit("1"))));
+  const { module, cls } = moduleWith(body);
+  const out = foldSuperBody(module, cls, body, []);
+  assert.ok(!("code" in out), `expected a fold, got ${JSON.stringify(out)}`);
+});
+
+for (const [why, install] of [
+  ["a descriptor reading the forward's register", defineStmt(ident("r1"), lit('"a"'), descr({ k: "member", obj: ident("r1"), prop: lit("x"), computed: false } as Expr))],
+  ["a non-string key", defineStmt(ident("r1"), ident("k"), descr(lit("1")))],
+  ["a descriptor that is not an object literal", defineStmt(ident("r1"), lit('"a"'), ident("d"))],
+  ["a define on something other than the receiver", defineStmt(ident("other"), lit('"a"'), descr(lit("1")))],
+] as const) {
+  test(`super-call: a define install with ${why} is refused (R-SC9)`, () => {
+    const body = defineForward(install);
+    const { module, cls } = moduleWith(body);
+    const out = foldSuperBody(module, cls, body, []);
+    assert.ok("code" in out, `expected a refusal, got ${JSON.stringify(out)}`);
+    assert.equal(out.code, "R-SC9");
+  });
+}

@@ -99,6 +99,15 @@ function isObjectCall(e: Expr, name: string, arity: number): e is Extract<Expr, 
   return c.k === "member" && !c.computed && c.obj.k === "ident" && c.obj.name === "Object" && c.prop.k === "lit" && c.prop.text === name;
 }
 
+/** `Object.defineProperty(<obj>, "<key>", {...})` as a statement -- the
+ *  emitter's spelling of a non-fresh DefineOwnById (a class field install). */
+function defineInstall(s: Stmt): { readonly obj: Expr; readonly key: string; readonly descriptor: Expr } | null {
+  if (s.k !== "expr" || !isObjectCall(s.expr, "defineProperty", 3)) return null;
+  const [obj, key, descriptor] = s.expr.args as readonly Expr[];
+  if (key!.k !== "lit" || !/^".*"$/.test(key!.text) || descriptor!.k !== "object") return null;
+  return { obj: obj!, key: key!.text, descriptor: descriptor! };
+}
+
 /** `Reflect.construct(callee, argsArray, newTarget)` -- `CallWithNewTarget`'s
  *  lowering, byte for byte (`src/emit/lower.ts`). */
 function reflectConstruct(e: Expr): { readonly callee: Expr; readonly args: Expr; readonly newTarget: Expr } | null {
@@ -654,6 +663,23 @@ function foldForwardBody(module: readonly Stmt[], cls: ClassExpr, body: readonly
         walk([st], { expr: (e) => { if (e.k === "ident" && receiverAliases.has(e.name)) reads = true; } });
         return reads ? { code: "R-SC9", reason: `the forwarding constructor stores its result in ${name}, which is used elsewhere in the body` } : null;
       };
+      // A class field is a define, not a [[Set]] (huntq-1214, constructs/1280):
+      // the emitter spells the install `Object.defineProperty(name, "<key>",
+      // {value: <expr>, ...})`. Same contract as the store spelling below --
+      // a literal key on the receiver (or an alias), a descriptor that never
+      // reads the forward's own register. Unlike the store spelling, the
+      // value is inline, so an arrow field's closure sits INSIDE the
+      // descriptor and reads the env-slot alias the capture statement above
+      // assigned (`return _eD_S.x`): that read is the point of the capture
+      // and survives the rewrite unchanged, so only `name` itself counts.
+      const define = defineInstall(st);
+      if (define !== null && define.obj.k === "ident" && receiverAliases.has(define.obj.name)) {
+        let readsReceiver = false;
+        walk([{ k: "expr", expr: define.descriptor }], { expr: (e) => { if (e.k === "ident" && e.name === name) readsReceiver = true; } });
+        if (readsReceiver) return { code: "R-SC9", reason: `a field define after the forward (${define.obj.name}.${define.key}) reads the receiver itself` };
+        found.push(st);
+        continue;
+      }
       if (st.k !== "expr" || st.expr.k !== "assign") return usedElsewhereReason() ?? { code: "R-SC9", reason: "the forwarding constructor runs a statement after the forward that is neither a field install nor a receiver capture" };
       const t = st.expr.target;
       if (t.k !== "member" || t.obj.k !== "ident" || !receiverAliases.has(t.obj.name)) {
