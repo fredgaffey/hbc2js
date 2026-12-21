@@ -332,6 +332,24 @@ test("T-ref-3: serialRefMs is the min CPU ms of N runs; poolRefMs is the min wal
   await assert.rejects(refChild(join(repoRoot(), "tools", "test", "no-such-ref-kernel.mjs")), /ref-kernel child exited 1/, "a failing child fails the reference");
 });
 
+test("T-ref-7b: bracketRun awaits a during sample still in flight before the after samples; elapsed excludes every reference sample", async () => {
+  const timers: (() => void)[] = [];
+  let clock = 0, k = 0, release = (): void => {};
+  const order: string[] = [];
+  const sample = async () => {
+    const i = ++k;
+    if (i === 2) { await new Promise<void>((r) => { release = r; }); clock += 1000; order.push("during"); return 99; }
+    clock += 7;
+    order.push(`s${i}`);
+    return i;
+  };
+  const out = await bracketRun(async () => { timers[0]!(); clock += 100; setImmediate(() => release()); return "R"; }, sample,
+    { before: 1, after: 1, duringAtMs: [5], now: () => clock, timer: (fn) => { timers.push(fn); return () => {}; } });
+  assert.equal(out.elapsedMs, 100, "the run alone: not the before sample, the in-flight during sample, or the after sample");
+  assert.deepEqual(order, ["s1", "during", "s3"]);
+  assert.deepEqual(out.refMs, [1, 99, 3]);
+});
+
 test("T-ref-5: a per-OS ratio picks process.platform's value, else the required default", () => {
   const budgets = { r: { ratio: { default: 40, darwin: 90 }, ref: "pool" as const, why: "test" } };
   assert.equal(checkRefRatio("r", { testMs: [8000], refMs: [100] }, { budgets, platform: "darwin" }).budgetRatio, 90);
