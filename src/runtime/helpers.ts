@@ -81,17 +81,19 @@ var __hbc_HermesInternal = {
   // so it is a D22 primitive (D22b). `[[DefineOwnProperty]]` never runs an
   // inherited setter (`__proto__`, constructs/1230), the null-prototype
   // descriptor ignores `get`/`set` planted on Object.prototype, and the
-  // intrinsics are captured at install time, before any program code.
+  // intrinsics are captured at install time, before any program code
+  // (`hasOwnProperty` is called through the captured `Reflect.apply`, never
+  // `.bind`: EM-04 holds for the helpers too).
   h(
     "__hbc_declareGlobal",
     `
-var __hbc_declareGlobal = (function (G, hasOwn, getOwnPropertyDescriptor, defineProperty) {
+var __hbc_declareGlobal = (function (G, apply, hasOwn, getOwnPropertyDescriptor, defineProperty) {
   return function __hbc_declareGlobal(name) {
     var d = getOwnPropertyDescriptor(G, name);
     if (d === undefined) defineProperty(G, name, { __proto__: null, value: undefined, writable: true, enumerable: true, configurable: false });
-    else if (d.configurable) defineProperty(G, name, { __proto__: null, value: hasOwn(d, "value") ? d.value : undefined, writable: true, enumerable: true, configurable: false });
+    else if (d.configurable) defineProperty(G, name, { __proto__: null, value: apply(hasOwn, d, ["value"]) ? d.value : undefined, writable: true, enumerable: true, configurable: false });
   };
-})(globalThis, Function.prototype.call.bind(Object.prototype.hasOwnProperty), Object.getOwnPropertyDescriptor, Object.defineProperty);
+})(globalThis, Reflect.apply, Object.prototype.hasOwnProperty, Object.getOwnPropertyDescriptor, Object.defineProperty);
 `,
   ),
   h("__hbc_delegated", `var __hbc_delegated = false;`),
