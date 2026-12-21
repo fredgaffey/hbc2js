@@ -23,7 +23,7 @@ import { nameOnlyCheck, nameOnlyRewrite } from "../../../src/passes/fn-naming/na
 import type { Stmt } from "../../../src/passes/ast.ts";
 
 const CONSTRUCTS = fileURLToPath(new URL("../../fixtures/constructs/", import.meta.url));
-const FIXTURES = ["1950-global-read-captured-by-class-name", "1971-objlit-class-name-captured-keeps-name"];
+const FIXTURES = ["1950-global-read-captured-by-class-name", "1971-objlit-class-name-captured-keeps-name", "1970-objlit-nested-class-ctor-observable", "1500-class-unraised-keeps-class-semantics", "1804-public-field-decl-fn-name", "480-private-field-ctor-local-init"];
 
 test("findings row 16: 1950 / 1971 decompiled traces equal the source's record for record at v98 and v99", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-row16-"));
@@ -82,4 +82,17 @@ test("findings row 16: a classCtor declaration after name-only `var` declaration
   assert.match(printProgram([other, ctorDecl("X")]), /\nfunction X\(\) \{/);
   const twoProps: Stmt = { k: "init", kind: "var", name: "w", value: { k: "member", obj: { k: "object", props: [{ key: "k", computed: false, value: { k: "func", name: null, params: [], body: [] } }, { key: "j", computed: false, value: { k: "call", callee: { k: "ident", name: "f" }, args: [] } }] }, prop: { k: "lit", text: "k" }, computed: false } } as Stmt;
   assert.match(printProgram([twoProps, ctorDecl("X")]), /\nfunction X\(\) \{/);
+});
+
+test("findings row 16: only the exact name-only shape counts as running no user code (mutation-check survivors)", () => {
+  const fnv = { k: "func", name: null, params: [], body: [] };
+  const callF = { k: "call", callee: { k: "ident", name: "f" }, args: [] };
+  const v = (obj: unknown, prop: unknown, computed = false): Stmt => ({ k: "init", kind: "var", name: "w", value: { k: "member", obj, prop, computed } }) as Stmt;
+  const cases: [string, Stmt][] = [
+    ["a property value that is a call", v({ k: "object", props: [{ key: "k", computed: false, value: callF }] }, { k: "lit", text: "k" })],
+    ["a read of another key (inherited lookup can hit a getter)", v({ k: "object", props: [{ key: "k", computed: false, value: fnv }] }, { k: "lit", text: "j" })],
+    ["a computed key (its ToPropertyKey runs code)", v({ k: "object", props: [{ key: "k", computed: true, value: fnv }] }, { k: "lit", text: "k" })],
+    ["a spread property (runs getters)", v({ k: "object", props: [{ k: "spreadProp", arg: callF }] }, { k: "lit", text: "k" })],
+  ];
+  for (const [what, s] of cases) assert.match(printProgram([s, ctorDecl("X")]), /\nfunction X\(\) \{/, what);
 });
