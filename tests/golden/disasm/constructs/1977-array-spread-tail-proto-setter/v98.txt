@@ -1,0 +1,136 @@
+; hbc2js disassembly of 1977-array-spread-tail-proto-setter/v98.hbc
+; version=98 layout=E opcodeTable=hbc98-late functions=4 strings=25 globalCodeIndex=0
+function #0 "global"  params=1 frame=26 env=0 flags=dbg,overflowed  @0x000001e4 size=444
+  0000  DeclareGlobalVar     s12 "seen"
+  0005  DeclareGlobalVar     s23 "i"
+  000a  DeclareGlobalVar     s8 "tail"
+  000f  DeclareGlobalVar     s10 "a"
+  0014  DeclareGlobalVar     s15 "b"
+  0019  DeclareGlobalVar     s21 "j"
+  001e  GetGlobalObject      r6
+  0020  LoadConstUndefined   r4
+  0022  CreateClosure        r7, r4, f1 "tail"
+  0027  PutByIdLoose         r6, r7, #c0, s8 "tail"
+  002d  LoadConstString      r7, s0 ""
+  0031  PutByIdLoose         r6, r7, #c1, s12 "seen"
+  0037  LoadConstUInt8       r1, 1
+  003a  PutByIdLoose         r6, r1, #c2, s23 "i"
+  0040  GetByIdShort         r7, r6, #c0, s23 "i"
+  0045  LoadConstUInt8       r3, 3
+  0048  JNotLess             L2, r7, r3
+L1:
+  004c  GetByIdShort         r8, r6, #c0, s23 "i"
+  0051  CreateFunctionEnvironment r12, 1
+  0054  StoreToEnvironment   r12, 0, r8
+  0058  TryGetById           r11, r6, #c1, s14 "Object"
+  005e  GetByIdShort         r10, r11, #c2, s19 "defineProperty"
+  0063  TryGetById           r7, r6, #c3, s13 "Array"
+  0069  GetByIdShort         r9, r7, #c4, s11 "prototype"
+  006e  TryGetById           r7, r6, #c5, s9 "String"
+  0074  Call2                r8, r7, r4, r8
+  0079  NewObjectWithBuffer  r7, sh0(numProps=3), lit@0x0000
+  007f  CreateClosure        r13, r12, f2 "get"
+  0084  PutOwnBySlotIdx      r7, r13, 1
+  0088  CreateClosure        r12, r12, f3 "set"
+  008d  PutOwnBySlotIdx      r7, r12, 2
+  0091  Call4                r7, r10, r11, r9, r8, r7
+  0098  GetByIdShort         r7, r6, #c0, s23 "i"
+  009d  Inc                  r7, r7
+  00a0  PutByIdLoose         r6, r7, #c2, s23 "i"
+  00a6  GetByIdShort         r7, r6, #c0, s23 "i"
+  00ab  JLess                L1, r7, r3
+L2:
+  00af  GetByIdShort         r8, r6, #c6, s8 "tail"
+  00b4  LoadConstUInt8       r0, 2
+  00b7  NewArrayWithBuffer   r7, 1, 1, lit@0x0002
+  00bf  Call4                r7, r8, r4, r7, r0, r3
+  00c6  PutByIdLoose         r6, r7, #c3, s10 "a"
+  00cc  TryGetById           r12, r6, #c7, s24 "print"
+  00d2  GetByIdShort         r7, r6, #c8, s10 "a"
+  00d7  GetByIdShort         r10, r7, #c9, s17 "length"
+  00dc  GetByIdShort         r8, r6, #c8, s10 "a"
+  00e1  GetByIdShort         r7, r8, #c10, s22 "join"
+  00e6  LoadConstString      r11, s2 ","
+  00ea  Call2                r16, r7, r8, r11
+  00ef  GetByIdShort         r8, r6, #c8, s10 "a"
+  00f4  GetByIdShort         r7, r8, #c11, s18 "hasOwnProperty"
+  00f9  Call2                r15, r7, r8, r1
+  00fe  GetByIdShort         r13, r6, #c8, s10 "a"
+  0103  GetByIdShort         r7, r13, #c11, s18 "hasOwnProperty"
+  0108  Call2                r14, r7, r13, r0
+  010d  LoadConstUndefined   r18
+  010f  Mov                  r17, r10
+  0112  Call                 r7, r12, 5
+  0116  GetByIdShort         r8, r6, #c6, s8 "tail"
+  011b  LoadConstUInt8       r2, 8
+  011e  LoadConstUInt8       r0, 7
+  0121  NewArray             r7, 0
+  0125  Call4                r7, r8, r4, r7, r0, r2
+  012c  PutByIdLoose         r6, r7, #c4, s15 "b"
+  0132  TryGetById           r10, r6, #c7, s24 "print"
+  0138  GetByIdShort         r7, r6, #c12, s15 "b"
+  013d  GetByIdShort         r9, r7, #c9, s17 "length"
+  0142  GetByIdShort         r8, r6, #c12, s15 "b"
+  0147  GetByIdShort         r7, r8, #c10, s22 "join"
+  014c  Call2                r8, r7, r8, r11
+  0151  GetByIdShort         r11, r6, #c12, s15 "b"
+  0156  GetByIdShort         r7, r11, #c11, s18 "hasOwnProperty"
+  015b  Call2                r7, r7, r11, r1
+  0160  Call4                r7, r10, r4, r9, r8, r7
+  0167  PutByIdLoose         r6, r1, #c5, s21 "j"
+  016d  GetByIdShort         r7, r6, #c13, s21 "j"
+  0172  JNotLess             L4, r7, r3
+L3:
+  0176  TryGetById           r7, r6, #c3, s13 "Array"
+  017c  GetByIdShort         r8, r7, #c4, s11 "prototype"
+  0181  GetByIdShort         r7, r6, #c13, s21 "j"
+  0186  DelByVal             r5, r8, r7, 0
+  018b  GetByIdShort         r7, r6, #c13, s21 "j"
+  0190  Inc                  r7, r7
+  0193  PutByIdLoose         r6, r7, #c5, s21 "j"
+  0199  GetByIdShort         r7, r6, #c13, s21 "j"
+  019e  JLess                L3, r7, r3
+L4:
+  01a2  TryGetById           r7, r6, #c7, s24 "print"
+  01a8  GetByIdShort         r8, r6, #c14, s12 "seen"
+  01ad  LoadConstString      r6, s6 "seen="
+  01b1  Add                  r6, r6, r8
+  01b5  Call2                r6, r7, r4, r6
+  01ba  Ret                  r6
+
+function #1 "tail"  params=4 frame=15 env=0 flags=dbg,overflowed  @0x000003a0 size=41
+  0000  NewArray             r2, 2
+  0004  LoadConstZero        r4
+  0006  LoadParam            r5, 1
+  0009  Mov                  r6, r2
+  000c  CallBuiltin          r1, b48 "arraySpread", 4
+  0010  LoadParam            r3, 2
+  0013  DefineOwnByVal       r2, r3, r1, 1
+  0018  LoadConstUInt8       r0, 1
+  001b  AddN                 r0, r1, r0
+  001f  LoadParam            r3, 3
+  0022  DefineOwnByVal       r2, r3, r0, 1
+  0027  Ret                  r2
+
+function #2 "get"  params=1 frame=2 env=0 flags=dbg,overflowed  @0x000003c9 size=17
+  0000  GetParentEnvironment r0, 0
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  LoadConstString      r0, s5 "proto"
+  000b  Add                  r0, r0, r1
+  000f  Ret                  r0
+
+function #3 "set"  params=2 frame=5 env=0 flags=dbg,overflowed  @0x000003da size=51
+  0000  GetGlobalObject      r2
+  0002  GetByIdShort         r3, r2, #c0, s12 "seen"
+  0007  GetParentEnvironment r1, 0
+  000a  LoadFromEnvironment  r4, r1, 0
+  000e  LoadConstString      r1, s1 " set"
+  0012  Add                  r4, r1, r4
+  0016  LoadConstString      r1, s3 ":"
+  001a  AddS                 r4, r4, r1
+  001e  LoadParam            r1, 1
+  0021  Add                  r1, r4, r1
+  0025  Add                  r1, r3, r1
+  0029  PutByIdLoose         r2, r1, #c0, s12 "seen"
+  002f  LoadConstUndefined   r0
+  0031  Ret                  r0
