@@ -2,7 +2,8 @@
 // __d/__r registry, module 0 = "mini-rn" (AppRegistry, a ~60-line renderer
 // emitting Paper UIManager ops or Fabric ops with instanceHandle.memoizedProps,
 // and a responder mapping receiveTouches / the Fabric event handler to
-// onPress / onChangeText). Concatenated before the arch setter and app body
+// onPress / onLongPress (a 500 ms timer from touch start, Pressability's default) /
+// onChangeText / Switch onValueChange / ScrollView onScroll + onEndReached). Concatenated before the arch setter and app body
 // by tests/support/crawl-fixtures.ts. Arch: globalThis.__MINI_ARCH.
 (function (g) {
   var defs = {}, cache = {};
@@ -17,7 +18,7 @@
 })(globalThis);
 
 __d(function (g, r, i, a, module) {
-  var VIEW = { View: "RCTView", Text: "RCTText", Button: "RCTView", TextInput: "AndroidTextInput", ScrollView: "RCTScrollView" };
+  var VIEW = { View: "RCTView", Text: "RCTText", Button: "RCTView", TextInput: "AndroidTextInput", ScrollView: "RCTScrollView", Switch: "AndroidSwitch" };
   var reg = {}, state = {}, nextTag = 1, byTestId = {}, byTag = {}, fabricHandler = null;
   var callables = g.__MINI_CALLABLES = {};
 
@@ -34,6 +35,9 @@ __d(function (g, r, i, a, module) {
     var tag = (nextTag += 2), props = {}, p = el.props;
     if (el.type === "Button") { props.accessibilityRole = "button"; props.onClick = true; }
     if (el.type === "TextInput") props.text = p.value;
+    // Paper view configs turn registered event props into true (functions never reach native).
+    if (el.type === "Switch") { props.value = !!p.value; props.onChange = true; }
+    if (el.type === "ScrollView" && (p.onScroll || p.onEndReached)) props.onScroll = true;
     if (p.testID) props.testID = p.testID;
     if (p.secureTextEntry) props.secureTextEntry = true;
     var handle = { memoizedProps: {} }, node;
@@ -73,18 +77,45 @@ __d(function (g, r, i, a, module) {
   function set(patch) { for (var k in patch) state[k] = patch[k]; render(reg.rootTag); }
 
   // Responder: Paper receiveTouches / receiveEvent, Fabric event handler.
-  function dispatch(tag, handle, kind, payload) {
-    var p = handle.memoizedProps;
-    if (kind === "press" && p.onPress) p.onPress();
-    if (kind === "changeText" && p.onChangeText) p.onChangeText(payload);
+  // A re-render replaces every tag, so a Paper event for a stale tag has no handle and is dropped.
+  function dispatch(handle, kind, e) {
+    if (!handle) return;
+    var p = handle.memoizedProps, t;
+    if (kind === "start" && p.onLongPress) {
+      t = handle.touch = { ended: false, long: false };
+      setTimeout(function () { if (!t.ended) { t.long = true; p.onLongPress(); } }, 500);
+    }
+    if (kind === "press") {
+      t = handle.touch; handle.touch = null;
+      if (t) { t.ended = true; if (t.long) return; }
+      if (p.onPress) p.onPress();
+    }
+    if (kind === "changeText" && p.onChangeText) p.onChangeText(e.text);
+    if (kind === "value" && p.onValueChange) p.onValueChange(e.value);
+    if (kind === "scroll") {
+      if (p.onScroll) p.onScroll({ nativeEvent: e });
+      var d = e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y;
+      if (p.onEndReached && d <= e.layoutMeasurement.height / 2 && handle.sentEnd !== e.contentSize.height) {
+        handle.sentEnd = e.contentSize.height;
+        p.onEndReached({ distanceFromEnd: d });
+      }
+    }
+    if (kind === "momentumEnd" && p.onMomentumScrollEnd) p.onMomentumScrollEnd({ nativeEvent: e });
+  }
+  // topPress / topChangeText: the scripted driver; topTouchStart / topTouchEnd / topChange /
+  // topScroll / topMomentumScrollEnd: RN's own names (the crawler). topChange with a value is a Switch.
+  var EVENTS = { topTouchStart: "start", topPress: "press", topTouchEnd: "press", topChangeText: "changeText", topChange: "changeText",
+    topScroll: "scroll", topMomentumScrollEnd: "momentumEnd" };
+  function route(handle, name, e) {
+    var kind = EVENTS[name];
+    if (kind === "changeText" && e.value !== undefined) kind = "value";
+    if (kind) dispatch(handle, kind, e);
   }
   callables.RCTEventEmitter = {
-    receiveTouches: function (name, touches) { if (name === "topTouchEnd") dispatch(touches[0].target, byTag[touches[0].target], "press"); },
-    receiveEvent: function (tag, name, payload) { if (name === "topChangeText" || name === "topChange") dispatch(tag, byTag[tag], "changeText", payload.text); },
+    receiveTouches: function (name, touches) { route(byTag[touches[0].target], name, touches[0]); },
+    receiveEvent: function (tag, name, payload) { route(byTag[tag], name, payload); },
   };
-  // topPress / topChangeText: the scripted driver; topTouchEnd / topChange: RN's own names (the crawler).
-  var FABRIC_EVENTS = { topPress: "press", topChangeText: "changeText", topTouchEnd: "press", topChange: "changeText" };
-  function fabricEvent(handle, name, payload) { if (FABRIC_EVENTS[name]) dispatch(0, handle, FABRIC_EVENTS[name], payload && payload.text); }
+  function fabricEvent(handle, name, payload) { route(handle, name, payload || {}); }
 
   // Networking: fetch -> Networking.sendRequest (0.72+ shape: method, trackingName, url, headers,
   // data, responseType, incrementalUpdates, timeout, withCredentials, callback(requestId)).
@@ -160,22 +191,36 @@ __d(function (g, r, i, a, module) {
   }
 
   // Scripted taps/typing on the virtual clock: "press:<testID>", "type:<testID>:<text>",
-  // "respond:<status>:<body>", "reply:<value>"; a step
-  // with no pending request/read/target does nothing.
+  // "respond:<status>:<body>", "reply:<value>", "toggle:<testID>", "longpress:<testID>" (start, end
+  // 600 ms later; later steps move by 600 too), "scrollend:<testID>" (the crawler's scroll payload);
+  // a step with no pending request/read/target does nothing.
+  function fire(t, name, e) {
+    if (g.__MINI_ARCH === "fabric") fabricEvent(t.handle, name, e);
+    else if (name.slice(0, 8) === "topTouch") callables.RCTEventEmitter.receiveTouches(name, [{ target: t.tag }], [0]);
+    else callables.RCTEventEmitter.receiveEvent(t.tag, name, e);
+  }
+  var END = { contentOffset: { x: 0, y: 10 * 48 }, contentSize: { width: 360, height: 11 * 48 }, layoutMeasurement: { width: 360, height: 48 } };
   function drive(steps) {
-    steps.forEach(function (s, n) {
+    var at = 0;
+    steps.forEach(function (s) {
+      at += 10;
+      var t0 = at;
+      if (s.indexOf("longpress:") === 0) at += 600;
       setTimeout(function () {
         var kind = s.slice(0, s.indexOf(":")), rest = s.slice(kind.length + 1);
         if (kind === "respond") { respond(Number(rest.slice(0, rest.indexOf(":"))), rest.slice(rest.indexOf(":") + 1)); return; }
         if (kind === "reply") { var q = pendingGets.shift(); if (q) { var v = rest === "-" ? null : rest; q.cb(v); } return; }
         var parts = s.split(":"), t = byTestId[parts[1]];
         if (!t) return; // an absent target is a no-op (a mutant may drop the control)
+        if (parts[0] === "toggle") { fire(t, "topChange", { target: t.tag, value: !t.handle.memoizedProps.value }); return; }
+        if (parts[0] === "scrollend") { fire(t, "topScroll", END); fire(t, "topMomentumScrollEnd", END); return; }
+        if (parts[0] === "longpress") { fire(t, "topTouchStart", {}); setTimeout(function () { fire(t, "topTouchEnd", {}); }, 600); return; }
         if (g.__MINI_ARCH === "fabric") {
           if (parts[0] === "press") fabricEvent(t.handle, "topPress", {});
           else fabricEvent(t.handle, "topChangeText", { text: parts[2] });
         } else if (parts[0] === "press") callables.RCTEventEmitter.receiveTouches("topTouchEnd", [{ target: t.tag }], [0]);
         else callables.RCTEventEmitter.receiveEvent(t.tag, "topChangeText", { text: parts[2] });
-      }, 10 * (n + 1));
+      }, t0);
     });
   }
 
