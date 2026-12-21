@@ -16,7 +16,7 @@ const fn = (body: Stmt[]): Stmt => ({ k: "func", name: "f", params: [], body });
 const call = (name: string, ...args: Expr[]): Stmt => ({ k: "expr", expr: { k: "call", callee: id(name), args } });
 /** Which statements of `f`'s body are still flagged defines. */
 const flags = (body: Stmt[]): boolean[] => {
-  const out = demoteShadowedDefines(fn(body)) as { body: Stmt[] };
+  const out = demoteShadowedDefines(fn(body)) as unknown as { body: Stmt[] };
   return out.body.map((s) => s.k === "expr" && s.expr.k === "assign" && s.expr.define === true);
 };
 
@@ -39,7 +39,7 @@ test("own-define-demote: the object escaping in between keeps the define", () =>
   assert.deepEqual(flags([init("o", obj("a")), call("freeze", id("o")), def("o", "a")]), [false, false, true]);
   assert.deepEqual(flags([init("o", obj("a")), def("o", "a", { k: "call", callee: id("g"), args: [id("o")] })]), [false, true]);
   assert.deepEqual(flags([init("o", obj("a")), call("eval", lit('"1"')), def("o", "a")]), [false, false, true]);
-  assert.deepEqual(flags([init("o", obj("a")), { k: "expr", expr: { k: "raw", text: "h()" } }, def("o", "a")]), [false, false, true]);
+  assert.deepEqual(flags([init("o", obj("a")), { k: "raw", text: "h()" } as Stmt, def("o", "a")]), [false, false, true]);
   // a non-simple statement (control flow) ends the window
   assert.deepEqual(flags([init("o", obj("a")), { k: "if", test: id("c"), then: [], else: [] }, def("o", "a")]), [false, false, true]);
 });
@@ -48,7 +48,7 @@ test("own-define-demote: a binding a nested function captures keeps the define",
   const capture = fn([{ k: "return", arg: id("o") }]);
   assert.deepEqual(flags([capture, init("o", obj("a")), call("g"), def("o", "a")]), [false, false, false, true]);
   // ...but a nested function's own list is demoted on its own terms
-  const inner = demoteShadowedDefines(fn([fn([init("p", obj("a")), def("p", "a")])])) as { body: [{ body: Stmt[] }] };
+  const inner = demoteShadowedDefines(fn([fn([init("p", obj("a")), def("p", "a")])])) as unknown as { body: [{ body: Stmt[] }] };
   const s = inner.body[0].body[1]!;
   assert.ok(s.k === "expr" && s.expr.k === "assign" && s.expr.define !== true);
 });
@@ -66,13 +66,13 @@ test("own-define-demote: a demoted define prints as a plain store; nodes in `ski
   const out = demoteShadowedDefines(fn([init("o", obj("a")), def("o", "a")]));
   assert.match(printProgram([out]), /^\s*o\.a = v;$/m);
   const nested = fn([init("o", obj("a")), def("o", "a")]);
-  const skipped = demoteShadowedDefines(fn([nested]), new WeakSet([nested])) as { body: Stmt[] };
+  const skipped = demoteShadowedDefines(fn([nested]), new WeakSet([nested])) as unknown as { body: Stmt[] };
   assert.equal(skipped.body[0], nested);
 });
 
 test("own-define-demote: only a key printed in its own shape matches (a computed `o[a]` is a dynamic key, never `a`)", () => {
   const dyn: Stmt = defineAssign(member(id("o"), lit("a"), true), id("v"));
-  const out = demoteShadowedDefines(fn([init("o", obj("a")), dyn])) as { body: Stmt[] };
+  const out = demoteShadowedDefines(fn([init("o", obj("a")), dyn])) as unknown as { body: Stmt[] };
   assert.equal(out.body[1], dyn);
 });
 
