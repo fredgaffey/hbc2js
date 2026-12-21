@@ -303,3 +303,41 @@ test("F9: --progress prints per-stage lines including the deps stages; the deps 
     rmSync(cache, { recursive: true, force: true });
   }
 });
+
+test("mutation-driven: table threshold boundary, ranking tie-breaks, confidence rules, init-site hop cap", () => {
+  // two API names in one function is NOT a table
+  const two: StringHit[] = [
+    { sid: 1, string: "getUniqueId", fns: [7], bufferFns: [], modules: [1] },
+    { sid: 2, string: "getAndroidId", fns: [7], bufferFns: [], modules: [1] },
+  ];
+  assert.deepEqual(buildPrivacyReport(input(two)).apiTables, []);
+  // equal confidence and fn count: API names rank before field names
+  const mix: StringHit[] = [
+    { sid: 1, string: "deviceId", fns: [8], bufferFns: [], modules: [2] },
+    { sid: 2, string: "getMacAddress", fns: [9], bufferFns: [], modules: [3] },
+  ];
+  const mixR = buildPrivacyReport(input(mix, { ownerOfModule: new Map() }));
+  assert.equal(mixR.identifiers.find((i) => i.name === "deviceId")!.confidence, "low", "a field name loaded by a function is still low");
+  assert.equal(mixR.identifiers.find((i) => i.name === "getMacAddress")!.confidence, "medium");
+  const lowA: StringHit[] = [
+    { sid: 1, string: "deviceId", fns: [8], bufferFns: [], modules: [2] },
+    { sid: 2, string: "getSerialNumber", fns: [], bufferFns: [], modules: [3] },
+  ];
+  assert.deepEqual(buildPrivacyReport(input(lowA, { ownerOfModule: new Map() })).identifiers.map((i) => i.name), ["getSerialNumber", "deviceId"], "equal confidence (low): API name before field name");
+  assert.equal(buildPrivacyReport(input(lowA, { ownerOfModule: new Map() })).identifiers[0]!.confidence, "low", "an API name no function loads is low");
+  // mixed owners (a package and unattributed code) are not 'inside a library'
+  const mixedOwners: StringHit[] = [{ sid: 1, string: "getUniqueId", fns: [8, 9], bufferFns: [], modules: [5, 6] }];
+  assert.equal(buildPrivacyReport(input(mixedOwners)).identifiers[0]!.confidence, "medium");
+  // a field name in the function that builds an endpoint URL is medium (the flow's own confidence), not high
+  const field: StringHit[] = [
+    { sid: 1, string: "deviceId", fns: [8], bufferFns: [], modules: [2] },
+    { sid: 2, string: "https://api.shop.test.com/v1/me", fns: [8], bufferFns: [], modules: [2] },
+  ];
+  const fr = buildPrivacyReport(input(field));
+  assert.equal(fr.identifiers.find((i) => i.name === "deviceId")!.confidence, "medium");
+  // init-site climbing is capped at 3 hops
+  const chain = new Map<number, { fn: number; kind: string }>([[40, { fn: 41, kind: "call" }], [41, { fn: 42, kind: "call" }], [42, { fn: 43, kind: "call" }], [43, { fn: 44, kind: "call" }], [44, { fn: 45, kind: "call" }]]);
+  const sdkHit: StringHit[] = [{ sid: 1, string: "RNSentry", fns: [40], bufferFns: [], modules: [5] }];
+  const cr = buildPrivacyReport(input(sdkHit, { moduleOfFn: new Map([[40, 5], [41, 5], [42, 5], [43, 5], [44, 5], [45, 5]]), initSiteOf: (fn) => chain.get(fn) }));
+  assert.ok(cr.closerLook.find((c) => c.why.startsWith("Sentry"))!.command.endsWith("--fn 43"));
+});
