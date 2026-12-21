@@ -96,3 +96,33 @@ test("findings row 16: only the exact name-only shape counts as running no user 
   ];
   for (const [what, s] of cases) assert.match(printProgram([s, ctorDecl("X")]), /\nfunction X\(\) \{/, what);
 });
+
+// integrate-1218 (fixture 1500 at v98/v99): since fix1090 an anonymous closure
+// stored to a var prints `var _fn5 = (0, function () {...})` (the comma keeps
+// `.name` ""). That initialiser only creates a closure, so a classCtor
+// declaration after it must still print as a class; before this, the root
+// `Anon` printed as `function Anon()`: callable without `new`, writable `prototype`.
+test("integrate-1218: a classCtor declaration after `var x = (0, function () {})` still prints as a class (fixture 1500)", () => {
+  const fnv = { k: "func", name: null, params: [], body: [] };
+  const zeroFn: Stmt = { k: "init", kind: "var", name: "_fn5", value: { k: "seq", exprs: [{ k: "lit", text: "0" }, fnv] } } as Stmt;
+  assert.match(printProgram([zeroFn, ctorDecl("X")]), /\nvar X = class \{/);
+  // Only that exact shape: another first element, a non-function second one, or more elements may run code.
+  const callF = { k: "call", callee: { k: "ident", name: "f" }, args: [] };
+  const cases: [string, unknown][] = [
+    ["a call before the function", { k: "seq", exprs: [callF, fnv] }],
+    ["a call after the 0", { k: "seq", exprs: [{ k: "lit", text: "0" }, callF] }],
+    ["three elements", { k: "seq", exprs: [{ k: "lit", text: "0" }, callF, fnv] }],
+  ];
+  for (const [what, value] of cases) {
+    const s = { k: "init", kind: "var", name: "w", value } as Stmt;
+    assert.match(printProgram([s, ctorDecl("X")]), /\nfunction X\(\) \{/, what);
+  }
+});
+
+test("integrate-1218: fixture 1500's root class Anon never prints as a plain function at v98 and v99", () => {
+  for (const v of [98, 99]) {
+    const dir = join(CONSTRUCTS, "1500-class-unraised-keeps-class-semantics");
+    const out = decompile(new Uint8Array(readFileSync(join(dir, `v${v}.hbc`))), { moduleName: "1500", resolveV98Ambiguity: true }).code;
+    assert.doesNotMatch(out, /\n\s*function Anon\(\)/, `v${v}: Anon printed as a plain function`);
+  }
+});

@@ -378,7 +378,7 @@ function printBody(body: readonly Stmt[], depth: number, out: string[], opts: Pr
   for (const s of body) {
     classCtorDeclSafe = safe;
     printStmt(s, depth, out, opts);
-    if (!(s.k === "func" || s.k === "comment" || s.k === "directive" || s.k === "decl" || isNameOnlyVar(s))) safe = false;
+    if (!(s.k === "func" || s.k === "comment" || s.k === "directive" || s.k === "decl" || isNameOnlyVar(s) || isZeroCommaFnVar(s))) safe = false;
   }
 }
 
@@ -392,6 +392,15 @@ function isNameOnlyVar(s: Stmt): boolean {
   if (v.k !== "member" || v.prop.k !== "lit" || v.obj.k !== "object" || v.obj.props.length !== 1) return false;
   const p = v.obj.props[0]!;
   return !("k" in p) && !p.computed && p.key === v.prop.text && p.value.k === "func";
+}
+
+/** integrate-1218 (fixture 1500 after fix1090): `var _fnN = (0, function () {...})`,
+ *  the form that keeps an anonymous closure's `.name` "", only creates a closure,
+ *  so a classCtor declaration after it still has nothing running before it. */
+function isZeroCommaFnVar(s: Stmt): boolean {
+  if (s.k !== "init" || s.kind !== "var") return false;
+  const v = s.value;
+  return v.k === "seq" && v.exprs.length === 2 && v.exprs[0]!.k === "lit" && v.exprs[0]!.text === "0" && v.exprs[1]!.k === "func";
 }
 
 /** Fixture 1500: whether the statement being printed has only declarations
