@@ -1,11 +1,11 @@
 {
  "harness-gate-tier": {
   "ratio": {
-   "default": 400,
-   "darwin": 900
+   "default": 3316,
+   "darwin": 944
   },
   "ref": "pool",
-  "why": "tests/gate/harness/tiers.test.ts full gate tier, identity decompiler: wall ms of the run / wall ms of the pool reference (2 x concurrency ref-kernel children, as wide as the tier's pool), timed in the same process just before and after (max of the two). Measured 2026-12-21 at cda1cecd: Linux numbat i5-1230U E-cores only 259.2 (402.6 s / 1553 ms), dingo i7-1355U pinned P-cores 248.1 (338.6 s / 1365 ms); macOS M-series 501.7 and 643.7 (232.6 s / 463.7 ms, 243.5 s / 378.3 ms, load 37 from the run itself). Per-OS because the run is process-spawn and temp-file heavy and those cost about 2x more on macOS relative to the kernel. Budgets: Linux 400 (1.54x the worst unmutated, a 2x slowdown of the best is 496), macOS 900 (1.40x / 1004)."
+  "why": "tests/gate/harness/tiers.test.ts full gate tier, identity decompiler: ONE run's wall ms over the median of five pool-reference samples (ref-kernel children, 2 x width, run poolWidth() wide: LB_CPUS, else availableParallelism(), minus 1), two before, one 90 s into the run, two after. Budget per OS = 1.25 x the highest unmutated ratio, measured 2026-12-21 (lb-sched kind hbc2js-perf, --cpu 4000 so LB_CPUS=4, width 3): Linux numbat i5-1230U E-cores (taskset cpu_atom) 2555.4, 2653.1, 2581.3; dingo i7-1355U P-cores (--perf) 2058.7, 2069.2, 2055.6 -> 1.25 x 2653.1 = 3316. macOS (the Mac, width = all CPUs - 1, load < 8 at start) 598.8, 755.4, 647.3 -> 1.25 x 755.4 = 944. The ratio depends on the pool width (Linux width 11 read ~250 before): the tier does not scale with width the way the kernel children do, so a run at a very different width is judged loosely (wider) or may trip (narrower); the budgets hold for the widths measured. Peak job memory 14.2-14.9 GB at width 3 (needs --mem 14000 under lb-sched)."
  },
  "pipeline-work-p1-cpu": {
   "ratio": {
