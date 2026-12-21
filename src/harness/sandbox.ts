@@ -173,7 +173,13 @@ export function createSandbox(options: SandboxOptions): Sandbox {
   }
 
   // ---- context -----------------------------------------------------------
-  const ctx = vm.createContext(Object.create(null), {
+  // DONT_CONTEXTIFY (Node >= 22.8): the context's global is an ordinary
+  // global object, not a V8 interceptor proxy over a backing object. With the
+  // proxy, a top-level `var`/function declaration reads back as
+  // configurable: true (CreateGlobalVarBinding makes it non-configurable, as
+  // Hermes does), so a program's own trace diverged from the VM's
+  // (q5-harness-1221, fixtures 1300/1301). `ctx` is the global itself here.
+  const ctx = vm.createContext(vm.constants.DONT_CONTEXTIFY, {
     codeGeneration: { strings: true, wasm: false },
   });
 
