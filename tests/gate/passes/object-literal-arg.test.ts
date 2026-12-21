@@ -60,7 +60,10 @@ function definers(bytes: Uint8Array, wanted: (text: string) => boolean = (t) => 
   const out: string[] = [];
   for (let i = 0; i < mod.functions.length; i++) {
     const text = normaliseFunction(mod, decodeFunction(mod, i), { strong: true });
-    if (wanted(text)) out.push(text);
+    // The emitted `__hbc_declareGlobal` prelude (q5-declglobal-1214) reads
+    // Object.defineProperty and getOwnPropertyDescriptor too; it is the one
+    // function that also reads hasOwnProperty, which neither fixture does.
+    if (wanted(text) && !text.includes('s#"hasOwnProperty"')) out.push(text);
   }
   return out;
 }
