@@ -9,7 +9,7 @@
 // the two statement lists over value tokens (section 9.2). Everything else is
 // refused with an R-IN code (section 9.3) and left exactly as it was.
 import type { Expr, Stmt } from "../ast.ts";
-import { stmtLists, walk } from "../ast.ts";
+import { freeNames, identUses, mapStmts, stmtLists, walk } from "../ast.ts";
 import { isNewObjectParentOf } from "../ast.ts";
 
 type ClassExpr = Extract<Expr, { k: "class" }>;
@@ -221,7 +221,7 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
       const bound: (string | undefined)[] = [];
       let info: ClassInfo;
       let ti = 0;
-      const body = (): readonly Stmt[] => info.ctor.body;
+      const body = (): readonly Stmt[] => foldFuncTemps(info.ctor.body);
       const proto = h0.value;
       if (proto.k === "member" && !proto.computed && proto.prop.k === "lit" && proto.prop.text === "prototype" && proto.obj.k === "ident") {
         // Base header (section 9.1, H-B).
@@ -429,6 +429,17 @@ export function foldAll(root: readonly Stmt[], onRefuse?: (r: Refusal) => void, 
               return pk.value === undefined ? qk.value === undefined : qk.value !== undefined && eq(pk.value, qk.value);
             });
           }
+          case "func": {
+            // checkTemplate admitted it: no constructor local is free in it.
+            // The same bytecode function, one copy maybe already through
+            // fn-naming: an emitter `_fnN` own name and none compare equal
+            // (the body, compared whole, shows any self-reference); the
+            // calling frame's copy is the one the fold drops.
+            const c = ce as typeof te;
+            const anon = (n: string | null): boolean => n === null || /^_fn\d+$/.test(n);
+            if (te.name !== c.name && !(anon(te.name) && anon(c.name))) return false;
+            return JSON.stringify({ ...te, name: null }) === JSON.stringify({ ...c, name: null });
+          }
           case "assign": {
             const c = ce as typeof te;
             if (te.target.k === "ident" || c.target.k === "ident") return false; // a nested register write: not tracked
@@ -522,12 +533,59 @@ function freeTemplateNames(ctor: Extract<Expr, { k: "func" }>): Set<string> {
   walk(ctor.body, { expr: (e) => { if (e.k === "ident" && !local.has(e.name)) out.add(e.name); } });
   return out;
 }
+/** A closure-creation value whose `.name` does not come from the `let`:
+ *  `(0, function () {...})`, the name-only wrapper (fn-naming section 4a),
+ *  or a function expression with its own name. A bare anonymous one is
+ *  named by the `let` (NamedEvaluation) and stays. */
+function isFuncValue(e: Expr): boolean {
+  return (e.k === "func" && e.name !== null) || (e.k === "seq" && e.exprs.length === 2 && e.exprs[0]!.k === "lit" && e.exprs[1]!.k === "func");
+}
+const foldedTemplates = new WeakMap<readonly Stmt[], readonly Stmt[]>();
+/** The template with each `let t = <function expression>; S(...t...)` -- `t`
+ *  read once, by the very next statement, nowhere else -- folded to
+ *  `S(...<function expression>...)` (integrate-1218, fixture 110). Creating
+ *  a closure has no effect and `checkTemplate` admits only closures that
+ *  read no constructor local, so moving its creation into the adjacent use
+ *  is unobservable; hermesc's inlined copy in the calling frame is already
+ *  in the folded form, and the lock-step comparison pairs statements 1:1. */
+export function foldFuncTemps(body: readonly Stmt[]): readonly Stmt[] {
+  const hit = foldedTemplates.get(body);
+  if (hit !== undefined) return hit;
+  const out: Stmt[] = [];
+  for (let i = 0; i < body.length; i++) {
+    const s = body[i]!;
+    const next = body[i + 1];
+    if (s.k === "init" && isFuncValue(s.value) && next !== undefined && next.k === "expr" && !(next.expr.k === "assign" && next.expr.target.k === "ident")) {
+      const all = identUses(body, s.name);
+      const here = identUses([next], s.name);
+      if (all.reads === 1 && all.nested === 0 && here.reads === 1 && here.writes === 0) {
+        // The use is never a NamedEvaluation position (`x = t` is skipped
+        // above), so the name-only wrapper `(0, ...)` can go.
+        const value = s.value.k === "seq" ? s.value.exprs[1]! : s.value;
+        out.push(mapStmts([next], (x) => x, (e) => (e.k === "ident" && e.name === s.name ? value : e))[0]!);
+        i++;
+        continue;
+      }
+    }
+    out.push(s);
+  }
+  const folded = out.length === body.length ? body : out;
+  foldedTemplates.set(body, folded);
+  return folded;
+}
 /** Section 9.3 R-IN1: the constructor body may contain only what the
  *  lock-step comparison models. */
-function checkTemplate(body: readonly Stmt[]): void {
+export function checkTemplate(body: readonly Stmt[]): void {
   if (hasKind(body, new Set(["return", "try", "while", "do-while", "for", "for-in", "for-of", "switch", "labeled", "break", "continue", "func"]), true)) fail("R-IN1", "the constructor body has control flow or a nested function the comparison does not model");
   let bad: string | null = null;
-  walk(body, { expr: (e) => { if (e.k === "func" || e.k === "class" || e.k === "argumentsObject" || e.k === "spread" || (e.k as string) === "newTarget" || (e.k === "ident" && e.name === "arguments")) bad = e.k; } });
+  // A function expression is compared structurally (`eq`, case "func"): the
+  // same bytecode function emitted at both creation sites (fixture 1804's
+  // join places a non-capturing field closure in the constructor AND in its
+  // inlined copy). It must read no constructor local, so its free names
+  // resolve outside the constructor exactly as its calling-frame twin's do.
+  const locals = declaredInBody(body);
+  walk(body, { expr: (e) => { if (e.k === "func" && (e.sameFrame === true || [...freeNames([{ k: "expr", expr: e }])].some((n) => locals.has(n)))) bad = "func"; } });
+  walk(body, { expr: (e) => { if (e.k === "class" || e.k === "argumentsObject" || e.k === "spread" || (e.k as string) === "newTarget" || (e.k === "ident" && e.name === "arguments")) bad = e.k; } });
   if (bad !== null) fail("R-IN1", `the constructor body uses ${bad}`);
 }
 /** An expression that, placed where the rebuilt statement sits, evaluates to

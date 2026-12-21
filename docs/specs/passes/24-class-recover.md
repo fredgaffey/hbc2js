@@ -512,6 +512,18 @@ cannot observe it; there the earlier mentions no longer count. This was the
 remaining refusal on the six R-IN1 frames once section 9.2 (6) rebuilt their
 construction (hermesc had used the register for `Object` first).
 
+**Closures in the template (integrate-1218).** Since fix1804 joins a
+non-capturing closure created both in a constructor and in its inlined copy,
+the template holds a function expression where it used to read a hoisted
+`_fnN`, and R-IN1 refused it (fixture 110 kept `Reflect.construct`). A
+function expression is now admitted when no constructor local is free in it
+(and it is not the generator resume dispatcher); `eq` compares two of them
+whole, an emitter `_fnN` own name and none counting as equal (one copy may
+already be through fn-naming). The template's `let t = <closure>; S(t)` --
+`t` read once, by the next statement, not in a NamedEvaluation position --
+is folded first (`foldFuncTemps`), since the calling frame's copy is already
+folded and the comparison pairs statements 1:1.
+
 **Loops in a member (2026-11-09).** A member that reads `#x` inside a loop
 copies the symbol from its slot into a register in the loop body (`r12 =
 _eD_S; r12 = list[r12];`). `foldInBody` scanned a loop as one leaf, so the
