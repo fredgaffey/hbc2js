@@ -72,6 +72,26 @@ test("review-M4-H3: __hbc_declareGlobal works on a node:vm context global (the h
   assert.equal(r, JSON.stringify([1, true, false, true, true, true, false, false]));
 });
 
+test("review-M4-H3: __hbc_defineOwn defines an own data property: no inherited setter, no planted `get`/`value`, no patched defineProperty (findings row 18)", () => {
+  const src = `${helperPrelude(["__hbc_defineOwn"]).code}
+    var log = [];
+    Object.defineProperty(Object.prototype, "z", { set: function () { log.push("set"); }, get: function () { return "proto"; }, configurable: true });
+    Object.defineProperty(Array.prototype, "0", { set: function () { log.push("set0"); }, configurable: true });
+    Object.prototype.get = function () { log.push("get"); };
+    Object.prototype.value = 42;
+    var realDp = Object.defineProperty;
+    Object.defineProperty = function () { log.push("patched"); };
+    var o = {}, a = [];
+    var r = __hbc_defineOwn(o, "z", 5);
+    __hbc_defineOwn(a, 0, 6);
+    var d = Reflect.getOwnPropertyDescriptor(o, "z");
+    Object.defineProperty = realDp; delete Object.prototype.get; delete Object.prototype.value; delete Object.prototype.z; delete Array.prototype[0];
+    console.log(JSON.stringify([log, r, d.value, d.writable, d.enumerable, d.configurable, a.length, a[0]]));`;
+  const run = spawnSync(process.execPath, ["-e", src], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout.trim(), JSON.stringify([[], 5, 5, true, true, true, 1, 6]));
+});
+
 // --- sentinels and host objects ---------------------------------------------
 
 test("review-M4-H3: __hbc_empty is a distinct symbol, not undefined", () => {
