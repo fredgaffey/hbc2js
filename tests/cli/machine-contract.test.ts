@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoRoot } from "../support/paths.ts";
 import { VERSION } from "../../src/version.ts";
+import { oldSpaceLimitBytes } from "../../src/util/heap-reexec.ts";
 
 const CLI = join(repoRoot(), "src", "cli.ts");
 const FIX = join(repoRoot(), "tests", "fixtures");
@@ -186,9 +187,7 @@ test("machine 7: a heap limit too small for the input is E_RESOURCE (exit 3) wit
 });
 
 test("machine 7b (linux-fix-1221): the heap preflight runs before the parse, so a too-small heap is E_RESOURCE even for an input the parse would choke on", () => {
-  // On Node 24 / Linux the parse and module scan of a 1.2 MB bundle already
-  // overran a 32 MB heap (OOM abort, exit null) before the preflight ran.
-  // An undecodable input of the same size shows the order on any platform:
+  // A refused run does no work: an undecodable input of the right size is
   // E_RESOURCE (the preflight), not a decode error from the parse.
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-m7b-"));
   try {
@@ -202,6 +201,17 @@ test("machine 7b (linux-fix-1221): the heap preflight runs before the parse, so 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("machine 7c (linux-fix-1221): the preflight compares against the old-space limit, not heap_size_limit (which adds a platform-sized young generation)", () => {
+  // Node 24 on Linux reports heap_size_limit 224 MB under --max-old-space-size=32
+  // (Node 26 on macOS: 128 MB), so machine 7 OOM-aborted there.
+  const big = 4096 * 2 ** 20;
+  assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=32", big), 32 * 2 ** 20);
+  assert.equal(oldSpaceLimitBytes(["--max-old-space-size=48"], "--max-old-space-size=32", big), 48 * 2 ** 20, "node flags apply after NODE_OPTIONS");
+  assert.equal(oldSpaceLimitBytes([], "--foo --max_old_space_size=64 --max-old-space-size 80", big), 80 * 2 ** 20, "last one wins, either spelling");
+  assert.equal(oldSpaceLimitBytes([], "", big), big);
+  assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=99999", big), big, "never above V8's own limit");
 });
 
 test("machine 8 (orchestrator review of L1): --module without --json is a usage error, never a silent whole-bundle decompile", () => {
