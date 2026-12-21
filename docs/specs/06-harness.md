@@ -250,6 +250,15 @@ classic-Hermes lineage as v94, so the build recipe should carry over.
 
 ---
 
+**Sandbox global semantics (q5-harness-1221).** `src/harness/sandbox.ts`
+creates its context with `vm.constants.DONT_CONTEXTIFY`, so the program's
+global is an ordinary ES global object. A contextified context (V8
+interceptors over a backing object) reports a top-level `var`/function as
+`configurable: true`, unlike both the ES spec and Hermes, which made even the
+identity decompiler diverge on fixtures 1300/1301 under Node 24 and 26 alike.
+Fixture 1302 (`var` over an existing configurable host global) remains a real
+Node-vs-Hermes divergence and is listed in `KNOWN_DIVERGENT_FIXTURES`.
+
 ## 5. Trace format
 
 Adopt the PoC's format verbatim (`docs/EQUIVALENCE.md` §2.1): NDJSON, one record

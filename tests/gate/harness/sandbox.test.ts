@@ -8,6 +8,7 @@ import path from "node:path";
 import { makePrng } from "../../../src/harness/sandbox.ts";
 import { runProgram } from "../../../src/harness/runner.ts";
 import { compareTraces, TRACE_VERDICT } from "../../../src/harness/compare.ts";
+import { printLines } from "../../../src/harness/trace.ts";
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "hbc2js-harness-sandbox-test-"));
 const write = (name: string, src: string): string => {
@@ -89,3 +90,21 @@ test("host object writes are observable", async () => {
 });
 
 test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+
+// q5-harness-1221: the sandbox global must have ordinary ES global-object
+// semantics. A contextified vm context (V8 named-property interceptors on a
+// backing object) reports a top-level `var` as configurable: true and drops a
+// later configurable flip, so source.js of fixtures 1300/1301 diverged from
+// the Hermes VM even under the identity decompiler.
+test("a top-level var/function is a non-configurable global binding (CreateGlobalVarBinding)", async () => {
+  const f = write("declglobal.js", [
+    `var x = 1; function g() {} var y;`,
+    `var dx = Object.getOwnPropertyDescriptor(globalThis, "x");`,
+    `var dg = Object.getOwnPropertyDescriptor(globalThis, "g");`,
+    `print(dx.configurable, dx.enumerable, dx.writable, dg.configurable);`,
+    `y = 2; globalThis.y = 3;`,
+    `print(y, Object.getOwnPropertyDescriptor(globalThis, "y").configurable, delete globalThis.x);`,
+  ].join("\n"));
+  const t = await runProgram(f, OPTS);
+  assert.deepEqual(printLines(t.records), ["false true true false", "3 false false"]);
+});
