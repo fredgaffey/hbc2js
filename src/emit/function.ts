@@ -1,4 +1,5 @@
 // docs/specs/05-emitter.md §3, §4, §6, §9 — one function's shell and body.
+import { arrowEligible } from "./arrow-form.ts";
 import { ErrorCode, Hbc2jsError } from "../errors.ts";
 import type { Diagnostic } from "../errors.ts";
 import type { DecodedFunction, Instruction } from "../disasm/decode.ts";
@@ -1151,7 +1152,10 @@ export function emitFunction(input: EmitFunctionInput): Stmt {
   // A class constructor keeps its role on the node: if class-recover does not
   // raise it, the printer still prints a class (fixture 1500).
   if (fn.header.flags.prohibitInvoke === "call") return { k: "func", name, params, body: rebuilt.stmts, classCtor: true };
-  return { k: "func", name, params, body: rebuilt.stmts };
+  // Arrows-as-arrows (design arrows-as-arrows.md section 3.2): a bytecode
+  // fact. The `sameFrame` resume closure above never gets here.
+  const arrow = arrowEligible(analysis, fn);
+  return { k: "func", name, params, body: rebuilt.stmts, ...(arrow ? { arrow: true as const } : {}) };
 }
 
 /**

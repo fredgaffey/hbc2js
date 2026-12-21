@@ -164,6 +164,20 @@ function stubFor(analysis: ModuleAnalysis, index: number, err: Hbc2jsError): Stm
   return { k: "func", name: fnName(index), params, body };
 }
 
+/** Arrows-as-arrows (design arrows-as-arrows.md 3.3): one countable
+ *  `W_ARROW_DEMOTED` per arrow-marked function the printer kept as
+ *  `function` (its printed body names its own frame, or a `const` there would
+ *  run before its leading run or redeclare a name). */
+function arrowDemoted(diagnostics: Diagnostic[]): (name: string | null, reason: string) => void {
+  const seen = new Set<string>();
+  return (name, reason) => {
+    const key = `${name ?? ""}\u0000${reason}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    diagnostics.push({ severity: "info", code: "W_ARROW_DEMOTED", message: `${name ?? "(anonymous)"}: non-constructible function printed as \`function\` (${reason})`, context: { section: "emit/print", reason } });
+  };
+}
+
 /**
  * Replace the body of every named function *statement* in `program` whose name
  * is a key of `targets` with a comment + `throw`, in place. Returns the names
@@ -180,6 +194,7 @@ function stubFunctionsByName(program: readonly Stmt[], targets: ReadonlyMap<stri
           const reasons = targets.get(s.name);
           if (reasons !== undefined) {
             found.add(s.name);
+            delete (s as { arrow?: true }).arrow; // an EM-01 stub is never an arrow
             (s as unknown as { body: readonly Stmt[] }).body = [
               { k: "comment", text: `${s.name} -- ISOLATED FAILURE (E_UNBOUND_IDENT)\n${reasons.join("\n")}` },
               { k: "throw", arg: { k: "new", callee: id("Error"), args: [lit(quote(`hbc2js: could not decompile ${s.name} -- E_UNBOUND_IDENT`))] } },
@@ -1513,7 +1528,7 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
       scoped.push({ k: "comment", text: `runtime helpers used (definitions omitted; pass --with-prelude to include them): ${prelude.names.join(", ")}` });
     } else if (prelude.code.length > 0) scoped.push({ k: "raw", text: prelude.code });
     scoped.push(node);
-    const code = printProgram(scoped, { indent, jsx: opts.jsx === true });
+    const code = printProgram(scoped, { indent, jsx: opts.jsx === true, onArrowDemoted: arrowDemoted(diagnostics) });
     return { code, helpersUsed: prelude.names, lineMap: [], diagnostics, stubbedFunctions };
   }
 
@@ -1599,6 +1614,6 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
   checkBindings(program, prelude.names, globalIndex);
   checkLabels(program);
 
-  const code = printProgram(program, { indent, jsx: opts.jsx === true });
+  const code = printProgram(program, { indent, jsx: opts.jsx === true, onArrowDemoted: arrowDemoted(diagnostics) });
   return { code, helpersUsed: prelude.names, lineMap: [], diagnostics, stubbedFunctions };
 }

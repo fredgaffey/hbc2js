@@ -349,11 +349,11 @@ test("F24-5: a class method or constructor that captures nothing is declared in 
       const lines = out.split("\n");
       const global = lines.findIndex((l) => /^\s*function _fn0\(\)/.test(l));
       assert.ok(global >= 0, `${fixture} ${version}: the global function is emitted`);
-      const decls = lines.map((l, i) => [l, i] as const).filter(([l]) => /^\s*function _fn[1-9]\d*\(/.test(l));
+      const decls = lines.map((l, i) => [l, i] as const).filter(([l]) => /^\s*(function _fn[1-9]\d*\(|const _fn[1-9]\d* = \()/.test(l)); // arrows-as-arrows: a this-free method is `const _fnN = (...) =>` (v98+)
       assert.ok(decls.length >= 2, `${fixture} ${version}: the class's own functions are emitted as declarations`);
       for (const [line, i] of decls) {
         assert.ok(i > global, `${fixture} ${version}: ${line.trim()} must come after fn#0's own header, i.e. inside it`);
-        assert.ok(/^ {4,}function/.test(line), `${fixture} ${version}: ${line.trim()} must be nested, not at module level`);
+        assert.ok(/^ {4,}(function|const)/.test(line), `${fixture} ${version}: ${line.trim()} must be nested, not at module level`);
       }
     }
   }

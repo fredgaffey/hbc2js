@@ -187,6 +187,17 @@ export const KNOWN_DIVERGENT_FIXTURES: Readonly<Record<string, Readonly<Record<n
   // Measured with tools/hermes-vm v94/v96/v98/v99; no v84 VM.
   "1302-global-var-redeclare-host": { 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
   "1900-tagged-template-shared-site-id": { 84: "diverges", 94: "diverges", 96: "diverges", 98: "diverges", 99: "diverges" },
+  // arrows-1214 (design arrows-as-arrows): the v84 VM gives every arrow an own
+  // `prototype` although `new` throws (`"prototype" in f` is true, own names
+  // `length,name,prototype`); v94+ VMs and the language give none. The
+  // decompile prints the arrow as an arrow, which recompiled by hermesc v84
+  // and run on tools/hermesc/v84/hermes reproduces the original trace
+  // byte-for-byte; under Node it follows the language. `function` would be
+  // wrong on both (constructible). Same class as 1130: a VM quirk. 94/96:
+  // hermesc leaves shorthand methods constructible (prohibitInvoke none,
+  // HBC-FORMAT 3.3a), so the original bytecode itself differs from Node's
+  // "method TypeError false"; v98/v99 match Node.
+  "1870-arrow-not-constructible": { 84: "diverges", 94: "diverges", 96: "diverges" },
 };
 
 function isKnownDivergentFixture(name: string): boolean {

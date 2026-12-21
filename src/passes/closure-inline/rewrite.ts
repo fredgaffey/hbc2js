@@ -14,15 +14,8 @@ export function inlineAt(body: readonly Stmt[], site: ClosureInlineSite): readon
   const rest: Stmt[] = [];
   for (const s of body) {
     if (s.k === "func" && moving.has(s.name)) {
-      exprs.set(s.name, {
-        k: "func",
-        name: s.name,
-        params: s.params,
-        body: s.body,
-        ...(s.generator === true ? { generator: true as const } : {}),
-        ...(s.async === true ? { async: true as const } : {}),
-        ...(s.classCtor === true ? { classCtor: true as const } : {}),
-      });
+      // Whole node, so `arrow` (design arrows-as-arrows.md 3.1) survives.
+      exprs.set(s.name, { ...s });
     } else if (s.k === "init" && moving.has(s.name) && nameOnlyDecl(s) !== null) {
       // fn-naming's `{ raw: function () {...} }.raw` (or `(0, function () {...})`
       // for the empty name) moves as written; read as

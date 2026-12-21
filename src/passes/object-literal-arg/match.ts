@@ -373,7 +373,7 @@ function closureSlot(list: readonly Stmt[], fnBody: readonly Stmt[], ctx: PassCo
       const name = prop.value.name;
       const fn = list[decls.get(name)!] as Extract<Stmt, { k: "func" }>;
       hit = name;
-      const value: Expr = { k: "func", name: null, params: fn.params, body: fn.body, ...(fn.generator === true ? { generator: true as const } : {}), ...(fn.async === true ? { async: true as const } : {}), ...(fn.classCtor === true ? { classCtor: true as const } : {}) };
+      const value: Expr = { ...fn, k: "func", name: null };
       return { ...e, props: e.props.map((p, j) => (j === at ? { key: prop.key, computed: false, value } : p)) };
     };
     // Only a literal evaluated in a value-context branch or sequence: that is

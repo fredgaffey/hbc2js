@@ -199,6 +199,12 @@ export type Expr =
        *  from under a live read.
        */
       readonly sameFrame?: true;
+      /** Arrows-as-arrows (design arrows-as-arrows.md section 3.1): a bytecode
+       *  fact set only by `emit/function.ts` (`arrowEligible`) -- the Hermes
+       *  function is non-constructible and never reads its own `this`,
+       *  `arguments` or `new.target`, so it prints as `(p) => {...}`. Every
+       *  pass that rebuilds a `func` spreads the node, so the mark survives. */
+      readonly arrow?: true;
       /** F25-1: `function*` / `async function`. Set only by the spec-25
        *  rungs; an emitted Hermes closure never carries either. */
       readonly generator?: true;
@@ -394,7 +400,7 @@ export type Stmt =
   | { readonly k: "switch"; readonly disc: Expr; readonly cases: readonly SwitchCase[]; readonly origin?: Origin }
   /** F25-1: `generator`/`async` mark a `function*` / `async function`
    *  declaration recovered by the spec-25 rungs. */
-  | { readonly k: "func"; readonly name: string; readonly params: readonly Param[]; readonly body: readonly Stmt[]; readonly generator?: true; readonly async?: true; readonly classCtor?: true }
+  | { readonly k: "func"; readonly name: string; readonly params: readonly Param[]; readonly body: readonly Stmt[]; readonly generator?: true; readonly async?: true; readonly classCtor?: true; readonly arrow?: true }
   /** F24-1: `class N ... { }` in declaration position. The `class-recover`
    *  rung emits an assignment of a `class` *expression* instead whenever the
    *  constructor value is held in a register; this node is the

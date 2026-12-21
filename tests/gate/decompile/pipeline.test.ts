@@ -93,7 +93,10 @@ test("every gate binary decompiles with strictEnv and reports no error diagnosti
       // environments a guard left flat (with the reason counts). Refusing is
       // the designed outcome of every guard in that spec's refusal table and
       // changes nothing about the output.
-      const unexpected = r.diagnostics.filter((d) => d.code !== "W_NO_CAPTURE_HOSTED" && d.code !== "W_FORCED_OPCODE_TABLE" && d.code !== "W_LAYOUT_ASSUMED" && d.code !== "W_ORPHAN_FUNCTION" && d.code !== "W_UNUSED_LABEL" && d.code !== "W_EXPANSION_CAP" && d.code !== "W_UNREACHABLE_BLOCK" && d.code !== "W_LOOP_LOCAL_ENV" && d.code !== "W_PASS_ABANDONED" && d.code !== "W_PASS_VERSION_SKIP" && d.code !== "W_PASS_REFUSED" && d.code !== "W_IIFE_RECONSTRUCTED" && d.code !== "W_IIFE_REFUSED");
+      // W_ARROW_DEMOTED (arrows-as-arrows, docs/specs/05-emitter.md section 9)
+      // is the same kind of count: a non-constructible function the printer
+      // kept as `function` because a `const` arrow would not be faithful there.
+      const unexpected = r.diagnostics.filter((d) => d.code !== "W_ARROW_DEMOTED" && d.code !== "W_NO_CAPTURE_HOSTED" && d.code !== "W_FORCED_OPCODE_TABLE" && d.code !== "W_LAYOUT_ASSUMED" && d.code !== "W_ORPHAN_FUNCTION" && d.code !== "W_UNUSED_LABEL" && d.code !== "W_EXPANSION_CAP" && d.code !== "W_UNREACHABLE_BLOCK" && d.code !== "W_LOOP_LOCAL_ENV" && d.code !== "W_PASS_ABANDONED" && d.code !== "W_PASS_VERSION_SKIP" && d.code !== "W_PASS_REFUSED" && d.code !== "W_IIFE_RECONSTRUCTED" && d.code !== "W_IIFE_REFUSED");
       // W_UNPAIRED_NEW is EXPECTED on exactly the two inlined-construction
       // fixtures: their nested functions keep hermesc's dead
       // `CreateThisForNew` ahead of the inlined `new` (lowered directly,
@@ -109,7 +112,10 @@ test("every gate binary decompiles with strictEnv and reports no error diagnosti
       // and leave the dead CreateThisForNew, the 90/91 shape. Both warnings are
       // reported identically by main c75784dd's src on these binaries, i.e.
       // they come from the inputs, not from the bea884f1/bece9178 fixes.
-      const inlined = b.fixture === "90-inlined-new" || b.fixture === "91-inlined-new-derived" || b.fixture === "343-private-return-override-stamp" || b.fixture === "791-private-name-frozen-stamp" || b.fixture === "1200-new-select-object-null-proto" || b.fixture === "1201-private-name-register-recycled-across-classes";
+      // 1870 (arrows-1214): `new fn()` on a parameter that is a
+      // non-constructor at run time; the warning is the unpaired-new shape of
+      // the input (output EQUIVALENT under the VM at all five versions).
+      const inlined = b.fixture === "1870-arrow-not-constructible" || b.fixture === "90-inlined-new" || b.fixture === "91-inlined-new-derived" || b.fixture === "343-private-return-override-stamp" || b.fixture === "791-private-name-frozen-stamp" || b.fixture === "1200-new-select-object-null-proto" || b.fixture === "1201-private-name-register-recycled-across-classes";
       const reported = unexpected.filter((d) => !(inlined && d.code === "W_UNPAIRED_NEW"));
       if (reported.length > 0) failures.push(`${b.fixture} v${b.version}${b.variant}: ${reported.map((d) => d.code).join(", ")}`);
     } catch (e) {

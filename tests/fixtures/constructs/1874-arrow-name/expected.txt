@@ -1,0 +1,6 @@
+const f
+literal k
+default p
+assign v
+array 8 1
+outer inner23

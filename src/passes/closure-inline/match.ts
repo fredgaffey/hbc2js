@@ -140,7 +140,7 @@ export function nameOnlyDecl(s: Stmt): Func | null {
   // `var _fnN = (0, function* () {...})`, and refusing it would leave Babel's
   // `(0, helper)(_fnN)` without the inline generator babel-async reads.
   if (u === null) return null;
-  return { k: "func", name: s.name, params: u.fn.params, body: u.fn.body, ...(u.fn.classCtor === true ? { classCtor: true as const } : {}) } as Func;
+  return { ...u.fn, name: s.name } as Func;
 }
 
 /** Per top-level declaration: `ok` or the refusal reason. `entry` null =

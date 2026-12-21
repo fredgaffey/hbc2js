@@ -1,0 +1,121 @@
+; hbc2js disassembly of 1872-arrow-lexical-arguments-newtarget/v94.hbc
+; version=94 layout=C opcodeTable=hbc94 functions=8 strings=18 globalCodeIndex=0
+function #0 "global"  params=1 frame=16 env=0 flags=dbg  @0x000001a0 size=301
+  0000  DeclareGlobalVar     s11 "g"
+  0005  DeclareGlobalVar     s14 "count"
+  000a  DeclareGlobalVar     s10 "C"
+  000f  DeclareGlobalVar     s12 "D"
+  0014  DeclareGlobalVar     s13 "E"
+  0019  CreateEnvironment    r1
+  001b  CreateClosure        r2, r1, f1 "g"
+  0020  GetGlobalObject      r0
+  0022  PutById              r0, r2, #c1, s11 "g"
+  0028  CreateClosure        r2, r1, f2 "count"
+  002d  PutById              r0, r2, #c2, s14 "count"
+  0033  CreateClosure        r2, r1, f3 "C"
+  0038  PutById              r0, r2, #c3, s10 "C"
+  003e  CreateClosure        r2, r1, f4 "D"
+  0043  PutById              r0, r2, #c4, s12 "D"
+  0049  CreateClosure        r1, r1, f5 "E"
+  004e  PutById              r0, r1, #c5, s13 "E"
+  0054  TryGetById           r5, r0, #c1, s16 "print"
+  005a  GetByIdShort         r4, r0, #c2, s11 "g"
+  005f  LoadConstUndefined   r3
+  0061  LoadConstUInt8       r2, 7
+  0064  LoadConstUInt8       r1, 8
+  0067  Call3                r4, r4, r3, r2, r1
+  006d  GetByIdShort         r1, r0, #c2, s11 "g"
+  0072  Call1                r2, r1, r3
+  0076  LoadConstString      r1, s11 "g"
+  007a  Call4                r1, r5, r3, r1, r4, r2
+  0081  TryGetById           r4, r0, #c1, s16 "print"
+  0087  GetByIdShort         r5, r0, #c3, s14 "count"
+  008c  LoadConstString      r2, s4 "a"
+  0090  LoadConstString      r1, s5 "b"
+  0094  Call3                r2, r5, r3, r2, r1
+  009a  LoadConstString      r1, s14 "count"
+  009e  Call3                r1, r4, r3, r1, r2
+  00a4  TryGetById           r4, r0, #c1, s16 "print"
+  00aa  GetByIdShort         r1, r0, #c4, s10 "C"
+  00af  GetByIdShort         r2, r1, #c5, s17 "prototype"
+  00b4  CreateThis           r2, r2, r1
+  00b8  Mov                  r9, r2
+  00bb  Construct            r1, r1, 1
+  00bf  SelectObject         r1, r2, r1
+  00c3  GetByIdShort         r2, r1, #c6, s15 "t"
+  00c8  LoadConstString      r1, s1 "C new"
+  00cc  Call3                r1, r4, r3, r1, r2
+  00d2  TryGetById           r5, r0, #c1, s16 "print"
+  00d8  GetByIdShort         r1, r0, #c7, s12 "D"
+  00dd  Call1                r4, r1, r3
+  00e1  GetByIdShort         r1, r0, #c7, s12 "D"
+  00e6  GetByIdShort         r2, r1, #c5, s17 "prototype"
+  00eb  CreateThis           r2, r2, r1
+  00ef  Mov                  r9, r2
+  00f2  Construct            r1, r1, 1
+  00f6  SelectObject         r1, r2, r1
+  00fa  LoadConstString      r2, s12 "D"
+  00fe  TypeOf               r1, r1
+  0101  Call4                r1, r5, r3, r2, r4, r1
+  0108  TryGetById           r2, r0, #c1, s16 "print"
+  010e  GetByIdShort         r4, r0, #c8, s13 "E"
+  0113  LoadConstString      r1, s8 "x"
+  0117  LoadConstString      r0, s9 "y"
+  011b  Call3                r1, r4, r3, r1, r0
+  0121  LoadConstString      r0, s13 "E"
+  0125  Call3                r0, r2, r3, r0, r1
+  012b  Ret                  r0
+
+function #1 "g"  params=1 frame=2 env=1 flags=dbg  @0x000002cd size=10
+  0000  LoadConstUndefined   r1
+  0002  LoadConstZero        r0
+  0004  GetArgumentsPropByVal r0, r0, r1
+  0008  Ret                  r0
+
+function #2 "count"  params=1 frame=2 env=1 flags=dbg  @0x000002d7 size=7
+  0000  LoadConstUndefined   r0
+  0002  GetArgumentsLength   r0, r0
+  0005  Ret                  r0
+
+function #3 "C"  params=1 frame=2 env=1 flags=dbg  @0x000002de size=25
+  0000  GetGlobalObject      r0
+  0002  GetByIdShort         r1, r0, #c1, s10 "C"
+  0007  GetNewTarget         r0
+  0009  StrictEq             r1, r0, r1
+  000d  LoadThisNS           r0
+  000f  PutById              r0, r1, #c1, s15 "t"
+  0015  LoadConstUndefined   r0
+  0017  Ret                  r0
+
+function #4 "D"  params=1 frame=4 env=1 flags=none  @0x000002f7 size=21
+  0000  LoadConstString      r1, s6 "call"
+  0004  LoadConstString      r0, s2 "new"
+  0008  GetNewTarget         r3
+  000a  LoadConstUndefined   r2
+  000c  JStrictNotEqual      L1, r3, r2
+  0010  Mov                  r0, r1
+L1:
+  0013  Ret                  r0
+
+function #5 "E"  params=1 frame=11 env=1 flags=dbg  @0x0000030c size=27
+  0000  CreateEnvironment    r0
+  0002  LoadConstUndefined   r1
+  0004  LoadConstUndefined   r2
+  0006  ReifyArguments       r2
+  0008  StoreToEnvironment   r0, 0, r2
+  000c  CreateClosure        r0, r0, f6 "nested"
+  0011  Call1                r0, r0, r1
+  0015  Call1                r0, r0, r1
+  0019  Ret                  r0
+
+function #6 "nested"  params=1 frame=1 env=0 flags=nc  @0x00000327 size=9
+  0000  CreateEnvironment    r0
+  0002  CreateClosure        r0, r0, f7 ""
+  0007  Ret                  r0
+
+function #7 ""  params=1 frame=2 env=0 flags=dbg,nc  @0x00000330 size=16
+  0000  GetEnvironment       r0, 1
+  0003  LoadFromEnvironment  r1, r0, 0
+  0007  LoadConstUInt8       r0, 1
+  000a  GetByVal             r0, r1, r0
+  000e  Ret                  r0
