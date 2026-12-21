@@ -2,5 +2,13 @@
  "harness-gate-tier": {
   "units": 1200,
   "why": "tests/gate/harness/tiers.test.ts full gate tier, identity decompiler: the old fixed claim was 120 s on the Mac. Units = 120 000 ms / 100 ms, the calibration kernel's nominal quiet time on an M-series core; re-derive as 120 000 / the Mac's seeded calibQuiet (node tools/test/calib.mjs --reference in a quiet window) and commit the new value with that number."
+ },
+ "pipeline-work-p1-cpu": {
+  "units": 300,
+  "why": "tests/gate/passes/pipeline-work.test.ts P-1: passes-on rn-template decompile CPU budget, formerly 30 000 ms * HBC2JS_TIME_SCALE. Units = 30 000 ms / 100 ms (the calibration kernel's nominal quiet time); the CPU ms is fed in through end(addMs)."
+ },
+ "export-timeout-scale": {
+  "units": 1,
+  "why": "tests/gate/export/export-cache.ts exportTimeoutMs: not a bound; a zero-width interval used only to read the measured slowdown (replaces HBC2JS_TIME_SCALE as the timeout multiplier). 1 unit so it can never trip."
  }
 }

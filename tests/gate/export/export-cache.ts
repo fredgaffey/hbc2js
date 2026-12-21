@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { join } from "node:path";
-import { timeScale } from "../../support/tiers.ts";
+import { startBudget } from "../../support/budget.ts";
 
 export interface CliRun {
   readonly status: number | null;
@@ -20,8 +20,14 @@ const OUT_TOKEN = "\u0000OUT\u0000";
 export const EXPORT_TIMEOUT_FLOOR_MS = 180_000;
 export const EXPORT_TIMEOUT_CEILING_MS = 30 * 60_000;
 
+/** The machine slowdown ŝ (>= 1) from the L2 calibration, via `startBudget` (1 unit, so it never trips):
+ *  replaces the old HBC2JS_TIME_SCALE multiplier. 1 when unseeded / quiet. */
+function measuredSlowdown(): number {
+  return Math.max(1, startBudget("export-timeout-scale").end().slowdown);
+}
+
 /** Child timeout for one uncached export: the bundle's expected quiet-box time,
- *  scaled by HBC2JS_TIME_SCALE and by CPU oversubscription (1-min load / cores,
+ *  scaled by the measured slowdown ŝ and by CPU oversubscription (1-min load / cores,
  *  never below 1), clamped to [floor, ceiling]. Measured: an uncached rn-template
  *  export takes ~600 s at load ~200, so the old fixed 180 s default killed it. */
 export function exportTimeoutMs(
@@ -30,7 +36,7 @@ export function exportTimeoutMs(
 ): number {
   const load = opts.load ?? loadavg()[0] ?? 0;
   const cores = Math.max(1, opts.cores ?? cpus().length);
-  const scale = opts.scale ?? timeScale();
+  const scale = opts.scale ?? measuredSlowdown();
   const factor = Math.max(1, load / cores);
   const floor = opts.floorMs ?? EXPORT_TIMEOUT_FLOOR_MS;
   const ceiling = opts.ceilingMs ?? EXPORT_TIMEOUT_CEILING_MS;
