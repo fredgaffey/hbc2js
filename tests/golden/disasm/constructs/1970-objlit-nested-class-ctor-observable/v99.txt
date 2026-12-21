@@ -1,0 +1,110 @@
+; hbc2js disassembly of 1970-objlit-nested-class-ctor-observable/v99.hbc
+; version=99 layout=E opcodeTable=hbc99-mar2026 functions=5 strings=17 globalCodeIndex=0
+function #0 "global"  params=1 frame=22 env=0 flags=dbg,overflowed  @0x000001b4 size=305
+  0000  DeclareGlobalVar     s9 "ns"
+  0005  DeclareGlobalVar     s8 "callPlain"
+  000a  DeclareGlobalVar     s3 "d"
+  000f  DeclareGlobalVar     s12 "make"
+  0014  DeclareGlobalVar     s7 "Y"
+  0019  GetGlobalObject      r3
+  001b  LoadConstUndefined   r1
+  001d  CreateClosure        r2, r1, f1 "callPlain"
+  0022  PutByIdLoose         r3, r2, #c0, s8 "callPlain"
+  0028  CreateClosure        r2, r1, f2 "make"
+  002d  PutByIdLoose         r3, r2, #c1, s12 "make"
+  0033  NewObjectWithBuffer  r2, sh0(numProps=1), lit@0x0000
+  0039  CreateBaseClass      r4, r4, r1, 3
+  003f  PutOwnBySlotIdx      r2, r4, 0
+  0043  PutByIdLoose         r3, r2, #c2, s9 "ns"
+  0049  TryGetById           r5, r3, #c0, s4 "Object"
+  004f  GetByIdShort         r4, r5, #c1, s11 "getOwnPropertyDescriptor"
+  0054  GetByIdShort         r2, r3, #c2, s9 "ns"
+  0059  GetByIdShort         r2, r2, #c3, s6 "X"
+  005e  LoadConstString      r9, s14 "prototype"
+  0062  Call3                r2, r4, r5, r2, r9
+  0068  PutByIdLoose         r3, r2, #c3, s3 "d"
+  006e  TryGetById           r7, r3, #c4, s13 "print"
+  0074  GetByIdShort         r2, r3, #c2, s9 "ns"
+  0079  GetByIdShort         r2, r2, #c3, s6 "X"
+  007e  GetByIdShort         r5, r3, #c5, s8 "callPlain"
+  0083  GetByIdShort         r4, r3, #c2, s9 "ns"
+  0088  GetByIdShort         r4, r4, #c3, s6 "X"
+  008d  Call2                r12, r5, r1, r4
+  0092  GetByIdShort         r4, r3, #c6, s3 "d"
+  0097  GetByIdShort         r11, r4, #c7, s16 "writable"
+  009c  GetByIdShort         r4, r3, #c2, s9 "ns"
+  00a1  GetByIdShort         r4, r4, #c3, s6 "X"
+  00a6  CreateThisForNew     r8, r4, 8
+  00aa  Mov                  r14, r8
+  00ad  Construct            r4, r4, 1
+  00b1  SelectObject         r4, r8, r4
+  00b5  GetByIdShort         r10, r4, #c9, s10 "size"
+  00ba  TypeOf               r13, r2
+  00bd  LoadConstUndefined   r14
+  00bf  Call                 r2, r7, 5
+  00c3  GetByIdShort         r2, r3, #c10, s12 "make"
+  00c8  Call1                r2, r2, r1
+  00cc  PutByIdLoose         r3, r2, #c4, s7 "Y"
+  00d2  TryGetById           r6, r3, #c4, s13 "print"
+  00d8  GetByIdShort         r2, r3, #c11, s7 "Y"
+  00dd  GetByIdShort         r5, r3, #c5, s8 "callPlain"
+  00e2  GetByIdShort         r4, r3, #c11, s7 "Y"
+  00e7  Call2                r5, r5, r1, r4
+  00ec  TryGetById           r8, r3, #c0, s4 "Object"
+  00f2  GetByIdShort         r7, r8, #c1, s11 "getOwnPropertyDescriptor"
+  00f7  GetByIdShort         r4, r3, #c11, s7 "Y"
+  00fc  Call3                r4, r7, r8, r4, r9
+  0102  GetByIdShort         r11, r4, #c7, s16 "writable"
+  0107  GetByIdShort         r3, r3, #c11, s7 "Y"
+  010c  CreateThisForNew     r7, r3, 8
+  0110  LoadConstUInt8       r13, 7
+  0113  Mov                  r14, r7
+  0116  Construct            r3, r3, 2
+  011a  SelectObject         r3, r7, r3
+  011e  GetByIdShort         r10, r3, #c12, s15 "v"
+  0123  TypeOf               r13, r2
+  0126  LoadConstUndefined   r14
+  0128  Mov                  r12, r5
+  012b  Call                 r2, r6, 5
+  012f  Ret                  r2
+
+function #1 "callPlain"  params=2 frame=10 env=0 flags=exc,dbg,overflowed  @0x000002e5 size=42
+  .try T1..T2 -> L1 ; handler 0
+T1:
+  0000  LoadParam            r1, 1
+  0003  LoadConstUndefined   r0
+  0005  Call1                r0, r1, r0
+T2:
+  0009  LoadConstString      r0, s0 "called"
+  000d  Ret                  r0
+L1:
+  000f  Catch                r1
+  0011  GetGlobalObject      r0
+  0013  TryGetById           r0, r0, #c0, s5 "TypeError"
+  0019  InstanceOf           r1, r1, r0
+  001d  LoadConstString      r0, s2 "other"
+  0021  JmpFalse             L2, r1
+  0024  LoadConstString      r0, s5 "TypeError"
+L2:
+  0028  Ret                  r0
+
+function #2 "make"  params=1 frame=2 env=0 flags=none  @0x0000030f size=10
+  0000  LoadConstUndefined   r0
+  0002  CreateBaseClass      r1, r1, r0, 4
+  0008  Ret                  r1
+
+function #3 "X"  params=1 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x00000319 size=21
+  0000  GetNewTarget         r1
+  0002  GetByIdShort         r1, r1, #c0, s14 "prototype"
+  0007  NewObjectWithParent  r1, r1
+  000a  LoadConstUInt8       r0, 3
+  000d  PutByIdStrict        r1, r0, #c0, s10 "size"
+  0013  Ret                  r1
+
+function #4 "Y"  params=2 frame=2 env=0 flags=strict,dbg,overflowed,ctor  @0x0000032e size=21
+  0000  GetNewTarget         r0
+  0002  GetByIdShort         r0, r0, #c0, s14 "prototype"
+  0007  NewObjectWithParent  r0, r0
+  000a  LoadParam            r1, 1
+  000d  PutByIdStrict        r0, r1, #c0, s15 "v"
+  0013  Ret                  r0
