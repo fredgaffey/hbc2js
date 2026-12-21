@@ -214,6 +214,39 @@ test("machine 7c (linux-fix-1221): the preflight compares against the old-space 
   assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=99999", big), big, "never above V8's own limit");
 });
 
+test("machine 7d (linux-fix-1221): oldSpaceLimitBytes edge cases (underscore spelling, zero, default env and execArgv)", () => {
+  const big = 4096 * 2 ** 20;
+  assert.equal(oldSpaceLimitBytes([], "--max_old_space_size=64", big), 64 * 2 ** 20);
+  assert.equal(oldSpaceLimitBytes([], "--max-old_space-size=64", big), 64 * 2 ** 20);
+  assert.equal(oldSpaceLimitBytes([], "--max-old-space-size=0", big), big, "0 means unset");
+  const here = join(repoRoot(), "src/util/heap-reexec.ts");
+  const probe = ["--input-type=module", "-e", `import { oldSpaceLimitBytes as f } from ${JSON.stringify(here)}; console.log(f())`];
+  const viaEnv = spawnSync(process.execPath, probe, { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=40" } });
+  assert.equal(viaEnv.stdout.trim(), String(40 * 2 ** 20), viaEnv.stderr);
+  const viaArgv = spawnSync(process.execPath, ["--max-old-space-size=44", ...probe], { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } });
+  assert.equal(viaArgv.stdout.trim(), String(44 * 2 ** 20), viaArgv.stderr);
+});
+
+test("machine 7e (linux-fix-1221): the preflight boundary is exact: need == limit runs, one MB less is E_RESOURCE with that limit", () => {
+  // 1 MiB input: need = 96 MiB + 30 MiB = 126 MiB.
+  const dir = mkdtempSync(join(tmpdir(), "hbc2js-m7e-"));
+  try {
+    const junk = join(dir, "junk.hbc");
+    writeFileSync(junk, Buffer.alloc(2 ** 20, 0x5a));
+    const at = cli(["decompile", junk, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=126" } });
+    assert.notEqual(JSON.parse(at.stdout).error?.code, "E_RESOURCE", at.stderr.slice(-300));
+    const below = cli(["decompile", junk, "--fn", "1", "--json"], { env: { NODE_OPTIONS: "--max-old-space-size=125" } });
+    assert.equal(below.status, 3);
+    const j = JSON.parse(below.stdout);
+    assert.equal(j.error.code, "E_RESOURCE");
+    assert.equal(j.error.context.limitMb, 125);
+    assert.equal(j.error.context.requiredMb, 126);
+    assert.match(j.error.message, /needs roughly 126 MB .*the limit is 125 MB/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("machine 8 (orchestrator review of L1): --module without --json is a usage error, never a silent whole-bundle decompile", () => {
   const good = construct(readdirSync(join(FIX, "constructs")).find((d) => existsSync(construct(d, "v96")))!, "v96");
   const r = cli(["decompile", good, "--module", "0"]);
