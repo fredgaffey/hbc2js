@@ -220,3 +220,53 @@ test("T18 Hermes pin: two-screen type + tap + back (both archs) on v96 gives the
     assert.deepEqual(uiOpRecords(h.trace), uiOpRecords(n.trace), arch);
   }
 });
+
+// Mutation-check additions (T18).
+test("T18: settleMs defaults to 2000 virtual ms; an action's text overrides text-values", () => {
+  const src = crawlFixtureSource("two-screen", "paper", undefined, []);
+  const r = run(src, { actions: [{ kind: "type", sel: sel("input", "input"), text: "abc" }] });
+  assert.deepEqual(crawlRecs(r, "crawl.settled"), [{ k: "crawl.settled", i: 0, t: HORIZON + 2000 }]);
+  assert.equal(crawlRecs(r, "crawl.action")[0]!["text"], "abc");
+  assert.ok(JSON.stringify(uiSegments(r)[1]).includes(JSON.stringify("abc")));
+});
+
+test("T18 paper: tap payloads: touch start then end 50 virtual ms later, at the layout box centre", () => {
+  const probe = `
+var __n = 0, __B = globalThis.__fbBatchedBridge, __o = __B.callFunctionReturnFlushedQueue;
+__B.callFunctionReturnFlushedQueue = function (m, f, a) {
+  if (m === "RCTEventEmitter") nativeModuleProxy.UIManager.createView(9001 + 2 * __n++, "EV " + a[0] + " " + nativePerformanceNow() + " " + JSON.stringify(a[1]), 1, {});
+  return __o.call(this, m, f, a);
+};`;
+  const src = crawlFixtureSource("two-screen", "paper", undefined, []) + probe;
+  const r = run(src, { actions: [{ kind: "tap", sel: sel("next", "tap") }] });
+  const evs = uiOpRecords(r.trace).map((o) => String(o["viewName"] ?? "")).filter((v) => v.startsWith("EV "));
+  assert.equal(evs.length, 2, JSON.stringify(uiOpRecords(r.trace).slice(-3)));
+  assert.ok(evs[0]!.includes(`EV topTouchStart ${HORIZON} `) && evs[1]!.includes(`EV topTouchEnd ${HORIZON + 50} `), evs.join("\n"));
+  assert.ok(evs[0]!.includes('"pageX":180') && evs[0]!.includes('"locationX":180') && evs[0]!.includes('"locationY":24'), evs[0]);
+});
+
+test("T18 fabric: chain: seeded argmin order, back offered, kinds match selectors, prefix pairs count as tried", () => {
+  const src = crawlFixtureSource("two-screen", "fabric", undefined, []);
+  const first = new Map<number, Rec>();
+  let h0 = "";
+  for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const r = run(src, { actions: [], chain: 1, seed: s, settleMs: 100 });
+    first.set(s, crawlRecs(r, "crawl.action")[0]!);
+    h0 = String(crawlRecs(r, "crawl.state")[0]!["hash"]);
+  }
+  const keys = new Map<string, Rec>();
+  for (const a of first.values()) keys.set(JSON.stringify(a["sel"] ?? "back"), a);
+  assert.equal(keys.size, 3, "home offers type input, tap next and back");
+  assert.ok([...keys.values()].some((a) => a["kind"] === "back"));
+  for (const a of keys.values()) if (a["kind"] !== "back") assert.equal((a["sel"] as { kind: string }).kind, a["kind"] === "type" ? "input" : "tap");
+  for (const [s, a] of first) {
+    const best = [...keys.keys()].sort((x, y) => (sha(`${s}|${h0}|${x}`) < sha(`${s}|${h0}|${y}`) ? -1 : 1))[0];
+    assert.equal(JSON.stringify(a["sel"] ?? "back"), best, `seed ${s}`);
+  }
+  for (const s of [1, 2, 3, 4, 5, 6]) {
+    const r = run(src, { actions: [{ kind: "back" }], chain: 2, seed: s, settleMs: 100 });
+    const acts = crawlRecs(r, "crawl.action"), st = crawlRecs(r, "crawl.state");
+    const pairs = acts.map((x, k) => `${String(st[k]!["hash"])}|${JSON.stringify(x["sel"] ?? "back")}`);
+    assert.equal(new Set(pairs).size, 3, `seed ${s}: ${pairs.join(" ")}`);
+  }
+});
