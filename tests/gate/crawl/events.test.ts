@@ -381,3 +381,19 @@ test("T19 Hermes pin: controls toggle + long press + scroll-to-end + chain (both
     assert.ok(sends(h).length >= 1, arch);
   }
 });
+
+// Mutation-check additions (T19).
+test("T19 fabric: long press is offered for tap candidates only (an input with onLongPress gets type)", () => {
+  const mini = crawlFixtureSource("two-screen", "fabric", undefined, []).split("\n// two-screen")[0]!;
+  const app = `
+__d(function (g, r, i, a, module) {
+  var M = r(0), h = M.h;
+  function App() { return h("View", {}, h("TextInput", { testID: "field", value: "", onChangeText: function () {}, onLongPress: function () {} })); }
+  M.AppRegistry.registerComponent("LongInput", function () { return App; });
+}, 1, [0]);
+__r(1);`;
+  assert.ok(mini.includes("registerCallableModule") && !mini.includes("registerComponent(\"TwoScreen\""), "mini-rn + arch only");
+  const kinds = new Set<string>();
+  for (let s = 1; s <= 12; s++) kinds.add(String(crawlRecs(run(mini + app, { actions: [], chain: 1, seed: s, settleMs: 100 }), "crawl.action")[0]!["kind"]));
+  assert.deepEqual([...kinds].sort(), ["back", "type"]);
+});

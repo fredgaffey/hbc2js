@@ -20,7 +20,7 @@
 // (tap: topTouchStart, topTouchEnd 50 ms later; long-press (T19): the same
 // with 600 ms between; type: topFocus, topChange, topEndEditing,
 // topSubmitEditing, topBlur; toggle: topChange {target, value: !current},
-// current = the props' value (else on); scroll-to-end: topScroll then
+// current = the props' value; scroll-to-end: topScroll then
 // topMomentumScrollEnd at the same time, contentOffset.y 10*48 of
 // contentSize.height 11*48 in a 48-high viewport; back: RCTDeviceEventEmitter
 // hardwareBackPress), and a new horizon of now + span + settleMs. Any other
@@ -161,7 +161,7 @@ const FRAGMENT = `
       crawlAt(now + span, crawlTouch(node, tree, "topTouchEnd", now + span, true));
     } else if (a.kind === "toggle") {
       var cp = crawlProps(node);
-      crawlAt(now, crawlText(node, "topChange", { target: node.tag, value: !(cp.value !== undefined ? cp.value : cp.on) }));
+      crawlAt(now, crawlText(node, "topChange", { target: node.tag, value: !cp.value }));
     } else if (a.kind === "scroll-to-end") {
       crawlAt(now, crawlScroll(node, tree, "topScroll"));
       crawlAt(now, crawlScroll(node, tree, "topMomentumScrollEnd"));

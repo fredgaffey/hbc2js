@@ -316,7 +316,7 @@ change timer ids for no observable gain. Without an episode nothing changes
 **Long press, toggle, scroll-to-end (crawler T19).** The action switch also
 takes `long-press` (topTouchStart, topTouchEnd 600 virtual ms later; span 600),
 `toggle` (one `topChange {target, value: !current}`, current = the fiber props'
-`value`, else the op props', else `on`) and `scroll-to-end` (`topScroll` then
+`value`, else the op props') and `scroll-to-end` (`topScroll` then
 `topMomentumScrollEnd` at the same time, `contentOffset {x: 0, y: 480}`,
 `contentSize {width: box width, height: 528}`, `layoutMeasurement {width, height:
 48}`, enough for a 0.5 end threshold to fire `onEndReached`), on every path
