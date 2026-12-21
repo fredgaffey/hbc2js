@@ -271,7 +271,7 @@ test("T-ref-3: serialRefMs is the min CPU ms of N runs; poolRefMs is the min wal
   assert.equal(started2, 16, "defaults: 2 × concurrency jobs, 2 samples");
   assert.ok((await poolRefMs(2, { jobs: 2, samples: 1 })) > 0, "the real kernel child runs and exits 0");
   let t = 0, n = 0;
-  assert.equal(await poolRefMs(1, { jobs: 1, samples: 2, child: async () => { t += n++ === 0 ? 20 : 50; }, now: () => t }), 20, "min over samples, not the last or first");
+  assert.equal(await poolRefMs(1, { jobs: 1, samples: 3, child: async () => { t += [50, 20, 40][n++]!; }, now: () => t }), 20, "min over samples, not the last or first");
   await assert.rejects(refChild(join(repoRoot(), "tools", "test", "no-such-ref-kernel.mjs")), /ref-kernel child exited 1/, "a failing child fails the reference");
 });
 
