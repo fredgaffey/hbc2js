@@ -287,6 +287,32 @@ config. `project(trace, { crawl: true })` adds `uiOps`; the B1/B2 projection
 never contains `ui.op`. Without `plan.crawl` the prelude bytes (pin (a)) and
 traces (pin (c)) are unchanged (`tests/gate/crawl/ui-tree.test.ts`).
 
+**Crawl events and the settle loop (crawler T18).** `plan.crawl.episode`
+(`CrawlEpisode`: prefix `actions`, `chain`, `seed`, `settleMs`) reaches the VM
+inside the one `__hbcHost` JSON, read as `__hbcCrawl` by the second fragment,
+`boot-host/prelude/events.ts` (fixed text; embeds shared/sha256, state-hash,
+selector, candidates, text-values). With an episode the fragment replaces the
+B2 drain loop: after the boot drains to the run horizon, each drain moves the
+clock to the horizon (`crawl.settled {i,t}`), hashes the root's committed tree
+(`crawl.state {i,hash,content}`, i = -1 after the boot) and takes the next
+action, prefix first, then up to `chain` in-VM picks (first untried
+(state, action) in sha256(seed|state|action) order, `back` always offered).
+An action records `crawl.event {i,t}`, `crawl.action {i,kind,sel,text?}` and
+`crawl.target {i,status}` (selector.js against the committed tree; not ok ends
+the run as `target-<status>`), then queues its native events as separate
+macrotasks on the virtual clock (tap: topTouchStart, topTouchEnd at +50 at the
+layout box centre; type: topFocus, topChange, topEndEditing, topSubmitEditing,
+topBlur; back: RCTDeviceEventEmitter `hardwareBackPress`) and sets the horizon
+to now + span + settleMs. The path (`crawl.path {eventPath, bridgeless}`) is
+Fabric's captured `registerEventHandler` dispatcher, else the callables the
+bundle registered through `RN$registerCallableModule`, else
+`__fbBatchedBridge`. Paper measure callbacks stay synchronous: RN's
+Pressability only reads the measured region on responder moves, which a
+crawler tap never sends, and the S-fixtures' responders never measure (zero
+`ui.measure` in their tap episodes), so deferring them onto the queue would
+change timer ids for no observable gain. Without an episode nothing changes
+(T17 traces, pins (a)/(c)); `tests/gate/crawl/events.test.ts`.
+
 **Engine port (BH4).** `bootTrace` assembles the boot source and keeps the
 host's run policy (one retry at 3x the clock on a kill, the trace parse); the
 engine only loads and runs it (`boot-host/engine.ts`, `Engine`). The Hermes VM

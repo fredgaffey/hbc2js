@@ -80,10 +80,11 @@ __d(function (g, r, i, a, module) {
   }
   callables.RCTEventEmitter = {
     receiveTouches: function (name, touches) { if (name === "topTouchEnd") dispatch(touches[0].target, byTag[touches[0].target], "press"); },
-    receiveEvent: function (tag, name, payload) { if (name === "topChangeText") dispatch(tag, byTag[tag], "changeText", payload.text); },
+    receiveEvent: function (tag, name, payload) { if (name === "topChangeText" || name === "topChange") dispatch(tag, byTag[tag], "changeText", payload.text); },
   };
-  var FABRIC_EVENTS = { topPress: "press", topChangeText: "changeText" };
-  function fabricEvent(handle, name, payload) { dispatch(0, handle, FABRIC_EVENTS[name], payload && payload.text); }
+  // topPress / topChangeText: the scripted driver; topTouchEnd / topChange: RN's own names (the crawler).
+  var FABRIC_EVENTS = { topPress: "press", topChangeText: "changeText", topTouchEnd: "press", topChange: "changeText" };
+  function fabricEvent(handle, name, payload) { if (FABRIC_EVENTS[name]) dispatch(0, handle, FABRIC_EVENTS[name], payload && payload.text); }
 
   // Networking: fetch -> Networking.sendRequest (0.72+ shape: method, trackingName, url, headers,
   // data, responseType, incrementalUpdates, timeout, withCredentials, callback(requestId)).
@@ -98,6 +99,8 @@ __d(function (g, r, i, a, module) {
       for (var k = 0; k < ls.length; k++) ls[k].apply(null, args);
     },
   };
+  // Back: RN's BackHandler listens for RCTDeviceEventEmitter "hardwareBackPress".
+  on("hardwareBackPress", function () { if (reg.back) reg.back(state, set); });
   function find(id) { for (var k = 0; k < reqs.length; k++) if (reqs[k].id === id) return reqs[k]; return null; }
   on("didReceiveNetworkResponse", function (id, status) { var q = find(id); if (q) q.status = status; });
   on("didReceiveNetworkData", function (id, data) { var q = find(id); if (q) q.body = data; });
@@ -179,6 +182,7 @@ __d(function (g, r, i, a, module) {
   module.exports = {
     h: h, fetch: fetch, AsyncStorage: AsyncStorage, mmkv: mmkv, jwtValid: jwtValid,
     useMount: function (fn) { reg.mount = fn; },
+    onBack: function (fn) { reg.back = fn; },
     AppRegistry: {
       registerComponent: function (key, getComponent) { reg.key = key; reg.getComponent = getComponent; },
       runApplication: function (key, params) {
@@ -190,6 +194,16 @@ __d(function (g, r, i, a, module) {
       },
     },
   };
+  // Callable modules, the way RN exposes them: bridgeless (Fabric) through the host's
+  // RN$registerCallableModule when it has one; Paper as the bridge's MessageQueue.
+  if (g.__MINI_ARCH === "fabric") {
+    if (typeof g.RN$registerCallableModule === "function") {
+      g.RN$registerCallableModule("RCTEventEmitter", function () { return callables.RCTEventEmitter; });
+      g.RN$registerCallableModule("RCTDeviceEventEmitter", function () { return callables.RCTDeviceEventEmitter; });
+    }
+  } else {
+    g.__fbBatchedBridge = { callFunctionReturnFlushedQueue: function (m, f, args) { callables[m][f].apply(null, args); return null; } };
+  }
   // The host reaches the registry the way the new-arch host does.
   g.RN$AppRegistry = module.exports.AppRegistry;
 }, 0, []);

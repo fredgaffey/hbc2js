@@ -89,8 +89,11 @@ for (const arch of ARCHES) {
       assert.deepEqual(calls(plain, "ui.op"), [], "no ui.op outside crawl mode");
       assert.deepEqual(project(crawl.trace).projection, project(plain.trace).projection);
       assert.deepEqual(project(crawl.trace).run, project(plain.trace).run);
-      const nonUi = (r: BootTraceResult): unknown[] => r.trace.records.filter((x) => !(x.k === "call" && (x.fn === "ui.op" || x.fn === "ui.measure")));
-      assert.deepEqual(nonUi(crawl), nonUi(plain), "crawl mode adds ui.op records and nothing else");
+      // T18: a bridgeless (Fabric) bundle also registers its callables through X1's crawl-only
+      // RN$registerCallableModule, recorded as host.registerCallableModule.
+      const nonUi = (r: BootTraceResult): unknown[] => r.trace.records.filter((x) => !(x.k === "call" && (x.fn === "ui.op" || x.fn === "ui.measure" || x.fn === "host.registerCallableModule")));
+      assert.deepEqual(nonUi(crawl), nonUi(plain), "crawl mode adds ui.op (and callable registration) records and nothing else");
+      assert.equal(calls(crawl, "host.registerCallableModule").length, arch === "fabric" ? 2 : 0);
       const ops = uiOpRecords(crawl.trace);
       const make = arch === "paper" ? "createView" : "createNode";
       assert.equal(ops.filter((o) => o.op === make).length, calls(plain, "ui.view").length);
