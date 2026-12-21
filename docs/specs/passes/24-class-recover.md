@@ -1566,3 +1566,15 @@ cross only inert stores (literal / `undefined` / declared local), so a crossed
 `b + 1` can no longer swap its `valueOf` with `E`'s. Residual, the project-wide
 `isPure` model: a `bin` operand that `firstReadOrder` evaluates before the read
 (`(a + 1) + rX`) still converts before a moved `E`'s own `bin`.
+
+**Findings row 14 (fixture 1813, 1970).** A class nested in an object literal
+(`{ X: class X { constructor() { this.size = 3; } } }`) whose constructor this
+rung does not raise reached the emitter as a plain `function X`: callable
+without `new`, writable `prototype`, `[fn]` rather than `[class]` in the trace.
+It was not a refusal specific to object literals; the branch simply predated the
+emitter's classCtor fallback (fixture 1500, `ctorOnlyClass` in
+`src/emit/print.ts`), which prints such a constructor as a constructor-only class
+expression. Since that fallback was merged, 1813 and 1970 are trace-equivalent at
+v98/v99. `tests/gate/passes/objlit-nested-class.test.ts` pins the trace detail,
+not only the T2 verdict, because T2 reported PASS while the detail said the
+traces diverged.
