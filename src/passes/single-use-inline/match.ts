@@ -11,8 +11,7 @@
 // observe or change it, into a read that is the first observable thing its
 // statement evaluates.
 import type { Expr, Stmt } from "../ast.ts";
-import { firstReadOrder, identUses, isPure, isRegisterName, mapStmts, originOf, regDeadAfter, regThrowLive, walk } from "../ast.ts";
-import { withOrigin } from "../../emit/origin.ts";
+import { firstReadOrder, identUses, isPure, isRegisterName, mapStmts, originOf, regDeadAfter, regThrowLive, walk, withOrigin } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 type ClassExpr = Extract<Expr, { k: "class" }>;
@@ -381,8 +380,4 @@ export function match(before: readonly Stmt[], ctx: PassContext): Match<readonly
   const { folded } = foldAll(before, (r) => ctx.refuse?.(before, `SU-${r.code}`));
   if (folded.length === 0) return null;
   return { root: before, nodes: [before], data: { folded }, at: { functionIndex: ctx.functionIndex, offset: 0 } };
-}
-
-export function rewrite(m: Match<readonly Stmt[], SingleUseGroup>): readonly Stmt[] {
-  return foldAll(m.nodes[0]!).after;
 }
