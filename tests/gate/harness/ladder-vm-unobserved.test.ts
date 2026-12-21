@@ -38,7 +38,7 @@ function ready(t: TestContext, version: 99): string | null {
   return hermesc.path;
 }
 
-async function ladder(name: string, source: string, candidate: string, hbc: Uint8Array, version: 99): Promise<CheckResult> {
+async function ladder(name: string, source: string, candidate: string, hbc: Uint8Array, version: 99, oracles: readonly ("syntax" | "trace" | "fuzz")[] = ["syntax", "trace"]): Promise<CheckResult> {
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-ladder-unobs-"));
   try {
     const candidatePath = join(dir, "candidate.js");
@@ -49,7 +49,7 @@ async function ladder(name: string, source: string, candidate: string, hbc: Uint
     const reference = chooseReference(fixture, version);
     assert.equal(reference.engine, "hermes-vm");
     assert.deepEqual(reference.knownDivergences, [], "must not be a curated known-divergence name");
-    return await runOracleLadder({ fixture, candidateJsPath: candidatePath, sourceJsPath: sourcePath, reference, hbcBytes: hbc, hbcVersion: version, matchedCompilerReference: true, oracles: ["syntax", "trace"], embeddedFilename: "source.js" });
+    return await runOracleLadder({ fixture, candidateJsPath: candidatePath, sourceJsPath: sourcePath, reference, hbcBytes: hbc, hbcVersion: version, matchedCompilerReference: true, oracles, embeddedFilename: "source.js" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -68,6 +68,7 @@ function assertDivergent(r: CheckResult, recordKind: RegExp): void {
   assert.equal(r.verdict, VERDICT.DIVERGENT, JSON.stringify({ oracles: r.oracles, caveats: r.caveats }));
   assert.equal(tr.verdict, VERDICT.DIVERGENT);
   assert.match(tr.detail ?? "", /diverge at record \d+/);
+  assert.match(tr.detail ?? "", /outside what the Hermes VM cross-check observes/, "the detail must say why the VM's agreement did not excuse it");
   assert.ok(tr.divergence !== undefined, "the divergence itself must stay in the report");
   assert.match(`${tr.divergence.a}\n${tr.divergence.b}`, recordKind);
   assert.ok(!r.caveats.some((c) => /PASS-with-caveat/.test(c)), JSON.stringify(r.caveats));
@@ -140,4 +141,52 @@ test("a VM-confirmed print divergence followed by a globals divergence is DIVERG
   const r = await ladder("runtier-1221-mixed", MIX_SOURCE, MIX_CANDIDATE, c.bytes, 99);
   assert.equal(r.verdict, VERDICT.DIVERGENT, JSON.stringify({ oracles: r.oracles, caveats: r.caveats }));
   assert.ok(!r.caveats.some((c2) => /PASS-with-caveat/.test(c2)), JSON.stringify(r.caveats));
+});
+
+// Mutation-check additions (each kills a named mutant of the observable-set
+// definition in ladder.ts; see the fix-runtier-1221 report).
+async function pair(t: TestContext, name: string, source: string, candidate: string, oracles?: readonly ("syntax" | "trace" | "fuzz")[]): Promise<CheckResult | null> {
+  const hermesc = ready(t, 99);
+  if (hermesc === null) return null;
+  const c = compileWithHermesc({ version: 99, path: hermesc }, source, "source.js");
+  assert.ok(c.ok);
+  return await ladder(name, source, candidate, c.bytes, 99, oracles);
+}
+
+test("a console.* channel divergence is not VM-observable (hidden from the VM): DIVERGENT", async (t) => {
+  const src = `print("same");\nif (typeof HermesInternal === "undefined") console.log("a");\n`;
+  const r = await pair(t, "runtier-1221-console", src, src.replace('"a"', '"b"'));
+  if (r !== null) assertDivergent(r, /console\.log/);
+});
+
+test("a drain-phase error divergence is not VM-observable: DIVERGENT", async (t) => {
+  const src = `print("same");\nif (typeof HermesInternal === "undefined") setTimeout(function () { throw new TypeError("t"); }, 0);\n`;
+  const r = await pair(t, "runtier-1221-drain-err", src, src.replace("TypeError", "RangeError"));
+  if (r !== null) assertDivergent(r, /err/);
+});
+
+test("a fuzz-phase print divergence (after globals) is not VM-observable: DIVERGENT", async (t) => {
+  const src = `function f() { print("x"); return 1; }\nprint("same");\n`;
+  const r = await pair(t, "runtier-1221-fuzz-print", src, src.replace('"x"', '"y"'), ["syntax", "trace", "fuzz"]);
+  if (r === null) return;
+  assert.equal(r.verdict, VERDICT.DIVERGENT, JSON.stringify({ oracles: r.oracles, caveats: r.caveats }));
+  assert.ok(!r.caveats.some((c) => /PASS-with-caveat/.test(c)), JSON.stringify(r.caveats));
+});
+
+test("control: a main-phase uncaught error the VM confirms is still PASS-with-caveat", async (t) => {
+  const src = `function f(a) {\n  arguments[0] = 99;\n  print("before");\n  if (a === 99) throw new RangeError("r");\n  throw new TypeError("t");\n}\nf(1);\n`;
+  const cand = `function f(a) {\n  var reified0 = a;\n  reified0 = 99;\n  print("before");\n  if (a === 99) throw new RangeError("r");\n  throw new TypeError("t");\n}\nf(1);\n`;
+  const r = await pair(t, "runtier-1221-control-main-err", src, cand);
+  if (r === null) return;
+  assert.equal(r.verdict, VERDICT.PASS, JSON.stringify({ oracles: r.oracles, caveats: r.caveats }));
+  assert.ok(r.caveats.some((c) => /vm-agrees evidence/.test(c)), JSON.stringify(r.caveats));
+});
+
+test("control: a __trace-channel divergence the VM confirms (as print output) is still PASS-with-caveat", async (t) => {
+  const src = `function f(a) {\n  arguments[0] = 99;\n  (typeof __trace === "function" ? __trace : print)(a);\n}\nf(1);\n`;
+  const cand = `function f(a) {\n  var reified0 = a;\n  reified0 = 99;\n  (typeof __trace === "function" ? __trace : print)(a);\n}\nf(1);\n`;
+  const r = await pair(t, "runtier-1221-control-trace-channel", src, cand);
+  if (r === null) return;
+  assert.equal(r.verdict, VERDICT.PASS, JSON.stringify({ oracles: r.oracles, caveats: r.caveats }));
+  assert.ok(r.caveats.some((c) => /vm-agrees evidence/.test(c)), JSON.stringify(r.caveats));
 });
