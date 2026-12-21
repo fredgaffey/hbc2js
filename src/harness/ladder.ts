@@ -182,6 +182,34 @@ function divergesBeforeCandidateCutoff(ta: { readonly records: readonly TraceRec
   return rec !== undefined && rec.k !== "limit";
 }
 
+/** Findings row 15 (fix-runtier-1221). What the D14 Hermes VM cross-check
+ *  actually observes of a candidate trace: the print channel and the main
+ *  phase's terminating error (`printProjection`), and only inside the main
+ *  phase (`mainPhase`, up to and including `globals`). Everything else (`ret`,
+ *  `globals`, `call`/`yield`, `hostset`/`settle`, `unhandled`, other output
+ *  channels, fuzz-phase records) is invisible to the VM. */
+function isVmObservable(r: TraceRecord, mainPhase: ReadonlySet<TraceRecord>): boolean {
+  if (!mainPhase.has(r)) return false;
+  if (r.k === "out") return r.ch === "print" || r.ch === "__trace";
+  return r.k === "err" && r.phase === "main";
+}
+
+/** The candidate-vs-source.js comparison restricted to the records the VM
+ *  cannot observe. The vm-agrees override may only excuse a divergence the VM
+ *  saw; when this residue itself diverges, VM agreement on print output is no
+ *  evidence about it and the DIVERGENT verdict must stand. */
+function vmUnobservedResidue(
+  ta: { readonly records: readonly TraceRecord[]; readonly timedOut?: boolean },
+  tb: { readonly records: readonly TraceRecord[]; readonly timedOut?: boolean },
+  phaseOf: (records: readonly TraceRecord[]) => readonly TraceRecord[],
+): TraceComparison {
+  const strip = (t: { readonly records: readonly TraceRecord[]; readonly timedOut?: boolean }) => {
+    const main = new Set(phaseOf(t.records));
+    return { records: t.records.filter((r) => !isVmObservable(r, main)), timedOut: t.timedOut === true };
+  };
+  return compareTraces(strip(ta), strip(tb));
+}
+
 export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult> {
   const wanted = new Set(opts.oracles ?? DEFAULT_ORACLES);
   const started = Date.now();
@@ -242,6 +270,13 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
     // never downgraded on missing evidence — `KNOWN_DIVERGENT_FIXTURES`
     // remains the *only* fallback then (rule 3, no VM to measure with).
     let vmAgreesEvidence: string | undefined;
+    // Set together with `vmAgreesEvidence`: the comparison of the records the
+    // VM never observed (findings row 15).
+    let vmResidue: TraceComparison | undefined;
+    const mainPhaseOf = (records: readonly TraceRecord[]): readonly TraceRecord[] => {
+      const g = records.findIndex((r) => r.k === "globals");
+      return g < 0 ? records : records.slice(0, g + 1);
+    };
     if (opts.reference.engine === "hermes-vm" && opts.reference.vm !== undefined && opts.hbcBytes !== undefined) {
       const { writeFileSync, mkdtempSync, rmSync, existsSync, readFileSync } = await import("node:fs");
       const { tmpdir } = await import("node:os");
@@ -490,6 +525,7 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
             cmp = { verdict: TRACE_VERDICT.DIVERGENT, why: `candidate diverges from Hermes VM v${opts.reference.vm.hbcVersion}'s own execution of the original bytecode`, evidence: cmp.evidence, records: cmp.records, divergence: { index: -1, a: hermesPrint, b: candidatePrint }, context: null, maskedMatches: cmp.maskedMatches };
           }
         } else {
+          vmResidue = vmUnobservedResidue(ta, tb, mainPhaseOf);
           vmAgreesEvidence = `candidatePrint === hermesPrint (Hermes VM v${opts.reference.vm.hbcVersion}'s own trace of the original .hbc byte-for-byte): ${JSON.stringify(hermesPrint)}`;
         }
       } finally {
@@ -499,7 +535,16 @@ export async function runOracleLadder(opts: LadderOptions): Promise<CheckResult>
 
     let verdict = traceVerdictToLadder(cmp.verdict);
     if (verdict === VERDICT.DIVERGENT) {
-      if (vmAgreesEvidence !== undefined) {
+      const residueDiverges = vmResidue !== undefined && vmResidue.verdict === TRACE_VERDICT.DIVERGENT;
+      if (residueDiverges) {
+        // Findings row 15: the VM agreed on print output, but the traces also
+        // diverge in a record the VM cannot observe (e.g. `ret`, `globals`).
+        // That agreement is no evidence about this record, so the override
+        // must not fire; only the curated list can still excuse it.
+        const d = vmResidue!.divergence;
+        cmp = { ...cmp, why: `${cmp.why}; outside what the Hermes VM cross-check observes (print output only), the traces diverge too${d !== null ? `: ${JSON.stringify(d.a)} vs ${JSON.stringify(d.b)}` : ` (${vmResidue!.why})`}, so VM agreement on print output is no evidence for it` };
+      }
+      if (vmAgreesEvidence !== undefined && !residueDiverges) {
         // Evidence-based D14 override (docs/BUGS.md 2026-09-02, generalized
         // from the curated-name-only gate): the bytecode under the Hermes
         // VM is the D14 ground truth, and it just confirmed the candidate
