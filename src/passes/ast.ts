@@ -41,7 +41,8 @@ export type { IdentUses } from "./ast-uses.ts";
 export type { DefUse } from "./ast-defuse.ts";
 // Leaf framework modules split out of this file (slice A3); the facade re-exports them.
 export { collapseAnonWrappers, EMITTED_INTRINSIC_NAMES, isHelperCall, isSafeIdentifier, nameOnlyExpr, unwrapNameOnly } from "./ast-names.ts";
-export { classSiteAt, opcodeAt, originOf } from "./ast-provenance.ts";
+export { classSiteAt, opcodeAt, originOf, withOrigin } from "./ast-provenance.ts";
+export { declaredNames, isShadowed } from "./ast-scope.ts";
 export type { ClassSite } from "./ast-provenance.ts";
 export type { Origin } from "../emit/ast.ts";
 export type { ObjectProp, SpreadProp } from "../emit/ast.ts";

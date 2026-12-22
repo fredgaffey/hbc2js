@@ -85,8 +85,9 @@ export interface ModuleView {
   /**
    * Same section: the bytecode names of function `index` and of every
    * function that (transitively) creates it (env-graph closure creation
-   * sites) -- names the emitter may print as a binding function or class
-   * name around a read.
+   * sites), plus the bytecode names of every function one of those creates
+   * -- names the emitter or `fn-naming` may print as a binding function or
+   * class name in a scope around a read.
    */
   enclosingFunctionNames?(index: number): ReadonlySet<string>;
   /**
@@ -110,6 +111,10 @@ interface ModuleFacts {
   closureSlots?: ReturnType<typeof closureSlotCensus>;
   templateIds?: TemplateIdCensus;
   globalVars?: ReadonlySet<string>;
+  /** creator function index -> the functions it creates (closure creation sites). */
+  created?: Map<number, number[]>;
+  /** bytecode function name -> how many functions carry it. */
+  nameCount?: Map<string, number>;
   /** `env:slot` -> the first `envGraph.slots` entry for it (what `find` returned). */
   slotIndex?: Map<string, ModuleAnalysis["envGraph"]["slots"][number]>;
 }
@@ -146,6 +151,31 @@ export function buildModuleView(analysis: ModuleAnalysis): ModuleView {
         const n = mod.functions[fi]?.name;
         if (n !== undefined && n !== "") names.add(n);
         for (const key of analysis.envGraph.closureCreationSites.get(fi)?.keys() ?? []) todo.push(Number(key.split(":")[0]));
+      }
+      // gvr-fix-1221: a function created by any function on the chain may
+      // be bound in that function's scope (`fn-naming`'s `function plain`),
+      // unless another function shares its bytecode name (fn-naming's
+      // duplicate-name rule then never binds it).
+      if (f.nameCount === undefined) {
+        f.nameCount = new Map();
+        for (const fn of mod.functions) if (fn.name !== "") f.nameCount.set(fn.name, (f.nameCount.get(fn.name) ?? 0) + 1);
+      }
+      if (f.created === undefined) {
+        f.created = new Map();
+        for (const [g, sites] of analysis.envGraph.closureCreationSites) {
+          for (const key of sites.keys()) {
+            const c = Number(key.split(":")[0]);
+            let list = f.created.get(c);
+            if (list === undefined) f.created.set(c, (list = []));
+            list.push(g);
+          }
+        }
+      }
+      for (const fi of seen) {
+        for (const g of f.created.get(fi) ?? []) {
+          const n = mod.functions[g]?.name;
+          if (n !== undefined && n !== "" && f.nameCount.get(n) === 1) names.add(n);
+        }
       }
       return names;
     },

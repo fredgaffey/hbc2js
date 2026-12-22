@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decompile } from "../../../src/decompile.ts";
 import { repoRoot } from "../../support/paths.ts";
-import { foldStmt, holdsGlobal, match, rewrite, type GlobalVarEnv } from "../../../src/passes/global-var-read/match.ts";
+import { foldStmt, holdsGlobal, match, type GlobalVarEnv } from "../../../src/passes/global-var-read/match.ts";
+import { rewrite } from "../../../src/passes/global-var-read/rewrite.ts";
 import { check } from "../../../src/passes/global-var-read/check.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -99,7 +100,13 @@ test("global-var-read: match/rewrite/check round trip; the checker rejects an un
 const js = (fixture: string): string => decompile(new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", fixture, "v99.hbc"))), { resolveV98Ambiguity: true, passes: {} }).code;
 
 test("global-var-read: constructs 1830-1832 at v99", () => {
-  assert.match(js("1830-global-var-read-fold"), /= note\("a", a1\);/);
+  // gvr-fix-1221: `note` is a global function fn-naming declares (`function
+  // note(`), so its reads keep `globalThis.note`; the plain vars still fold.
+  const f = js("1830-global-var-read-fold");
+  assert.match(f, /function note\(/);
+  assert.match(f, /\(0, r\d+\.note\)\("a", a1\)/);
+  assert.match(f, /[^.\w]log\.push\(a1\)/);
+  assert.match(f, /typeof count\)/);
   const n = js("1831-global-var-read-name-collision");
   assert.match(n, /\(0, globalThis\.note\)\("o"\)/, "fn named note keeps the global-object read");
   assert.doesNotMatch(n, /[^.]\bnote\("i"\)/, "a function created inside fn note keeps it too");
@@ -117,3 +124,20 @@ test("global-var-read A2: no fold in a function whose own frame contains a direc
   const nested = [ex({ k: "func", name: null, params: [], body: [ex(call(id("eval"), id("r1")))] }), ret(mem(G(), "note"))];
   assert.notEqual(folded(nested, 1), null, "an eval inside a nested function scopes to that function");
 });
+
+// gvr-fix-1221: a function created by this function or by any function that
+// encloses it is a binding `fn-naming` may print (`function plain(...)`) in
+// a scope the read sits in. Folding `globalThis.plain` to a bare `plain`
+// there made fn-naming refuse the declaration (captures-free-name) and fall
+// back to `var _fn2 = {plain: function ...}.plain`; the read must keep its
+// `globalThis.plain` form instead, while unrelated declared globals still fold.
+for (const v of [84, 94, 96, 98, 99]) {
+  test(`global-var-read: 610 v${v} leaves fn-naming's global function declarations intact`, () => {
+    const code = decompile(new Uint8Array(readFileSync(join(repoRoot(), "tests", "fixtures", "constructs", "610-try-tail-overreach", `v${v}.hbc`))), { resolveV98Ambiguity: true }).code;
+    assert.match(code, /function plain\(/);
+    assert.match(code, /function guarded\(/);
+    assert.doesNotMatch(code, /\{plain: function/);
+    assert.doesNotMatch(code, /\bplain\(function/, "no bare `plain` read was folded");
+    assert.match(code, /[^.\w]reports\.join\(\)/, "the declared global `reports` still folds");
+  });
+}

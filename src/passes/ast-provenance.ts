@@ -11,6 +11,8 @@
 // of which are framework, not pass, territory (D12a).
 import type { FunctionCfg } from "../cfg/types.ts";
 import { originOf as emitOriginOf } from "../emit/origin.ts";
+/** The emitter's origin stamp, for a rung that rebuilds a statement (single-use-inline). */
+export { withOrigin } from "../emit/origin.ts";
 
 /** The bytecode origin recorded on a statement by the emitter, if any.
  *  Absent for a statement no single instruction produced (spec 05 §16). */

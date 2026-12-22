@@ -27,8 +27,7 @@
 // callee `G.p(...)` (its `this` is the global object) and an `incdec` site
 // keep `globalThis.p` (D14: writes keep their form).
 import type { Expr, Stmt } from "../ast.ts";
-import { identUses, isRegisterName, isSafeIdentifier, mapExprChildren, walkFrame } from "../ast.ts";
-import { declaredNames, isShadowed } from "../global-access/match.ts";
+import { declaredNames, identUses, isRegisterName, isSafeIdentifier, isShadowed, mapExprChildren, walkFrame } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 
 export interface GlobalVarEnv {
@@ -213,10 +212,4 @@ export function match(list: readonly Stmt[], ctx: PassContext): GlobalVarMatch |
   if (env === null) return null;
   const site = classifyList(list, ctx.fnBody ?? list, env);
   return site === null ? null : { root: list, nodes: [list], data: site, at: { functionIndex: ctx.functionIndex, offset: 0 } };
-}
-
-export function rewrite(m: GlobalVarMatch, ctx: PassContext): readonly Stmt[] {
-  const list = m.nodes[0]!;
-  const r = foldStmt(list, ctx.fnBody ?? list, m.data.index, envOf(ctx)!)!;
-  return list.map((s, k) => (k === m.data.index ? r.stmt : s));
 }

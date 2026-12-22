@@ -376,3 +376,20 @@ property `p` that already existed (configurable) before `var p` stays
 configurable, and user code that deletes it would make the bare read throw;
 the emitter's own `DeclareGlobalVar` lowering (a plain store) already
 differs from the bytecode on `delete` of such a name. Fixtures 1830-1833.
+
+**Functions the module can name (gvr-fix-1221).** `enclosingFunctionNames`
+also returns the bytecode name of every function created by a function on
+that chain, when no other function in the module shares the name. Such a
+function is what `fn-naming` prints as a declaration in the creator's scope
+(`function plain(...)`, then `globalThis.plain = plain`). A bare `plain` read
+anywhere under that scope would resolve to the local declaration, not the
+global, so `fn-naming` refused the rename (`captures-free-name`, correctly: a
+later `plain = other` would otherwise be lost) and fell back to the name-only
+form `var _fn2 = {plain: function ...}.plain`. Folding that one read was
+never worth losing the declaration, so the read keeps `globalThis.plain` and
+other declared globals still fold (constructs 610, 1830). A name shared by two
+functions is left out of the set, since `fn-naming`'s duplicate-name rule
+never binds it (constructs 1831, 1832 keep their folds). The shadowing
+helpers `declaredNames`/`isShadowed` are framework (`src/passes/ast-scope.ts`,
+via `../ast.ts`), shared with `global-access` without a cross-pass import
+(D12a).

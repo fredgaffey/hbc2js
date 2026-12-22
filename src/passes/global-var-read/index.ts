@@ -1,7 +1,8 @@
 import type { Stmt } from "../ast.ts";
 import type { Pass } from "../types.ts";
 import { check } from "./check.ts";
-import { match, rewrite } from "./match.ts";
+import { match } from "./match.ts";
+import { rewrite } from "./rewrite.ts";
 import type { GlobalVarSite } from "./match.ts";
 
 /** `globalThis.p` / `rG.p` (`GetById` on the global object) -> bare `p` for
