@@ -13,7 +13,7 @@ import { mutants } from "../../../src/harness/mutate.ts";
 import { repoRoot } from "../../support/paths.ts";
 import { findHermesc } from "../../support/hermesc.ts";
 import { requireOracles, timeScale, slowdownNow, loadTag } from "../../support/tiers.ts";
-import { BudgetError, startBudget } from "../../support/budget.ts";
+import { bracketRun, checkRefRatio, poolRefMs, poolWidth, refRatioLine } from "../../support/budget.ts";
 import { KNOWN_AMBIGUOUS_V98 } from "../../support/known-issues.ts";
 
 // A subset chosen for speed and for being outside every documented gap
@@ -97,32 +97,30 @@ test("computeSkippedByDesign lists 30-async-generator at every version (no herme
   assert.ok(forThatFixture.length >= 5, `expected all 5 fetched versions documented as FAILS, got ${JSON.stringify(forThatFixture)}`);
 });
 
-test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget: harness-gate-tier, scaled by the measured slowdown ŝ)", async (t) => {
-  // The wall-clock claim (formerly a fixed 120 s × HBC2JS_TIME_SCALE, skipped above load 8) is the
-  // committed budget "harness-gate-tier" in tests/perf/budgets.json: units × calibQuiet × max ŝ over
-  // the run (spec-test-speed §3.6.2, L2). It scales with load, so it is always enforced.
+test("full gate tier, identity decompiler: DIVERGENT count is zero (perf budget: harness-gate-tier, a ratio to a pool reference timed in this process)", async (t) => {
+  // The wall-clock claim is the committed ref-ratio budget "harness-gate-tier" (tests/perf/budgets.json;
+  // spec-test-speed §3.6.2, docs/TESTING.md "Reference-ratio budgets"): the run's wall time over the wall
+  // time of a fixed pool reference (tools/test/ref-kernel.mjs children, run as wide as the tier's own pool)
+  // timed just before and just after it. Same process, same cores, same pool width, so core count, core
+  // type (P/E) and taskset pinning cancel; the old absolute budget (units × calibQuiet × ŝ) missed 2.5x on
+  // hybrid laptops while ŝ read 1.00.
   // The per-fixture trace oracle timeout (8 s, runOracleLadder's own default) keeps the deprecated
   // timeScale() multiplier (CI sets HBC2JS_TIME_SCALE=2.5) and is additionally scaled by ŝ_now.
   const traceTimeoutMs = Math.round(8000 * timeScale() * (slowdownNow() ?? 1));
-  const budget = startBudget("harness-gate-tier");
-  const started = Date.now();
-  const report = await runTier({ tier: "gate", budgets: { timeoutMs: traceTimeoutMs } });
+  const concurrency = poolWidth(); // the job's real CPU allowance - 1 (not runTier's all-CPUs default), passed explicitly so the reference matches
+  // Too long to run 3 times: ONE run, with five short pool-reference samples (one pass each) spread
+  // through it: two before, one 90 s into the run (in child processes, so it costs the run only its CPU),
+  // two after; the judge is the run over their median, so a load spike on any one sample, or the run's
+  // own load on the during sample, cannot move it.
+  const run = await bracketRun(() => runTier({ tier: "gate", concurrency, budgets: { timeoutMs: traceTimeoutMs } }), () => poolRefMs(concurrency, { samples: 1 }), { before: 2, after: 2, duringAtMs: [90_000] });
+  const report = run.result;
   // HBC2JS_PERF_INJECT_MS: manual red-check knob (docs/PERF-TESTS.md): pretend the run was this much slower.
-  const elapsed = Date.now() - started + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
+  const elapsed = run.elapsedMs + (Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
   await t.test("timing", () => {
-    console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks (${loadTag()})`);
+    console.log(`full gate identity run: ${elapsed}ms for ${report.results.length} checks, pool ${concurrency} (${loadTag()})`);
   });
-  // TODO(perf-calib-1221): REPORT-ONLY until the reference-ratio budget from branch perf-calib-1221 replaces
-  // "harness-gate-tier". Its units assume the old 120 s Mac figure; the tier now runs 1826 checks and takes
-  // ~290 s on main itself on a Linux P-core (no budget there) and ~214 s on the Mac, so it misses on every
-  // machine without any code slowdown (A/B main vs tip: 1.09x per check). A miss is logged, never thrown.
-  try {
-    const b = budget.end(Number(process.env["HBC2JS_PERF_INJECT_MS"]) || 0);
-    console.log(`gate identity budget: ${b.elapsedMs}ms of ${Math.round(b.budgetMs)}ms (ŝ ${b.slowdown.toFixed(2)}, calibQuiet ${b.calibQuiet ?? "unseeded"} ms)`);
-  } catch (e) {
-    if (!(e instanceof BudgetError)) throw e;
-    console.log(`gate identity budget: ratio=${(e.elapsedMs / e.budgetMs).toFixed(2)} budget=${Math.round(e.budgetMs)}ms elapsed=${Math.round(e.elapsedMs)}ms (report-only until perf-calib-1221)`);
-  }
+  const b = checkRefRatio("harness-gate-tier", { testMs: [elapsed], refMs: run.refMs });
+  console.log(`gate identity budget: ${refRatioLine(b)}`);
 
   const divergent = report.results.filter((r) => r.verdict === VERDICT.DIVERGENT);
   assert.equal(divergent.length, 0, `identity must never DIVERGE: ${JSON.stringify(divergent.map((r) => r.fixture.name))}`);
