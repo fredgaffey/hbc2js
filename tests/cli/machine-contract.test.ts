@@ -39,6 +39,7 @@ test("machine 1: --version --json reports contract 1, VERSION and registry-deriv
   assert.equal(j.hbc2js, VERSION);
   assert.deepEqual(j.hbcVersions, [84, 90, 94, 96, 98, 99]);
   assert.equal(typeof j.node, "string");
+  assert.deepEqual(j.calls, ["info", "modules", "function", "strings"]);
   // Text mode is unchanged.
   assert.equal(cli(["--version"]).stdout.trim(), VERSION);
 });
@@ -149,7 +150,7 @@ test("machine 5: errors are a JSON envelope with spec 00 section 6.3 exit codes"
   }
 });
 
-test("machine 6: the four calls create no files and spawn no children", () => {
+test("machine 6: the machine calls create no files and spawn no children", () => {
   const sandbox = mkdtempSync(join(tmpdir(), "hbc2js-mc-home-"));
   const logDir = mkdtempSync(join(tmpdir(), "hbc2js-mc-spy-"));
   const log = join(logDir, "spy.log");
@@ -162,6 +163,7 @@ test("machine 6: the four calls create no files and spawn no children", () => {
       ["--info", f, "--json"],
       ["modules", f, "--json"],
       ["decompile", f, "--fn", "2", "--json"],
+      ["find-string", f, ".", "--json", "--no-cache"],
     ];
     for (const c of calls) {
       const r = cli(c, { env, execArgv });
@@ -254,4 +256,23 @@ test("machine 8 (orchestrator review of L1): --module without --json is a usage 
   assert.equal(r.stdout, "");
   assert.match(r.stderr, /E_USAGE/);
   assert.match(r.stderr, /--module.*--json/);
+});
+
+test("machine 9: find-string --json names the functions and modules that use a string, honours --limit, and envelopes errors", () => {
+  const { status, j } = json(["find-string", RN, "AppRegistry", "--json", "--no-cache"]);
+  assert.equal(status, 0);
+  assert.equal(j.schema, "hbc2js-machine/1");
+  assert.equal(j.kind, "strings");
+  assert.equal(j.cache, "off");
+  assert.equal(j.input.sha256, createHash("sha256").update(readFileSync(RN)).digest("hex"));
+  const row = j.rows.find((r: any) => r.string === "AppRegistry");
+  assert.ok(row !== undefined && row.fns.length > 0 && row.modules.length > 0);
+  const user = json(["decompile", RN, "--fn", String(row.fns[0]), "--json"]).j;
+  assert.match(user.source, /AppRegistry/);
+  const one = json(["find-string", RN, ".", "--json", "--no-cache", "--limit", "1"]).j;
+  assert.equal(one.rows.length, 1);
+  assert.ok(one.total > 1);
+  const bad = json(["find-string", RN, "(", "--json", "--no-cache"]);
+  assert.equal(bad.status, 2);
+  assert.equal(bad.j.error.code, "E_USAGE");
 });

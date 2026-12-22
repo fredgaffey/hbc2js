@@ -84,6 +84,11 @@ export function functionEvidence(reply: Record<string, unknown>, passesNone: boo
   );
 }
 
+/** Reply kinds this build answers besides `version`. A provider checks it
+ *  before a call added after 0.1.3: a build without that call reads its name
+ *  as an input path and the next argument as an output path. */
+export const MACHINE_CALLS = ["info", "modules", "function", "strings"] as const;
+
 export function versionReply(): Record<string, unknown> {
   return {
     schema: MACHINE_SCHEMA,
@@ -93,6 +98,7 @@ export function versionReply(): Record<string, unknown> {
     contract: MACHINE_CONTRACT,
     hbcVersions: supportedHbcVersions(),
     node: process.versions.node,
+    calls: [...MACHINE_CALLS],
   };
 }
 
