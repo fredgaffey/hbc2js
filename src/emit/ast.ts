@@ -171,7 +171,17 @@ export type Expr =
    * computed key and a field initialiser, which is what makes the rewrite
    * effect-neutral (see `effectSequence` in `src/passes/ast.ts`).
    */
-  | { readonly k: "class"; readonly name: string | null; readonly superClass: Expr | null; readonly members: readonly ClassMember[] }
+  | {
+      readonly k: "class";
+      readonly name: string | null;
+      readonly superClass: Expr | null;
+      readonly members: readonly ClassMember[];
+      /** NamedEvaluation (fixture 1975): with `name` null, the `.name` the
+       *  bytecode gave the constructor when it is not an identifier (`"a-b"`
+       *  from `{ "a-b": class {} }`). The printer writes the class as
+       *  `{"a-b": class {...}}["a-b"]`, so the property key names it. */
+      readonly nameAs?: string;
+    }
   | {
       readonly k: "func";
       readonly name: string | null;

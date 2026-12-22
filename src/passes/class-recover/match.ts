@@ -10,11 +10,23 @@ import type { ClassSite } from "../ast.ts";
 import type { Match, PassContext } from "../types.ts";
 import { isPrototypeReadResidue } from "./residue.ts";
 
+/** A constructor name kept through `nameAs` (fixture 1975): non-empty, not
+ *  an identifier (those become `className`, so the two never coexist) and
+ *  not a Hermes internal name (`?anon_...`, not source-visible). `__proto__`
+ *  is an identifier, so it never reaches here. */
+export function nameAsOk(raw: string): boolean {
+  return raw.length > 0 && !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(raw) && !raw.startsWith("?");
+}
+
 /** What the writer needs, and what the checker re-derives (section 3.1). */
 export interface ClassGroup {
   readonly site: ClassSite;
   /** The class name, from the constructor's function-table entry (F24-4). */
   readonly className: string | null;
+  /** With `className` null: the constructor's non-empty, non-identifier
+   *  NamedEvaluation name (`"a-b"`, fixture 1975), printed through the
+   *  class node's `nameAs` so `.name` survives. */
+  readonly nameAs?: string;
   /** The register the class value is bound to (the head statement's target). */
   readonly ctorName: string;
   readonly superClass: Expr | null;
@@ -414,6 +426,7 @@ function buildGroup(list: readonly Stmt[], headIndex: number, ctorName: string, 
   const group: ClassGroup = {
     site,
     className: meta.name.length > 0 && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(meta.name) ? meta.name : null,
+    ...(nameAsOk(meta.name) ? { nameAs: meta.name } : {}),
     ctorName,
     superClass,
     members: all,
@@ -512,7 +525,7 @@ export function viewAfter(root: readonly Stmt[], g: ClassGroup): readonly Stmt[]
 
 function buildAfterList(list: readonly Stmt[], g: ClassGroup): readonly Stmt[] {
   const drop = new Set(g.deleted);
-  const cls: Expr = { k: "class", name: g.className, superClass: g.superClass, members: g.members };
+  const cls: Expr = { k: "class", name: g.className, superClass: g.superClass, members: g.members, ...(g.nameAs !== undefined ? { nameAs: g.nameAs } : {}) };
   const out: Stmt[] = [];
   for (let i = 0; i < list.length; i++) {
     if (drop.has(i)) continue;

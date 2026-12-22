@@ -1608,3 +1608,23 @@ as a declaration for the position rule. Recovering the class anonymously in a
 name-giving position was not needed: the refused group's own fallback keeps
 the name. `tests/gate/passes/class-name-fallback.test.ts` compares the rendered
 traces record by record.
+
+**NamedEvaluation with a non-identifier key (fixture 1975, 2026-12-21).** A
+class that is the value of a property with a string or numeric key that is
+not an identifier (`{ "a-b": class {...} }`, `{ 7: ... }`, `{ "x y": ... }`)
+gets that key as its `.name` in the VM. The rung leaves `className` null for
+such a name (it cannot print `class a-b {}`), and the printer used to write
+the nameless `(0, class {...})`, whose `.name` is "". The group now carries
+the raw name as `nameAs` (`nameAsOk`: non-empty, not an identifier, not a
+Hermes `?`-internal name), and the printer writes the class
+in fn-naming's name-only form, `{"a-b": class {...}}["a-b"]`, so the
+property key names it (Hermes and node both). A probe of 24 positions x 5
+value kinds (raised class, R-C13-refused class, constructor-only class,
+function, arrow) at v98/v99 found no other `.name` difference: var/let/const
+initialisers, identifier assignment, parenthesised value, identifier,
+computed and symbol keys, default parameters, destructuring defaults and
+class fields all name the value, and comma, conditional, `||`, member and
+index assignment, return, argument and array-element positions do not. (v98
+names no computed-key value, `{[k]: class {}}`, and v99 does; the decompile
+follows the bytecode either way.) Test:
+`tests/gate/passes/class-name-nonident.test.ts`.
