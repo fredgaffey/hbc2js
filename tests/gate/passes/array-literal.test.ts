@@ -19,6 +19,7 @@ import type { PassContext } from "../../../src/passes/types.ts";
 import type { FunctionCfg } from "../../../src/cfg/types.ts";
 import { REGISTRY } from "../../../src/passes/registry.ts";
 import { repoRoot } from "../../support/paths.ts";
+import { definesAsStores } from "../../support/own-define.ts";
 
 const id = (name: string): Expr => ({ k: "ident", name });
 const lit = (text: string): Expr => ({ k: "lit", text });
@@ -213,7 +214,7 @@ test("array-literal registers in the ladder between object-literal and jsx-recov
 const FIXTURE = join(repoRoot(), "tests", "fixtures", "constructs", "84-array-literal");
 
 function js(version: string, skip: readonly string[] = []): string {
-  return decompile(readFileSync(join(FIXTURE, `${version}.hbc`)), { resolveV98Ambiguity: true, passes: skip.length > 0 ? { skip } : {} }).code;
+  return definesAsStores(decompile(readFileSync(join(FIXTURE, `${version}.hbc`)), { resolveV98Ambiguity: true, passes: skip.length > 0 ? { skip } : {} }).code);
 }
 
 for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
@@ -259,7 +260,7 @@ for (const version of ["v84", "v94", "v96", "v98", "v99"]) {
 const FIXTURE_INTERLEAVED = join(repoRoot(), "tests", "fixtures", "constructs", "85-array-literal-interleaved");
 
 function jsInterleaved(version: string, skip: readonly string[] = []): string {
-  return decompile(readFileSync(join(FIXTURE_INTERLEAVED, `${version}.hbc`)), { resolveV98Ambiguity: true, passes: skip.length > 0 ? { skip } : {} }).code;
+  return definesAsStores(decompile(readFileSync(join(FIXTURE_INTERLEAVED, `${version}.hbc`)), { resolveV98Ambiguity: true, passes: skip.length > 0 ? { skip } : {} }).code);
 }
 
 for (const version of ["v84", "v94", "v96", "v98", "v99"]) {

@@ -8,8 +8,9 @@ import type { StructureOptions, StructuredFunction } from "../structure/index.ts
 import { getBuiltinTable } from "../tables/registry.ts";
 import { helperPrelude } from "../runtime/helpers.ts";
 import type { Expr, Param, Stmt } from "./ast.ts";
-import { id, lit, p } from "./ast.ts";
+import { hasOwnDefine, id, lit, p } from "./ast.ts";
 import { emitFunction, envDeclaringFunction } from "./function.ts";
+import { demoteShadowedDefines } from "./own-define-demote.ts";
 import { closureFunctionId, type LoweringContext } from "./lower.ts";
 import { joinNoCaptureHosts, resolveOrphanHosts, withExtraDeclarations } from "./placement.ts";
 import { settleLoopLocalDecls } from "./loop-env-scope.ts";
@@ -1096,6 +1097,8 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
   for (const d of layout.diagnostics) diagnostics.push(d);
 
   const usedHelpers = new Set<string>();
+  /** Function nodes `emitOne` already searched for a surviving own define. */
+  const ownDefineScanned = new WeakSet<object>();
   const useHelper = (name: string): void => {
     usedHelpers.add(name);
   };
@@ -1332,6 +1335,7 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
         const callSites = isAsync ? findGlobalCallSites(analysis, index) : [];
         returnAnnotation = formatReturnAnnotation(cfg, isAsync, callSites);
       }
+      let ownDefines = false;
       let out = emitFunction({
         analysis,
         envGraph,
@@ -1344,6 +1348,9 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
         loopLocalEnvSlots: loopLocal.get(index) ?? new Map(),
         ownedEnvSlots: (ownedSlotsByFn.get(index) ?? []).filter((name) => ![...(loopLocal.get(index)?.values() ?? [])].some((names) => names.includes(name))),
         useHelper,
+        noteOwnDefine: () => {
+          ownDefines = true;
+        },
         diagnostic: (d) => diagnostics.push(d),
         provenanceComments,
         ...(returnAnnotation !== undefined ? { returnAnnotation } : {}),
@@ -1366,6 +1373,13 @@ export function emitModule(analysis: ModuleAnalysis, opts: EmitOptions = {}): Em
         out = passed.fn;
         for (const d of passed.diagnostics) diagnostics.push(d);
       }
+      // findings row 18: an own define the literal passes left unfolded
+      // prints as `__hbc_defineOwn(...)`; only then is the helper emitted.
+      // A define onto a key the fresh literal already owns as a data property
+      // is a plain store (own-define-demote.ts): keep the readable `o.k = v`.
+      if (ownDefines) out = demoteShadowedDefines(out, ownDefineScanned);
+      if (ownDefines && hasOwnDefine(out, ownDefineScanned)) useHelper("__hbc_defineOwn");
+      ownDefineScanned.add(out);
       // G2 closure factory (spec 05 §6): one body, a fresh function per
       // creation, its captured environment passed in as a view.
       if (envGraph.closureFactories.has(index)) {

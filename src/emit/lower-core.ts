@@ -54,6 +54,9 @@ export interface LoweringContext {
   paramExpr(index: number): Expr;
   // --- effects (the only writes lowering makes outside `out`)
   useHelper(name: string): void;
+  /** A `defineAssign` own define was lowered (findings row 18): `emitOne`
+   *  then checks whether one survives the passes and needs `__hbc_defineOwn`. */
+  noteOwnDefine?(): void;
   needScratch(): void;
   diagnostic(d: Diagnostic): void;
   // --- answers function.ts precomputes from the env graph
