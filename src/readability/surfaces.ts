@@ -101,6 +101,8 @@ export interface ReadabilityContext {
    *  directly (a test's `FakeBackend`, an MCP caller's own object) leaves it
    *  undefined and simply keeps the in-process path. */
   readonly backendId?: string;
+  /** The process was started with `--ai`. */
+  readonly ai?: boolean;
   readonly hbcPath?: string;
   readonly oracle?: TreeEquivOracle;
   readonly functionOracle?: FunctionEquivOracle;

@@ -22,7 +22,7 @@ test("hbc2js readability agent: stub-driven run reports its suggest_names write,
     const init = spawnSync(process.execPath, [CLI, "init", FIXTURE_HBC, "--out", projectDir], { encoding: "utf8" });
     assert.equal(init.status, 0, init.stderr);
 
-    const result = await runReadabilityAgent({
+    const result = await runReadabilityAgent({ ai: true,
       projectDir,
       hbc: FIXTURE_HBC,
       llmBackend: "fake",
@@ -65,12 +65,12 @@ test("hbc2js readability agent: stub-driven run reports its suggest_names write,
 });
 
 test("hbc2js readability agent: scope validation refuses zero or multiple of --module/--fn/--file before spawning anything", async () => {
-  await assert.rejects(() => runReadabilityAgent({ projectDir: "/nonexistent", scope: {}, claudeBin: STUB_CLAUDE, cliPath: CLI }), /exactly one of/);
+  await assert.rejects(() => runReadabilityAgent({ ai: true, projectDir: "/nonexistent", scope: {}, claudeBin: STUB_CLAUDE, cliPath: CLI }), /exactly one of/);
 });
 
 test("hbc2js readability agent: --hbc is required and fails fast, before spawning anything", async () => {
   await assert.rejects(
-    () => runReadabilityAgent({ projectDir: "/nonexistent", scope: { fn: 0 }, claudeBin: STUB_CLAUDE, cliPath: CLI }),
+    () => runReadabilityAgent({ ai: true, projectDir: "/nonexistent", scope: { fn: 0 }, claudeBin: STUB_CLAUDE, cliPath: CLI }),
     /--hbc <bundle\.hbc> is required/,
   );
 });
@@ -83,7 +83,7 @@ test("hbc2js readability agent: a --hbc that does not match the project's record
     assert.equal(init.status, 0, init.stderr);
     const wrongHbc = join(repoRoot(), "tests", "fixtures", "constructs", "05-for-in-object", "v84.hbc");
     await assert.rejects(
-      () => runReadabilityAgent({ projectDir, hbc: wrongHbc, scope: { fn: 0 }, claudeBin: STUB_CLAUDE, cliPath: CLI }),
+      () => runReadabilityAgent({ ai: true, projectDir, hbc: wrongHbc, scope: { fn: 0 }, claudeBin: STUB_CLAUDE, cliPath: CLI }),
       /does not match this project/,
     );
   } finally {
@@ -101,7 +101,7 @@ test("hbc2js readability agent: spawns claude with --tools \"\" (no built-in too
     const prevEnv = process.env["STUB_CLAUDE_ECHO_MCP_ARGV"];
     process.env["STUB_CLAUDE_ECHO_MCP_ARGV"] = "1";
     try {
-      const result = await runReadabilityAgent({
+      const result = await runReadabilityAgent({ ai: true,
         projectDir,
         hbc: FIXTURE_HBC,
         scope: { fn: 0 },
@@ -135,7 +135,7 @@ test("hbc2js readability agent: a run with zero tool calls reports toolCalls:0 a
     const prevEnv = process.env["STUB_CLAUDE_ZERO_TOOL_CALLS"];
     process.env["STUB_CLAUDE_ZERO_TOOL_CALLS"] = "1";
     try {
-      const result = await runReadabilityAgent({
+      const result = await runReadabilityAgent({ ai: true,
         projectDir,
         hbc: FIXTURE_HBC,
         scope: { fn: 0 },

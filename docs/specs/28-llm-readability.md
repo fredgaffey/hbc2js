@@ -546,8 +546,10 @@ parse as an abstention.
 replays for the other as long as the `model` field in the request matches.
 
 **Selection**: one place maps a backend id to a constructor --
-`src/readability/backends.ts`'s `backendForId`/`resolveBackendId`. Precedence:
-`--backend` (CLI) > `HBC2JS_LLM_BACKEND` (env) > `claude-cli` (default). IDs:
+`src/readability/backends.ts`'s `backendForId`/`selectBackendId`. Precedence:
+`--backend` (CLI) > `HBC2JS_LLM_BACKEND` (env) > default. `claude-cli` and `haiku`
+run only when the command has `--ai`; the default is `claude-cli` with `--ai` and
+`heuristic` (local) in the servers without it. IDs:
 `claude-cli`, `haiku`, `replay`, `heuristic`, `fake`. `hbc2js name llm-fill`,
 `tools/readability/record.ts` and the UI worker pool (`src/ui-server/
 server.ts`'s `buildUiBackend`, routing only `SKILL_FOR_KIND`'s job kinds to

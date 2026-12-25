@@ -8,7 +8,7 @@
 // Excluded cases (never start real work):
 //  - `gate`/`sweep`: only --help/-h/help <cmd>; bare, unknown flag and `--oracles|--only|--versions` at the end
 //    would run a whole tier of fixtures.
-//  - `setup-vm`: only --help/-h/help <cmd>; bare / any other argv downloads a VM over the network.
+//  - `setup-vm`, `download`: only --help/-h/help <cmd>; bare / any other argv downloads a VM over the network.
 //  - `readability rewrite|review|agent`, `name llm-fill`: only --help; other argv may call a model.
 //  - `equiv --boot` with real inputs (VM boot) is not exercised; the one boot case uses missing paths and fails at read.
 import { test } from "node:test";
@@ -31,6 +31,7 @@ const TIMEOUT_MS = 30_000;
 /** Every dispatchable head in main() (group verbs listed separately) and its value flags (`argv[++i]` / flagValue). */
 const VALUE_FLAGS: Readonly<Record<string, readonly string[]>> = {
   "setup-vm": [],
+  download: [],
   modules: ["--offset", "--limit"],
   decompile: ["-o", "--out", "--module", "--no-pass", "--fn", "--split", "--store"],
   render: ["--hbc", "--fn", "--store", "--out"],
@@ -56,7 +57,7 @@ const VALUE_FLAGS: Readonly<Record<string, readonly string[]>> = {
   equiv: ["--timeout", "--seed", "--relax", "--first-native", "--vm", "--phase", "--horizon-ms", "--export-exec"],
   gate: ["--oracles", "--only", "--versions"],
   sweep: ["--oracles", "--only", "--versions"],
-  deps: ["--out", "--confirm-jobs", "--sigdb", "--min-instr", "--known"],
+  deps: ["--out", "--sigdb", "--min-instr", "--known"],
   name: ["--store", "--hbc"],
   readability: [],
   // haiku-fixes-1214: `find-string` head (F10), `info` alias for `--info` (F7), decompile `--out` (F3).
@@ -64,7 +65,7 @@ const VALUE_FLAGS: Readonly<Record<string, readonly string[]>> = {
   info: [],
 };
 /** Heads where only the help forms are safe (see the exclusions above). */
-const HELP_ONLY = new Set(["gate", "sweep", "setup-vm"]);
+const HELP_ONLY = new Set(["gate", "sweep", "setup-vm", "download"]);
 const GROUPS = ["hbcproj", "query", "project", "secrets", "name", "readability"];
 
 interface Case { readonly argv: readonly string[] }

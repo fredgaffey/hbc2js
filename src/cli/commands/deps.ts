@@ -53,6 +53,12 @@ export async function runDepsCmd(argv: readonly string[]): Promise<number> {
     process.stdout.write(USAGE);
     return args.help ? 0 : 2;
   }
+  if (args.movedFlag !== undefined) {
+    const message = `${args.movedFlag} moved: deps only reads local files. Run "hbc2js download packages <app>" once, then "hbc2js deps <app>".`;
+    if (args.json) process.stdout.write(JSON.stringify({ error: message }) + "\n");
+    else process.stderr.write(`hbc2js deps: ${message}\n`);
+    return 2;
+  }
   if (args.known !== undefined) {
     try {
       return await runInformedDepsCmd(args);
@@ -66,19 +72,11 @@ export async function runDepsCmd(argv: readonly string[]): Promise<number> {
   try {
     const result = await runDeps(args.input, {
       ...(args.out !== undefined ? { out: args.out } : {}),
-      confirm: args.confirm,
-      confirmCache: args.confirmCache,
-      ...(args.confirmJobs !== undefined ? { confirmJobs: args.confirmJobs } : {}),
-      offline: args.offline,
+      offline: true,
       ...(args.sigdb !== undefined ? { sigdb: args.sigdb } : {}),
       noSharedDb: args.noSharedDb,
       exhaustive: args.exhaustive,
       ...(args.minInstr !== undefined ? { minInstr: args.minInstr } : {}),
-      // `--confirm` can take several minutes with no other output (a real
-      // scratch `npm install`, then one npm-pack + Metro bundle + hermesc
-      // compile per candidate) — always to stderr, so it never mixes into
-      // `--json`'s stdout.
-      ...(args.confirm ? { onProgress: (message: string) => process.stderr.write(`hbc2js deps --confirm: ${message}\n`) } : {}),
     });
     if (process.env.HBC2JS_VERBOSE === "1") for (const h of result.hints) process.stderr.write(`hbc2js deps: hint: ${h}\n`);
     if (args.out !== undefined) {

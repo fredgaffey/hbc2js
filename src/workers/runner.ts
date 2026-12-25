@@ -334,6 +334,7 @@ export class WorkerRunner {
       projectDir: ctx.projectDir,
       treeDir: ctx.treeDir,
       backendId: ctx.backendId,
+      ...(ctx.ai === true ? { ai: true } : {}),
       args,
       ...(ctx.overlayPath !== undefined ? { overlayPath: ctx.overlayPath } : {}),
       ...(ctx.who !== undefined ? { who: ctx.who } : {}),

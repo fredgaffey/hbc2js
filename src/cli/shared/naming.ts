@@ -5,7 +5,7 @@ import { ErrorCode } from "../../errors.ts";
 import type { analyseModule } from "../../cfg/index.ts";
 import { analyseModuleParallel } from "../../parallel/analysis-pool.ts";
 import type { WorkerBackend } from "../../workers/backend.ts";
-import { backendForId, resolveBackendId, BackendSelectionError } from "../../readability/backends.ts";
+import { AI_FLAG, AI_OFF_MESSAGE, LLM_BACKEND_ENV, backendForId, selectBackendId, BackendSelectionError } from "../../readability/backends.ts";
 import { flagValue } from "./args.ts";
 import { fail } from "./io.ts";
 
@@ -32,9 +32,13 @@ export async function buildAnalysis(hbc: string): Promise<ReturnType<typeof anal
 
 export function llmFillBackend(argv: readonly string[], json: boolean): WorkerBackend {
   const explicit = flagValue(argv, "--backend");
+  const ai = argv.includes(AI_FLAG);
+  if (!ai && explicit === undefined && process.env[LLM_BACKEND_ENV] === undefined) {
+    fail(ErrorCode.E_USAGE, `${AI_OFF_MESSAGE}, or --backend heuristic for local naming`, 2, json);
+  }
   let id;
   try {
-    id = resolveBackendId(explicit, process.env);
+    id = selectBackendId(explicit, process.env, ai);
   } catch (e) {
     fail(ErrorCode.E_USAGE, e instanceof Error ? e.message : String(e), 2, json);
   }
@@ -44,7 +48,7 @@ export function llmFillBackend(argv: readonly string[], json: boolean): WorkerBa
     return backendForId(id, { env: process.env, recordingPath: recording });
   }
   try {
-    return backendForId(id, { env: process.env });
+    return backendForId(id, { env: process.env, ai });
   } catch (e) {
     if (e instanceof BackendSelectionError) fail(ErrorCode.E_USAGE, e.message, 2, json);
     throw e;

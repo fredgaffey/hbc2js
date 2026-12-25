@@ -3,6 +3,7 @@
 // replays a canned MCP transcript against the REAL checkpoint (a) server).
 // Same "no shell, argv never carries the prompt" discipline as
 // `src/workers/backends/claude-cli.ts`.
+import { AI_FLAG, AI_OFF_MESSAGE } from "./backends.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,8 @@ export interface RunReadabilityAgentOpts {
   readonly projectDir: string;
   readonly hbc?: string;
   readonly llmBackend?: string;
+  /** Must be true: the run hands decompiled code to `claude`. CLI `--ai`. */
+  readonly ai: boolean;
   readonly scope: AgentScope;
   readonly model?: string;
   readonly maxTurns?: number;
@@ -157,7 +160,7 @@ function spawnClaude(
 function buildMcpConfig(cliPath: string, opts: RunReadabilityAgentOpts): { readonly path: string; readonly callLog: string; readonly cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "hbc2js-mcp-config-"));
   const path = join(dir, "mcp-config.json");
-  const args = [cliPath, "mcp-server", opts.projectDir, ...(opts.hbc !== undefined ? ["--hbc", opts.hbc] : []), ...(opts.llmBackend !== undefined ? ["--llm-backend", opts.llmBackend] : [])];
+  const args = [cliPath, "mcp-server", opts.projectDir, AI_FLAG, ...(opts.hbc !== undefined ? ["--hbc", opts.hbc] : []), ...(opts.llmBackend !== undefined ? ["--llm-backend", opts.llmBackend] : [])];
   const callLog = join(dir, "tools-call.log");
   writeFileSync(path, JSON.stringify({ mcpServers: { hbc2js: { command: process.execPath, args, env: { HBC2JS_MCP_CALL_LOG: callLog } } } }, null, 2));
   return { path, callLog, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
@@ -177,6 +180,7 @@ function buildDriverCtx(opts: RunReadabilityAgentOpts): ReadabilityContext | und
     projectDir: opts.projectDir,
     ...(opts.hbc !== undefined ? { hbc: opts.hbc } : {}),
     ...(opts.llmBackend !== undefined ? { llmBackend: opts.llmBackend } : {}),
+    ai: opts.ai,
   })?.context;
 }
 
@@ -293,6 +297,7 @@ function runEquivCheck(ctx: ReadabilityContext | undefined, hbc: string | undefi
  *  tool at all (its own reads are direct `listSuggestions`/tree-oracle
  *  calls, not MCP tool calls). */
 export async function runReadabilityAgent(opts: RunReadabilityAgentOpts): Promise<AgentRunResult> {
+  if (!opts.ai) throw new AgentDriverError(`readability agent: ${AI_OFF_MESSAGE}`);
   const prompt = goalPrompt(opts.scope);
   resolveBundleHbc(opts);
   const cliPath = opts.cliPath ?? join(import.meta.dirname, "..", "cli.ts");

@@ -1,4 +1,5 @@
 // cli-heads: ui-server
+import { AI_FLAG, aiRefusal } from "../../readability/backends.ts";
 import { startUiServer } from "../../ui-server/server.ts";
 import { USAGE } from "../usage.ts";
 import { flagValue } from "../shared/args.ts";
@@ -46,6 +47,12 @@ export async function runUiServer(argv: readonly string[]): Promise<number> {
   // `buildUiBackend`) -- `resolveBackendId` still applies the same env
   // fallback when this flag is omitted.
   const llmBackend = flagValue(argv, "--llm-backend");
+  const ai = argv.includes(AI_FLAG);
+  const refusal = aiRefusal(llmBackend, process.env, ai);
+  if (refusal !== undefined) {
+    process.stderr.write(`hbc2js ui-server: ${refusal}\n`);
+    return 2;
+  }
   try {
     const handle = await startUiServer({
       projectDir,
@@ -56,6 +63,7 @@ export async function runUiServer(argv: readonly string[]): Promise<number> {
       ...(noAuth ? { noAuth: true } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(llmBackend !== undefined ? { llmBackend } : {}),
+      ...(ai ? { ai: true } : {}),
     });
     // Spec 26 L2: "print it in the launch URL" — the SPA lifts `?token=`
     // from `location` into `sessionStorage` on first load (ui/src/api.ts)

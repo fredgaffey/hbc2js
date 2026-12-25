@@ -248,7 +248,7 @@ async function main(): Promise<void> {
   const store = new OverlayStore({ bundle: hbc });
   const frames = rawFrameBodies(analysis, { strictEnv: false });
   const config = backendId === "claude-cli" ? resolveClaudeCliConfig(process.env) : resolveHaikuConfig(process.env);
-  const backend = backendForId(backendId, { env: process.env });
+  const backend = backendForId(backendId, { env: process.env, ai: true });
   // Scoped single-function render (docs/DECISIONS.md D-scoped-render) --
   // NEVER `NameService.render({fn})` here (BUGS 2026-09-11 "render() is
   // O(whole-bundle) per call"): that re-emits every function in the bundle

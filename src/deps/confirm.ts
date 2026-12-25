@@ -477,9 +477,9 @@ module.exports = mergeConfig(getDefaultConfig(__dirname), {});
  *  Never touching `react-native`'s own install call is what avoids this. */
 function installOneWithVersionFallback(dir: string, pkg: string, rnVersion: string): void {
   try {
-    execFileSync("npm", ["install", "--legacy-peer-deps", `${pkg}@${rnVersion}`], { cwd: dir, stdio: "ignore" });
+    execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `${pkg}@${rnVersion}`], { cwd: dir, stdio: "ignore" });
   } catch {
-    execFileSync("npm", ["install", "--legacy-peer-deps", `${pkg}@latest`], { cwd: dir, stdio: "ignore" });
+    execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `${pkg}@latest`], { cwd: dir, stdio: "ignore" });
   }
 }
 
@@ -506,11 +506,11 @@ function ensureScratchProject(dir: string, rnVersion: string): void {
     // `react-native` alone, pinned exactly, in its own call — see
     // `installOneWithVersionFallback`'s doc comment for why the CLI/
     // metro-config packages must never share this call.
-    execFileSync("npm", ["install", "--legacy-peer-deps", `react-native@${rnVersion}`], { cwd: dir, stdio: "ignore" });
+    execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `react-native@${rnVersion}`], { cwd: dir, stdio: "ignore" });
     installOneWithVersionFallback(dir, "@react-native-community/cli", rnVersion);
     installOneWithVersionFallback(dir, "@react-native/metro-config", rnVersion);
     const peerReact = (JSON.parse(readFileSync(join(rnDir, "package.json"), "utf8")) as { peerDependencies?: { react?: string } }).peerDependencies?.react ?? "*";
-    execFileSync("npm", ["install", "--legacy-peer-deps", `react@${peerReact}`], { cwd: dir, stdio: "ignore" });
+    execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `react@${peerReact}`], { cwd: dir, stdio: "ignore" });
   }
   const metroConfigPath = join(dir, "metro.config.js");
   if (!existsSync(metroConfigPath)) writeFileSync(metroConfigPath, METRO_CONFIG_JS);

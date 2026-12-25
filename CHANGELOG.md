@@ -5,8 +5,13 @@
 ### Added
 - Machine contract 1 gains `find-string --json` (reply kind `strings`), and
   `--version --json` lists the supported reply kinds in `calls` (spec 34).
-- `runDeps` and `guessModules` are offline unless called with `offline: false`,
-  matching the CLI, where `deps` needs `--online` or `--confirm`.
+- `hbc2js download packages <app>` and `hbc2js download vm`: the one command that
+  fetches files. `deps` reads local files only; `--online`, `--confirm`,
+  `--confirm-cache` and `--confirm-jobs` now exit 2 and name the new command.
+- AI features (`name llm-fill`, `readability agent`, `readability review
+  --adversarial`, and name suggestions in `ui-server` and `mcp-server`) need
+  `--ai`. Without it the two servers use the local `heuristic` backend.
+- `runDeps` and `guessModules` are offline unless called with `offline: false`.
 - `hbc2js privacy-report <app.apk|bundle> [--json] [--out f] [--all] [--no-deps]`:
   a one-command privacy/tracking check without a decompile (network endpoints by
   host with function, module and owning npm package; SDKs with evidence; device

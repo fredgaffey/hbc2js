@@ -39,10 +39,10 @@ hbc2js init path/to/index.android.hbc --out my-project --progress
 hbc2js ui-server my-project --hbc path/to/index.android.hbc
 
 # 4. Batch-name functions with an LLM, scoped to app code only
-hbc2js name llm-fill my-project --backend claude-cli --only src --limit 20
+hbc2js name llm-fill my-project --ai --only src --limit 20
 
 # 5. Drive an agent session over hbc2js's own MCP surface (never promotes)
-hbc2js readability agent my-project --module 3 --max-turns 8
+hbc2js readability agent my-project --ai --module 3 --max-turns 8
 ```
 
 **Machine contract (`hbc2js-machine/1`, spec 34).** For an external orchestrator

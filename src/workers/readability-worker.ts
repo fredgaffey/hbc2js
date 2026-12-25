@@ -58,6 +58,7 @@ export interface ReadabilityWorkerInput {
   readonly projectDir: string;
   readonly treeDir: string;
   readonly backendId: string;
+  readonly ai?: boolean;
   readonly overlayPath?: string;
   readonly who?: string;
   readonly surface?: CallSurface;
@@ -94,7 +95,7 @@ export async function runSuggestNamesInWorker(input: ReadabilityWorkerInput): Pr
       db,
       projectDir: input.projectDir,
       treeDir: input.treeDir,
-      backend: backendForId(resolveBackendId(input.backendId, {}), { env: process.env, projectDir: input.projectDir }),
+      backend: backendForId(resolveBackendId(input.backendId, {}), { env: process.env, projectDir: input.projectDir, ai: input.ai === true }),
       hbcPath: input.hbcPath,
       ...(input.overlayPath !== undefined ? { overlayPath: input.overlayPath } : {}),
       ...(input.who !== undefined ? { who: input.who } : {}),

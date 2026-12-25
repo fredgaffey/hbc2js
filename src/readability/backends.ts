@@ -28,6 +28,12 @@ export const LLM_BACKEND_ENV = "HBC2JS_LLM_BACKEND";
 
 export class BackendSelectionError extends Error {}
 
+/** Backends that send code to an AI service. They run only behind `--ai`. */
+const AI_BACKENDS: ReadonlySet<BackendId> = new Set(["claude-cli", "haiku"]);
+
+export const AI_FLAG = "--ai";
+export const AI_OFF_MESSAGE = `AI is off by default. Add ${AI_FLAG} to send decompiled code to an AI service`;
+
 function isBackendId(s: string): s is BackendId {
   return (BACKEND_IDS as readonly string[]).includes(s);
 }
@@ -41,7 +47,24 @@ export function resolveBackendId(explicit: string | undefined, env: Readonly<Rec
   return id;
 }
 
+/** The backend a command runs with. Without `ai` an AI backend is refused and
+ *  the default is the local `heuristic` one. */
+export function selectBackendId(explicit: string | undefined, env: Readonly<Record<string, string | undefined>>, ai: boolean): BackendId {
+  if (!ai && explicit === undefined && env[LLM_BACKEND_ENV] === undefined) return "heuristic";
+  const id = resolveBackendId(explicit, env);
+  if (!ai && AI_BACKENDS.has(id)) throw new BackendSelectionError(`backend "${id}": ${AI_OFF_MESSAGE}`);
+  return id;
+}
+
+/** Why a server must not start: an AI backend was chosen without `--ai`. */
+export function aiRefusal(explicit: string | undefined, env: Readonly<Record<string, string | undefined>>, ai: boolean): string | undefined {
+  const id = explicit ?? env[LLM_BACKEND_ENV];
+  return !ai && id !== undefined && isBackendId(id) && AI_BACKENDS.has(id) ? `backend "${id}": ${AI_OFF_MESSAGE}` : undefined;
+}
+
 export interface BackendForIdOptions {
+  /** The caller was started with `--ai`. Required for an AI backend. */
+  readonly ai?: boolean;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Required for `id === "replay"`. */
   readonly recordingPath?: string;
@@ -54,6 +77,7 @@ export interface BackendForIdOptions {
  *  `HaikuBackend.run` already does, not duplicated here. */
 export function backendForId(id: BackendId, opts: BackendForIdOptions = {}): WorkerBackend {
   const env = opts.env ?? process.env;
+  if (AI_BACKENDS.has(id) && opts.ai !== true) throw new BackendSelectionError(`backend "${id}": ${AI_OFF_MESSAGE}`);
   switch (id) {
     case "claude-cli":
       return new ClaudeCliBackend(resolveClaudeCliConfig(env, {}, opts.projectDir));

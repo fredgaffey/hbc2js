@@ -51,7 +51,9 @@ import { runTracePropCmd } from "./commands/trace-prop.ts";
 import { runScreensCmd } from "./commands/screens.ts";
 import { runActionsCmd } from "./commands/actions.ts";
 import { runSegregateCmd } from "./commands/segregate.ts";
+import { runDownload } from "./commands/download.ts";
 import { runSetupVm } from "./commands/setup-vm.ts";
+import { AI_FLAG } from "../readability/backends.ts";
 import { runHelpCmd } from "./commands/help.ts";
 import { runDevice } from "./commands/device.ts";
 import { parseArgs, runInfo } from "./commands/info.ts";
@@ -236,7 +238,7 @@ async function runNameLlmFill(argv: readonly string[]): Promise<number> {
   const json = argv.includes("--json");
   if (argv.includes("--help")) {
     process.stdout.write(
-      "Usage: hbc2js name llm-fill <input.hbc> [--backend claude-cli|haiku|replay|heuristic|fake] [--budget-tokens N] [--recording <file>] [--only src] [--store <path>] [--per-register]\n",
+      "Usage: hbc2js name llm-fill <input.hbc> [--ai] [--backend claude-cli|haiku|replay|heuristic|fake] [--budget-tokens N] [--recording <file>] [--only src] [--store <path>] [--per-register]\n",
     );
     return 0;
   }
@@ -244,7 +246,7 @@ async function runNameLlmFill(argv: readonly string[]): Promise<number> {
   if (hbc === undefined || hbc.startsWith("-")) {
     fail(
       ErrorCode.E_USAGE,
-      "name llm-fill <input.hbc> [--backend claude-cli|haiku|replay|heuristic|fake] [--budget-tokens N] [--recording <file>] [--only src] [--store <path>] [--per-register]",
+      "name llm-fill <input.hbc> [--ai] [--backend claude-cli|haiku|replay|heuristic|fake] [--budget-tokens N] [--recording <file>] [--only src] [--store <path>] [--per-register]",
       2,
       json,
     );
@@ -389,8 +391,7 @@ async function runReadabilityRewrite(argv: readonly string[]): Promise<number> {
 // `--adversarial` runs section 1b step 8's re-check over the high-value ones
 // (security-relevant via `--security-relevant fn:reg,...`, or `high`
 // confidence) and demotes any `misleading` verdict in place. Never touches
-// the network on its own -- `--backend haiku` is the only path that can, same
-// as `name llm-fill`.
+// the network on its own -- an AI backend needs `--ai`, same as `name llm-fill`.
 // ---------------------------------------------------------------------------
 function parseSecurityRelevantFlag(argv: readonly string[]): ReadonlySet<string> {
   const raw = flagValue(argv, "--security-relevant");
@@ -413,7 +414,7 @@ async function runReadabilityReview(argv: readonly string[]): Promise<number> {
   if (hbc === undefined || hbc.startsWith("-")) {
     fail(
       ErrorCode.E_USAGE,
-      "readability review <input.hbc> [--adversarial] [--backend haiku|replay|heuristic] [--recording <file>] [--security-relevant fn:reg,...] [--store <path>] [--json]",
+      "readability review <input.hbc> [--adversarial [--ai]] [--backend haiku|replay|heuristic] [--recording <file>] [--security-relevant fn:reg,...] [--store <path>] [--json]",
       2,
       json,
     );
@@ -455,7 +456,7 @@ async function runReadabilityAgentCmd(argv: readonly string[]): Promise<number> 
   const projectDir = argv.find((a) => !a.startsWith("-"));
   if (argv.includes("--help") || projectDir === undefined) {
     process.stdout.write(
-      "Usage: hbc2js readability agent <project> --module M | --fn N | --file <path> --hbc <bundle.hbc> [--llm-backend <id>] [--model <m>] [--max-turns N] [--budget-tokens N] [--json]\n",
+      "Usage: hbc2js readability agent <project> --ai --module M | --fn N | --file <path> --hbc <bundle.hbc> [--llm-backend <id>] [--model <m>] [--max-turns N] [--budget-tokens N] [--json]\n",
     );
     return argv.includes("--help") ? 0 : 2;
   }
@@ -479,6 +480,7 @@ async function runReadabilityAgentCmd(argv: readonly string[]): Promise<number> 
     const result = await runReadabilityAgent({
       projectDir,
       scope,
+      ai: argv.includes(AI_FLAG),
       ...(hbc !== undefined ? { hbc } : {}),
       ...(llmBackend !== undefined ? { llmBackend } : {}),
       ...(model !== undefined ? { model } : {}),
@@ -1313,7 +1315,7 @@ async function runRenderModulesCmd(argv: readonly string[]): Promise<void> {
 
 /** Subcommands whose own `--help` `help <command>` forwards to. */
 const HELP_COMMANDS: readonly string[] = [
-  "export", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
+  "export", "download", "setup-vm", "equiv", "decompile", "disasm", "modules", "query", "project", "secrets", "segregate",
   "check-bundle", "privacy-report", "sizediff", "seams", "trace-prop", "screens", "actions", "init", "mcp-server", "deps", "gate", "sweep",
   "hbcproj", "name", "readability", "render", "render-module", "render-modules", "device", "ui-server",
 ];
@@ -1381,6 +1383,12 @@ export function main(): void {
     return;
   }
   if (argv[0] === "info") argv[0] = "--info";
+  if (argv[0] === "download") {
+    void runDownload(argv.slice(1), runSetupVm).then((code) => {
+      process.exitCode = code;
+    });
+    return;
+  }
   if (argv[0] === "setup-vm") {
     process.exitCode = runSetupVm(argv.slice(1));
     return;

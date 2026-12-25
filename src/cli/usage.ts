@@ -63,18 +63,19 @@ Usage:
   hbc2js hbcproj restore <project.hbcproj> (<shard>|--all)   discard a hand edit / catch up a lagging shard from the db
   hbc2js hbcproj install-hooks <project.hbcproj> [--force]   (re)install the git pre-commit hook (§11); \`init\` does this best-effort already
                                               (docs/specs/18-project-storage-integrity.md §9 step 0)
-  hbc2js ui-server <projectDir> [--port N] [--hbc <bundle.hbc>] [--workers off] [--no-prewarm] [--no-auth] [--origin <url>] [--llm-backend <id>]
+  hbc2js ui-server <projectDir> [--port N] [--hbc <bundle.hbc>] [--workers off] [--no-prewarm] [--no-auth] [--origin <url>] [--ai] [--llm-backend <id>]
                                               serve the Stage-3 UI's JSON API (+ static ui/dist/,
                                               docs/specs/22-ui-mvp.md §1/§3) over that project directory, localhost only
                                               (--no-prewarm skips the post-listen whole-bundle frame warm, docs/UI.md "Cold start";
                                               --no-auth disables the spec-26 L2 per-run bearer token, for the e2e rigs; --port
                                               defaults to 0 (kernel-assigned) when omitted; --origin pins CORS to one exact origin;
                                               --llm-backend picks the spec-28 readability routes' backend id (claude-cli|haiku|replay|
-                                              heuristic|fake), same set HBC2JS_LLM_BACKEND accepts -- --llm-backend wins when both are given)
-  hbc2js readability agent <project> --module M | --fn N | --file <path>
+                                              heuristic|fake), same set HBC2JS_LLM_BACKEND accepts -- --llm-backend wins when both are given;
+                                              claude-cli and haiku send code to an AI service and need --ai)
+  hbc2js readability agent <project> --ai --module M | --fn N | --file <path>
                                               [--hbc <bundle.hbc>] [--llm-backend <id>] [--model <m>] [--max-turns N]
                                               spawn a claude -p agent wired to the mcp-server tool table; nothing is ever promoted
-  hbc2js mcp-server <project> [--hbc <bundle.hbc>] [--llm-backend <id>]
+  hbc2js mcp-server <project> [--hbc <bundle.hbc>] [--ai] [--llm-backend <id>]
                                               serve the spec-17 MCP analysis surface (read/annotate tools) plus, when
                                               <project>/src is a readable tree, the seven spec-28 readability tools, as a
                                               stdio JSON-RPC 2.0 server (initialize/tools/list/tools/call/resources/list/
@@ -90,7 +91,10 @@ Usage:
                                               examples, limits, glossary) -- see docs/TLDR.md
   hbc2js help <command>            same text as "<command> --help" (export, setup-vm, equiv, ...)
   hbc2js help skill                print the agent skill (SKILL.md): when to use hbc2js and the command recipes
-  hbc2js setup-vm [84|94|96|98|99|all]   explicit, opt-in fetch of a prebuilt Hermes VM (equiv --boot needs one);
+  hbc2js download packages <bundle.hbc|app.apk> | download vm [version]
+                                              the one command that fetches files; everything else works from local files,
+                                              and AI features need --ai
+  hbc2js setup-vm [84|94|96|98|99|all]   same as "download vm": explicit, opt-in fetch of a prebuilt Hermes VM (equiv --boot needs one);
                                               pinned npm pack of the same packages tools/get-hermesc.sh uses; installs to
                                               ~/.cache/hbc2js/hermesc. Never runs implicitly.
 
@@ -174,11 +178,7 @@ Options (gate, sweep):
 
 Options (deps):
   --out <dir>               decompile-project output dir (project-local DB lives at <dir>/.hbc2js/sigdb)
-  --confirm                 run the npm confirm stage (network, implies --online; never executes package code)
-  --confirm-jobs N          parallel confirm workers, one scratch RN project each (default min(4, cpus/2); 1 = serial)
-  --confirm-cache           also write confirm-built signatures to the user cache (read by later runs)
-  --online                  allow the npm registry search (network; off by default)
-  --offline                 no network at all, even with --confirm (the default without --online/--confirm)
+  Reads local files only. 'hbc2js download packages <app>' fetches extra signatures once.
   --sigdb <dir>             override the project-local signature-DB directory
   --no-shared-db            don't consult tools/pkgsig/db (this repo's starter set)
   --min-instr <n>           minimum-instruction floor before a hash is trusted (default 8)

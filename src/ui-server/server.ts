@@ -38,7 +38,7 @@ import { Presence } from "../workers/presence.ts";
 import { WorkerRunner } from "../workers/runner.ts";
 import { HeuristicBackend } from "../workers/backends/heuristic.ts";
 import type { WorkerBackend, WorkerJobRequest, WorkerJobResponse } from "../workers/backend.ts";
-import { backendForId, resolveBackendId } from "../readability/backends.ts";
+import { backendForId, selectBackendId } from "../readability/backends.ts";
 import { SKILL_FOR_KIND } from "../readability/types.ts";
 import type { ReadabilityContext } from "../readability/surfaces.ts";
 import { handle, tailLog, WRITE_TOOL_PATHS, type UiServerCtx } from "./routes.ts";
@@ -55,6 +55,8 @@ export interface UiServerOptions {
   /** Jobs in flight (spec 23 §2.2's cap; the UI shows it). */
   readonly workerConcurrency?: number;
   readonly prewarm?: boolean;
+  /** `--ai`: allow the backends that send code to an AI service. Off by default. */
+  readonly ai?: boolean;
   /** Spec 26 L2: disables both the per-run bearer token AND the CORS
    *  narrowing below (CLI `--no-auth`) — the e2e rigs' mode, since they
    *  never leave loopback and mint their own throwaway project per run. */
@@ -67,7 +69,7 @@ export interface UiServerOptions {
    *  `buildUiBackend` routing above -- a caller may want e.g. `fake` for the
    *  readability routes in a test rig while the ordinary job pool still runs
    *  `heuristic`. Falls back to `HBC2JS_LLM_BACKEND`/the default
-   *  (`resolveBackendId`'s own rule) when omitted. */
+   *  (`selectBackendId`'s own rule) when omitted. */
   readonly llmBackend?: string;
 }
 
@@ -220,12 +222,12 @@ class RoutedWorkerBackend implements WorkerBackend {
   }
 }
 
-function buildUiBackend(env: Readonly<Record<string, string | undefined>>): WorkerBackend {
+function buildUiBackend(env: Readonly<Record<string, string | undefined>>, ai: boolean): WorkerBackend {
   const fallback = new HeuristicBackend();
   try {
-    const llmId = resolveBackendId(undefined, env);
+    const llmId = selectBackendId(undefined, env, ai);
     if (llmId === "heuristic" || llmId === "fake") return fallback;
-    const llm = backendForId(llmId, { env });
+    const llm = backendForId(llmId, { env, ai });
     return new RoutedWorkerBackend(llm, fallback);
   } catch {
     return fallback;
@@ -236,15 +238,15 @@ function buildUiBackend(env: Readonly<Record<string, string | undefined>>): Work
  *  with `buildReadabilityCtx` below — spec 28 landing 4d wires both surfaces
  *  off the SAME connection, the way `McpContext` already shares one
  *  `ArtifactService`/`ProjectService` pair) and starts ONE pool loop over
- *  `buildUiBackend`'s choice (spec 28 section 9.1's default, `claude-cli`,
+ *  `buildUiBackend`'s choice (`claude-cli` under `--ai`, else local,
  *  routed only to LLM-kind jobs; `HeuristicBackend` otherwise). Never closes
  *  `db` — the caller (`startUiServer`) owns that, since the readability ctx
  *  may still be using the same connection after `pool.stop()` runs. Never
  *  throws: a server that can serve source must still start. */
-function startWorkers(db: DatabaseSync, mcp: McpContext, concurrency: number, readability: ReadabilityContext | undefined): WorkerPool {
+function startWorkers(db: DatabaseSync, mcp: McpContext, concurrency: number, readability: ReadabilityContext | undefined, ai: boolean): WorkerPool {
   const queue = new JobQueue(db);
   const presence = new Presence(db);
-  const backend = buildUiBackend(process.env);
+  const backend = buildUiBackend(process.env, ai);
   const session = presence.open({ kind: "worker", who: `worker:${backend.id}`, meta: { pool: concurrency } });
   const runner = new WorkerRunner({
     db,
@@ -308,8 +310,9 @@ export function buildReadabilityCtx(db: DatabaseSync | undefined, projectDir: st
   if (!hasReadableTree(treeDir)) return undefined;
   let backend: WorkerBackend;
   try {
-    const id = resolveBackendId(opts.llmBackend, process.env);
-    backend = backendForId(id, { env: process.env, projectDir });
+    const ai = opts.ai === true;
+    const id = selectBackendId(opts.llmBackend, process.env, ai);
+    backend = backendForId(id, { env: process.env, projectDir, ai });
   } catch {
     return undefined;
   }
@@ -322,6 +325,7 @@ export function buildReadabilityCtx(db: DatabaseSync | undefined, projectDir: st
     // loop by rebuilding this exact backend inside
     // `src/workers/readability-worker.ts` (docs/DECISIONS.md D34).
     backendId: backend.id,
+    ai: opts.ai === true,
     surface: "ui",
     ...(opts.hbc !== undefined ? { hbcPath: opts.hbc } : {}),
   };
@@ -456,7 +460,7 @@ export function startUiServer(opts: UiServerOptions): Promise<UiServerHandle> {
   const readability = buildReadabilityCtx(sharedDb, opts.projectDir, opts);
   const pool =
     sharedDb !== undefined && opts.workers !== false
-      ? startWorkers(sharedDb, mcp, Math.max(1, opts.workerConcurrency ?? DEFAULT_WORKER_CONCURRENCY), readability?.context)
+      ? startWorkers(sharedDb, mcp, Math.max(1, opts.workerConcurrency ?? DEFAULT_WORKER_CONCURRENCY), readability?.context, opts.ai === true)
       : undefined;
   const ctx: UiServerCtx = {
     resources: mcp.resources,
