@@ -178,6 +178,37 @@ test("machine 6: the machine calls create no files and spawn no children", () =>
   }
 });
 
+test("machine 6b (rea#7038): no machine call attempts a network connection, even with network and AI settings in the environment", () => {
+  const logDir = mkdtempSync(join(tmpdir(), "hbc2js-mc-net-"));
+  const log = join(logDir, "net.log");
+  const spy = join(repoRoot(), "tests", "cli", "spy-network.mjs");
+  try {
+    const env = { HBC2JS_NET_LOG: log, HBC2JS_LLM_BACKEND: "haiku", ANTHROPIC_API_KEY: "unused" };
+    const execArgv = ["--import", spy];
+    const f = construct("22-nested-closures-counters", "v94");
+    const calls: string[][] = [
+      ["--version", "--json"],
+      ["--info", f, "--json"],
+      ["modules", f, "--json"],
+      ["decompile", f, "--fn", "2", "--json"],
+      ["find-string", f, ".", "--json", "--no-cache"],
+    ];
+    for (const c of calls) {
+      const r = cli(c, { env, execArgv });
+      assert.equal(r.status, 0, `${c.join(" ")}: ${r.stderr}`);
+      assert.equal(JSON.parse(r.stdout).ok, true);
+    }
+    assert.equal(existsSync(log), false, "a machine call attempted network access");
+
+    const probe = 'for (const f of [() => fetch("http://127.0.0.1:9"), () => require("node:net").connect(9, "127.0.0.1"), () => require("node:https").get("https://127.0.0.1:9")]) { try { f(); } catch {} }';
+    const control = spawnSync(process.execPath, ["--import", spy, "-e", probe], { encoding: "utf8", env: { ...process.env, HBC2JS_NET_LOG: log } });
+    assert.equal(control.status, 0, control.stderr);
+    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", "net.connect", "node:https.get"], "the spy must see real attempts");
+  } finally {
+    rmSync(logDir, { recursive: true, force: true });
+  }
+});
+
 test("machine 7: a heap limit too small for the input is E_RESOURCE (exit 3) with requiredMb, never an OOM", () => {
   // fn-fast-1214: a scoped --fn run needs far less than the whole-bundle
   // estimate, so the limit is near the smallest the CLI itself loads in (heap_size_limit ~128 MB).

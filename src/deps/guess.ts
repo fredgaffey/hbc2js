@@ -11,7 +11,7 @@
 //      are themselves confidently owned by one package is very likely that
 //      package's own internal (fingerprint-missed) code.
 //   4. Whatever's left with no direct name becomes an npm registry search
-//      query (network, skipped when `offline`).
+//      query (network, only with `offline: false`).
 //
 // A module can (and often does) collect evidence from more than one source;
 // candidates are merged by package name and their weights summed, capped at
@@ -153,7 +153,7 @@ export interface NpmSearchHit {
   readonly description: string | undefined;
 }
 
-/** `https://registry.npmjs.org/-/v1/search` — network only, callers gate on `--offline`. */
+/** `https://registry.npmjs.org/-/v1/search` — network only, reached only with `offline: false`. */
 export async function npmRegistrySearch(query: string, size = 5): Promise<NpmSearchHit[]> {
   const url = `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(query)}&size=${size}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
@@ -163,6 +163,7 @@ export async function npmRegistrySearch(query: string, size = 5): Promise<NpmSea
 }
 
 export interface GuessOptions {
+  /** Default true: the npm registry search runs only on an explicit `false`. */
   readonly offline?: boolean;
   /** Injectable for tests / to reuse a rate-limited client; defaults to `npmRegistrySearch`. */
   readonly search?: (query: string) => Promise<NpmSearchHit[]>;
@@ -301,7 +302,7 @@ export async function guessModules(inventory: ModuleInventory, matchReport: Matc
     // 5. Fallback: npm registry search, only when we have *some* lead
     // (a native-module name to derive a guessed package slug from, or a
     // package-name-shaped string) and the caller allows network.
-    if (candidates.size === 0 && opts.offline !== true) {
+    if (candidates.size === 0 && opts.offline === false) {
       const nameLead = sawNativeModule !== null ? guessPackageNameFromNativeModule(sawNativeModule) : null;
       const stringLead = strings.find((s) => s.length >= 3 && s.length <= 40 && PACKAGE_NAME_LIKE.test(s) && PACKAGE_SEPARATOR.test(s) && !STOPWORD_LIKE_NAMES.has(s));
       const query = nameLead ?? stringLead ?? null;

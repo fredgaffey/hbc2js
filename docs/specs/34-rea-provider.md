@@ -55,7 +55,8 @@ Common rules:
 the Anthropic readability backend) live behind other commands;
 `tests/gate/release/machine-offline.test.ts` walks the import graph from
 `src/machine.ts` and fails if any reachable module could open a connection
-(raised on morluto/rea#7038).
+(raised on morluto/rea#7038). Test 6b runs every call with connections, DNS and
+`fetch` refused, and with an AI backend and API key set in the environment.
 
 ## Acceptance tests (`tests/cli/machine-contract.test.ts`)
 

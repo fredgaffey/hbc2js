@@ -5,6 +5,8 @@
 ### Added
 - Machine contract 1 gains `find-string --json` (reply kind `strings`), and
   `--version --json` lists the supported reply kinds in `calls` (spec 34).
+- `runDeps` and `guessModules` are offline unless called with `offline: false`,
+  matching the CLI, where `deps` needs `--online` or `--confirm`.
 - `hbc2js privacy-report <app.apk|bundle> [--json] [--out f] [--all] [--no-deps]`:
   a one-command privacy/tracking check without a decompile (network endpoints by
   host with function, module and owning npm package; SDKs with evidence; device

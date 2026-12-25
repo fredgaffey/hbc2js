@@ -114,6 +114,18 @@ test("react-foundation/react-native-foundation baseline owners never seed a depe
   assert.equal(guesses.length, 0, "a baseline-only dependency is not real signal about which package an unmatched module belongs to");
 });
 
+test("the npm search is opt-in: an unset offline option never searches, an explicit false does", async () => {
+  const mod = invModule({ factoryFunctionIndex: 1, localModuleId: 1, stringConstants: ["some-totally-unknown-package-name"] });
+  const { inventory, matchReport } = makeInventoryAndReport([mod], [attribution({ factoryFunctionIndex: 1, localModuleId: 1 })]);
+
+  let calls = 0;
+  const search = async () => (calls++, []);
+  await guessModules(inventory, matchReport, { search });
+  assert.equal(calls, 0);
+  await guessModules(inventory, matchReport, { offline: false, search });
+  assert.equal(calls, 1);
+});
+
 test("offline mode never calls the injected search function", async () => {
   const mod = invModule({ factoryFunctionIndex: 1, localModuleId: 1, stringConstants: ["some-totally-unknown-package-name"] });
   const { inventory, matchReport } = makeInventoryAndReport([mod], [attribution({ factoryFunctionIndex: 1, localModuleId: 1 })]);
@@ -241,7 +253,7 @@ test("corpus-guess-generic: npm-search lead requires a package-shaped (separator
   const { inventory, matchReport } = makeInventoryAndReport([mod], [attribution({ factoryFunctionIndex: 1, localModuleId: 1 })]);
   const queries: string[] = [];
   const search = async (q: string) => { queries.push(q); return [{ name: q, version: "1.0.0", description: "" }]; };
-  const guesses = await guessModules(inventory, matchReport, { search });
+  const guesses = await guessModules(inventory, matchReport, { offline: false, search });
   assert.equal(guesses.length, 0);
   assert.deepEqual(queries, []);
 });

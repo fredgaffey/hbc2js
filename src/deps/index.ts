@@ -41,6 +41,7 @@ export interface DepsOptions {
   readonly confirmCache?: boolean;
   /** Worker pool size for the confirm stage (default min(4, cpus/2); 1 = serial). */
   readonly confirmJobs?: number;
+  /** Default true: the npm registry search and `confirm` need an explicit `false`. */
   readonly offline?: boolean;
   readonly sigdb?: string;
   readonly noSharedDb?: boolean;
@@ -119,10 +120,10 @@ export async function runDeps(inputPath: string, opts: DepsOptions = {}): Promis
   const apkHints = apkEvidence !== null ? apkHintsFromEvidence(apkEvidence) : undefined;
   const knownPackages = new Set([...dbs.map((d) => d.file.package), ...otherHbcPackages]);
   progress("guessing packages for unmatched modules");
-  const guesses = await guessModules(inventory, matchReport, { offline: opts.offline === true, knownPackages, ...(apkHints !== undefined ? { apkHints } : {}) });
+  const guesses = await guessModules(inventory, matchReport, { offline: opts.offline !== false, knownPackages, ...(apkHints !== undefined ? { apkHints } : {}) });
 
   let confirmResults: ConfirmResult[] = [];
-  if (opts.confirm === true && opts.offline !== true) {
+  if (opts.confirm === true && opts.offline === false) {
     const scoringProjectDir = resolveDbLayers({ ...(opts.out !== undefined ? { outDir: opts.out } : {}), ...(opts.sigdb !== undefined ? { sigdb: opts.sigdb } : {}) })[0]!.dir;
     const writeTargets = confirmWriteTargets({ ...(opts.out !== undefined ? { out: opts.out } : {}), ...(opts.sigdb !== undefined ? { sigdb: opts.sigdb } : {}), confirmCache: opts.confirmCache === true });
     const projectDbDir = writeTargets.projectDbDir;
@@ -230,7 +231,7 @@ const TIER_RANK: Record<string, number> = { high: 3, medium: 2, low: 1, none: 0 
 /** Runs the informed half of the J7 benchmark: restrict the DB load to
  *  exactly the given candidate package names, score, and report a verdict
  *  per candidate. Offline by construction -- no network call anywhere in
- *  this path (unlike `runDeps({confirm: true})`). */
+ *  this path (unlike `runDeps({confirm: true, offline: false})`). */
 export function runInformedDeps(inputPath: string, known: readonly KnownPackage[], opts: DepsOptions = {}): InformedRunResult {
   const { inventory } = readInputInventory(inputPath);
   const layers = resolveDbLayers({ ...(opts.out !== undefined ? { outDir: opts.out } : {}), ...(opts.sigdb !== undefined ? { sigdb: opts.sigdb } : {}), noSharedDb: opts.noSharedDb === true });
