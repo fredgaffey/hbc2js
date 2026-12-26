@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
 ### Added
 - Machine contract 1 gains `find-string --json` (reply kind `strings`), and
