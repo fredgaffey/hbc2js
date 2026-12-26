@@ -61,6 +61,9 @@ export function runProgram(file: string, opts: RunOptions = {}): Promise<Program
 
     child.on("close", (code, signal) => {
       clearTimeout(timer);
+      // The timer also fires when this process was busy past the deadline
+      // while the child exited by itself; then the kill hit nothing.
+      if (code === 0 && signal === null) timedOut = false;
       const records: TraceRecord[] = [];
       for (const line of stdout.split("\n")) {
         if (line.trim() === "") continue;
