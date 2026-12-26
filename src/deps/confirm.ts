@@ -461,8 +461,8 @@ const METRO_CONFIG_JS = `const { getDefaultConfig, mergeConfig } = require('@rea
 module.exports = mergeConfig(getDefaultConfig(__dirname), {});
 `;
 
-/** Install one package, at `rnVersion` if that exact version exists on the
- *  registry, `latest` otherwise (`@react-native-community/cli`'s own
+/** Install one package at the first of `versions` that exists on the
+ *  registry (`@react-native-community/cli`'s own
  *  version numbers don't track `react-native`'s at all — `@0.85.3` 404s,
  *  `@latest` is what actually resolves). One package *at a time*, in its
  *  own `npm install` call: an earlier version of this function installed
@@ -475,12 +475,29 @@ module.exports = mergeConfig(getDefaultConfig(__dirname), {});
  *  live: `react-native`'s own declared dependency
  *  `@react-native/assets-registry` went missing, breaking every bundle).
  *  Never touching `react-native`'s own install call is what avoids this. */
-function installOneWithVersionFallback(dir: string, pkg: string, rnVersion: string): void {
-  try {
-    execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `${pkg}@${rnVersion}`], { cwd: dir, stdio: "ignore" });
-  } catch {
-    execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `${pkg}@latest`], { cwd: dir, stdio: "ignore" });
+function installOneWithVersionFallback(dir: string, pkg: string, versions: readonly string[]): void {
+  for (const [i, version] of versions.entries()) {
+    try {
+      execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `${pkg}@${version}`], { cwd: dir, stdio: "ignore" });
+      return;
+    } catch (e) {
+      if (i === versions.length - 1) throw e;
+    }
   }
+}
+
+/** The versions to try, in order, for the two build packages that go with a
+ *  `react-native` version. `@react-native/metro-config` follows
+ *  `react-native`'s minor line but not its patch numbers (0.72 stops at
+ *  0.72.12), and a release from another line fails to bundle.
+ *  `react-native` before 0.73 names its CLI range in its own dependencies. */
+export function builderPackageVersions(rnVersion: string, rnDependencies: Readonly<Record<string, string>>): { readonly cli: readonly string[]; readonly metroConfig: readonly string[] } {
+  const line = /^(\d+\.\d+)\./.exec(rnVersion)?.[1];
+  const declaredCli = rnDependencies["@react-native-community/cli"];
+  return {
+    cli: declaredCli !== undefined ? [declaredCli, "latest"] : ["latest"],
+    metroConfig: [rnVersion, ...(line !== undefined ? [`~${line}.0`] : []), "latest"],
+  };
 }
 
 /** Ensure the scratch project has everything a real `npx react-native
@@ -507,9 +524,11 @@ function ensureScratchProject(dir: string, rnVersion: string): void {
     // `installOneWithVersionFallback`'s doc comment for why the CLI/
     // metro-config packages must never share this call.
     execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `react-native@${rnVersion}`], { cwd: dir, stdio: "ignore" });
-    installOneWithVersionFallback(dir, "@react-native-community/cli", rnVersion);
-    installOneWithVersionFallback(dir, "@react-native/metro-config", rnVersion);
-    const peerReact = (JSON.parse(readFileSync(join(rnDir, "package.json"), "utf8")) as { peerDependencies?: { react?: string } }).peerDependencies?.react ?? "*";
+    const rnPackage = JSON.parse(readFileSync(join(rnDir, "package.json"), "utf8")) as { dependencies?: Record<string, string>; peerDependencies?: { react?: string } };
+    const versions = builderPackageVersions(rnVersion, rnPackage.dependencies ?? {});
+    installOneWithVersionFallback(dir, "@react-native-community/cli", versions.cli);
+    installOneWithVersionFallback(dir, "@react-native/metro-config", versions.metroConfig);
+    const peerReact = rnPackage.peerDependencies?.react ?? "*";
     execFileSync("npm", ["install", "--ignore-scripts", "--legacy-peer-deps", `react@${peerReact}`], { cwd: dir, stdio: "ignore" });
   }
   const metroConfigPath = join(dir, "metro.config.js");

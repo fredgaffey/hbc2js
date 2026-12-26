@@ -21,6 +21,12 @@ function usageError(message: string): number {
   return 2;
 }
 
+/** The line that says what went wrong: a builder's own `error` line when there is one. */
+export function failureLine(reason: string): string {
+  const lines = reason.split("\n");
+  return (lines.find((l) => /^error /i.test(l)) ?? lines[0]!).slice(0, 200);
+}
+
 async function downloadPackages(argv: readonly string[]): Promise<number> {
   let input: string | undefined;
   let jobs: number | undefined;
@@ -49,9 +55,10 @@ async function downloadPackages(argv: readonly string[]): Promise<number> {
     process.stdout.write(`saved ${String(saved.length)} of ${String(confirmResults.length)} candidate package(s) to ${userCacheDbDir()}\n`);
     for (const r of confirmResults) {
       const name = `${r.candidate.package}${r.candidate.version !== null ? `@${r.candidate.version}` : ""}`;
-      process.stdout.write(r.ok ? `  saved    ${name}\n` : `  skipped  ${name}: ${r.reason.split("\n")[0]!.slice(0, 200)}\n`);
+      process.stdout.write(r.ok ? `  saved    ${name}\n` : `  skipped  ${name}: ${failureLine(r.reason)}\n`);
     }
-    return 0;
+    const buildFailures = confirmResults.filter((r) => !r.ok && r.score === undefined).length;
+    return buildFailures > 0 && buildFailures === confirmResults.length ? 3 : 0;
   } catch (e) {
     process.stderr.write(`hbc2js download: ${e instanceof Error ? e.message : String(e)}\n`);
     return 3;

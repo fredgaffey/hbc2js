@@ -8,6 +8,9 @@
 - `hbc2js download packages <app>` and `hbc2js download vm`: the one command that
   fetches files. `deps` reads local files only; `--online`, `--confirm`,
   `--confirm-cache` and `--confirm-jobs` now exit 2 and name the new command.
+- `download packages` builds with the `metro-config` and CLI versions that match the
+  app's React Native line, prints the builder's own error line for a skipped package,
+  and exits 3 when no package could be built.
 - AI features (`name llm-fill`, `readability agent`, `readability review
   --adversarial`, and name suggestions in `ui-server` and `mcp-server`) need
   `--ai`. Without it the two servers use the local `heuristic` backend.
